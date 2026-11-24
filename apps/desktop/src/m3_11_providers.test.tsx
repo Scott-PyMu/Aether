@@ -361,6 +361,29 @@ describe("ProvidersPage（M3-11 DoD3/4/5）", () => {
     expect(providers.fetchModels).toHaveBeenCalledWith(PROVIDER_A);
   });
 
+  it("编辑态输入草稿密钥：测试连接/获取模型直接使用，无需先保存", async () => {
+    const providers = fakeProvidersIpc([providerEntry()]);
+    render(<ProvidersPage ipc={providers.ipc} />);
+    await screen.findAllByTestId("provider-card", {}, WAIT);
+    fireEvent.click(screen.getByTestId("provider-edit"));
+    fireEvent.change(await screen.findByTestId("provider-api-key-input", {}, WAIT), {
+      target: { value: "sk-draft-not-saved" },
+    });
+
+    fireEvent.click(screen.getByTestId("provider-test"));
+    await screen.findByTestId("provider-test-result", {}, WAIT);
+    expect(providers.test).toHaveBeenCalledWith(PROVIDER_A, "sk-draft-not-saved");
+    expect(providers.update).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("provider-models-fetch"));
+    await screen.findByTestId("provider-models-notice", {}, WAIT);
+    expect(providers.fetchModels).toHaveBeenCalledWith(
+      PROVIDER_A,
+      "sk-draft-not-saved",
+    );
+    expect(providers.update).not.toHaveBeenCalled();
+  });
+
   it("DoD6（供应商面）：模型添加与启停走命令面", async () => {
     const providers = fakeProvidersIpc([
       providerEntry({ is_builtin: false, api_key_ref: null }),
@@ -509,7 +532,7 @@ function fakeSessionIpc(): SessionIpc {
         status_reason: null,
       },
     ]),
-    listSessions: vi.fn(async () => [sessionSummary()]),
+    listSessions: vi.fn(async () => []),
     createSession: vi.fn(async () => sessionSummary({ model: "claude-opus" })),
     sendMessage: vi.fn(async () => ({
       session_id: "01J8ZQ5R0N7W9Y8X6V4T2S0K1A",

@@ -5,7 +5,8 @@
  * 1. `AETHERD_BIN`（测试/E2E 与受控部署）；
  * 2. 打包产物 `process.resourcesPath/bin/aetherd`（electron-builder `extraResources`；
  *    M9-11 落地）；
- * 3. 开发期仓库产物 `target/debug/aetherd`（`pnpm dev:desktop` 自动构建）。
+ * 3. 开发期仓库产物：未打包时**优先 `target/debug/aetherd`**（`pnpm dev:desktop`
+ *    构建并注入运行时信任锚），再回退 `target/release`；打包态反之。
  *
  * 参数固定 `--stdio`；`AETHERD_EXTRA_ARGS` 仅用于 E2E 注入 Node 假 daemon
  * （JSON 数组，生产不设置）。数据目录/运行时目录等仍由环境变量透传。
@@ -49,8 +50,13 @@ export function resolveDaemonBinary(options: DaemonBinaryOptions): string {
   if (options.resourcesPath) {
     candidates.push(path.join(options.resourcesPath, "bin", exe));
   }
-  candidates.push(path.join(options.appPath, "target", "release", exe));
-  candidates.push(path.join(options.appPath, "target", "debug", exe));
+  // 开发模式必须优先 debug：`pnpm dev:desktop` 只构建 debug，并以
+  // `AETHER_RUNTIME_BUNDLE_DIR` 内嵌运行时摘要。若先命中 release，会启动旧的
+  // release daemon（信任锚可能缺失/过期）→ `runtimes_list` 为空、Agent 不可选。
+  const profiles = options.isPackaged === false ? ["debug", "release"] : ["release", "debug"];
+  for (const profile of profiles) {
+    candidates.push(path.join(options.appPath, "target", profile, exe));
+  }
 
   for (const candidate of candidates) {
     if (exists(candidate)) {
@@ -58,7 +64,7 @@ export function resolveDaemonBinary(options: DaemonBinaryOptions): string {
     }
   }
   // 打包/开发均未找到：返回开发候选，让 spawn 报 ENOENT（S-12 daemon_start_failed）。
-  return candidates[candidates.length - 1] ?? path.join(options.appPath, "target", "debug", exe);
+  return path.join(options.appPath, "target", "debug", exe);
 }
 
 /** daemon 参数（`--stdio` 必须存在；E2E 额外参数在前）。 */

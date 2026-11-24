@@ -3,7 +3,7 @@
  *
  * - `unresponsive`：15s 无健康响应 → 「核心未响应」+ 重启入口（app_restart）；
  * - `degraded`：`storage_state=persist_degraded` → 只读横幅（M3-03/M3-06 消费同一状态）；
- * - `normal`：正常指示（E2E 断言锚点）；
+ * - `normal`：不占用界面（仅保留 E2E 断言锚点，hidden）；
  * - `loading`：首轮健康查询进行中。
  */
 import { useCallback, useState } from "react";
@@ -236,8 +236,10 @@ export function HealthMonitor({ onOpenDiagnostics }: HealthMonitorProps = {}) {
   }
 
   if (status === "normal" && errorCode !== "core_not_ready") {
+    // 正常态不占用侧栏：仅保留锚点（E2E/M2-07 断言用），不向用户展示内部
+    // `storage_state` 细节；降级/启动过渡等异常态仍按下面分支展示。
     return (
-      <p className="health-normal" data-testid="health-normal">
+      <p className="health-normal" data-testid="health-normal" hidden>
         {t("health.core_healthy_storage_state_normal")}
       </p>
     );

@@ -345,7 +345,11 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
     clearError();
     setTestResult(null);
     try {
-      const result = await ipc.test(editing.id);
+      // 表单中刚输入但尚未保存的密钥优先（无需先保存即可测试）。
+      const draftKey = formApiKey.trim();
+      const result = draftKey
+        ? await ipc.test(editing.id, draftKey)
+        : await ipc.test(editing.id);
       setTestResult({
         status: "ok",
         text: t("providers.connectivity_test_passed_ms_models", { p0: result.latency_ms, p1: result.models_count }),
@@ -367,7 +371,7 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
     } finally {
       setBusy(false);
     }
-  }, [clearError, editing, ipc, reportError]);
+  }, [clearError, editing, formApiKey, ipc, reportError]);
 
   /** M7-06/ADR-024：从供应商获取模型（归一化 + 幂等 upsert；刷新表单模型列表）。 */
   const onFetchModels = useCallback(async () => {
@@ -378,7 +382,11 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
     clearError();
     setModelsNotice(null);
     try {
-      const result = await ipc.fetchModels(editing.id);
+      // 草稿密钥优先：输入后可直接获取模型，保存前无需再走一次保存。
+      const draftKey = formApiKey.trim();
+      const result = draftKey
+        ? await ipc.fetchModels(editing.id, draftKey)
+        : await ipc.fetchModels(editing.id);
       setModelsNotice(
         t("providers.fetched_models_added_refreshed", { p0: result.fetched, p1: result.added, p2: result.refreshed }),
       );
@@ -388,7 +396,7 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
     } finally {
       setBusy(false);
     }
-  }, [clearError, editing, ipc, refresh, reportError]);
+  }, [clearError, editing, formApiKey, ipc, refresh, reportError]);
 
   const previewPath = useMemo(() => {
     if (formMode === "official" && formType !== "custom") {

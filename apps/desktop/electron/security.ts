@@ -58,7 +58,7 @@ export const DEV_CSP = [
   "form-action 'none'",
 ].join("; ");
 
-/** 窗口尺寸（DoD-2）。 */
+/** 窗口内容区尺寸（DoD-2；`useContentSize` 下按 renderer 视口计算）。 */
 export const WINDOW_WIDTH = 1_280;
 export const WINDOW_HEIGHT = 800;
 export const WINDOW_MIN_WIDTH = 960;

@@ -37,7 +37,6 @@ export function SubagentPanel({
   const [error, setError] = useState<string | null>(null);
   const [busyChild, setBusyChild] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, string>>({});
-  const [spawnBusy, setSpawnBusy] = useState(false);
 
   const eventsState = useSessionEvents(store, parentSessionId);
   const subagentEventCount = useMemo(
@@ -127,7 +126,6 @@ export function SubagentPanel({
   );
 
   const spawnReview = useCallback(async () => {
-    setSpawnBusy(true);
     try {
       await ipc.spawn({
         parent_session_id: parentSessionId,
@@ -138,22 +136,38 @@ export function SubagentPanel({
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSpawnBusy(false);
     }
   }, [ipc, parentSessionId, reload]);
 
+  // DSH 口径：没有子智能体时不占据视觉空间（DOM 保留锚点；CSS 按 data-empty 隐藏）。
+  const runningCount = nodes.filter((node) => ACTIVE_STATUSES.has(node.status)).length;
+  const completedCount = nodes.filter((node) => node.status === "completed").length;
+
   return (
-    <section className="subagent-panel" data-testid="subagent-tree" data-parent-session-id={parentSessionId}>
+    <section
+      className="subagent-panel"
+      data-testid="subagent-tree"
+      data-parent-session-id={parentSessionId}
+      data-empty={String(nodes.length === 0 && error === null)}
+    >
       <header className="subagent-header">
-        <span>{t("subagent.subagents")}</span>
+        <span className="subagent-heading">{t("subagent.subagents")}</span>
+        <span className="subagent-progress" data-testid="subagent-progress">
+          {runningCount > 0 ? `${runningCount} 进行中` : null}
+          {runningCount > 0 && completedCount > 0 ? " · " : null}
+          {completedCount > 0 ? `${completedCount} 已完成` : null}
+        </span>
         <button
           type="button"
+          className="subagent-spawn"
           data-action="spawn-review"
-          disabled={spawnBusy}
           onClick={() => void spawnReview()}
+          title={t("subagent.spawn_review")}
         >
-          {t("subagent.spawn_review")}
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+          <span className="subagent-action-label">{t("subagent.spawn_review")}</span>
         </button>
       </header>
       {error ? (

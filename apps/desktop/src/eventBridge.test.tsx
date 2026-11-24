@@ -12,6 +12,7 @@ import {
   useAetherEventBridge,
   type AetherEventHandler,
 } from "./eventBridge";
+import { EventBridgeIndicator } from "./EventBridgeIndicator";
 import { EventStore } from "./eventStore";
 
 const SESSION = "01J8ZQ5R0N7W9Y8X6V4T2S0K1A";
@@ -95,5 +96,23 @@ describe("eventBridge（M3-01）", () => {
         "unavailable",
       );
     });
+  });
+
+  it("已连接不在工作台侧栏展示；诊断页 showConnected 展示", () => {
+    const { unmount } = render(<EventBridgeIndicator status="listening" />);
+    expect(screen.queryByTestId("event-bridge-status")).toBeNull();
+    unmount();
+
+    render(<EventBridgeIndicator status="listening" showConnected />);
+    expect(screen.getByTestId("event-bridge-status").textContent).toContain(
+      "已连接",
+    );
+  });
+
+  it("连接异常仍展示状态（可诊断）", () => {
+    render(<EventBridgeIndicator status="unavailable" />);
+    expect(screen.getByTestId("event-bridge-status").textContent).toContain(
+      "不可用",
+    );
   });
 });

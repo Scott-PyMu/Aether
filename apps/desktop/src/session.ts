@@ -256,6 +256,8 @@ export interface SessionCreateInput {
   permission_mode?: PermissionMode;
   /** M7-09/ADR-026：Agent 预设（可选；合成提示词由核心完成；查无 → `preset_not_found`）。 */
   preset_id?: string;
+  /** 未填标题时置 `true`：首条用户消息后由核心自动生成会话标题。 */
+  auto_title?: boolean;
 }
 
 export interface SessionListFilter {

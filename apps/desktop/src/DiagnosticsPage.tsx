@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { BackupCapacity } from "./backup";
 import { capacityLevelLabel, capacitySummary } from "./capacity";
 import { diagnosticsIpc, type DiagnosticsIpc } from "./diagnostics";
+import { EventBridgeIndicator } from "./EventBridgeIndicator";
+import type { EventBridgeStatus } from "./eventBridge";
 import { describeIpcError, ipcErrorCode } from "./startup";
 import { t } from "./i18n";
 
@@ -21,13 +23,19 @@ export interface DiagnosticsPageProps {
   ipc?: DiagnosticsIpc;
   /** 返回工作台（`overlay-back`）。 */
   onBack: () => void;
+  /** 事件桥状态（由 App 常驻监听提供；缺省不展示）。 */
+  eventBridgeStatus?: EventBridgeStatus;
 }
 
 type ExportOutcome =
   | { result: "ok"; message: string }
   | { result: "failed"; message: string };
 
-export function DiagnosticsPage({ ipc = diagnosticsIpc, onBack }: DiagnosticsPageProps) {
+export function DiagnosticsPage({
+  ipc = diagnosticsIpc,
+  onBack,
+  eventBridgeStatus,
+}: DiagnosticsPageProps) {
   const [capacity, setCapacity] = useState<BackupCapacity | null>(null);
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
@@ -118,6 +126,13 @@ export function DiagnosticsPage({ ipc = diagnosticsIpc, onBack }: DiagnosticsPag
               ? t("app.diagnostics.text_3", { p0: capacityLevelLabel(capacityLevel), p1: capacityText })
               : capacityText}
         </p>
+
+        {/* UI-UX §7.2：事件桥状态展示在诊断页（监听仍由 App 常驻注册）。 */}
+        {eventBridgeStatus ? (
+          <div className="diagnostics-event-bridge" data-testid="diagnostics-event-bridge">
+            <EventBridgeIndicator status={eventBridgeStatus} showConnected />
+          </div>
+        ) : null}
 
         <section className="diagnostics-target-section">
           <label>

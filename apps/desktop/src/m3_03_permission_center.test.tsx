@@ -512,6 +512,7 @@ describe("M3-03 状态面板", () => {
 
   it("DoD3：无可用（全 disabled）运行时时选中为空且创建被拒", async () => {
     const ipc = fakeSessionIpc({
+      listSessions: vi.fn(async () => []),
       listRuntimes: vi.fn(async () => [
         runtime({ id: "mock", status: "disabled", status_reason: "untrusted" }),
       ]),
@@ -611,12 +612,64 @@ describe("M3-03 状态面板", () => {
     );
     expect(screen.getByTestId("storage-indicator").getAttribute("data-status")).toBe("normal");
 
-    // <1280px 抽屉开关（断点布局由 CSS 控制；此处断言开关状态契约）。
+    // 右栏默认折叠；按钮切换展开/折叠（<1280px 抽屉；≥1280 常驻）。
     const toggle = screen.getByTestId("right-panel-toggle");
+    expect(screen.getByTestId("right-panel").getAttribute("data-open")).toBe("false");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
     expect(screen.getByTestId("right-panel").getAttribute("data-open")).toBe("true");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    // 「改动」分区尚未实现视图；默认空态文案（不再展示 P1 占位）。
+    fireEvent.click(screen.getByTestId("right-tab-changes"));
+    expect(screen.getByText("工作区暂无改动")).toBeTruthy();
+
     fireEvent.click(toggle);
     expect(screen.getByTestId("right-panel").getAttribute("data-open")).toBe("false");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("原型版式：左栏宽度", () => {
+  it("可拖拽/键盘调整，双击复位，折叠后保留", async () => {
+    await renderWorkbench();
+    const workbench = screen.getByTestId("workbench");
+    const resizer = screen.getByRole("separator", { name: "调整侧栏宽度" });
+    expect(resizer.getAttribute("aria-valuenow")).toBe("280");
+    expect(workbench.style.getPropertyValue("--side-width")).toBe("280px");
+
+    // 键盘微调（每次 16px）。
+    fireEvent.keyDown(resizer, { key: "ArrowRight" });
+    expect(resizer.getAttribute("aria-valuenow")).toBe("296");
+    expect(workbench.style.getPropertyValue("--side-width")).toBe("296px");
+
+    // 指针拖拽（位移 +80px）。
+    fireEvent.pointerDown(resizer, { pointerId: 7, clientX: 100, button: 0 });
+    fireEvent.pointerMove(resizer, { pointerId: 7, clientX: 180 });
+    fireEvent.pointerUp(resizer, { pointerId: 7 });
+    expect(resizer.getAttribute("aria-valuenow")).toBe("376");
+    expect(workbench.style.getPropertyValue("--side-width")).toBe("376px");
+
+    // 双击复位默认宽度。
+    fireEvent.doubleClick(resizer);
+    expect(resizer.getAttribute("aria-valuenow")).toBe("280");
+
+    // 超上限夹到 480px。
+    fireEvent.pointerDown(resizer, { pointerId: 8, clientX: 100, button: 0 });
+    fireEvent.pointerMove(resizer, { pointerId: 8, clientX: 1_000 });
+    fireEvent.pointerUp(resizer, { pointerId: 8 });
+    expect(resizer.getAttribute("aria-valuenow")).toBe("480");
+
+    // 折叠隐藏手柄（保留 DOM 以同步动画）；重新展开后保留宽度。
+    fireEvent.click(screen.getByTestId("side-collapse"));
+    const hiddenResizer = workbench.querySelector<HTMLElement>(".side-resizer");
+    expect(hiddenResizer).not.toBeNull();
+    expect(hiddenResizer?.getAttribute("aria-hidden")).toBe("true");
+    expect(hiddenResizer?.getAttribute("tabindex")).toBe("-1");
+    fireEvent.click(screen.getByTestId("side-reopen"));
+    const reopened = screen.getByRole("separator", { name: "调整侧栏宽度" });
+    expect(reopened.getAttribute("aria-hidden")).toBe("false");
+    expect(reopened.getAttribute("tabindex")).toBe("0");
+    expect(reopened.getAttribute("aria-valuenow")).toBe("480");
   });
 });

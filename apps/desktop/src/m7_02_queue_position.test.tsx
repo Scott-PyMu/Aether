@@ -225,11 +225,11 @@ describe("M7-02 自动路由（ADR-022 §2.1#1/#4）", () => {
     );
     await screen.findAllByTestId("runtime-option");
 
-    // 默认关闭；开启后 create 不带 runtime_id（后端自动路由）。
-    const toggle = screen.getByTestId("runtime-auto-route");
-    expect(toggle.getAttribute("data-auto")).toBe("false");
-    fireEvent.click(toggle);
-    expect(screen.getByTestId("runtime-auto-route").getAttribute("data-auto")).toBe("true");
+    // 新建会话配置面板：自动路由 → create 不带 runtime_id（后端自动路由）。
+    fireEvent.click(screen.getByTestId("new-session-open"));
+    const runtimeSelect = screen.getByTestId("session-runtime-select") as HTMLSelectElement;
+    expect(runtimeSelect.value).not.toBe("__auto__");
+    fireEvent.change(runtimeSelect, { target: { value: "__auto__" } });
     await selectProvider();
     fireEvent.click(screen.getByTestId("session-create-submit"));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
@@ -238,9 +238,8 @@ describe("M7-02 自动路由（ADR-022 §2.1#1/#4）", () => {
     expect(autoInput.title).toBeTruthy();
 
     // 手动点选运行时 → 自动路由退出（手动优先），create 带 runtime_id。
-    expect(screen.getByTestId("runtime-auto-route").getAttribute("data-auto")).toBe("true");
-    fireEvent.click(screen.getAllByTestId("runtime-option")[1]!);
-    expect(screen.getByTestId("runtime-auto-route").getAttribute("data-auto")).toBe("false");
+    fireEvent.click(screen.getByTestId("new-session-open"));
+    fireEvent.change(runtimeSelect, { target: { value: "codex" } });
     await selectProvider();
     fireEvent.click(screen.getByTestId("session-create-submit"));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(2));

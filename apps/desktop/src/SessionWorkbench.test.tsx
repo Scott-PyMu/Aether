@@ -9,8 +9,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EventStore } from "./eventStore";
+import { fetchHealth } from "./health";
 import { publishHealthState, resetHealthBusForTests } from "./healthBus";
 import { SessionWorkbench } from "./SessionWorkbench";
+
+vi.mock("./health", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./health")>();
+  return { ...actual, fetchHealth: vi.fn() };
+});
+
+const fetchHealthMock = vi.mocked(fetchHealth);
 import { subagentIpc } from "./subagents";
 import type {
   MessagesPageResult,
@@ -153,6 +161,7 @@ function newStore(): EventStore {
 afterEach(() => {
   cleanup();
   resetHealthBusForTests();
+  fetchHealthMock.mockReset();
   for (const store of stores.splice(0)) {
     store.dispose();
   }
@@ -208,9 +217,6 @@ describe("SessionWorkbench（M3-02）", () => {
     render(<SessionWorkbench store={newStore()} ipc={ipc} />);
     await screen.findAllByTestId("runtime-option");
 
-    fireEvent.change(screen.getByTestId("session-title-input"), {
-      target: { value: "覆盖模型会话" },
-    });
     fireEvent.change(screen.getByTestId("session-model-input"), {
       target: { value: "deepseek-v4-pro" },
     });
@@ -219,12 +225,15 @@ describe("SessionWorkbench（M3-02）", () => {
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
     expect(createSession).toHaveBeenCalledWith({
       runtime_id: "mock",
-      title: "覆盖模型会话",
+      title: expect.any(String),
       model: "deepseek-v4-pro",
       // M3-10/ADR-010：会话级思考深度随 `session_create` 透传（本次未调整 → 缺省 2）。
       thinking_depth: 2,
       // M6-01/ADR-014 附录 C-2：会话级权限模式随 `session_create` 透传（缺省 workspace_write）。
       permission_mode: "workspace_write",
+      // 已手填标题：不请求自动标题。
+      // 新建会话标题始终由核心在首条用户消息后生成。
+      auto_title: true,
     });
     const item = await screen.findByTestId("session-item");
     expect(item.getAttribute("data-active")).toBe("true");
@@ -234,6 +243,165 @@ describe("SessionWorkbench（M3-02）", () => {
     // T1 埋点：创建耗时锚点已记录（数值由 M4-04 基准读取）。
     const latency = await screen.findByTestId("create-latency-ms");
     expect(latency.getAttribute("data-ms")).toMatch(/^\d+$/);
+  });
+
+  it("新建会话无标题输入 → session_create 始终携带 auto_title=true（首条消息后由核心生成标题）", async () => {
+    const createSession = vi.fn(async (input) =>
+      sessionSummary("idle", {
+        runtime_id: input.runtime_id,
+        title: input.title,
+      }),
+    );
+    const ipc = fakeIpc({
+      listRuntimes: async () => [runtime({ status: "ready" })],
+      listSessions: async () => [],
+      createSession,
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+    await screen.findAllByTestId("runtime-option");
+
+    fireEvent.click(screen.getByTestId("session-create-submit"));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    const input = createSession.mock.calls[0]?.[0] as {
+      title?: string;
+      auto_title?: boolean;
+    };
+    expect(input.auto_title).toBe(true);
+    // 占位标题仍为非空，满足后端既有标题校验；首条消息后会被自动标题覆盖。
+    expect(input.title).toBeTruthy();
+  });
+
+  it("新建会话面板打开后 Agent/模型/思考深度均可编辑并用于创建", async () => {
+    const createSession = vi.fn(async (input) =>
+      sessionSummary("idle", {
+        runtime_id: input.runtime_id,
+        title: input.title,
+        model: input.model ?? null,
+        thinking_depth: input.thinking_depth ?? 2,
+      }),
+    );
+    const ipc = fakeIpc({
+      listRuntimes: async () => [
+        runtime({
+          id: "mock",
+          name: "Mock",
+          status: "ready",
+          capabilities: ["session.create", "session.send", "thinking_depth"],
+        }),
+      ],
+      listSessions: async () => [
+        sessionSummary("idle", { runtime_id: "mock", model: "old-model" }),
+      ],
+      createSession,
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+    await screen.findByTestId("session-item");
+
+    fireEvent.click(screen.getByTestId("new-session-open"));
+    const form = await screen.findByTestId("session-create-form");
+    await waitFor(() => expect(form.getAttribute("data-open")).toBe("true"));
+
+    const runtimeSelect = screen.getByTestId("session-runtime-select") as HTMLSelectElement;
+    const modelInput = screen.getByTestId("session-model-input") as HTMLInputElement;
+    const depthSelect = screen.getByTestId("session-thinking-depth") as HTMLSelectElement;
+    expect(runtimeSelect.disabled).toBe(false);
+    expect(modelInput.disabled).toBe(false);
+    expect(depthSelect.disabled).toBe(false);
+    // 面板打开期间输入区的 Agent/模型也切换到新建草稿，可编辑。
+    expect(
+      (screen.getByTestId("model-selector-toggle") as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(
+      (screen.getByTestId("runtime-auto-route") as HTMLButtonElement).disabled,
+    ).toBe(false);
+
+    fireEvent.change(runtimeSelect, { target: { value: "mock" } });
+    fireEvent.change(modelInput, { target: { value: "new-model" } });
+    fireEvent.change(depthSelect, { target: { value: "4" } });
+    fireEvent.click(screen.getByTestId("session-create-submit"));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runtime_id: "mock",
+        model: "new-model",
+        thinking_depth: 4,
+      }),
+    );
+  });
+
+  it("Agent/模型/推理强度按会话独立展示与回显", async () => {
+    const SESSION_A = "01J8ZQ5R0N7W9Y8X6V4T2S0K2A";
+    const SESSION_B = "01J8ZQ5R0N7W9Y8X6V4T2S0K2B";
+    const ipc = fakeIpc({
+      listRuntimes: async () => [
+        runtime({
+          id: "mock",
+          name: "Mock",
+          status: "ready",
+          capabilities: ["session.create", "session.send", "thinking_depth"],
+        }),
+        runtime({
+          id: "codex",
+          name: "Codex",
+          status: "ready",
+          capabilities: ["session.create", "session.send", "thinking_depth"],
+        }),
+      ],
+      listSessions: async () => [
+        sessionSummary("idle", {
+          id: SESSION_A,
+          title: "会话 A",
+          runtime_id: "mock",
+          provider_id: "01J8ZQ5R0N7W9Y8X6V4T2S0P0A",
+          model: "model-a",
+          thinking_depth: 1,
+        }),
+        sessionSummary("idle", {
+          id: SESSION_B,
+          title: "会话 B",
+          runtime_id: "codex",
+          provider_id: "01J8ZQ5R0N7W9Y8X6V4T2S0P0B",
+          model: "model-b",
+          thinking_depth: 4,
+        }),
+      ],
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+
+    const open = async (id: string) => {
+      const item = (await screen.findAllByTestId("session-item")).find(
+        (candidate) => candidate.getAttribute("data-session-id") === id,
+      );
+      expect(item, `会话 ${id} 未渲染`).toBeTruthy();
+      fireEvent.click(item as HTMLElement);
+    };
+
+    await open(SESSION_A);
+    await waitFor(() => {
+      expect(screen.getByTestId("thinking-toggle").getAttribute("data-value")).toBe("1");
+    });
+    expect(screen.getByTestId("agent-picker-toggle").textContent).toContain("Mock");
+    expect(screen.getByTestId("model-selector").getAttribute("data-value")).toBe("model-a");
+
+    await open(SESSION_B);
+    await waitFor(() => {
+      expect(screen.getByTestId("thinking-toggle").getAttribute("data-value")).toBe("4");
+    });
+    expect(screen.getByTestId("agent-picker-toggle").textContent).toContain("Codex");
+    expect(screen.getByTestId("model-selector").getAttribute("data-value")).toBe("model-b");
+
+    // 会话 B 调整推理强度 0 → 切回 A 仍为 1，再切 B 保持 0（不串会话）。
+    fireEvent.click(screen.getByTestId("thinking-toggle"));
+    const slider = await screen.findByTestId("thinking-slider");
+    fireEvent.change(slider, { target: { value: "0" } });
+    await open(SESSION_A);
+    await waitFor(() => {
+      expect(screen.getByTestId("thinking-toggle").getAttribute("data-value")).toBe("1");
+    });
+    await open(SESSION_B);
+    await waitFor(() => {
+      expect(screen.getByTestId("thinking-toggle").getAttribute("data-value")).toBe("0");
+    });
   });
 
   it("DoD1：创建 → 发送 → 流式渲染 → 中断 → 状态正确", async () => {
@@ -372,7 +540,7 @@ describe("SessionWorkbench（M3-02）", () => {
   it("IPC 失败展示结构化错误（不崩溃）", async () => {
     const ipc = fakeIpc({
       listRuntimes: async () => {
-        throw { code: "core_not_ready", message: "监督器未接线" };
+        throw { code: "internal", message: "监督器未接线" };
       },
     });
     render(<SessionWorkbench store={newStore()} ipc={ipc} />);
@@ -413,6 +581,47 @@ describe("SessionWorkbench（M3-02）", () => {
     });
     await waitFor(() => expect(listSessions).toHaveBeenCalledTimes(2));
     expect(messagesPage.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("M9-09：发送遇 core_not_ready → 等待核心 ready 后同 client_msg_id 自动重试", async () => {
+    // 首发生命周期窗口：daemon 预热中；健康查询成功后重试发送。
+    fetchHealthMock.mockResolvedValue({
+      storage_state: "normal",
+      ts: 1,
+    } as Awaited<ReturnType<typeof fetchHealth>>);
+    const sendMessage = vi
+      .fn()
+      .mockRejectedValueOnce({
+        code: "core_not_ready",
+        message: "核心后端未就绪：启动序列尚未完成（存储/管线注入前）",
+      })
+      .mockResolvedValueOnce({
+        session_id: SESSION,
+        message_id: "01J8ZQ5R0N7W9Y8X6V4T2S0K1M",
+        run_id: RUN_1,
+        queued: false,
+        duplicate: false,
+      });
+    const ipc = fakeIpc({
+      listRuntimes: async () => [runtime({ status: "ready" })],
+      listSessions: async () => [sessionSummary("idle")],
+      sendMessage,
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+    fireEvent.click(await screen.findByTestId("session-item"));
+    fireEvent.change(screen.getByTestId("composer-input"), {
+      target: { value: "启动窗口发送" },
+    });
+    fireEvent.click(screen.getByTestId("composer-send"));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2), { timeout: 5000 });
+    const first = sendMessage.mock.calls[0]?.[0] as { client_msg_id: string };
+    const second = sendMessage.mock.calls[1]?.[0] as { client_msg_id: string };
+    expect(second.client_msg_id).toBe(first.client_msg_id);
+    await waitFor(() =>
+      expect((screen.getByTestId("composer-input") as HTMLTextAreaElement).value).toBe(""),
+    );
+    expect(screen.queryByTestId("workbench-error")).toBeNull();
   });
 
   it("M10-02:点击子会话节点将其加入父树并打开标签", async () => {

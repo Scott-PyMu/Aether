@@ -1,12 +1,11 @@
 /**
  * 事件通道状态指示（M3-01 / D7）：`aether://event` 监听注册状态。
  *
- * `listening` = 已注册监听（可接收核心广播）；`unavailable` = 非 Tauri 环境或
- * 注册失败（仅本地开发/E2E 快速失败，不影响其余 UI）。
+ * 监听注册由 App 统一持有一个实例（`useAetherEventBridge`），本组件只负责展示：
+ * - 工作台侧栏仅在异常/连接中时提示（已连接不占用界面；UI-UX §7.2）；
+ * - 诊断页通过 `showConnected` 展示完整状态。
  */
-import { appEventStore } from "./aetherStore";
-import { useAetherEventBridge } from "./eventBridge";
-import type { EventStore } from "./eventStore";
+import type { EventBridgeStatus } from "./eventBridge";
 import { t, tKeyOrRaw } from "./i18n";
 
 const STATUS_TEXT: Record<string, string> = {
@@ -16,13 +15,18 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 export function EventBridgeIndicator({
-  store = appEventStore,
+  status,
+  showConnected = false,
 }: {
-  store?: EventStore;
+  status: EventBridgeStatus;
+  /** 诊断页展示「已连接」；工作台侧栏缺省隐藏正常态。 */
+  showConnected?: boolean;
 }) {
-  const status = useAetherEventBridge(store);
+  if (!showConnected && status === "listening") {
+    return null;
+  }
   return (
-    <p className="event-bridge" data-testid="event-bridge-status">
+    <p className="event-bridge" data-testid="event-bridge-status" data-status={status}>
       {t("app.event.event_channel")}{tKeyOrRaw(STATUS_TEXT[status] ?? status)}
     </p>
   );

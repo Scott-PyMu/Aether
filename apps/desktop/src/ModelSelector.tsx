@@ -14,8 +14,6 @@ import {
   deriveModelGroups,
   ensureSelectedModelValid,
   findModelProvider,
-  providerAbbr,
-  providerColor,
   providersIpc as productionProvidersIpc,
   type ModelGroup,
   type ProviderEntry,
@@ -38,6 +36,25 @@ export interface ModelSelectorProps {
   /** 激活会话的会话级模型（只读展示；不提供修改入口）。 */
   sessionModel?: string | null;
   disabled?: boolean;
+  /** DSH 口径：推理等级（思考深度）并入模型菜单。 */
+  thinkingDepth?: number;
+  onThinkingDepthChange?: (value: number) => void;
+  thinkingSupported?: boolean;
+}
+
+/** DSH 推理等级（Off / Low / High / Max）→ Aether thinking_depth。 */
+const EFFORT_OPTIONS: ReadonlyArray<{ label: string; depth: number }> = [
+  { label: "Off", depth: 0 },
+  { label: "Low", depth: 1 },
+  { label: "High", depth: 2 },
+  { label: "Max", depth: 4 },
+];
+
+function effortLabelForDepth(depth: number | undefined): string {
+  if (depth === 0) return "Off";
+  if (depth === 1) return "Low";
+  if (depth === 4) return "Max";
+  return "High";
 }
 
 export function ModelSelector({
@@ -48,9 +65,14 @@ export function ModelSelector({
   providerValue = null,
   sessionModel = null,
   disabled = false,
+  thinkingDepth,
+  onThinkingDepthChange,
+  thinkingSupported = false,
 }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
+  const [pane, setPane] = useState<"root" | "model" | "effort">("root");
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +86,8 @@ export function ModelSelector({
       setProviders([]);
       setError(describeIpcError(failure));
       return [];
+    } finally {
+      setLoaded(true);
     }
   }, [ipc]);
 
@@ -76,7 +100,7 @@ export function ModelSelector({
   // 选中失效回退（UI-UX §2.4 M3-11 前置登记：已选择但已失效 → 首个可用模型；
   // 此前未选择 → 保持空选择，不自动为新建会话预选模型）。
   useEffect(() => {
-    if (value === null) {
+    if (disabled || !loaded || value === null) {
       return;
     }
     const selection = findModelProvider(providers, value);
@@ -110,12 +134,13 @@ export function ModelSelector({
     } else {
       onProviderChange?.(next.providerId);
     }
-  }, [groups, onChange, onProviderChange, providers, value]);
+  }, [disabled, groups, loaded, onChange, onProviderChange, providers, value]);
 
   const toggle = useCallback(async () => {
     const next = !open;
     setOpen(next);
     if (next) {
+      setPane("root");
       setSearch("");
       await refresh();
     }
@@ -131,8 +156,9 @@ export function ModelSelector({
         : findModelProvider(providers, value))
     : null;
   const selectedModel = selectedProvider?.models.find((model) => model.model_id === value);
+  // 输入区仅展示模型（DSH 口径：供应商由模型选择隐式确定，不占对话区文案）。
   const label = selectedModel
-    ? `${selectedProvider?.name ?? ""} · ${selectedModel.display_name}`
+    ? selectedModel.display_name
     : value !== null
       ? value
       : t("provider.models.select_model");
@@ -150,6 +176,10 @@ export function ModelSelector({
       ),
     }))
     .filter((group) => group.models.length > 0);
+  /** 扁平模型列表：不渲染供应商分组标题，只显示模型。 */
+  const flatModels = filtered.flatMap((group) =>
+    group.models.map((model) => ({ model, providerId: group.id })),
+  );
 
   return (
     <div className="model-selector picker" data-testid="model-selector" data-value={value ?? ""}>
@@ -166,15 +196,12 @@ export function ModelSelector({
         }
         onClick={() => void toggle()}
       >
-        {selectedProvider ? (
-          <span
-            className="model-selector-icon picker-mi"
-            style={{ background: providerColor(selectedProvider.type) }}
-          >
-            {providerAbbr(selectedProvider)}
+        <span className="model-selector-label">{label}</span>
+        {value !== null && thinkingSupported ? (
+          <span className="model-selector-effort" data-testid="model-selector-effort">
+            {effortLabelForDepth(thinkingDepth)}
           </span>
         ) : null}
-        <span className="model-selector-label">{label}</span>
         <span className="ar">▾</span>
       </button>
 
@@ -183,45 +210,99 @@ export function ModelSelector({
           className="model-selector-list dropdown model-dd"
           data-testid="model-selector-list"
         >
-          <div className="model-search">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="M21 21l-4.35-4.35" />
-            </svg>
-            <input
-              type="search"
-              className="model-selector-search"
-              data-testid="model-selector-search"
-              placeholder={t("provider.models.search_models")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+          <div className="model-menu-root" hidden={pane !== "root"}>
+            <button
+              type="button"
+              className="model-menu-row"
+              data-testid="model-menu-model"
+              onClick={() => setPane("model")}
+            >
+              <span className="model-menu-label">{t("provider.models.model")}</span>
+              <span className="model-menu-value">
+                {selectedModel?.display_name ?? value ?? t("provider.models.select_model")}
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6 3.5L10.5 8 6 12.5" />
+                </svg>
+              </span>
+            </button>
+            {thinkingSupported && onThinkingDepthChange ? (
+              <button
+                type="button"
+                className="model-menu-row"
+                data-testid="model-menu-effort"
+                onClick={() => setPane("effort")}
+              >
+                <span className="model-menu-label">
+                  {t("provider.models.reasoning_level")}
+                </span>
+                <span className="model-menu-value">
+                  {effortLabelForDepth(thinkingDepth)}
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M6 3.5L10.5 8 6 12.5" />
+                  </svg>
+                </span>
+              </button>
+            ) : null}
+            <div
+              className="model-menu-row model-menu-team"
+              title={t("provider.models.agent_team_unavailable")}
+            >
+              <span className="model-menu-label">
+                {t("provider.models.enable_agent_team")}
+                <svg viewBox="0 0 16 16" aria-hidden="true" className="model-menu-info">
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M8 7.2v3.2M8 5.2v.1" />
+                </svg>
+              </span>
+              <span className="model-menu-switch" aria-hidden="true" />
+            </div>
           </div>
-          <div className="model-list">
-          {error ? <p className="model-selector-error">{error}</p> : null}
-          {filtered.length === 0 ? (
-            <p className="model-selector-empty model-empty" data-testid="model-selector-empty">
-              {keyword.length > 0
-                ? t("provider.models.no_matching_models")
-                : t("provider.models.no_available_models_enable_providers")}
-            </p>
-          ) : (
-            filtered.map((group) => (
-              <div key={group.id} className="model-selector-group">
-                <div className="model-selector-group-label model-group-label">
-                  <span
-                    className="model-selector-icon gmi"
-                    style={{ background: providerColor(groupProviderType(group, providers)) }}
-                  >
-                    {group.name.trim().charAt(0).toUpperCase()}
-                  </span>
-                  <span>{group.name}</span>
-                </div>
-                {group.models.map((model) => {
+
+          <div className="model-menu-pane" hidden={pane !== "model"}>
+            <div className="model-menu-head">
+              <button
+                type="button"
+                className="model-menu-back"
+                aria-label={t("provider.models.model")}
+                onClick={() => setPane("root")}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M10 3.5L5.5 8 10 12.5" />
+                </svg>
+              </button>
+              <span>{t("provider.models.model")}</span>
+            </div>
+            <div className="model-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.35-4.35" />
+              </svg>
+              <input
+                type="search"
+                className="model-selector-search"
+                data-testid="model-selector-search"
+                placeholder={t("provider.models.search_models")}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+            <div className="model-list">
+              {error ? <p className="model-selector-error">{error}</p> : null}
+              {flatModels.length === 0 ? (
+                <p
+                  className="model-selector-empty model-empty"
+                  data-testid="model-selector-empty"
+                >
+                  {keyword.length > 0
+                    ? t("provider.models.no_matching_models")
+                    : t("provider.models.no_available_models_enable_providers")}
+                </p>
+              ) : (
+                flatModels.map(({ model, providerId }) => {
                   const selected = model.model_id === value;
                   return (
                     <button
-                      key={model.id}
+                      key={`${providerId}:${model.id}`}
                       type="button"
                       className={
                         selected
@@ -229,12 +310,12 @@ export function ModelSelector({
                           : "model-selector-item model-item"
                       }
                       data-testid="model-selector-item"
-                      data-provider-id={group.id}
+                      data-provider-id={providerId}
                       data-model-id={model.model_id}
                       data-enabled={String(model.enabled)}
                       onClick={() => {
                         onChange(model.model_id);
-                        onProviderChange?.(group.id);
+                        onProviderChange?.(providerId);
                         setOpen(false);
                       }}
                     >
@@ -247,17 +328,56 @@ export function ModelSelector({
                       ) : null}
                     </button>
                   );
-                })}
-              </div>
-            ))
-          )}
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="model-menu-pane" hidden={pane !== "effort"}>
+            <div className="model-menu-head">
+              <button
+                type="button"
+                className="model-menu-back"
+                aria-label={t("provider.models.reasoning_level")}
+                onClick={() => setPane("root")}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M10 3.5L5.5 8 10 12.5" />
+                </svg>
+              </button>
+              <span>{t("provider.models.reasoning_level")}</span>
+            </div>
+            <div className="model-effort-list" role="radiogroup">
+              {EFFORT_OPTIONS.map((option) => {
+                const selected =
+                  effortLabelForDepth(thinkingDepth) === option.label;
+                return (
+                  <button
+                    key={option.label}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={
+                      selected
+                        ? "model-effort-item on"
+                        : "model-effort-item"
+                    }
+                    data-testid="model-effort-option"
+                    data-depth={option.depth}
+                    onClick={() => {
+                      onThinkingDepthChange?.(option.depth);
+                      setOpen(false);
+                    }}
+                  >
+                    <span>{option.label}</span>
+                    {selected ? <span className="model-effort-check">✓</span> : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       ) : null}
     </div>
   );
-}
-
-function groupProviderType(group: ModelGroup, providers: ProviderEntry[]) {
-  return providers.find((provider) => provider.id === group.id)?.type ?? "custom";
 }

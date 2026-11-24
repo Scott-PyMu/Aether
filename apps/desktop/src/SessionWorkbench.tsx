@@ -12,7 +12,7 @@
  * `@aether/protocol` typed client）与 `permissionIpc`（权限/运行时控制命令面，默认
  * typed client）——E2E/单测注入替身即可覆盖完整交互路径。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type ReactNode } from "react";
 
 import { appEventStore } from "./aetherStore";
 import { archiveIpc as productionArchiveIpc, type ArchiveIpc } from "./archive";
@@ -38,8 +38,8 @@ import {
 } from "./eventBridge";
 import type { EventStore } from "./eventStore";
 import { FilePanel } from "./FilePanel";
-import { STORAGE_L2_THRESHOLD } from "./health";
-import { useStorageHealth } from "./healthBus";
+import { fetchHealth, STORAGE_L2_THRESHOLD } from "./health";
+import { publishHealthState, useStorageHealth } from "./healthBus";
 import { HistoryOverflowNotice } from "./HistoryOverflowNotice";
 import {
   activateTab,
@@ -94,6 +94,7 @@ import {
   type SessionIpc,
   type SessionReference,
   type SessionSearchHit,
+  type SessionSendResult,
   type SessionSummary,
   type SessionWarning,
 } from "./session";
@@ -107,23 +108,43 @@ import {
   UI_PROVIDER_SELECTION_KEY,
   type SettingsIpc,
 } from "./settings";
+import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from "./sidebarWidth";
 import { SplitPane } from "./SplitPane";
 import { TopBar } from "./TopBar";
 import { generateUlid } from "./ulid";
 import { useSessionEvents } from "./useSessionEvents";
+import { useSidebarResize } from "./useSidebarResize";
 import { VirtualList } from "./VirtualList";
 import { WorkbenchTabs } from "./WorkbenchTabs";
-import { workspacesIpc as productionWorkspacesIpc, type WorkspacesIpc } from "./workspace";
-import { WorkspaceTree } from "./WorkspaceTree";
-import { formatTime, t } from "./i18n";
+import { workspacesIpc as productionWorkspacesIpc, type WorkspaceSummary, type WorkspacesIpc } from "./workspace";
+import { WorkspaceTree, DEFAULT_WORKSPACE_LABEL } from "./WorkspaceTree";
+import { t } from "./i18n";
 
 /** 历史消息加载条数（`messages_page` 最近一页；与 EventStore 重载默认一致）。 */
 export const DEFAULT_HISTORY_LIMIT = 500;
-/** 虚拟列表行高 / 视口（像素；消息气泡按内容高度渲染在行内）。 */
+/** 虚拟列表行高估计值 / 无布局环境视口回落（真实布局中按内容实测高度与容器视口）。 */
 export const STREAM_ITEM_HEIGHT = 96;
 export const STREAM_VIEWPORT_HEIGHT = 480;
 /** 空会话占位 id（未选会话时 hook 仍需一个稳定键）。 */
 const NO_SESSION = "__none__";
+
+/** DSH 会话归档的本地持久化键（仅 UI 隐藏，不删除核心数据）。 */
+const ARCHIVED_SESSIONS_STORAGE_KEY = "aether.ui.archived_sessions";
+
+function loadArchivedSessionIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(ARCHIVED_SESSIONS_STORAGE_KEY);
+    if (raw === null) {
+      return [];
+    }
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 /** 思考深度档位 tick 顺序（关闭/低/高/极高/最高；ADR-010）。 */
 const THINKING_DEPTH_TICKS = [
@@ -133,6 +154,39 @@ const THINKING_DEPTH_TICKS = [
   3,
   THINKING_DEPTH_MAX,
 ];
+
+/** 按会话推理强度覆盖的本地持久化键（UI 进程；不写核心库）。 */
+const SESSION_THINKING_STORAGE_KEY = "aether.sessionThinkingDepth";
+
+function loadSessionThinkingDepths(): Record<string, number> {
+  if (typeof window === "undefined") {
+    return {};
+  }
+  try {
+    const raw = window.localStorage.getItem(SESSION_THINKING_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, number> = {};
+    for (const [sessionId, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= THINKING_DEPTH_MIN &&
+        value <= THINKING_DEPTH_MAX
+      ) {
+        result[sessionId] = value;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
 
 /** 运行时选择器配色（与原型 agent picker 一致）。 */
 const RUNTIME_ACCENTS: Record<string, string> = {
@@ -168,12 +222,49 @@ function thinkingWarningOf(warnings?: SessionWarning[]): string | null {
   return warning?.message ?? null;
 }
 
+/** 启动过渡窗口的发送重试预算（daemon 预热典型 <10s；超过则按失败呈现）。 */
+const CORE_READY_TIMEOUT_MS = 15_000;
+const CORE_READY_POLL_MS = 400;
+
+/**
+ * 等待 daemon 完成启动序列（`health` 成功即视为可发命令）。
+ *
+ * 发送路径在 `core_not_ready` 时调用：期间复用同一 `client_msg_id` 重试一次，
+ * 由核心幂等去重保证不会产生重复消息。
+ */
+async function waitForCoreReady(
+  timeoutMs = CORE_READY_TIMEOUT_MS,
+  intervalMs = CORE_READY_POLL_MS,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const report = await fetchHealth();
+      // 立即解除 `coreNotReady`（writesBlocked），无需等下一轮 5s 健康轮询。
+      publishHealthState({
+        status: report.storage_state === "persist_degraded" ? "degraded" : "normal",
+        report,
+        error: null,
+        errorCode: null,
+      });
+      return true;
+    } catch {
+      // 启动窗口/重启窗口：继续等待；超时由调用方按原错误呈现。
+    }
+    if (Date.now() >= deadline) {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
+
 export interface SessionWorkbenchProps {
   store?: EventStore;
   ipc?: SessionIpc;
   permissionIpc?: PermissionIpc;
   historyLimit?: number;
   streamItemHeight?: number;
+  /** 固定消息视口高度；缺省 = 撑满工作台（真实布局中实测并自动跟随底部）。 */
   streamHeight?: number;
   /** M3-05：打开 S-07 诊断导出页（用户菜单入口）。 */
   onOpenDiagnostics?: () => void;
@@ -274,7 +365,7 @@ export function SessionWorkbench({
   permissionIpc = productionPermissionIpc,
   historyLimit = DEFAULT_HISTORY_LIMIT,
   streamItemHeight = STREAM_ITEM_HEIGHT,
-  streamHeight = STREAM_VIEWPORT_HEIGHT,
+  streamHeight,
   onOpenDiagnostics,
   artifactsIpc: artifactsIpcProp = productionArtifactsIpc,
   providersIpc: providersIpcProp = productionProvidersIpc,
@@ -299,6 +390,44 @@ export function SessionWorkbench({
 }: SessionWorkbenchProps) {
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  /** DSH 归档：默认从工作区树隐藏；仅本地 UI 状态，不删除核心会话/消息。 */
+  const [archivedSessionIds, setArchivedSessionIds] = useState<string[]>(
+    loadArchivedSessionIds,
+  );
+  const archivedSessionIdSet = useMemo(
+    () => new Set(archivedSessionIds),
+    [archivedSessionIds],
+  );
+  /** 本次运行内新建、尚未发送首条消息的会话（DSH 新会话首屏）。 */
+  const [draftSessionIds, setDraftSessionIds] = useState<string[]>([]);
+
+  const markDraftSession = useCallback((sessionId: string) => {
+    setDraftSessionIds((previous) =>
+      previous.includes(sessionId) ? previous : [...previous, sessionId],
+    );
+  }, []);
+
+  const clearDraftSession = useCallback((sessionId: string | null) => {
+    if (!sessionId) {
+      return;
+    }
+    setDraftSessionIds((previous) =>
+      previous.includes(sessionId)
+        ? previous.filter((id) => id !== sessionId)
+        : previous,
+    );
+  }, []);
+  const persistArchivedSessionIds = useCallback((next: string[]) => {
+    setArchivedSessionIds(next);
+    try {
+      window.localStorage.setItem(
+        ARCHIVED_SESSIONS_STORAGE_KEY,
+        JSON.stringify(next),
+      );
+    } catch {
+      // 本地存储不可用：仅保留内存态（不阻断会话操作）。
+    }
+  }, []);
   /**
    * M7-07/ADR-025：会话检索（Ctrl+K 聚焦；标题 + 正文 FTS）。
    * `searchHits === null` = 未检索（显示常规分组列表）；空数组 = 无命中。
@@ -327,6 +456,9 @@ export function SessionWorkbench({
   /** 布局是否为「显式」（持久化存在或用户已操作）——决定是否自动打开首个会话。 */
   const layoutExplicit = useRef(false);
   const activeSessionId = layout.active;
+  /** 消息基线请求守卫：会话切换后丢弃上一条会话的迟到响应。 */
+  const activeSessionIdRef = useRef(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
   // M10-05/ADR-035：加载当前会话附件索引（attachment_id → sha256），供历史消息缩略图。
   useEffect(() => {
     let cancelled = false;
@@ -374,7 +506,6 @@ export function SessionWorkbench({
   /** ADR-028 v0.9：旧会话补选草稿（仅 provider 为空时允许 provider 切换）。 */
   const [reselectProviderId, setReselectProviderId] = useState<string | null>(null);
   const [reselectModelId, setReselectModelId] = useState<string | null>(null);
-  const [titleDraft, setTitleDraft] = useState("");
   /**
    * M7-09/ADR-026：Agent 预设清单（新建会话入口可选；读取失败静默降级为空清单——
    * 预设为可选能力，不阻断工作台）。
@@ -425,22 +556,43 @@ export function SessionWorkbench({
   const [createLatencyMs, setCreateLatencyMs] = useState<number | null>(null);
   /** M3-06：重放进行中的 run（按钮去抖）。 */
   const [retryingRunId, setRetryingRunId] = useState<string | null>(null);
-  /** M3-03：右栏（运行时/权限）抽屉开关（<1280px 断点；≥1280 常驻）。 */
-  const [rightOpen, setRightOpen] = useState(true);
+  /** 右栏默认折叠（启动不展开）；由顶栏按钮按需展开。 */
+  const [rightOpen, setRightOpen] = useState(false);
   /** 原型版式：Agent / Chat 双模式（Chat 为 P2 占位，仅切换展示）。 */
   const [mode, setMode] = useState<"agent" | "chat">("agent");
   /** 原型版式：左栏折叠 / 新建会话展开 / 用户菜单。 */
   const [sideCollapsed, setSideCollapsed] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
+  /** 原型版式：左栏宽度可拖拽调整（默认 280px，仅内存状态）。 */
+  const sidebarResize = useSidebarResize();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   /** 右栏分区：文件（原型默认）/ 改动（P1 占位）。 */
   const [rightTab, setRightTab] = useState<"files" | "changes">("files");
   /** 输入区 Agent 运行时选择器（原型 agent picker）。 */
   const [agentPickerOpen, setAgentPickerOpen] = useState(false);
+  /** DSH 新会话首屏：工作区选择（下拉）与切换中的忙碌态。 */
+  const [heroWorkspaces, setHeroWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [heroWorkspaceMenuOpen, setHeroWorkspaceMenuOpen] = useState(false);
+  const [heroWorkspaceBusy, setHeroWorkspaceBusy] = useState(false);
+  /** 新建会话配置面板（Agent/模型/推理强度；不要求标题）。 */
+  const [createOpen, setCreateOpen] = useState(false);
+  /** 新建会话目标工作区（工作区行新建入口预选；`null` = 缺省绑定/当前工作区）。 */
+  const [createWorkspaceId, setCreateWorkspaceId] = useState<string | null>(null);
+  /** DSH 首屏草稿：尚未创建后端会话的工作区上下文。 */
+  const [newSessionDraft, setNewSessionDraft] = useState<{
+    workspaceId: string | null;
+  } | null>(null);
+  /** 启动后是否已至少完成一次会话列表读取（空数据首启显示新会话首屏）。 */
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  /** 首屏草稿发送：创建会话成功后自动补发当前草稿。 */
+  const pendingDraftSend = useRef(false);
   /** M3-03：待审批计数（全局面板数据源 → 顶栏徽标）。 */
   const [pendingPermissionCount, setPendingPermissionCount] = useState(0);
-  /** M3-10：思考深度档位（0–4；随会话生效值回显）与弹层开关（原型输入区滑块）。 */
+  /** M3-10：思考深度档位（0–4；**新建会话草稿**；活动会话见 `sessionThinking`）。 */
   const [thinkingDepth, setThinkingDepth] = useState<number>(THINKING_DEPTH_DEFAULT);
+  /** 活动会话的按会话推理强度覆盖（`session.send.thinking_depth`；本地持久化）。 */
+  const [sessionThinking, setSessionThinking] = useState<Record<string, number>>(
+    loadSessionThinkingDepths,
+  );
   const [thinkingOpen, setThinkingOpen] = useState(false);
   /** M3-10：同步能力门非阻断提示（`thinking_depth_unsupported`；无则 `null`）。 */
   const [thinkingWarning, setThinkingWarning] = useState<string | null>(null);
@@ -462,7 +614,13 @@ export function SessionWorkbench({
   // M10-10/ADR-039 D-039-5：备份/恢复维护态下写入与新任务同样不可用，
   // 但不得显示为 persist_degraded（S-08）；维护态由 S-06 承接。
   const maintenance = storageHealth.report?.maintenance !== undefined;
-  const writesBlocked = degraded || maintenance;
+  /**
+   * M9-09 / ADR-007 过渡窗口：daemon `initialize` 返回 `warming` 时业务命令会回
+   * `core_not_ready`。在健康轮询确认 ready 前禁用写入入口，避免用户点发送/新建
+   * 后收到「核心后端未就绪」。健康成功即解除（`useHealthPolling` 清空 errorCode）。
+   */
+  const coreNotReady = storageHealth.errorCode === "core_not_ready";
+  const writesBlocked = degraded || maintenance || coreNotReady;
   // M3-06 `storage-backpressure-notice`（D8/ADR-004 临时背压，与 persist_degraded 区分）：
   // - scope=run：写队列 > L2（4096）→ 新 run 被拒，队列回落（≤1024）自动解除；
   // - scope=adapter：适配器 `degraded + status_reason=storage_backpressure` 隔离中，
@@ -479,14 +637,51 @@ export function SessionWorkbench({
       : null;
 
   const eventsState = useSessionEvents(store, activeSessionId ?? NO_SESSION);
+  /**
+   * 消息基线按当前会话过滤：切换会话的首帧不闪现上一条会话的历史消息
+   * （状态清理在 effect 中异步执行，投影层必须同步隔离）。
+   */
+  const currentMessages = useMemo(
+    () => messages.filter((message) => message.session_id === activeSessionId),
+    [messages, activeSessionId],
+  );
   const projection = useMemo(
-    () => projectSession(eventsState.events, messages),
-    [eventsState.events, messages],
+    () => projectSession(eventsState.events, currentMessages),
+    [eventsState.events, currentMessages],
   );
   const activeSession = useMemo(
     () => sessions.find((session) => session.id === activeSessionId) ?? null,
     [sessions, activeSessionId],
   );
+  /**
+   * DSH 新会话首屏：新建后尚未发送任何消息时展示居中 hero（品牌、工作区、
+   * 模式与输入框）；发送第一条消息后自动进入正式会话界面。
+   */
+  const isNewSessionHero =
+    newSessionDraft !== null ||
+    (activeSession !== null &&
+      projection.bubbles.length === 0 &&
+      (activeSession.title === t("session.new_session_2") ||
+        draftSessionIds.includes(activeSession.id))) ||
+    (sessionsLoaded && sessions.length === 0 && activeSession === null);
+  const heroWorkspaceId =
+    newSessionDraft !== null
+      ? newSessionDraft.workspaceId
+      : activeSession?.workspace_id ?? null;
+  const heroWorkspaceLabel = useMemo(() => {
+    if (!heroWorkspaceId) {
+      return DEFAULT_WORKSPACE_LABEL;
+    }
+    const known = heroWorkspaces.find(
+      (workspace) => workspace.workspace_id === heroWorkspaceId,
+    );
+    if (known) {
+      return known.name;
+    }
+    const root = activeSession?.workspace_root?.trim();
+    const base = root?.split(/[\\/]/).filter((part) => part.length > 0).pop();
+    return base ?? t("workspace.workspaces");
+  }, [activeSession, heroWorkspaceId, heroWorkspaces]);
   /** ADR-028 v0.9：活动会话的供应商/模型状态（只读、补选与优先级）。 */
   const activeRequiresProvider =
     activeSession?.provider_state !== undefined &&
@@ -530,6 +725,37 @@ export function SessionWorkbench({
       active = false;
     };
   }, [settingsIpcProp]);
+  // DSH 新会话首屏：工作区下拉数据（真实注册工作区；默认组单列）。
+  useEffect(() => {
+    if (!isNewSessionHero) {
+      setHeroWorkspaceMenuOpen(false);
+      return undefined;
+    }
+    let active = true;
+    void workspacesIpcProp
+      .list()
+      .then((result) => {
+        if (active) {
+          setHeroWorkspaces(result.workspaces);
+        }
+      })
+      .catch(() => {
+        // 读取失败时仅显示当前会话已有工作区（不阻断首屏）。
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeSessionId, isNewSessionHero, workspacesIpcProp]);
+
+  useEffect(() => {
+    if (!heroWorkspaceMenuOpen) {
+      return undefined;
+    }
+    const onDocumentClick = () => setHeroWorkspaceMenuOpen(false);
+    document.addEventListener("click", onDocumentClick);
+    return () => document.removeEventListener("click", onDocumentClick);
+  }, [heroWorkspaceMenuOpen]);
+
   // M7-09/ADR-026：预设清单（新建会话入口可选；失败静默降级——不阻断会话创建）。
   useEffect(() => {
     let active = true;
@@ -597,14 +823,47 @@ export function SessionWorkbench({
   );
   const createProviderMissing = createRequiresProvider && !selectedProviderId;
   const createModelMissing = createRequiresProvider && modelDraft.trim().length === 0;
-  const thinkingSupported = supportsThinkingDepth(selectedRuntimeInfo);
-  const thinkingPercent =
-    (thinkingDepth / THINKING_DEPTH_MAX) * 100;
   /** M7-03/ADR-017：当前会话运行时的 `pause_resume` 能力（置灰依据；ADR-017 附录 A-5）。 */
   const activeSessionRuntime = useMemo(
     () => runtimes.find((runtime) => runtime.id === activeSession?.runtime_id) ?? null,
     [runtimes, activeSession],
   );
+  /** 活动会话的生效推理强度：UI 覆盖优先，其次会话创建时的 `thinking_depth`。 */
+  const activeSessionDepth = activeSession?.thinking_depth ?? THINKING_DEPTH_DEFAULT;
+  const activeThinkingSupported = supportsThinkingDepth(activeSessionRuntime);
+  const createThinkingSupported =
+    autoRoute ||
+    selectedRuntimeInfo === null ||
+    selectedRuntimeInfo.status !== "ready" ||
+    supportsThinkingDepth(selectedRuntimeInfo);
+  /**
+   * 新建会话面板打开（或无活动会话）时，输入区 Agent/模型/推理强度作为**新建草稿**
+   * 可编辑；面板关闭且存在活动会话时，输入区只读展示该会话各自配置。
+   */
+  const draftPickers = createOpen || activeSessionId === null;
+  const effectiveThinkingDepth = draftPickers
+    ? thinkingDepth
+    : sessionThinking[activeSessionId] ?? activeSessionDepth;
+  // 输入区控件能力门：草稿模式看所选运行时；活动会话模式看该会话运行时。
+  const thinkingSupported = draftPickers ? createThinkingSupported : activeThinkingSupported;
+  const thinkingPercent = (effectiveThinkingDepth / THINKING_DEPTH_MAX) * 100;
+  // 输入区 Agent/模型：草稿模式展示新建草稿；活动会话模式只读展示各自配置。
+  const displayAutoRoute = draftPickers ? autoRoute : false;
+  const displayRuntimeId = draftPickers ? selectedRuntime : activeSession?.runtime_id ?? "";
+  const displayRuntimeInfo = draftPickers ? selectedRuntimeInfo : activeSessionRuntime;
+  const displayProviderId = draftPickers
+    ? selectedProviderId
+    : activeSession?.provider_id ?? null;
+  const displayModelId = draftPickers ? selectedModelId : activeSession?.model ?? null;
+  /**
+   * M10-05：附件入口可用性 = 有活动会话 + 该会话运行时声明 `multimodal`。
+   *
+   * 无会话时入口本来就不可用，不能再以「运行时未声明 multimodal」解释
+   * （否则空工作台会误报能力缺失）。
+   */
+  const attachmentEntryEnabled =
+    activeSessionId !== null &&
+    runtimeSupportsMultimodal(activeSessionRuntime?.capabilities);
   const pauseSupported = supportsPauseResume(activeSessionRuntime);
   /** 暂停/恢复入口置灰：无会话 / 能力未声明 / 降级或维护 / 状态不可暂停（creating/终态）。 */
   const pauseDisabled =
@@ -651,6 +910,14 @@ export function SessionWorkbench({
     setErrorBusinessCode(null);
   }, []);
 
+  /** 启动过渡窗口：`core_not_ready` 时等待健康就绪后重试（最多 3 次）。 */
+  const errorCodeRef = useRef<string | null>(null);
+  errorCodeRef.current = errorCode;
+  const refreshRuntimesRef = useRef<() => Promise<void>>(async () => {});
+  const refreshSessionsRef = useRef<() => Promise<void>>(async () => {});
+  const coreRetryRuntimes = useRef(0);
+  const coreRetrySessions = useRef(0);
+
   const refreshRuntimes = useCallback(async () => {
     try {
       const list = await ipc.listRuntimes();
@@ -665,10 +932,25 @@ export function SessionWorkbench({
           list.find((runtime) => runtime.status !== "disabled");
         return firstReady?.id ?? "";
       });
+      coreRetryRuntimes.current = 0;
+      if (errorCodeRef.current === "core_not_ready") {
+        clearError();
+      }
     } catch (failure) {
+      if (ipcErrorCode(failure) === "core_not_ready" && coreRetryRuntimes.current < 3) {
+        coreRetryRuntimes.current += 1;
+        void (async () => {
+          if (await waitForCoreReady()) {
+            await refreshRuntimesRef.current();
+          } else {
+            reportError(failure);
+          }
+        })();
+        return;
+      }
       reportError(failure);
     }
-  }, [ipc, reportError]);
+  }, [clearError, ipc, reportError]);
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -682,15 +964,76 @@ export function SessionWorkbench({
         );
         // 首次运行（无持久化布局且用户未操作）：延续 P0 行为自动打开首个会话。
         if (!layoutExplicit.current && clamped.tabs.length === 0) {
-          const first = list[0];
+          const first = [...list]
+            .filter((session) => !archivedSessionIdSet.has(session.id))
+            .sort((left, right) => right.updated_at - left.updated_at)[0];
           return first ? openTab(clamped, first.id) : clamped;
         }
         return clamped;
       });
+      setSessionsLoaded(true);
+      coreRetrySessions.current = 0;
+      if (errorCodeRef.current === "core_not_ready") {
+        clearError();
+      }
     } catch (failure) {
+      setSessionsLoaded(true);
+      if (ipcErrorCode(failure) === "core_not_ready" && coreRetrySessions.current < 3) {
+        coreRetrySessions.current += 1;
+        void (async () => {
+          if (await waitForCoreReady()) {
+            await refreshSessionsRef.current();
+          } else {
+            reportError(failure);
+          }
+        })();
+        return;
+      }
       reportError(failure);
     }
-  }, [ipc, reportError]);
+  }, [archivedSessionIdSet, clearError, ipc, reportError]);
+
+  /** 首屏切换新会话工作区（空会话通过 session_workspace_assign 改派）。 */
+  const onSelectHeroWorkspace = useCallback(
+    async (workspace: WorkspaceSummary) => {
+      setHeroWorkspaceMenuOpen(false);
+      if (newSessionDraft !== null || (!activeSessionId && isNewSessionHero)) {
+        setNewSessionDraft({ workspaceId: workspace.workspace_id });
+        setCreateWorkspaceId(workspace.workspace_id);
+        return;
+      }
+      if (
+        !activeSessionId ||
+        !activeSession ||
+        heroWorkspaceBusy ||
+        activeSession.workspace_id === workspace.workspace_id
+      ) {
+        return;
+      }
+      setHeroWorkspaceBusy(true);
+      try {
+        await workspacesIpcProp.assignSession(
+          activeSessionId,
+          workspace.workspace_id,
+        );
+        await refreshSessions();
+      } catch (failure) {
+        reportError(failure);
+      } finally {
+        setHeroWorkspaceBusy(false);
+      }
+    },
+    [
+      activeSession,
+      activeSessionId,
+      heroWorkspaceBusy,
+      isNewSessionHero,
+      newSessionDraft,
+      refreshSessions,
+      reportError,
+      workspacesIpcProp,
+    ],
+  );
 
   // M7-07/ADR-025 §2.1-2：搜索防抖（250ms）；空查询回到常规分组列表。
   useEffect(() => {
@@ -758,6 +1101,17 @@ export function SessionWorkbench({
     }
   }, [ipc, searchQuery]);
 
+  /** 左栏工作区树删除会话（刷新后标签由 `clampLayout` 归位）。 */
+  const deleteSessionFromTree = useCallback(
+    async (sessionId: string) => {
+      await ipc.deleteSession(sessionId);
+      setManageError(null);
+      await refreshSessions();
+      await refreshActiveSearch();
+    },
+    [ipc, refreshActiveSearch, refreshSessions],
+  );
+
   const submitRename = useCallback(async () => {
     if (!renamingSessionId || renameBusy) return;
     const title = renameDraft.trim();
@@ -801,6 +1155,17 @@ export function SessionWorkbench({
     }
   }, [deleteBusy, deletingSessionId, ipc, refreshActiveSearch, refreshSessions]);
 
+  /** 左栏工作区树内联改名（与全局列表同一命令面；错误抛回树内呈现）。 */
+  const renameSessionFromTree = useCallback(
+    async (sessionId: string, title: string) => {
+      await ipc.renameSession(sessionId, title);
+      setManageError(null);
+      await refreshSessions();
+      await refreshActiveSearch();
+    },
+    [ipc, refreshActiveSearch, refreshSessions],
+  );
+
   /**
    * M7-04：显式布局操作（打开/切换/关闭/分屏）→ 状态更新 + 立即持久化
    * （`ui.layout`；写入失败静默——布局为非关键状态，下次操作重试）。
@@ -815,6 +1180,35 @@ export function SessionWorkbench({
       void saveLayout(settingsIpcProp, next);
     },
     [layout, settingsIpcProp],
+  );
+
+  /** DSH 归档：隐藏会话并关闭其标签（数据保留，可取消归档）。 */
+  const archiveSessionFromTree = useCallback(
+    (sessionId: string) => {
+      if (!archivedSessionIdSet.has(sessionId)) {
+        persistArchivedSessionIds([...archivedSessionIds, sessionId]);
+      }
+      if (layout.tabs.includes(sessionId)) {
+        applyLayout(closeTab(layout, sessionId));
+      }
+    },
+    [
+      applyLayout,
+      archivedSessionIdSet,
+      archivedSessionIds,
+      layout,
+      persistArchivedSessionIds,
+    ],
+  );
+
+  /** 取消归档（仅在「显示已归档」视图中可见）。 */
+  const unarchiveSessionFromTree = useCallback(
+    (sessionId: string) => {
+      persistArchivedSessionIds(
+        archivedSessionIds.filter((id) => id !== sessionId),
+      );
+    },
+    [archivedSessionIds, persistArchivedSessionIds],
   );
 
   /** M7-04：打开/切换标签（左栏会话项点击与新建会话复用；不存在则追加标签）。 */
@@ -880,6 +1274,9 @@ export function SessionWorkbench({
     async (sessionId: string) => {
       try {
         const page = await ipc.messagesPage({ session_id: sessionId, limit: historyLimit });
+        if (activeSessionIdRef.current !== sessionId) {
+          return;
+        }
         setMessages((previous) => mergeMessages(previous, page.messages ?? []));
       } catch (failure) {
         reportError(failure);
@@ -950,9 +1347,7 @@ export function SessionWorkbench({
   // （health 轮询仍为兜底刷新路径）。
   // M7-04（DoD4）：`session.status_changed` 到达时刷新会话列表——标签页后台状态
   // 角标（运行中/等待审批/失败）与 M3-12 分组口径同源（`sessionGroupOf`）。
-  const refreshRuntimesRef = useRef(refreshRuntimes);
   refreshRuntimesRef.current = refreshRuntimes;
-  const refreshSessionsRef = useRef(refreshSessions);
   refreshSessionsRef.current = refreshSessions;
   useEffect(() => {
     let active = true;
@@ -960,7 +1355,10 @@ export function SessionWorkbench({
     void eventListener((event) => {
       if (event.type === "runtime.status_changed") {
         void refreshRuntimesRef.current();
-      } else if (event.type === "session.status_changed") {
+      } else if (
+        event.type === "session.status_changed" ||
+        event.type === "session.updated"
+      ) {
         void refreshSessionsRef.current();
       }
     })
@@ -983,19 +1381,34 @@ export function SessionWorkbench({
   }, [eventListener]);
 
   useEffect(() => {
+    // 会话切换：清空上一条会话的消息基线，避免历史消息串会话显示。
+    setMessages([]);
     if (!activeSessionId) {
       return;
     }
     void loadMessages(activeSessionId);
   }, [activeSessionId, loadMessages]);
 
-  // M3-10：会话切换/生效值变化时回显（延迟判定路径以 `SessionSummary.thinking_depth`
-  // 生效值为准，ADR-010 v0.4；会话列表刷新但生效值不变时不重置用户当前调整）。
-  const activeSessionDepth = activeSession?.thinking_depth ?? THINKING_DEPTH_DEFAULT;
+  // M3-10：会话切换只清空同步能力警告；推理强度按会话独立（`sessionThinking`
+  // 覆盖 / `SessionSummary.thinking_depth` 创建值），不再覆盖新建会话草稿。
   useEffect(() => {
-    setThinkingDepth(activeSessionDepth);
     setThinkingWarning(null);
-  }, [activeSessionId, activeSessionDepth]);
+  }, [activeSessionId]);
+
+  // 按会话推理强度覆盖持久化（仅本机 UI；不写核心库/不改变 `sessions.thinking_depth`）。
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    try {
+      window.localStorage.setItem(
+        SESSION_THINKING_STORAGE_KEY,
+        JSON.stringify(sessionThinking),
+      );
+    } catch {
+      // localStorage 不可用（隐私模式/配额）不影响会话内调整。
+    }
+  }, [sessionThinking]);
 
   // M6-01/ADR-014：会话切换/生效值变化时回显档位；非法值回退缺省 `workspace_write`
   // （会话列表刷新但档位不变时不重置用户当前调整，与思考深度回显同口径）。
@@ -1022,6 +1435,21 @@ export function SessionWorkbench({
       }
     },
     [activeSessionId, clearError, ipc, refreshSessions, reportError],
+  );
+
+  /**
+   * M3-10：推理强度变更——有活动会话时写入该会话的 UI 覆盖（随 `session.send`
+   * 的 `thinking_depth` 生效，不串到其他会话）；无会话时更新新建会话草稿。
+   */
+  const onThinkingDepthChange = useCallback(
+    (value: number) => {
+      if (draftPickers) {
+        setThinkingDepth(value);
+      } else if (activeSessionId) {
+        setSessionThinking((previous) => ({ ...previous, [activeSessionId]: value }));
+      }
+    },
+    [activeSessionId, draftPickers],
   );
 
   /**
@@ -1095,11 +1523,44 @@ export function SessionWorkbench({
     setSelectedProviderId((current) => (selectedModelId === value ? current : null));
   }, [selectedModelId]);
 
-  const onCreateSession = useCallback(async () => {
+  const openCreateSessionPanel = useCallback(
+    (workspaceId?: string) => {
+      const target =
+        workspaceId === undefined
+          ? activeSession?.workspace_id ?? null
+          : workspaceId;
+      setCreateWorkspaceId(target);
+      setNewSessionDraft({ workspaceId: target });
+      setCreateOpen(true);
+      setHeroWorkspaceMenuOpen(false);
+      clearError();
+    },
+    [activeSession, clearError],
+  );
+
+  const toggleCreateSessionPanel = useCallback(() => {
+    if (newSessionDraft !== null) {
+      setNewSessionDraft(null);
+      setCreateOpen(false);
+      setCreateWorkspaceId(null);
+      return;
+    }
+    openCreateSessionPanel(activeSession?.workspace_id ?? undefined);
+  }, [activeSession, newSessionDraft, openCreateSessionPanel]);
+
+  const onCreateSession = useCallback(
+    async (options?: {
+      workspaceId?: string | null;
+      fromDraft?: boolean;
+    }): Promise<boolean> => {
+    const workspaceId =
+      options?.workspaceId !== undefined
+        ? options.workspaceId
+        : createWorkspaceId;
     if (!autoRoute && !selectedRuntime) {
       setErrorCode(null);
       setError(t("session.select_a_runtime_or_enable"));
-      return;
+      return false;
     }
     // M3-03 DoD3（D5）：`disabled` 运行时不可创建会话（选择器已禁用；此处兜底
     // 覆盖「选中后运行时转为 disabled」的窗口；后端另有等价防线）。自动路由不带
@@ -1110,34 +1571,77 @@ export function SessionWorkbench({
         const reason = selected.status_reason ?? "disabled";
         setErrorCode("invalid_value");
         setError(t("session.runtime_is_disabled_sessions_cannot", { p0: selected.name, p1: reason }));
-        return;
+        return false;
       }
     }
-    const title = titleDraft.trim() || t("session.session", { p0: formatTime(new Date()) });
-    const model = modelDraft.trim();
-    // ADR-028 v0.9：三官方运行时（以及自动路由）新建会话 provider + model 必选；
-    // 无有效选择时前端先拒绝（后端仍为权威校验方）。
+    // 新建会话不要求标题：始终由核心在首条用户消息后生成（手动改名入口保留）。
+    const title = t("session.new_session_2");
+    // ADR-028 v0.9：三官方运行时（以及自动路由）新建会话 provider + model 必选。
+    // DSH 口径：点「新建会话」应直接得到空白会话，因此优先沿用当前会话的
+    // provider/model，否则取该运行时下首个启用供应商的首个启用模型（选择器仍可改）。
     const requiresProvider = autoRoute || requiresProviderSelection(selectedRuntime);
+    let catalog = providerCatalog;
+    if (requiresProvider && catalog.length === 0 && !providerCatalogLoaded) {
+      try {
+        catalog = await providersIpcProp.list();
+        setProviderCatalog(catalog);
+        setProviderCatalogLoaded(true);
+      } catch {
+        // 目录读取失败：下方按无可用供应商提示（不阻断其他运行时）。
+      }
+    }
+    const candidateProviders = autoRoute
+      ? catalog.filter((entry) => entry.enabled)
+      : providersForRuntime(catalog, selectedRuntime);
+    const providerForCreate =
+      candidateProviders.find((entry) => entry.id === selectedProviderId) ??
+      candidateProviders.find((entry) => entry.id === activeSession?.provider_id) ??
+      candidateProviders.find((entry) =>
+        firstEnabledModel(entry) !== null,
+      ) ??
+      candidateProviders[0] ??
+      null;
+    const selectedModelEntry = providerForCreate?.models.find(
+      (entry) => entry.model_id === modelDraft.trim() && entry.enabled,
+    );
+    const activeModelEntry = providerForCreate?.models.find(
+      (entry) => entry.model_id === activeSession?.model && entry.enabled,
+    );
+    const modelForCreate =
+      (providerForCreate?.id === selectedProviderId
+        ? selectedModelEntry?.model_id ?? ""
+        : "") ||
+      (providerForCreate?.id === activeSession?.provider_id
+        ? activeModelEntry?.model_id ?? ""
+        : "") ||
+      firstEnabledModel(providerForCreate)?.model_id ||
+      "";
     if (requiresProvider) {
-      if (!selectedProviderId) {
+      if (!providerForCreate) {
         setErrorCode(null);
         setError(t("session.select_a_provider"));
-        return;
+        return false;
       }
-      if (!model) {
+      if (!modelForCreate) {
         setErrorCode(null);
         setError(t("session.select_a_model"));
-        return;
+        return false;
       }
-      const provider = providerCatalog.find((entry) => entry.id === selectedProviderId);
       if (
-        !provider ||
-        !provider.enabled ||
-        (!autoRoute && !providerSupportsRuntime(provider, selectedRuntime))
+        !providerForCreate.enabled ||
+        (!autoRoute && !providerSupportsRuntime(providerForCreate, selectedRuntime))
       ) {
         setErrorCode("invalid_value");
         setError(t("session.provider_unavailable_disabled_deleted_does"));
-        return;
+        return false;
+      }
+      // 记录本次自动选择，供模型选择器回显（不改变用户在表单中的显式输入）。
+      if (selectedProviderId !== providerForCreate.id) {
+        setSelectedProviderId(providerForCreate.id);
+      }
+      if (selectedModelId !== modelForCreate) {
+        setSelectedModelId(modelForCreate);
+        setModelDraft(modelForCreate);
       }
     }
     // M7-09/ADR-026：所选预设（清单刷新后已消失的 id 不再透传，避免无谓的
@@ -1146,28 +1650,59 @@ export function SessionWorkbench({
       activePresetId && presets.some((preset) => preset.id === activePresetId)
         ? activePresetId
         : null;
+    const providerIdForPayload = requiresProvider
+      ? providerForCreate?.id
+      : selectedProviderId ?? undefined;
+    const modelForPayload = requiresProvider
+      ? modelForCreate
+      : modelDraft.trim() || undefined;
     const startedAt = performance.now();
+    const createPayload: Parameters<SessionIpc["createSession"]>[0] = {
+      // M7-02/ADR-022：缺省 = 自动路由（不带 `runtime_id`）；显式 = 手动优先。
+      ...(autoRoute ? {} : { runtime_id: selectedRuntime }),
+      title,
+      // DSH 口径：工作区行/新增工作区创建时显式落到目标工作区。
+      ...(workspaceId ? { workspace_id: workspaceId } : {}),
+      ...(modelForPayload ? { model: modelForPayload } : {}),
+      // ADR-028 v0.9：显式消歧 provider + model（三官方运行时/自动路由必选；
+      // 其他运行时仅在用户显式选择时透传，由核心按能力校验）。
+      ...(providerIdForPayload ? { provider_id: providerIdForPayload } : {}),
+      // M3-10/ADR-010：会话级思考深度随 `session_create` 透传（缺省 2）。
+      thinking_depth: thinkingDepth,
+      // M6-01/ADR-014：会话级权限模式随 `session_create` 透传（缺省 workspace_write）。
+      permission_mode: permissionMode,
+      // M7-09/ADR-026：预设随 `session_create` 透传（合成提示词由核心完成）。
+      ...(selectedPresetId ? { preset_id: selectedPresetId } : {}),
+      // 新建会话标题由核心在首条用户消息后生成。
+      auto_title: true,
+    };
     try {
-      const created = await ipc.createSession({
-        // M7-02/ADR-022：缺省 = 自动路由（不带 `runtime_id`）；显式 = 手动优先。
-        ...(autoRoute ? {} : { runtime_id: selectedRuntime }),
-        title,
-        ...(model ? { model } : {}),
-        // ADR-028 v0.9：显式消歧 provider + model（三官方运行时/自动路由必选；
-        // 其他运行时仅在用户显式选择时透传，由核心按能力校验）。
-        ...(selectedProviderId ? { provider_id: selectedProviderId } : {}),
-        // M3-10/ADR-010：会话级思考深度随 `session_create` 透传（缺省 2）。
-        thinking_depth: thinkingDepth,
-        // M6-01/ADR-014：会话级权限模式随 `session_create` 透传（缺省 workspace_write）。
-        permission_mode: permissionMode,
-        // M7-09/ADR-026：预设随 `session_create` 透传（合成提示词由核心完成）。
-        ...(selectedPresetId ? { preset_id: selectedPresetId } : {}),
-      });
+      let created: SessionSummary;
+      try {
+        created = await ipc.createSession(createPayload);
+      } catch (failure) {
+        // 工作区已被删除/失效时回退到缺省工作区/数据目录，保证「新建会话」始终
+        // 能打开一张空白对话（其他错误照常上报）。
+        const message = describeIpcError(failure).toLowerCase();
+        const workspaceFailure =
+          workspaceId !== undefined &&
+          (message.includes("workspace") ||
+            message.includes("工作区") ||
+            message.includes("workspace_id"));
+        if (!workspaceFailure) {
+          throw failure;
+        }
+        const fallback: Parameters<SessionIpc["createSession"]>[0] = {
+          ...createPayload,
+        };
+        delete fallback.workspace_id;
+        created = await ipc.createSession(fallback);
+      }
       // ADR-028 v0.9：首次成功创建后写入全局记忆（runtime → provider；跨工作区）。
-      if (requiresProvider && selectedProviderId) {
+      if (requiresProvider && providerIdForPayload) {
         const runtimeKey = created.runtime_id || selectedRuntime;
         if (runtimeKey) {
-          const next = { ...providerMemory, [runtimeKey]: selectedProviderId };
+          const next = { ...providerMemory, [runtimeKey]: providerIdForPayload };
           setProviderMemory(next);
           void settingsIpcProp
             .set(UI_PROVIDER_SELECTION_KEY, JSON.stringify(next))
@@ -1178,40 +1713,51 @@ export function SessionWorkbench({
       }
       // M3-10：同步判定路径非阻断警告（delta 等；延迟判定路径无警告，以回显为准）。
       setThinkingWarning(thinkingWarningOf(created.warnings));
+      // 创建成功关闭新建配置面板；活动会话随后只读展示各自配置。
+      setCreateOpen(false);
+      setCreateWorkspaceId(null);
+      setNewSessionDraft(null);
       // T1 埋点（M4-04 验收读取）：会话创建 P50<500ms / P95<2s 的 UI 侧锚点。
       setCreateLatencyMs(Math.round(performance.now() - startedAt));
-      setTitleDraft("");
       // 立即入列表并选中（不依赖列表刷新时序）；随后以 `session_list` 为准刷新。
       setSessions((previous) =>
         previous.some((session) => session.id === created.id)
           ? previous
           : [created, ...previous],
       );
+      markDraftSession(created.id);
       // M7-04：新建会话即打开标签（并聚焦），布局持久化。
       applyLayout(openTab(layout, created.id));
       await refreshSessions();
+      return true;
     } catch (failure) {
       reportError(failure);
+      return false;
     }
   }, [
     applyLayout,
     activePresetId,
+    activeSession,
     autoRoute,
+    createWorkspaceId,
     ipc,
     layout,
+    markDraftSession,
     modelDraft,
     permissionMode,
     presets,
     providerCatalog,
+    providerCatalogLoaded,
     providerMemory,
+    providersIpcProp,
     refreshSessions,
     reportError,
     runtimes,
     settingsIpcProp,
     selectedRuntime,
     selectedProviderId,
+    selectedModelId,
     thinkingDepth,
-    titleDraft,
   ]);
 
   const onSend = useCallback(async () => {
@@ -1223,7 +1769,6 @@ export function SessionWorkbench({
       (item) => item.state === "uploading",
     );
     if (
-      !activeSessionId ||
       (text.length === 0 && readyAttachments.length === 0) ||
       sendInFlight.current
     ) {
@@ -1232,6 +1777,26 @@ export function SessionWorkbench({
     if (uploadingAttachments) {
       setErrorCode("attachment_limit_exceeded");
       setError(t("session.attachments_are_still_uploading_wait"));
+      return;
+    }
+    // DSH 首屏：尚未落地新会话时，先创建空白会话，成功后再自动发送当前草稿。
+    if (newSessionDraft !== null || (!activeSessionId && isNewSessionHero)) {
+      if (pendingDraftSend.current) {
+        return;
+      }
+      pendingDraftSend.current = true;
+      setSending(true);
+      const created = await onCreateSession({
+        workspaceId: heroWorkspaceId,
+        fromDraft: true,
+      });
+      if (!created) {
+        pendingDraftSend.current = false;
+        setSending(false);
+      }
+      return;
+    }
+    if (!activeSessionId) {
       return;
     }
     sendInFlight.current = true;
@@ -1261,21 +1826,39 @@ export function SessionWorkbench({
         selection.model = reselectModelId;
       }
     }
+    const payload: Parameters<SessionIpc["sendMessage"]>[0] = {
+      session_id: activeSessionId,
+      text,
+      client_msg_id: generateUlid(),
+      ...selection,
+      // M3-10/ADR-010：本次 run 覆盖（仅本次 run，不回写会话级值）。
+      // 按会话独立：活动会话取 `sessionThinking` 覆盖，否则取会话创建值。
+      thinking_depth: effectiveThinkingDepth,
+      // M7-06/ADR-024：随消息附带的文件引用（空数组省略字段）。
+      ...(pendingReferences.length > 0 ? { references: pendingReferences } : {}),
+      // M10-05/ADR-035：附件 id（≤8；能力门/归属在核心复核）。
+      ...(readyAttachments.length > 0
+        ? { attachments: readyAttachments.map((item) => item.attachment_id) }
+        : {}),
+    };
     try {
-      const ack = await ipc.sendMessage({
-        session_id: activeSessionId,
-        text,
-        client_msg_id: generateUlid(),
-        ...selection,
-        // M3-10/ADR-010：本次 run 覆盖（仅本次 run，不回写会话级值）。
-        thinking_depth: thinkingDepth,
-        // M7-06/ADR-024：随消息附带的文件引用（空数组省略字段）。
-        ...(pendingReferences.length > 0 ? { references: pendingReferences } : {}),
-        // M10-05/ADR-035：附件 id（≤8；能力门/归属在核心复核）。
-        ...(readyAttachments.length > 0
-          ? { attachments: readyAttachments.map((item) => item.attachment_id) }
-          : {}),
-      });
+      // ADR-007 过渡窗口：daemon 预热中直接发送会回 `core_not_ready`。这里等待
+      // 核心 ready 后用**同一个 client_msg_id** 重试一次（核心幂等去重）。
+      let ack: SessionSendResult;
+      try {
+        ack = await ipc.sendMessage(payload);
+      } catch (failure) {
+        if (ipcErrorCode(failure) !== "core_not_ready") {
+          throw failure;
+        }
+        setErrorCode("core_not_ready");
+        setError(t("session.core_is_starting_auto_retry"));
+        if (!(await waitForCoreReady())) {
+          throw failure;
+        }
+        ack = await ipc.sendMessage(payload);
+        clearError();
+      }
       setThinkingWarning(thinkingWarningOf(ack.warnings));
       setMultimodalWarning(
         ack.warnings?.some((warning) => warning.code === MULTIMODAL_MODEL_UNVERIFIED)
@@ -1297,6 +1880,8 @@ export function SessionWorkbench({
         // M7-02/ADR-022：超闸门排队位置（无排队省略）。
         queue: ack.queue ?? null,
       });
+      // DSH：首条消息已进入会话，退出新会话首屏，进入正式会话界面。
+      clearDraftSession(activeSessionId);
       if (!ack.duplicate) {
         // 乐观用户气泡（发送即展示；历史由 messages_page 基线回填）。
         const optimistic: MessageRow = {
@@ -1332,17 +1917,31 @@ export function SessionWorkbench({
     activeRequiresProvider,
     activeSession,
     activeSessionId,
+    clearDraftSession,
     clearError,
     draft,
+    effectiveThinkingDepth,
+    heroWorkspaceId,
     ipc,
+    isNewSessionHero,
+    newSessionDraft,
+    onCreateSession,
     pendingAttachments,
     pendingReferences,
     refreshSessions,
     reportError,
     reselectModelId,
     reselectProviderId,
-    thinkingDepth,
   ]);
+
+  // 首屏草稿发送：会话创建成功并成为活动会话后，自动补发首条消息。
+  useEffect(() => {
+    if (!pendingDraftSend.current || !activeSessionId) {
+      return;
+    }
+    pendingDraftSend.current = false;
+    void onSend();
+  }, [activeSessionId, onSend]);
 
   /** M7-06/ADR-024：添加引用（去重；上限 32 条，与核心命令层同值）。 */
   const addReference = useCallback((path: string, kind: SessionReference["kind"]) => {
@@ -1691,12 +2290,30 @@ export function SessionWorkbench({
   const runStatusText = projection.activeRunId
     ? t("session.run_in_progress")
     : (projection.runs.at(-1)?.status ?? t("session.no_run_in_progress"));
+  /** DSH：运行中且草稿为空时，输入区主按钮切换为「停止生成」。 */
+  const hasSendableContent =
+    draft.trim().length > 0 ||
+    pendingAttachments.some((item) => item.state === "ready");
+  const composerPrimaryStops =
+    interruptible &&
+    !hasSendableContent &&
+    !sending &&
+    !writesBlocked &&
+    activeSession?.status !== "paused" &&
+    !(activeRequiresProvider && activeProviderState === "invalid");
+  const composerPrimaryLabel = composerPrimaryStops
+    ? t("session.stop_generating")
+    : t("session.send_message");
 
   return (
     <section
-      className={sideCollapsed ? "workbench side-collapsed" : "workbench"}
+      className={`workbench${sideCollapsed ? " side-collapsed" : ""}${
+        sidebarResize.resizing ? " side-resizing" : ""
+      }`}
+      style={{ "--side-width": `${sidebarResize.width}px` } as CSSProperties}
       data-testid="workbench"
       data-mode={mode}
+      data-new-session={String(isNewSessionHero)}
     >
       {/* T1 埋点锚点（M4-04 读取；`data-ms` 为空表示尚未创建会话）。 */}
       <span
@@ -1706,7 +2323,11 @@ export function SessionWorkbench({
       />
 
       {/* ===== 左侧栏（原型 .side：模式切换 / 新建 / 搜索 / 工作区 / 会话 / 用户） ===== */}
-      <aside className={sideCollapsed ? "side collapsed" : "side"} data-testid="sidebar">
+      <aside
+        id="aether-sidebar"
+        className={sideCollapsed ? "side collapsed" : "side"}
+        data-testid="sidebar"
+      >
         <div className="side-inner">
           <div className="side-top">
             <div className="mode-row">
@@ -1748,10 +2369,11 @@ export function SessionWorkbench({
             </div>
             <button
               type="button"
-              className={createOpen ? "newbtn active" : "newbtn"}
+              className={newSessionDraft !== null ? "newbtn active" : "newbtn"}
               data-testid="new-session-open"
-              aria-expanded={createOpen}
-              onClick={() => setCreateOpen((open) => !open)}
+              aria-expanded={newSessionDraft !== null}
+              title={t("session.new_session_hint")}
+              onClick={toggleCreateSessionPanel}
             >
               {t("session.new_session")}
             </button>
@@ -1769,6 +2391,15 @@ export function SessionWorkbench({
             onAssigned={() => {
               void refreshSessionsRef.current();
             }}
+            onRenameSession={renameSessionFromTree}
+            onDeleteSession={deleteSessionFromTree}
+            onCreateSession={openCreateSessionPanel}
+            onWorkspaceCreated={(workspace) =>
+              openCreateSessionPanel(workspace.workspace_id)
+            }
+            archivedSessionIds={archivedSessionIdSet}
+            onArchiveSession={archiveSessionFromTree}
+            onUnarchiveSession={unarchiveSessionFromTree}
           />
           <h2 className="workbench-title">{t("app.common.sessions")}</h2>
           {/* M7-07/ADR-025 §2.1-2：会话搜索（Ctrl+K；锚点 `session-search` /
@@ -1988,44 +2619,80 @@ export function SessionWorkbench({
             data-testid="session-create-form"
             data-open={String(createOpen)}
           >
-            <p className="session-create-runtime">
-              {t("app.label.agent")}{autoRoute ? t("session.automatic_routing") : selectedRuntimeInfo?.name ?? t("session.not_selected_switch_in_the")}
+            <p className="session-create-title">
+              {t("session.new_session_config")}
             </p>
-            <input
-              type="text"
-              data-testid="session-title-input"
-              placeholder={t("session.session_title")}
-              value={titleDraft}
-              onChange={(event) => setTitleDraft(event.target.value)}
-            />
-            {createRequiresProvider ? (
-              <select
-                data-testid="session-provider-select"
-                data-context="create"
-                data-provider-id={selectedProviderId ?? ""}
-                data-disabled={String(availableCreateProviders.length === 0)}
-                data-invalid={String(
-                  selectedProviderId !== null &&
-                    !availableCreateProviders.some(
-                      (provider) => provider.id === selectedProviderId,
-                    ),
-                )}
-                aria-label={t("session.provider")}
-                value={selectedProviderId ?? ""}
-                disabled={availableCreateProviders.length === 0}
-                onChange={(event) => onSelectCreateProvider(event.target.value)}
-              >
-                <option value="">
-                  {availableCreateProviders.length === 0
-                    ? t("session.no_available_providers_configure_and")
-                    : t("session.select_provider")}
+            <p className="session-create-hint">{t("session.title_auto_hint")}</p>
+            <p className="session-create-runtime">{t("app.label.agent")}</p>
+            <select
+              data-testid="session-runtime-select"
+              aria-label={t("app.label.agent")}
+              value={autoRoute ? "__auto__" : selectedRuntime}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "__auto__") {
+                  setAutoRoute(true);
+                  setSelectedRuntime("");
+                  return;
+                }
+                setAutoRoute(false);
+                setSelectedRuntime(value);
+              }}
+            >
+              <option value="__auto__">{t("session.automatic_routing")}</option>
+              <option value="">{t("session.select_agent")}</option>
+              {runtimes.map((runtime) => (
+                <option key={runtime.id} value={runtime.id} disabled={runtime.status === "disabled"}>
+                  {runtime.name}
                 </option>
-                {availableCreateProviders.map((provider) => (
-                  <option key={provider.id} value={provider.id}>
-                    {provider.name}
+              ))}
+            </select>
+            <p className="session-create-runtime">{t("session.thinking_depth")}</p>
+            <select
+              data-testid="session-thinking-depth"
+              aria-label={t("session.thinking_depth")}
+              value={thinkingDepth}
+              disabled={!createThinkingSupported}
+              title={createThinkingSupported ? undefined : t(THINKING_DEPTH_UNSUPPORTED_HINT)}
+              onChange={(event) => setThinkingDepth(Number(event.target.value))}
+            >
+              {THINKING_DEPTH_TICKS.map((value) => (
+                <option key={value} value={value}>
+                  {t(THINKING_DEPTH_LABELS[value] ?? "session.high")}
+                </option>
+              ))}
+            </select>
+            {createRequiresProvider ? (
+              <>
+                <p className="session-create-runtime">{t("session.provider")}</p>
+                <select
+                  data-testid="session-provider-select"
+                  data-context="create"
+                  data-provider-id={selectedProviderId ?? ""}
+                  data-disabled={String(availableCreateProviders.length === 0)}
+                  data-invalid={String(
+                    selectedProviderId !== null &&
+                      !availableCreateProviders.some(
+                        (provider) => provider.id === selectedProviderId,
+                      ),
+                  )}
+                  aria-label={t("session.provider")}
+                  value={selectedProviderId ?? ""}
+                  disabled={availableCreateProviders.length === 0}
+                  onChange={(event) => onSelectCreateProvider(event.target.value)}
+                >
+                  <option value="">
+                    {availableCreateProviders.length === 0
+                      ? t("session.no_available_providers_configure_and")
+                      : t("session.select_provider")}
                   </option>
-                ))}
-              </select>
+                  {availableCreateProviders.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.name}
+                    </option>
+                  ))}
+                </select>
+              </>
             ) : null}
             {createProviderMissing ? (
               <p
@@ -2048,6 +2715,7 @@ export function SessionWorkbench({
                 {t("session.select_a_model")}
               </p>
             ) : null}
+            <p className="session-create-runtime">{t("provider.models.model")}</p>
             <input
               type="text"
               data-testid="session-model-input"
@@ -2057,6 +2725,7 @@ export function SessionWorkbench({
             />
             {/* M7-09/ADR-026：新建会话入口可选预设（合成提示词由核心按
                 「预设块 → 工作区约定块」完成；失败不阻断会话创建以外的路径）。 */}
+            <p className="session-create-runtime">{t("app.common.agent_presets")}</p>
             <select
               data-testid="session-preset-select"
               aria-label={t("app.common.agent_presets")}
@@ -2075,8 +2744,8 @@ export function SessionWorkbench({
             <button
               type="button"
               data-testid="session-create-submit"
-              disabled={createProviderMissing || createModelMissing}
-              onClick={onCreateSession}
+              disabled={writesBlocked || createProviderMissing || createModelMissing}
+              onClick={() => void onCreateSession()}
             >
               {t("session.new_session_2")}
             </button>
@@ -2199,6 +2868,28 @@ export function SessionWorkbench({
         </div>
       </aside>
 
+      {/* 左栏右缘拖拽手柄：调整侧栏宽度（200–480px；双击复位）。 */}
+      <div
+        className="side-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("session.resize_sidebar")}
+        aria-controls="aether-sidebar"
+        aria-valuemin={SIDEBAR_WIDTH_MIN}
+        aria-valuemax={SIDEBAR_WIDTH_MAX}
+        aria-valuenow={sidebarResize.width}
+        aria-hidden={sideCollapsed}
+        title={t("session.resize_sidebar_hint")}
+        tabIndex={sideCollapsed ? -1 : 0}
+        onPointerDown={sidebarResize.onPointerDown}
+        onPointerMove={sidebarResize.onPointerMove}
+        onPointerUp={sidebarResize.onPointerUp}
+        onPointerCancel={sidebarResize.onPointerCancel}
+        onLostPointerCapture={sidebarResize.onLostPointerCapture}
+        onKeyDown={sidebarResize.onKeyDown}
+        onDoubleClick={sidebarResize.reset}
+      />
+
       {sideCollapsed ? (
         <button
           type="button"
@@ -2264,6 +2955,7 @@ export function SessionWorkbench({
             className="workbench-main"
             data-testid="pane-primary"
             data-session-id={activeSessionId ?? ""}
+            data-new-session={String(isNewSessionHero)}
           >
           {!activeSession ? (
             <p className="workbench-hint" data-testid="no-session-hint">
@@ -2271,7 +2963,13 @@ export function SessionWorkbench({
             </p>
           ) : null}
 
-          {activeSession && activeRequiresProvider ? (
+          {/* ADR-028：仅在供应商/模型需要补选或失效时才在会话区展示配置行；
+              正常会话不重复展示供应商与模型（对齐原型/DeepSeek Harness 对话区）。 */}
+          {activeSession &&
+          activeRequiresProvider &&
+          (activeProviderState !== "active" ||
+            activeModelState !== "active" ||
+            !activeSession.provider_id) ? (
             <div className="session-provider-bar">
               <span
                 data-testid="session-provider-current"
@@ -2406,6 +3104,7 @@ export function SessionWorkbench({
               items={projection.bubbles}
               itemHeight={streamItemHeight}
               height={streamHeight}
+              resetKey={activeSessionId ?? NO_SESSION}
               testId="message-list"
               className="message-list"
               itemKey={(bubble) => bubble.key}
@@ -2610,6 +3309,115 @@ export function SessionWorkbench({
             />
           </div>
 
+          {/* DSH 新会话首屏：发送第一条消息前只展示品牌、工作区/模式与输入框。 */}
+          {isNewSessionHero ? (
+            <div className="new-session-hero" data-testid="new-session-hero">
+              <div className="new-session-hero-brand">
+                <span className="new-session-hero-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M4 12a8 8 0 1 1 8 8c-1.4 0-2.7-.3-3.8-.9L4 20l1.2-4.1A7.9 7.9 0 0 1 4 12z" />
+                    <path d="M8.5 11.2h.01M12 11.2h.01M15.5 11.2h.01" />
+                  </svg>
+                </span>
+                <h1>{t("session.hero.title")}</h1>
+                <span className="new-session-hero-badge">
+                  {t("session.hero.preview_badge")}
+                </span>
+              </div>
+              <div className="new-session-hero-meta">
+                <div className="new-session-workspace-picker">
+                  <button
+                    type="button"
+                    className="new-session-hero-meta-item hero-meta-button"
+                    data-testid="new-session-workspace-picker"
+                    aria-expanded={heroWorkspaceMenuOpen}
+                    disabled={heroWorkspaceBusy}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setHeroWorkspaceMenuOpen((open) => !open);
+                    }}
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M1.8 3.8h4l1.3 1.4h7.1v7H1.8v-8.4z" />
+                    </svg>
+                    <span>{heroWorkspaceLabel}</span>
+                    <svg viewBox="0 0 16 16" aria-hidden="true" className="hero-chevron">
+                      <path d={heroWorkspaceMenuOpen ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"} />
+                    </svg>
+                  </button>
+                  {heroWorkspaceMenuOpen ? (
+                    <div
+                      className="new-session-workspace-menu"
+                      data-testid="new-session-workspace-menu"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <div className="new-session-workspace-head">
+                        {t("session.hero.choose_workspace")}
+                      </div>
+                      {heroWorkspaceId ? null : (
+                        <button
+                          type="button"
+                          className="new-session-workspace-option on"
+                          aria-pressed="true"
+                          onClick={() => setHeroWorkspaceMenuOpen(false)}
+                        >
+                          <span className="nm">{DEFAULT_WORKSPACE_LABEL}</span>
+                          <span className="ck">✓</span>
+                        </button>
+                      )}
+                      {heroWorkspaces.map((workspace) => {
+                        const current =
+                          workspace.workspace_id === heroWorkspaceId;
+                        return (
+                          <button
+                            key={workspace.workspace_id}
+                            type="button"
+                            className={
+                              current
+                                ? "new-session-workspace-option on"
+                                : "new-session-workspace-option"
+                            }
+                            aria-pressed={current}
+                            disabled={heroWorkspaceBusy}
+                            onClick={() => void onSelectHeroWorkspace(workspace)}
+                          >
+                            <span className="nm">{workspace.name}</span>
+                            <span className="path" title={workspace.root_path}>
+                              {workspace.root_path}
+                            </span>
+                            {current ? <span className="ck">✓</span> : null}
+                          </button>
+                        );
+                      })}
+                      {heroWorkspaces.length === 0 && heroWorkspaceId ? (
+                        <p className="new-session-workspace-empty">
+                          {t("session.hero.no_other_workspaces")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className="new-session-hero-meta-item hero-meta-disabled"
+                  data-tooltip={t("session.hero.mode_unavailable")}
+                  title={t("session.hero.mode_unavailable")}
+                  aria-disabled="true"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx="8" cy="8" r="5.5" />
+                    <path d="M8 2.5v11M2.5 8h11" />
+                  </svg>
+                  <span>{t("session.hero.standard_mode")}</span>
+                  <svg viewBox="0 0 16 16" aria-hidden="true" className="hero-chevron">
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="input-area">
           <div
             className="composer input-box"
@@ -2620,19 +3428,21 @@ export function SessionWorkbench({
             onDrop={onComposerDrop}
           >
             {/* M10-05/ADR-035：附件条（只展示缩略图；renderer 不解码原图）。
-                能力门：运行时未声明 `multimodal` → 入口置灰 + 原因（不静默丢弃）。 */}
+                能力门：运行时未声明 `multimodal` → 入口置灰 + 原因（不静默丢弃）。
+                无会话时整条隐藏：入口本就不可用，不以「能力缺失」误导用户。 */}
+            {activeSessionId === null ? null : (
             <div
               className="composer-attachments"
               data-testid="attachment-picker"
               data-count={pendingAttachments.length}
-              data-enabled={String(runtimeSupportsMultimodal(activeSessionRuntime?.capabilities))}
+              data-enabled={String(attachmentEntryEnabled)}
               data-warning={
                 multimodalWarning ? MULTIMODAL_MODEL_UNVERIFIED : undefined
               }
             >
               {pendingAttachments.length === 0 ? (
                 <span className="composer-attachments-hint">
-                  {runtimeSupportsMultimodal(activeSessionRuntime?.capabilities)
+                  {attachmentEntryEnabled
                     ? t("session.attachments_drag_paste_images_or")
                     : t("session.the_current_runtime_does_not_4")}
                 </span>
@@ -2710,6 +3520,7 @@ export function SessionWorkbench({
                 </ul>
               )}
             </div>
+            )}
             {/* M7-06/ADR-024 A-3：随消息附带的文件引用（拖拽 / `@` 入口；锚点
                 `file-reference`）。**引用 ≠ 预授权**：Agent 读取仍走 fs.read 权限门。 */}
             <div
@@ -2751,14 +3562,24 @@ export function SessionWorkbench({
             </div>
             <textarea
               data-testid="composer-input"
-              placeholder={t("session.type_a_message_to_reference")}
+              aria-label={t("session.placeholder_default")}
+              placeholder={t("session.placeholder_default")}
               value={draft}
               // M7-03/ADR-017：paused 态发送被拒（session_paused，草稿保留；UI-UX §3.3）。
-              disabled={!activeSessionId || writesBlocked || activeSession?.status === "paused"}
+              disabled={
+                writesBlocked ||
+                activeSession?.status === "paused" ||
+                (!activeSessionId && !isNewSessionHero)
+              }
               onChange={(event) => setDraft(event.target.value)}
               onPaste={onComposerPaste}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                // DSH：Enter 发送，Shift+Enter 换行，Ctrl/Cmd+Enter 同样发送。
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
                   event.preventDefault();
                   void onSend();
                   return;
@@ -2778,7 +3599,7 @@ export function SessionWorkbench({
                   type="button"
                   className={thinkingSupported ? "thinking-toggle ic think-on" : "thinking-toggle ic"}
                   data-testid="thinking-toggle"
-                  data-value={thinkingDepth}
+                  data-value={effectiveThinkingDepth}
                   data-enabled={thinkingSupported}
                   title={thinkingSupported ? t("session.thinking_depth") : t(THINKING_DEPTH_UNSUPPORTED_HINT)}
                   aria-label={t("session.thinking_depth")}
@@ -2790,7 +3611,7 @@ export function SessionWorkbench({
                     <path d="M14.5 2A2.5 2.5 0 0012 4.5v15a2.5 2.5 0 004.96.44 2.5 2.5 0 002.96-3.08 3 3 0 00.34-5.58 2.5 2.5 0 00-1.32-4.24 2.5 2.5 0 00-1.98-3A2.5 2.5 0 0014.5 2z" />
                   </svg>
                   <span className="ic-label" data-testid="thinking-current">
-                    {t(THINKING_DEPTH_LABELS[thinkingDepth] ?? 'session.high')}
+                    {t(THINKING_DEPTH_LABELS[effectiveThinkingDepth] ?? 'session.high')}
                   </span>
                 </button>
                 {!thinkingSupported ? (
@@ -2812,7 +3633,7 @@ export function SessionWorkbench({
                     <div className="thinking-head">
                       <span>{t("session.thinking_depth")}</span>
                       <span className="thinking-value">
-                        {t(THINKING_DEPTH_LABELS[thinkingDepth] ?? 'session.high')}
+                        {t(THINKING_DEPTH_LABELS[effectiveThinkingDepth] ?? 'session.high')}
                       </span>
                     </div>
                     <div className="thinking-range">
@@ -2823,24 +3644,24 @@ export function SessionWorkbench({
                         }}
                         aria-hidden="true"
                       >
-                        {t(THINKING_DEPTH_LABELS[thinkingDepth] ?? 'session.high')}
+                        {t(THINKING_DEPTH_LABELS[effectiveThinkingDepth] ?? 'session.high')}
                       </div>
                       <input
                         type="range"
                         min={THINKING_DEPTH_MIN}
                         max={THINKING_DEPTH_MAX}
                         step={1}
-                        value={thinkingDepth}
+                        value={effectiveThinkingDepth}
                         data-testid="thinking-slider"
-                        data-value={thinkingDepth}
+                        data-value={effectiveThinkingDepth}
                         data-enabled={thinkingSupported}
                         disabled={!thinkingSupported}
                         aria-label={t("session.thinking_depth")}
-                        aria-valuetext={t(THINKING_DEPTH_LABELS[thinkingDepth] ?? 'session.high')}
+                        aria-valuetext={t(THINKING_DEPTH_LABELS[effectiveThinkingDepth] ?? 'session.high')}
                         style={{
                           background: `linear-gradient(to right, var(--ac) ${thinkingPercent}%, var(--bd2) ${thinkingPercent}%)`,
                         }}
-                        onChange={(event) => setThinkingDepth(Number(event.target.value))}
+                        onChange={(event) => onThinkingDepthChange(Number(event.target.value))}
                       />
                     </div>
                     <div className="thinking-ticks">
@@ -2849,9 +3670,9 @@ export function SessionWorkbench({
                           key={value}
                           type="button"
                           data-value={value}
-                          data-active={value === thinkingDepth}
+                          data-active={value === effectiveThinkingDepth}
                           disabled={!thinkingSupported}
-                          onClick={() => setThinkingDepth(value)}
+                          onClick={() => onThinkingDepthChange(value)}
                         >
                           {t(THINKING_DEPTH_LABELS[value] ?? 'session.high')}
                         </button>
@@ -2864,26 +3685,24 @@ export function SessionWorkbench({
                   常驻边界声明 `permission-mode-boundary` 在弹层内，见组件）。 */}
               <PermissionModeSelector
                 ipc={ipc}
-                sessionId={activeSessionId}
-                value={activeSessionId ? permissionMode : null}
+                sessionId={activeSessionId ?? (isNewSessionHero ? NO_SESSION : null)}
+                value={activeSessionId || isNewSessionHero ? permissionMode : null}
                 onChange={(mode) => void onChangePermissionMode(mode)}
-                disabled={writesBlocked}
+                disabled={writesBlocked || (!activeSessionId && isNewSessionHero)}
               />
               <button
                 type="button"
                 className="ic"
                 data-testid="composer-attach"
                 title={
-                  runtimeSupportsMultimodal(activeSessionRuntime?.capabilities)
-                    ? t("session.add_image_attachment_png_jpeg")
-                    : t("session.the_current_runtime_does_not_4")
+                  activeSessionId === null
+                    ? t("session.select_or_create_a_session")
+                    : attachmentEntryEnabled
+                      ? t("session.add_image_attachment_png_jpeg")
+                      : t("session.the_current_runtime_does_not_4")
                 }
                 aria-label={t("session.add_image_attachment")}
-                disabled={
-                  !activeSessionId ||
-                  writesBlocked ||
-                  !runtimeSupportsMultimodal(activeSessionRuntime?.capabilities)
-                }
+                disabled={!attachmentEntryEnabled || writesBlocked}
                 onClick={() => void onPickAttachment()}
               >
                 <svg viewBox="0 0 24 24">
@@ -2898,17 +3717,28 @@ export function SessionWorkbench({
                   className="picker-btn"
                   data-testid="agent-picker-toggle"
                   aria-expanded={agentPickerOpen}
-                  title={t("session.select_agent_runtime")}
+                  data-readonly={String(!draftPickers)}
+                  title={
+                    draftPickers
+                      ? t("session.select_agent_runtime")
+                      : t("session.agent_readonly_hint")
+                  }
                   onClick={() => setAgentPickerOpen((open) => !open)}
                 >
                   <span
                     className="picker-mi"
-                    style={{ background: autoRoute ? "var(--ac)" : runtimeAccentOf(selectedRuntimeInfo) }}
+                    style={{
+                      background: displayAutoRoute
+                        ? "var(--ac)"
+                        : runtimeAccentOf(displayRuntimeInfo),
+                    }}
                   >
-                    {autoRoute ? "A" : runtimeAbbrOf(selectedRuntimeInfo)}
+                    {displayAutoRoute ? "A" : runtimeAbbrOf(displayRuntimeInfo)}
                   </span>
                   <span className="agent-picker-label">
-                    {autoRoute ? t("session.automatic_routing") : selectedRuntimeInfo?.name ?? t("session.select_agent")}
+                    {displayAutoRoute
+                      ? t("session.automatic_routing")
+                      : displayRuntimeInfo?.name ?? t("session.select_agent")}
                   </span>
                   <span className="ar">▾</span>
                 </button>
@@ -2920,14 +3750,19 @@ export function SessionWorkbench({
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={autoRoute}
-                    className={autoRoute ? "agent-auto-route on" : "agent-auto-route"}
+                    aria-checked={displayAutoRoute}
+                    className={displayAutoRoute ? "agent-auto-route on" : "agent-auto-route"}
                     data-testid="runtime-auto-route"
-                    data-auto={String(autoRoute)}
-                    onClick={() => setAutoRoute((value) => !value)}
+                    data-auto={String(displayAutoRoute)}
+                    disabled={!draftPickers}
+                    onClick={() => {
+                      if (draftPickers) {
+                        setAutoRoute((value) => !value);
+                      }
+                    }}
                   >
                     <span>{t("session.automatic_routing_fixed_priority")}</span>
-                    {autoRoute ? <span className="agent-check">✓</span> : null}
+                    {displayAutoRoute ? <span className="agent-check">✓</span> : null}
                   </button>
                   <div
                     className="runtime-selector agent-list"
@@ -2939,18 +3774,23 @@ export function SessionWorkbench({
                         key={runtime.id}
                         type="button"
                         role="radio"
-                        aria-checked={!autoRoute && runtime.id === selectedRuntime}
+                        aria-checked={!displayAutoRoute && runtime.id === displayRuntimeId}
                         data-testid="runtime-option"
                         data-runtime-id={runtime.id}
                         data-status={runtime.status}
-                        data-selected={String(!autoRoute && runtime.id === selectedRuntime)}
-                        disabled={runtime.status === "disabled"}
+                        data-selected={String(
+                          !displayAutoRoute && runtime.id === displayRuntimeId,
+                        )}
+                        disabled={!draftPickers || runtime.status === "disabled"}
                         className={
-                          runtime.id === selectedRuntime && !autoRoute
+                          runtime.id === displayRuntimeId && !displayAutoRoute
                             ? "runtime-option agent-option selected"
                             : "runtime-option agent-option"
                         }
                         onClick={() => {
+                          if (!draftPickers) {
+                            return;
+                          }
                           setAutoRoute(false);
                           setSelectedRuntime(runtime.id);
                           setAgentPickerOpen(false);
@@ -2971,7 +3811,7 @@ export function SessionWorkbench({
                             {runtime.status_reason}
                           </span>
                         ) : null}
-                        {runtime.id === selectedRuntime && !autoRoute ? (
+                        {runtime.id === displayRuntimeId && !displayAutoRoute ? (
                           <span className="agent-check">✓</span>
                         ) : null}
                         <span
@@ -3007,47 +3847,74 @@ export function SessionWorkbench({
                   </details>
                 </div>
               </div>
-              {/* M3-11：输入区模型选择器（仅启用供应商的启用模型；作用于新建会话）。 */}
+              {/* M3-11：输入区模型选择器——活动会话只读展示各自模型；无会话时作为
+                  新建会话草稿（Agent/模型作用于 `session_create`）。 */}
               <ModelSelector
                 ipc={providersIpcProp}
-                value={selectedModelId}
+                value={displayModelId}
                 onChange={onSelectModel}
                 onProviderChange={onModelProviderChange}
-                providerValue={selectedProviderId}
-                sessionModel={activeSession?.model ?? null}
-                disabled={writesBlocked}
+                providerValue={displayProviderId}
+                sessionModel={draftPickers ? null : activeSession?.model ?? null}
+                disabled={writesBlocked || !draftPickers}
+                thinkingDepth={effectiveThinkingDepth}
+                onThinkingDepthChange={onThinkingDepthChange}
+                thinkingSupported={thinkingSupported}
               />
+              {interruptible && !composerPrimaryStops ? (
+                <button
+                  type="button"
+                  className="composer-stop ic"
+                  data-testid="composer-stop"
+                  aria-label={t("session.stop_generating")}
+                  title={t("session.stop_generating")}
+                  onClick={() => void onInterrupt()}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="3.5" y="3.5" width="9" height="9" rx="2.4" />
+                  </svg>
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="send"
+                className={composerPrimaryStops ? "send stop" : "send"}
                 data-testid="composer-send"
-                aria-label={t("app.action.send")}
-                title={t("app.action.send")}
+                aria-label={composerPrimaryLabel}
+                title={composerPrimaryLabel}
                 disabled={
-                  !activeSessionId ||
-                  writesBlocked ||
-                  sending ||
-                  (draft.trim().length === 0 &&
-                    !pendingAttachments.some((item) => item.state === "ready")) ||
-                  pendingAttachments.some((item) => item.state === "uploading") ||
-                  activeSession?.status === "paused" ||
-                  (activeRequiresProvider && activeProviderState === "invalid") ||
-                  (activeRequiresProvider &&
-                    !activeSession?.provider_id &&
-                    !reselectProviderId) ||
-                  (activeRequiresProvider &&
-                    activeSession?.provider_id !== undefined &&
-                    activeModelState !== "active" &&
-                    !reselectModelId) ||
-                  (selectionRunInFlight &&
-                    !activeSession?.provider_id &&
-                    reselectProviderId !== null)
+                  composerPrimaryStops
+                    ? false
+                    : (!activeSessionId && !isNewSessionHero) ||
+                      writesBlocked ||
+                      sending ||
+                      !hasSendableContent ||
+                      pendingAttachments.some((item) => item.state === "uploading") ||
+                      activeSession?.status === "paused" ||
+                      (activeRequiresProvider && activeProviderState === "invalid") ||
+                      (activeRequiresProvider &&
+                        !activeSession?.provider_id &&
+                        !reselectProviderId) ||
+                      (activeRequiresProvider &&
+                        activeSession?.provider_id !== undefined &&
+                        activeModelState !== "active" &&
+                        !reselectModelId) ||
+                      (selectionRunInFlight &&
+                        !activeSession?.provider_id &&
+                        reselectProviderId !== null)
                 }
-                onClick={() => void onSend()}
+                onClick={() =>
+                  composerPrimaryStops ? void onInterrupt() : void onSend()
+                }
               >
-                <svg viewBox="0 0 24 24">
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
+                {composerPrimaryStops ? (
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="3.5" y="3.5" width="9" height="9" rx="2.4" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 13.2V3.2M3.6 7.6 8 3.2l4.4 4.4" />
+                  </svg>
+                )}
               </button>
             </div>
             {multimodalWarning ? (
@@ -3172,7 +4039,8 @@ export function SessionWorkbench({
 
           <div className="r-pane" hidden={rightTab !== "changes"}>
             <div className="r-body">
-              <p className="r-empty">{t("session.changes_view_p1")}</p>
+              {/* 改动视图尚未实现（P1/P4）；空态比 P1 占位文案更贴近当前行为。 */}
+              <p className="r-empty">{t("session.changes_empty")}</p>
             </div>
           </div>
         </div>

@@ -2,7 +2,7 @@
  * Electron main（M9-07；ADR-029 D-029-1/D-029-7、§3.5、§5.1）。
  *
  * 职责（薄壳）：
- * - 单实例锁；窗口（1280×800 / min 960×640）；先窗口/启动页后 daemon；
+ * - 单实例锁；窗口内容区 1280×800（min 960×640）；先窗口/启动页后 daemon；
  * - spawn `aetherd --stdio`、`initialize` 握手（10s 硬超时、超时重试 1 次）；
  * - `aether:rpc`：4 条壳本地命令本地处理，其余 59 条转发 daemon；
  * - 事件桥（M9-05）接到 daemon `aether.event`；`aether:event` 单通道；
@@ -25,6 +25,7 @@ import {
   protocol,
   session,
   shell,
+  type BrowserWindowConstructorOptions,
   type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
@@ -1222,9 +1223,37 @@ function closeKeychainWindow(): void {
   }
 }
 
+/**
+ * Windows 一体化标题区：隐藏系统标题栏，只保留原生窗口控制按钮（WCO），
+ * 由 renderer 把内容背景一直画到窗口顶边，消除深色模式下标题栏与内容的色差。
+ *
+ * 覆盖层底色透明 → 标题区显示的就是 renderer 内容（拖动区背景与内容同色）；
+ * `symbolColor` 只能由 main 固定设置，取在深/浅两种内容底色上都可辨认的中性灰
+ * （应用主题可在运行期切换，见 ADR-036，main 不感知）。
+ */
+const TITLEBAR_OVERLAY_HEIGHT = 32;
+const TITLEBAR_OVERLAY_SYMBOL_COLOR = "#8f8f8f";
+
+function windowControlsOverlayOptions(): Partial<BrowserWindowConstructorOptions> {
+  if (process.platform !== "win32") {
+    return {};
+  }
+  return {
+    titleBarStyle: "hidden",
+    titleBarOverlay: {
+      color: "#00000000",
+      symbolColor: TITLEBAR_OVERLAY_SYMBOL_COLOR,
+      height: TITLEBAR_OVERLAY_HEIGHT,
+    },
+  };
+}
+
 /** 创建安全 BrowserWindow（DoD-2/DoD-5）。 */
 function createSecureWindow(preload: string): BrowserWindow {
   const win = new BrowserWindow({
+    // 按 renderer 内容区计算尺寸：Windows 外框会额外占用约 8–16px，若按外框
+    // 1280 创建，视口只有约 1272px，会误落入 <1280 抽屉断点（UI-UX §2.1）。
+    useContentSize: true,
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
     minWidth: WINDOW_MIN_WIDTH,
@@ -1232,6 +1261,7 @@ function createSecureWindow(preload: string): BrowserWindow {
     show: false,
     backgroundColor: "#101318",
     autoHideMenuBar: true,
+    ...windowControlsOverlayOptions(),
     webPreferences: secureWebPreferences(preload),
   });
   return win;

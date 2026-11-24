@@ -37,7 +37,7 @@ export function WorkbenchTabs({
   splitEnabled,
 }: WorkbenchTabsProps) {
   return (
-    <div className="workbench-tabs" data-testid="workbench-tabs">
+    <div className="workbench-tabs" data-testid="workbench-tabs" data-count={sessions.length}>
       <div className="workbench-tab-strip" role="tablist">
         {sessions.map((session) => {
           const group = sessionGroupOf(session.status);

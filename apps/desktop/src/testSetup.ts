@@ -13,7 +13,31 @@ Object.defineProperty(window.navigator, "language", {
   configurable: true,
 });
 
+// jsdom 不实现 PointerEvent；用 MouseEvent 补齐 clientX/button 并保留 pointerId，
+// 供拖拽类交互（如左栏宽度调整）在单测中驱动。
+if (typeof window.PointerEvent === "undefined") {
+  class PointerEventPolyfill extends MouseEvent {
+    readonly pointerId: number;
+    readonly pointerType: string;
+    readonly isPrimary: boolean;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+      this.pointerType = init.pointerType ?? "mouse";
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  Object.defineProperty(window, "PointerEvent", {
+    value: PointerEventPolyfill,
+    configurable: true,
+    writable: true,
+  });
+}
+
 beforeEach(() => {
   resetAppearanceForTest();
   setActiveLocale("zh-CN");
+  // 会话级 UI 覆盖（思考深度）使用 localStorage；测试用例间隔离。
+  window.localStorage.clear();
 });

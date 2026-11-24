@@ -17,6 +17,17 @@ body {
   background: radial-gradient(circle at 50% 0%, #1b2430 0%, #101318 55%);
 }
 
+/* Windows WCO：系统标题栏隐藏后保留窗口顶部拖动区（与内容同面）。 */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 32px;
+  -webkit-app-region: drag;
+}
+
 .keychain {
   width: min(620px, 92vw);
   padding: 32px 16px;

@@ -283,6 +283,9 @@ describe("SessionWorkbench 文件面板集成（M3-09 DoD7）", () => {
       const panel = await screen.findByTestId("file-panel", {}, WAIT);
       const right = screen.getByTestId("right-panel");
       expect(right.contains(panel)).toBe(true);
+      // 右栏默认折叠；展开后操作文件面板。
+      expect(right.getAttribute("data-open")).toBe("false");
+      fireEvent.click(screen.getByTestId("right-panel-toggle"));
       expect(right.getAttribute("data-open")).toBe("true");
 
       const item = await screen.findByTestId("ref-item", {}, WAIT);

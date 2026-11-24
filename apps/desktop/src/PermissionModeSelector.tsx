@@ -101,19 +101,6 @@ export function PermissionModeSelector({
         <span className="ic-label" data-testid="permission-mode-current">
           {value !== null ? t(PERMISSION_MODE_SHORT_LABELS[value]) : t("permission.mode.no_session")}
         </span>
-        <span
-          className="dot"
-          style={{
-            background:
-              value === "read_only"
-                ? "var(--bl)"
-                : value === "danger_full_access"
-                  ? "var(--er)"
-                  : value === "workspace_write"
-                    ? "var(--wn)"
-                    : "var(--tx3)",
-          }}
-        />
       </button>
 
       {noSession ? (
@@ -147,16 +134,22 @@ export function PermissionModeSelector({
               }}
             >
               <span
-                className="pdot"
+                className="permission-mode-icon"
                 style={{
-                  background:
+                  color:
                     mode === "read_only"
                       ? "var(--bl)"
                       : mode === "danger_full_access"
                         ? "var(--er)"
                         : "var(--wn)",
                 }}
-              />
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 16 16">
+                  <path d="M8 1.8l5 2.1v4.4c0 3.1-2.1 5.3-5 6.3-2.9-1-5-3.2-5-6.3V3.9l5-2.1z" />
+                  <path d="M5.8 8l1.5 1.5 3-3" />
+                </svg>
+              </span>
               <span className="pt">{t(PERMISSION_MODE_LABELS[mode])}</span>
               {mode === value ? <span className="ck">✓</span> : null}
             </button>

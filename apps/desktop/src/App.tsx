@@ -2,11 +2,13 @@ import { APP_VERSION, PROTOCOL_VERSION } from "@aether/protocol";
 import { useCallback, useEffect, useState } from "react";
 
 import { AboutPage } from "./AboutPage";
+import { appEventStore } from "./aetherStore";
 import { initAppearance, useAppearance } from "./appearance";
 import { AuditPage } from "./AuditPage";
 import { BackupPage } from "./BackupPage";
 import { DiagnosticsPage } from "./DiagnosticsPage";
 import { EventBridgeIndicator } from "./EventBridgeIndicator";
+import { useAetherEventBridge } from "./eventBridge";
 import { HealthMonitor } from "./HealthMonitor";
 import { useStorageHealth } from "./healthBus";
 import { SessionWorkbench } from "./SessionWorkbench";
@@ -39,6 +41,11 @@ export function App() {
   const storageHealth = useStorageHealth();
   /** M10-06/ADR-036：订阅外观状态；语言/主题切换触发整棵 UI 重渲染（不重载数据）。 */
   const { locale: activeLocale, theme: activeTheme } = useAppearance();
+  /**
+   * M3-01/D7：事件监听全应用只注册一次（App 常驻），状态传给侧栏/诊断页展示。
+   * 指示器本身不再持钩子——避免挪到诊断页后工作台收不到事件。
+   */
+  const eventBridgeStatus = useAetherEventBridge(appEventStore);
   /**
    * M7-09/ADR-026：新建会话入口当前选中的 Agent 预设（提升到 `App` 以便设置页
    * 「使用中」标记与工作台新建入口共享同一选择；`null` = 不使用预设）。
@@ -73,6 +80,12 @@ export function App() {
 
   return (
     <main className="app" data-locale={activeLocale} data-theme={activeTheme}>
+      {/* Windows WCO：标题区品牌与窗口拖动区；背景由下方各栏自身绘制，与内容同面。 */}
+      <div className="app-titlebar" aria-hidden="true">
+        <span className="app-titlebar-mark">A</span>
+        <span className="app-titlebar-name">Aether</span>
+      </div>
+      <div className="app-titlebar-drag" aria-hidden="true" />
       <div className="app-main">
         <SessionWorkbench
           onOpenDiagnostics={() => setView("diagnostics")}
@@ -90,7 +103,7 @@ export function App() {
           statusSlot={
             <>
               <HealthMonitor onOpenDiagnostics={() => setView("diagnostics")} />
-              <EventBridgeIndicator />
+              <EventBridgeIndicator status={eventBridgeStatus} />
             </>
           }
         />
@@ -101,7 +114,10 @@ export function App() {
           />
         ) : null}
         {view === "diagnostics" ? (
-          <DiagnosticsPage onBack={() => setView("workbench")} />
+          <DiagnosticsPage
+            onBack={() => setView("workbench")}
+            eventBridgeStatus={eventBridgeStatus}
+          />
         ) : null}
         {view === "audit" ? (
           <AuditPage onBack={() => setView("workbench")} />

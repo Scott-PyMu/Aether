@@ -215,6 +215,25 @@ describe("M10-05 附件输入区（ADR-035 / UI-UX attachment）", () => {
     expect(attachments.add).not.toHaveBeenCalled();
   });
 
+  it("无会话时不渲染附件条，也不误报「未声明 multimodal」", async () => {
+    const ipc = fakeIpc([]);
+    ipc.listSessions = vi.fn(async () => []);
+    const store = new EventStore();
+    stores.push(store);
+    render(
+      <SessionWorkbench
+        store={store}
+        ipc={ipc}
+        artifactsIpc={fakeArtifacts("C:\\ws\\shot.png")}
+        attachmentIpc={fakeAttachments()}
+      />,
+    );
+    await screen.findByTestId("composer-input");
+    expect(screen.queryByTestId("attachment-picker")).toBeNull();
+    expect(screen.queryByText(/未声明 multimodal/)).toBeNull();
+    expect((screen.getByTestId("composer-attach") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("上传失败 → data-state=failed + data-error-code；重试成功后 ready", async () => {
     const add = vi
       .fn()

@@ -263,10 +263,7 @@ describe("M7-04 DoD1：标签/分屏交互与 EventStore 隔离", () => {
       SESSION_A,
     );
 
-    // 创建会话 → 打开为新标签并聚焦。
-    fireEvent.change(screen.getByTestId("session-title-input"), {
-      target: { value: "新标签会话" },
-    });
+    // 创建会话 → 打开为新标签并聚焦（新建会话无标题输入，首条消息后自动生成标题）。
     fireEvent.click(screen.getByTestId("session-create-submit"));
     await waitFor(
       () => expect(tabIds()).toContain(SESSION_NEW),

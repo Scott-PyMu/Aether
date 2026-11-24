@@ -180,32 +180,15 @@ export function PermissionPanel({
           <p className="permission-action">
             {active.resource} · {active.action}
           </p>
-          <dl className="permission-targets">
-            <dt>{t("permission.panel.original_request")}</dt>
-            <dd data-testid="permission-target-raw">
-              {active.target ?? t("permission.panel.no_target")}
-            </dd>
-            <dt>{t("permission.panel.normalized_result")}</dt>
-            <dd
-              data-testid="permission-target-canonical"
-              data-equal={equal === null ? undefined : String(equal)}
-            >
-              {active.canonicalTarget ?? t("permission.panel.unavailable")}
-              {equal === false ? t("permission.panel.differs_from_the_original_please") : null}
-              {equal === true ? t("permission.panel.matches_after_normalization") : null}
-            </dd>
-          </dl>
-          <p
-            className="permission-timeout-note"
-            data-testid="permission-timeout-note"
-            data-remaining-ms={remaining}
-            data-expired={String(expired)}
-          >
-            {expired
-              ? t("permission.panel.timed_out_waiting_for_the")
-              : t("permission.panel.auto_deny_in_s", { p0: Math.ceil(remaining / 1000) })}
-          </p>
           <div className="permission-actions">
+            <button
+              type="button"
+              data-testid="permission-deny"
+              disabled={busy}
+              onClick={() => void onResolve(active.requestId, "deny")}
+            >
+              {t("app.common.deny")}
+            </button>
             <button
               type="button"
               data-testid="permission-allow-once"
@@ -229,26 +212,56 @@ export function PermissionPanel({
               disabled={busy}
               onClick={() => void onResolve(active.requestId, "always")}
             >
-              {t("permission.panel.remember_always_allow")}
-            </button>
-            <button
-              type="button"
-              data-testid="permission-deny"
-              disabled={busy}
-              onClick={() => void onResolve(active.requestId, "deny")}
-            >
-              {t("app.common.deny")}
+              {t("permission.panel.always_allow")}
+              <span aria-hidden="true" className="visually-hidden">
+                {t("permission.panel.remember_always_allow")}
+              </span>
             </button>
           </div>
-          {queue.length > 1 ? (
-            <p className="permission-queue-note" data-testid="permission-queue-note">
-              {t("permission.panel.and")} {queue.length - 1} {t("permission.panel.more_queued")}
+          <details className="permission-details">
+            <summary>{t("permission.panel.details")}</summary>
+            <dl className="permission-targets">
+              <dt>{t("permission.panel.original_request")}</dt>
+              <dd data-testid="permission-target-raw">
+                {active.target ?? t("permission.panel.no_target")}
+              </dd>
+              <dt>{t("permission.panel.normalized_result")}</dt>
+              <dd
+                data-testid="permission-target-canonical"
+                data-equal={equal === null ? undefined : String(equal)}
+              >
+                {active.canonicalTarget ?? t("permission.panel.unavailable")}
+                {equal === false
+                  ? t("permission.panel.differs_from_the_original_please")
+                  : null}
+                {equal === true
+                  ? t("permission.panel.matches_after_normalization")
+                  : null}
+              </dd>
+            </dl>
+            <p
+              className="permission-timeout-note"
+              data-testid="permission-timeout-note"
+              data-remaining-ms={remaining}
+              data-expired={String(expired)}
+            >
+              {expired
+                ? t("permission.panel.timed_out_waiting_for_the")
+                : t("permission.panel.auto_deny_in_s", {
+                    p0: Math.ceil(remaining / 1000),
+                  })}
             </p>
-          ) : null}
-          {/* D9 边界声明（C6）：不得表述为「已隔离适配器内部行为」。 */}
-          <p className="permission-boundary">
-            {t("permission.panel.the_permission_gate_only_constrains")}
-          </p>
+            {queue.length > 1 ? (
+              <p className="permission-queue-note" data-testid="permission-queue-note">
+                {t("permission.panel.and")} {queue.length - 1}{" "}
+                {t("permission.panel.more_queued")}
+              </p>
+            ) : null}
+            {/* D9 边界声明（C6）：不得表述为「已隔离适配器内部行为」。 */}
+            <p className="permission-boundary">
+              {t("permission.panel.the_permission_gate_only_constrains")}
+            </p>
+          </details>
         </article>
       ) : null}
 

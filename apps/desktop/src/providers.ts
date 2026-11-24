@@ -130,10 +130,14 @@ export interface ProvidersIpc {
     modelId: string,
     enabled: boolean,
   ): Promise<{ provider_id: string; model_id: string; enabled: boolean }>;
-  /** M7-06/ADR-024：真实连通性测试（网络请求；五路径错误码）。 */
-  test(providerId: string): Promise<ProviderTestResult>;
-  /** M7-06/ADR-024：从供应商获取模型（归一化 + 幂等 upsert）。 */
-  fetchModels(providerId: string): Promise<ProviderModelsFetchResult>;
+  /**
+   * M7-06/ADR-024：真实连通性测试（网络请求；五路径错误码）。
+   *
+   * `apiKey` 可选：表单中尚未保存的密钥（仅本次请求使用）；缺省用已保存密钥。
+   */
+  test(providerId: string, apiKey?: string): Promise<ProviderTestResult>;
+  /** M7-06/ADR-024：从供应商获取模型（归一化 + 幂等 upsert；草稿密钥语义同上）。 */
+  fetchModels(providerId: string, apiKey?: string): Promise<ProviderModelsFetchResult>;
 }
 
 /** 生产实现（typed client；命令入参为内层 DTO）。 */
@@ -169,13 +173,15 @@ export const providersIpc: ProvidersIpc = {
       enabled: boolean;
     }>({ provider_id: providerId, model_id: modelId, enabled });
   },
-  async test(providerId) {
-    return client.providerTest<ProviderTestResult>({ provider_id: providerId });
+  async test(providerId, apiKey) {
+    return client.providerTest<ProviderTestResult>(
+      apiKey ? { provider_id: providerId, api_key: apiKey } : { provider_id: providerId },
+    );
   },
-  async fetchModels(providerId) {
-    return client.providerModelsFetch<ProviderModelsFetchResult>({
-      provider_id: providerId,
-    });
+  async fetchModels(providerId, apiKey) {
+    return client.providerModelsFetch<ProviderModelsFetchResult>(
+      apiKey ? { provider_id: providerId, api_key: apiKey } : { provider_id: providerId },
+    );
   },
 };
 

@@ -146,9 +146,10 @@ describe("HealthMonitor（M2-07 DoD4/DoD5）", () => {
   it("正常态与加载态锚点（E2E 断言用）", () => {
     pollingMock.mockReturnValue(state({ status: "normal" }));
     const { unmount } = render(<HealthMonitor />);
-    expect(screen.getByTestId("health-normal").textContent).toContain(
-      "storage_state=normal",
-    );
+    const normal = screen.getByTestId("health-normal");
+    expect(normal.textContent).toContain("storage_state=normal");
+    // 正常态仅保留 E2E 锚点，不对用户展示内部状态文案。
+    expect(normal.hasAttribute("hidden")).toBe(true);
     unmount();
 
     pollingMock.mockReturnValue(state({ status: "loading" }));

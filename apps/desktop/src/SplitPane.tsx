@@ -27,7 +27,8 @@ export interface SplitPaneProps {
   session: SessionSummary;
   historyLimit: number;
   streamItemHeight: number;
-  streamHeight: number;
+  /** 固定消息视口高度；缺省 = 撑满窗格。 */
+  streamHeight?: number;
   /** 存储降级（只读）→ 输入禁用。 */
   degraded: boolean;
   /** 失败上报（工作台 `workbench-error` + `data-code`）。 */
@@ -65,13 +66,18 @@ export function SplitPane({
 
   // 视图隔离：仅订阅本窗格会话的事件视图（DoD1）。
   const eventsState = useSessionEvents(store, sessionId);
+  const sessionMessages = useMemo(
+    () => messages.filter((message) => message.session_id === sessionId),
+    [messages, sessionId],
+  );
   const projection = useMemo(
-    () => projectSession(eventsState.events, messages),
-    [eventsState.events, messages],
+    () => projectSession(eventsState.events, sessionMessages),
+    [eventsState.events, sessionMessages],
   );
 
   useEffect(() => {
     let active = true;
+    setMessages([]);
     ipc
       .messagesPage({ session_id: sessionId, limit: historyLimit })
       .then((page) => {
@@ -155,6 +161,7 @@ export function SplitPane({
           items={projection.bubbles}
           itemHeight={streamItemHeight}
           height={streamHeight}
+          resetKey={sessionId}
           testId="split-message-list"
           className="message-list"
           itemKey={(bubble) => bubble.key}

@@ -193,24 +193,27 @@ describe("思考深度（M3-10 / ADR-010）", () => {
       expect.objectContaining({ thinking_depth: 2 }),
     );
 
-    // 调整到 4 → 新建会话携带 4。
-    fireEvent.click(screen.getByTestId("thinking-toggle"));
-    const slider = await screen.findByTestId("thinking-slider", {}, WAIT);
-    fireEvent.change(slider, { target: { value: "4" } });
-    expect(slider.getAttribute("data-value")).toBe("4");
+    // 新建会话配置面板：推理强度只影响下一个新建会话（不串到活动会话）。
+    fireEvent.click(screen.getByTestId("new-session-open"));
+    const createDepth = screen.getByTestId("session-thinking-depth") as HTMLSelectElement;
+    fireEvent.change(createDepth, { target: { value: "4" } });
     fireEvent.click(screen.getByTestId("session-create-submit"));
     await waitFor(() => expect(ipc.createSession).toHaveBeenCalledTimes(2), WAIT);
     expect(ipc.createSession).toHaveBeenLastCalledWith(
       expect.objectContaining({ thinking_depth: 4 }),
     );
 
-    // 发送：本次 run 覆盖同样透传滑块当前值。
+    // 会话内调整：活动会话的推理强度按会话独立覆盖，并随 session.send 透传。
+    fireEvent.click(screen.getByTestId("thinking-toggle"));
+    const slider = await screen.findByTestId("thinking-slider", {}, WAIT);
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(slider.getAttribute("data-value")).toBe("0");
     const input = screen.getByTestId("composer-input");
     fireEvent.change(input, { target: { value: "你好" } });
     fireEvent.click(screen.getByTestId("composer-send"));
     await waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledTimes(1), WAIT);
     expect(ipc.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ thinking_depth: 4 }),
+      expect.objectContaining({ thinking_depth: 0 }),
     );
   });
 

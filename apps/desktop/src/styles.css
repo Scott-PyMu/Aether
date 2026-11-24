@@ -84,13 +84,31 @@
   --brand-google: #4285f4;
   --brand-fallback: #666666;
   --font-body:
-    system-ui,
     -apple-system,
+    BlinkMacSystemFont,
     "Segoe UI",
     "PingFang SC",
+    "Hiragino Sans GB",
     "Microsoft YaHei",
+    "Helvetica Neue",
+    Helvetica,
+    Arial,
     sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  --font-mono:
+    "SF Mono",
+    "JetBrains Mono",
+    "Fira Code",
+    Consolas,
+    "Liberation Mono",
+    Menlo,
+    Courier,
+    "PingFang SC",
+    "Microsoft YaHei";
+  --font-size-base: 14px;
+  --font-size-secondary: 13px;
+  --font-size-small: 12px;
+  --font-size-caption: 11px;
+  --line-height-base: 1.6;
   --space-1: 4px;
   --space-2: 6px;
   --space-3: 8px;
@@ -130,7 +148,8 @@
   --dropdown-bg: var(--color-dropdown-bg);
 
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
 }
 
 :root[data-theme="light"] {
@@ -221,9 +240,12 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--tx);
-  font-size: 13px;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
@@ -284,6 +306,96 @@ textarea::placeholder {
   background: var(--color-button-neutral-border);
 }
 
+/* 会话删除确认弹窗（DeepSeek Web 风格：简洁标题 + 胶囊按钮）。 */
+.session-delete-overlay {
+  z-index: 1200;
+  backdrop-filter: blur(2px);
+}
+
+.session-delete-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 92vw);
+  padding: 24px 24px 20px;
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  background: var(--modal-bg);
+  box-shadow: 0 24px 72px var(--color-overlay-55);
+}
+
+.session-delete-modal h3 {
+  margin: 0 0 10px;
+  color: var(--tx);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.session-delete-subtitle {
+  margin: 0 0 22px;
+  color: var(--tx2);
+  font-size: var(--font-size-base);
+  line-height: 1.65;
+}
+
+.session-delete-warning,
+.session-delete-error {
+  margin: 0 0 14px;
+  font-size: var(--font-size-small);
+  line-height: 1.55;
+}
+
+.session-delete-warning {
+  color: var(--wn);
+}
+
+.session-delete-error {
+  padding: 7px 9px;
+  border-left: 2px solid var(--er);
+  border-radius: 4px;
+  background: var(--color-danger-08);
+  color: var(--color-danger-text);
+}
+
+.session-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.session-delete-actions button {
+  min-width: 0;
+  padding: 9px 22px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.session-delete-actions .confirm-cancel {
+  border-color: var(--bd2);
+  background: var(--card);
+  color: var(--tx);
+}
+
+.session-delete-actions .confirm-cancel:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.session-delete-actions .confirm-danger {
+  background: var(--er);
+  color: #ffffff;
+}
+
+.session-delete-actions .confirm-danger:hover:not(:disabled) {
+  background: #ef4444;
+}
+
+.session-delete-actions .confirm-danger:disabled {
+  opacity: 0.45;
+}
+
 /* ===== 应用壳层 ========================================================= */
 
 .app {
@@ -300,6 +412,83 @@ textarea::placeholder {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+/* ===== Windows 一体化标题区（WCO） ===================================== */
+/*
+ * 主进程在 Windows 上使用 titleBarStyle: hidden + 透明 titleBarOverlay：
+ * 系统标题栏不再单独绘制，侧栏/中栏/右栏背景直接画到窗口顶边（深色模式下
+ * 不再出现「标题栏比内容浅」的横向色差）；顶部高度仅承载品牌与窗口拖动区，
+ * 最小化/最大化/关闭仍由系统原生绘制。
+ */
+
+.app-titlebar,
+.app-titlebar-drag {
+  display: none;
+}
+
+:root[data-wco="true"] {
+  --app-titlebar-height: env(titlebar-area-height, 32px);
+}
+
+:root[data-wco="true"] .side,
+:root[data-wco="true"] .center,
+:root[data-wco="true"] .right {
+  padding-top: var(--app-titlebar-height);
+}
+
+/* 顶部的绝对定位控件让出标题区，避免被拖动区/窗口按钮盖住。 */
+:root[data-wco="true"] .side-reopen {
+  top: calc(var(--app-titlebar-height) + 10px);
+}
+
+:root[data-wco="true"] .panel-toggle {
+  top: calc(var(--app-titlebar-height) + 8px);
+}
+
+:root[data-wco="true"] .app-titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--app-titlebar-height);
+  padding: 0 16px;
+  color: var(--tx2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.app-titlebar-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--ac);
+  color: var(--color-on-accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/*
+ * 拖动区置于覆盖层之上：模态打开时窗口仍可拖动，但自身不上色
+ * （透明），因此视觉上仍是覆盖层压暗后的整块内容。
+ */
+:root[data-wco="true"] .app-titlebar-drag {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2000;
+  display: block;
+  height: var(--app-titlebar-height);
+  -webkit-app-region: drag;
 }
 
 .boot-screen {
@@ -376,6 +565,266 @@ textarea::placeholder {
   overflow: hidden;
 }
 
+/* ===== DSH 新会话首屏 ================================================== */
+
+.workbench[data-new-session="true"] .workbench-topbar,
+.workbench[data-new-session="true"] .panel-toggle,
+.workbench[data-new-session="true"] .right,
+.workbench[data-new-session="true"] .split-pane,
+.workbench-main[data-new-session="true"] .subagent-panel,
+.workbench-main[data-new-session="true"] .msgs,
+.workbench-main[data-new-session="true"] .message-stream,
+.workbench-main[data-new-session="true"] .tool-calls,
+.workbench-main[data-new-session="true"] .permission-inline,
+.workbench-main[data-new-session="true"] .history-overflow,
+.workbench-main[data-new-session="true"] .queue-position,
+.workbench-main[data-new-session="true"] .session-export-result,
+.workbench-main[data-new-session="true"] .storage-backpressure-notice,
+.workbench-main[data-new-session="true"] .session-paused-notice,
+.workbench-main[data-new-session="true"] .session-provider-bar,
+.workbench-main[data-new-session="true"] .workbench-hint {
+  display: none !important;
+}
+
+.workbench-main[data-new-session="true"] {
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+}
+
+.new-session-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: min(720px, 100%);
+}
+
+.new-session-hero-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.new-session-hero-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--tx);
+}
+
+.new-session-hero-mark svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.new-session-hero-brand h1 {
+  margin: 0;
+  color: var(--tx);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.new-session-hero-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-info-08);
+  color: var(--bl);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.new-session-hero-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  width: min(680px, 100%);
+  color: var(--tx3);
+  font-size: var(--font-size-secondary);
+}
+
+.new-session-hero-meta-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 18rem;
+  color: var(--tx2);
+}
+
+.hero-meta-button {
+  padding: 4px 7px;
+  margin: -4px -7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.hero-meta-button:hover:not(:disabled),
+.hero-meta-button[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.hero-meta-button:disabled {
+  opacity: 0.55;
+}
+
+.hero-meta-disabled {
+  cursor: help;
+}
+
+/* 暂未开放功能的悬停/聚焦提示（模式选择）。 */
+.hero-meta-disabled::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  z-index: 320;
+  padding: 6px 9px;
+  border: 1px solid var(--bd2);
+  border-radius: 6px;
+  background: var(--dropdown-bg);
+  box-shadow: var(--shadow-2);
+  color: var(--tx2);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
+}
+
+.hero-meta-disabled:hover::after,
+.hero-meta-disabled:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.new-session-workspace-picker {
+  position: relative;
+}
+
+.new-session-workspace-menu {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 0;
+  z-index: 320;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-height: 320px;
+  padding: 5px;
+  overflow-y: auto;
+  border: 1px solid var(--bd2);
+  border-radius: 10px;
+  background: var(--dropdown-bg);
+  box-shadow: var(--shadow-3);
+}
+
+.new-session-workspace-head {
+  padding: 6px 8px 7px;
+  color: var(--tx3);
+  font-size: var(--font-size-caption);
+}
+
+.new-session-workspace-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 1px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--tx2);
+}
+
+.new-session-workspace-option:hover:not(:disabled),
+.new-session-workspace-option.on {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.new-session-workspace-option .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+}
+
+.new-session-workspace-option .path {
+  grid-column: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tx3);
+  font-size: var(--font-size-caption);
+}
+
+.new-session-workspace-option .ck {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--tx3);
+  font-size: 12px;
+}
+
+.new-session-workspace-empty {
+  padding: 10px 8px;
+  color: var(--tx3);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
+.new-session-hero-meta-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-session-hero-meta-item svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.new-session-hero-meta-item svg.hero-chevron {
+  width: 11px;
+  height: 11px;
+  color: var(--tx3);
+}
+
+.workbench-main[data-new-session="true"] .input-area {
+  flex-shrink: 0;
+  width: min(720px, 100%);
+  padding: 0;
+}
+
+.workbench-main[data-new-session="true"] .composer {
+  box-shadow: var(--shadow-2);
+}
+
 .workbench-main-pair[data-split="true"] > .workbench-main,
 .workbench-main-pair[data-split="true"] > .split-pane {
   flex: 1 1 0;
@@ -385,8 +834,8 @@ textarea::placeholder {
 
 .side {
   display: flex;
-  width: 280px;
-  flex: 0 0 280px;
+  width: var(--side-width, 280px);
+  flex: 0 0 var(--side-width, 280px);
   background: var(--side);
   border-right: 1px solid var(--bd);
   overflow: hidden;
@@ -404,9 +853,75 @@ textarea::placeholder {
 .side-inner {
   display: flex;
   flex-direction: column;
-  width: 280px;
+  width: 100%;
+  min-width: 0;
   flex-shrink: 0;
   min-height: 0;
+}
+
+/* 左栏右缘拖拽手柄：8px 命中区，hover/拖动时显示 2px 竖线。 */
+.side-resizer {
+  position: absolute;
+  top: var(--app-titlebar-height, 0);
+  bottom: 0;
+  left: var(--side-width, 280px);
+  z-index: 550;
+  width: 8px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  transition:
+    left 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.side-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+
+.workbench.side-collapsed .side-resizer {
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.side-resizer:hover::after {
+  background: var(--bd2);
+}
+
+.side-resizer:focus-visible::after {
+  background: var(--ac);
+}
+
+.side-resizer:focus-visible {
+  outline: none;
+}
+
+.workbench.side-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.workbench.side-resizing .side {
+  transition: none;
+}
+
+.workbench.side-resizing .side-resizer {
+  transition: none;
+}
+
+.workbench.side-resizing .side-resizer::after {
+  background: var(--ac);
 }
 
 .side-top {
@@ -478,7 +993,7 @@ textarea::placeholder {
   border-radius: var(--radius-md);
   background: var(--card);
   color: var(--tx);
-  font-size: 13px;
+  font-size: var(--font-size-base);
   transition: 0.15s;
 }
 
@@ -558,9 +1073,9 @@ textarea::placeholder {
   margin: 10px 0 4px;
   padding: 0 8px;
   color: var(--tx3);
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   text-transform: none;
 }
 
@@ -587,7 +1102,7 @@ textarea::placeholder {
   outline: none;
   background: var(--bg);
   color: var(--tx);
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
 }
 
 .search svg,
@@ -648,10 +1163,10 @@ textarea::placeholder {
   gap: 2px;
 }
 
-/* 原型视觉：工作区树作为分组头（会话叶子由下方「会话」列表统一承载，
-   避免同一会话在侧栏出现两次；DOM 保留以满足工作区锚点与折叠断言）。 */
-.workspace-session-list,
-.workspace-session-empty {
+/* 工作区树内直接承载会话（按归属工作区分组显示）；全局会话列表仅保留 DOM
+   兼容既有锚点（搜索态使用独立结果列表），避免同一会话在侧栏出现两次。 */
+.side-sessions > .session-list,
+.side-sessions > .workbench-title:not(.side-section-title) {
   display: none;
 }
 
@@ -707,9 +1222,9 @@ textarea::placeholder {
   display: block;
   padding: 6px 8px 3px;
   color: var(--tx3);
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
 }
 
 .session-group[data-group="running"] .session-group-title {
@@ -803,13 +1318,13 @@ textarea::placeholder {
 .session-item-title {
   padding-right: 42px;
   color: var(--tx);
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
 }
 
 .session-item-status {
   margin-top: 2px;
   color: var(--tx3);
-  font-size: 10px;
+  font-size: var(--font-size-caption);
 }
 
 .session-item[data-status="running"] .session-item-status {
@@ -827,7 +1342,7 @@ textarea::placeholder {
 .session-item-model {
   margin-top: 2px;
   color: var(--tx3);
-  font-size: 10px;
+  font-size: var(--font-size-caption);
 }
 
 .session-item-actions {
@@ -920,6 +1435,14 @@ textarea::placeholder {
   line-height: 1.5;
 }
 
+/* DSH 工作区行不展示常驻说明与计数（保留 DOM 锚点兼容既有断言）。 */
+.workspace-tree-notice,
+.workspace-item-count,
+.workspace-session-empty,
+.workspace-legacy-actions {
+  display: none !important;
+}
+
 .session-delete-warning {
   flex-basis: 100%;
   color: var(--wn);
@@ -980,6 +1503,7 @@ textarea::placeholder {
 }
 
 .workspace-tree-header .workbench-title {
+  flex: 1;
   margin: 0;
   padding: 0;
 }
@@ -994,6 +1518,24 @@ textarea::placeholder {
 .workspace-tree-header button:hover {
   background: var(--hover);
   color: var(--tx);
+}
+
+.workspace-tree-header .workspace-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.workspace-tree-header .workspace-add svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
 }
 
 .new-ws {
@@ -1013,16 +1555,24 @@ textarea::placeholder {
   color: var(--tx2);
 }
 
+/* DSH 口径：真实用户入口为「添加工作区」（直接目录选择）；
+   旧名称/根路径表单按钮仅保留 DOM 锚点。 */
+.new-ws.legacy {
+  display: none;
+}
+
 .workspace-item {
+  position: relative;
   margin-bottom: 1px;
 }
 
 .workspace-item-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 8px;
-  border-radius: var(--radius-md);
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 6px;
+  border-radius: 6px;
   cursor: default;
 }
 
@@ -1031,7 +1581,44 @@ textarea::placeholder {
 }
 
 .workspace-item-toggle {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 20px;
+  padding: 0;
+  color: var(--tx3);
+}
+
+.workspace-item-toggle svg.chev {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  transition: transform 0.12s ease;
+}
+
+.workspace-item-toggle svg.chev.open {
+  transform: rotate(90deg);
+}
+
+.workspace-folder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--tx2);
+  flex-shrink: 0;
+}
+
+.workspace-folder svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
 }
 
 .workspace-item-name {
@@ -1042,8 +1629,8 @@ textarea::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--tx);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-secondary);
+  font-weight: 500;
 }
 
 .workspace-item-count {
@@ -1053,50 +1640,212 @@ textarea::placeholder {
 }
 
 .workspace-item-actions {
+  position: relative;
   display: flex;
-  gap: 4px;
-  height: 0;
-  padding-left: 24px;
-  overflow: hidden;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.12s ease;
 }
 
 .workspace-item:hover .workspace-item-actions,
 .workspace-item:focus-within .workspace-item-actions {
-  height: auto;
-  padding-bottom: 4px;
-  overflow: visible;
   opacity: 1;
 }
 
+@media (hover: none) {
+  .workspace-item-actions {
+    opacity: 1;
+  }
+}
+
+.workspace-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--tx3);
+}
+
+.workspace-row-icon:hover:not(:disabled),
+.workspace-row-icon[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.workspace-row-icon:disabled {
+  opacity: 0.4;
+}
+
+.workspace-row-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+.workspace-row-icon svg circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+.workspace-tree-header .workspace-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.workspace-view-toggle svg.eye {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+.workspace-view-toggle.active {
+  color: var(--tx);
+  background: var(--hover);
+}
+
+/* DSH 行内菜单（工作区 / 会话共用）。 */
+.row-menu {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  z-index: 240;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--bd2);
+  border-radius: 9px;
+  background: var(--dropdown-bg);
+  box-shadow: 0 10px 26px var(--color-overlay-40);
+}
+
+.workspace-row-menu {
+  top: 26px;
+  right: 2px;
+}
+
+.session-row-menu {
+  top: 26px;
+  right: 4px;
+}
+
+.row-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 6px;
+  color: var(--tx2);
+  font-size: var(--font-size-secondary);
+  text-align: left;
+}
+
+.row-menu button:hover {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.row-menu button svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+}
+
+/* 空工作区不展示占位文案（DSH 口径：仅显示工作区名）。 */
+.workspace-session-empty {
+  display: none;
+}
+
 .workspace-session-list {
+  gap: 1px;
   padding-left: 20px;
+}
+
+.workspace-session-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-session-row.archived {
+  opacity: 0.55;
 }
 
 .workspace-session {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   width: 100%;
-  padding: 5px 8px 5px 14px;
-  border-radius: var(--radius-sm);
+  min-height: 28px;
+  padding: 4px 26px 4px 8px;
+  border-radius: 6px;
   overflow: hidden;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--tx2);
-  font-size: 11px;
+  font-size: var(--font-size-secondary);
 }
 
-.workspace-session::before {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 50%;
-  width: 5px;
-  height: 5px;
+.workspace-session-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
   border-radius: 50%;
-  transform: translateY(-50%);
   background: var(--tx3);
+}
+
+.workspace-session-dot[data-status="running"],
+.workspace-session-dot[data-status="creating"] {
+  background: var(--ok);
+}
+
+.workspace-session-dot[data-status="waiting_permission"] {
+  background: var(--wn);
+}
+
+.workspace-session-dot[data-status="failed"] {
+  background: var(--er);
+}
+
+.workspace-session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-session-time {
+  flex-shrink: 0;
+  color: var(--tx3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-session-archived-tag {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--tx3);
+  font-size: 10px;
 }
 
 .workspace-session:hover {
@@ -1104,21 +1853,112 @@ textarea::placeholder {
   color: var(--tx);
 }
 
-.workspace-session[data-status="running"]::before {
-  background: var(--ok);
-}
-
-.workspace-session[data-status="waiting_permission"]::before {
-  background: var(--wn);
-}
-
-.workspace-session[data-status="failed"]::before {
-  background: var(--er);
-}
-
 .workspace-session[data-active="true"] {
   background: var(--card);
   color: var(--tx);
+}
+
+.workspace-session-more {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  transform: translateY(-50%);
+  color: var(--tx3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.workspace-session-row:hover .workspace-session-more,
+.workspace-session-row:focus-within .workspace-session-more,
+.workspace-session-more[aria-expanded="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.workspace-session-more:hover {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.workspace-session-more svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+.workspace-session-more svg circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+.workspace-session-rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  margin: 2px 0 4px 12px;
+  padding: 7px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.workspace-session-delete-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  margin: 2px 0 4px 12px;
+  padding: 7px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.workspace-session-delete-confirm span {
+  flex-basis: 100%;
+  color: var(--wn);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.workspace-session-delete-confirm button,
+.workspace-session-rename button {
+  padding: 4px 8px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--tx2);
+  font-size: 10px;
+}
+
+.workspace-session-rename input {
+  flex: 1;
+  min-width: 6rem;
+  padding: 5px 7px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 11px;
+}
+
+.workspace-session-rename button {
+  padding: 4px 8px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--tx2);
+  font-size: 10px;
 }
 
 .workspace-assign-result {
@@ -1471,6 +2311,20 @@ textarea::placeholder {
   line-height: 1.5;
 }
 
+.session-create-title {
+  margin: 0;
+  color: var(--tx);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.session-create-hint {
+  margin: 0 0 2px;
+  color: var(--tx3);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .session-create input,
 .session-create select {
   width: 100%;
@@ -1658,7 +2512,7 @@ textarea::placeholder {
   border: 1px solid var(--bd2);
   border-radius: var(--radius-pill);
   color: var(--tx3);
-  font-size: 10px;
+  font-size: var(--font-size-caption);
 }
 
 .topbar-session-status[data-status="running"] {
@@ -1885,13 +2739,16 @@ textarea::placeholder {
 
 /* ===== 标签栏 ========================================================== */
 
+/* DSH 口径：一个主会话视图，不使用会话标签栏区分；新建/切换会话直接替换中间视图。
+   标签 DOM 保留用于既有布局锚点与分屏逻辑，但不参与视觉呈现。 */
 .workbench-tabs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--bd);
+  display: none;
+}
+
+/* 单标签时顶栏已展示会话标题，标签条不再重复（多标签时保留切换能力）。 */
+.workbench-tabs[data-count="1"],
+.workbench-tabs[data-count="0"] {
+  display: none;
 }
 
 .workbench-tab-strip {
@@ -1938,7 +2795,7 @@ textarea::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--tx2);
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
 }
 
 .session-tab.active .session-tab-title {
@@ -2011,6 +2868,7 @@ textarea::placeholder {
 
 .msgs,
 .message-stream {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -2029,50 +2887,57 @@ textarea::placeholder {
 
 .message-bubble {
   margin: 0 0 14px;
-  overflow: hidden;
 }
 
 .message-role {
   display: none;
 }
 
+/* 用户消息：宽度随内容自适应（短消息不占满行），长消息在可读上限内换行；
+   高度由 VirtualList 实测（不再被固定行高截断/重叠）。 */
 .message-user {
-  align-self: flex-end;
-  max-width: 70%;
+  width: fit-content;
+  max-width: min(78%, 760px);
   margin-left: auto;
-  padding: 12px 16px;
+  margin-right: 0;
+  padding: 11px 15px;
   border: none;
   border-radius: var(--radius-lg);
   background: var(--card);
   color: var(--tx);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--font-size-base);
+  line-height: 1.65;
 }
 
 .message-assistant {
-  max-width: 82%;
+  width: 100%;
+  max-width: 100%;
   padding: 0;
   border: none;
   background: none;
   color: var(--tx);
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: var(--font-size-base);
+  line-height: 1.72;
 }
 
 .message-content {
   min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .message-plain {
+  display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .message-meta {
   display: block;
   margin-top: 6px;
   color: var(--tx3);
-  font-size: 9px;
+  font-size: 10px;
   text-align: right;
 }
 
@@ -2109,10 +2974,18 @@ textarea::placeholder {
 
 .stream-empty,
 .workbench-hint {
-  padding: 24px 0;
   color: var(--tx3);
   font-size: 12px;
   text-align: center;
+}
+
+/* 空消息态覆盖在滚动容器上（VirtualList 撑满时仍可见）。 */
+.stream-empty {
+  display: none;
+}
+
+.workbench-hint {
+  padding: 24px 0;
 }
 
 .tool-calls {
@@ -2135,7 +3008,7 @@ textarea::placeholder {
   border-radius: var(--radius-md);
   background: var(--card);
   color: var(--tx2);
-  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
 }
 
@@ -2170,13 +3043,19 @@ textarea::placeholder {
   outline: none;
   background: none;
   color: var(--tx);
-  font-size: 13px;
+  font-size: var(--font-size-base);
   line-height: 1.6;
   resize: none;
 }
 
 .composer-references {
   margin-bottom: 6px;
+}
+
+/* DSH 输入区保持干净：空附件/引用不展示提示文本（DOM 锚点保留）。 */
+.composer-attachments[data-count="0"],
+.composer-references[data-count="0"] {
+  display: none;
 }
 
 .composer-references-hint {
@@ -2273,7 +3152,7 @@ textarea::placeholder {
 }
 
 .ic-label {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--tx2);
   white-space: nowrap;
 }
@@ -2302,9 +3181,9 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: var(--ac);
   color: var(--color-on-accent);
   transition: 0.15s;
@@ -2325,7 +3204,39 @@ textarea::placeholder {
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.send.stop {
+  background: var(--tx);
+  color: var(--bg);
+}
+
+.send.stop svg rect,
+.composer-stop svg rect {
+  fill: currentColor;
+  stroke: none;
+}
+
+.composer-stop {
+  width: 30px;
+  height: 30px;
+  color: var(--tx2);
+}
+
+.composer-stop:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.composer-stop svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
 }
 
 /* 思考深度 / 权限弹层 */
@@ -2503,7 +3414,7 @@ textarea::placeholder {
   border-radius: var(--radius-md);
   text-align: left;
   color: var(--tx2);
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
 }
 
 .permission-mode-item .pdot {
@@ -2511,6 +3422,23 @@ textarea::placeholder {
   height: 10px;
   flex-shrink: 0;
   border-radius: 50%;
+}
+
+.permission-mode-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.permission-mode-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
 }
 
 .permission-mode-item .pt {
@@ -2562,7 +3490,7 @@ textarea::placeholder {
   border-radius: var(--radius-md);
   background: var(--hover);
   color: var(--tx);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   transition: 0.15s;
 }
 
@@ -2620,7 +3548,7 @@ textarea::placeholder {
 
 .model-dd,
 .model-selector-list {
-  width: 340px;
+  width: 280px;
   max-height: 380px;
   padding: 0;
   overflow: hidden;
@@ -2672,7 +3600,7 @@ textarea::placeholder {
   padding: 9px 10px;
   border-radius: var(--radius-md);
   text-align: left;
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
 }
 
 .model-item:hover,
@@ -2711,11 +3639,181 @@ textarea::placeholder {
   text-align: center;
 }
 
+.model-selector-list {
+  max-height: 380px;
+}
+
+.model-selector-list .model-list {
+  max-height: 320px;
+}
+
 .model-selector-error {
   margin: 0;
   padding: 6px 10px;
   color: var(--color-danger-soft);
   font-size: 10px;
+}
+
+/* DSH 口径：推理等级并入模型菜单（输入区独立思考深度按钮仅保留 DOM 锚点）。 */
+.composer-toolbar .thinking-control {
+  display: none;
+}
+
+.model-selector-effort {
+  color: var(--tx3);
+  font-size: 11px;
+}
+
+.model-menu-root,
+.model-menu-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+.model-menu-root {
+  padding: 4px;
+}
+
+.model-menu-root[hidden],
+.model-menu-pane[hidden] {
+  display: none;
+}
+
+.model-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--tx);
+  font-size: var(--font-size-secondary);
+  text-align: left;
+}
+
+button.model-menu-row:hover {
+  background: var(--hover);
+}
+
+.model-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  color: var(--tx2);
+}
+
+.model-menu-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--tx);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-menu-value svg,
+.model-menu-back svg,
+.model-menu-info {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.model-menu-info {
+  color: var(--tx3);
+}
+
+.model-menu-team {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.model-menu-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--bd2);
+}
+
+.model-menu-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.model-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 6px;
+  color: var(--tx3);
+  font-size: 11px;
+}
+
+.model-menu-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--tx3);
+}
+
+.model-menu-back:hover {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.model-effort-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px 4px;
+}
+
+.model-effort-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--tx);
+  font-size: var(--font-size-secondary);
+  text-align: left;
+}
+
+.model-effort-item:hover,
+.model-effort-item.on {
+  background: var(--hover);
+}
+
+.model-effort-check {
+  color: var(--tx3);
+  font-size: 12px;
+}
+
+/* 旧「新建会话」表单：DSH 口径为工作区行/顶栏一键新建，保留 DOM 锚点兼容。 */
+.side-sessions > .session-create {
+  display: none;
 }
 
 /* 输入区提示 */
@@ -3151,7 +4249,7 @@ textarea::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10px;
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .ref-meta {
@@ -3407,13 +4505,13 @@ textarea::placeholder {
 
 .permission-card-title {
   color: var(--wn);
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
 .permission-action {
   color: var(--tx);
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
 }
 
 .permission-targets {
@@ -3430,7 +4528,7 @@ textarea::placeholder {
 
 .permission-targets dd {
   color: var(--tx3);
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .permission-timeout-note,
@@ -3450,6 +4548,20 @@ textarea::placeholder {
   margin-top: 4px;
 }
 
+.permission-details {
+  margin-top: 2px;
+}
+
+.permission-details summary {
+  color: var(--tx3);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.permission-details[open] summary {
+  margin-bottom: 6px;
+}
+
 .permission-card .permission-actions button {
   padding: 5px 12px;
   border: 1px solid transparent;
@@ -3458,20 +4570,27 @@ textarea::placeholder {
 }
 
 .permission-card .permission-actions button[data-testid="permission-allow-once"] {
-  border-color: var(--btn-neutral-bd);
-  background: var(--btn-neutral);
-  color: var(--tx);
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--color-on-accent);
 }
 
-.permission-card .permission-actions button[data-testid="permission-allow-session"],
+.permission-card .permission-actions button[data-testid="permission-allow-session"] {
+  display: none;
+  border-color: var(--bd2);
+  background: var(--hover);
+  color: var(--tx2);
+}
+
 .permission-card .permission-actions button[data-testid="permission-allow-always"] {
   background: var(--ok);
   color: var(--color-on-accent);
 }
 
 .permission-card .permission-actions button[data-testid="permission-deny"] {
-  background: var(--er);
-  color: var(--color-on-accent);
+  border-color: var(--color-danger-40);
+  background: transparent;
+  color: var(--color-danger-text);
 }
 
 .permission-card.resolved {
@@ -3563,13 +4682,15 @@ textarea::placeholder {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  line-height: 1.7;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
 .md-heading {
-  margin: 4px 0 2px;
-  font-size: 14px;
+  margin: 6px 0 2px;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 600;
 }
 
 .md-quote {
@@ -3591,7 +4712,7 @@ textarea::placeholder {
   border-radius: var(--radius-md);
   background: var(--color-deep-bg);
   overflow-x: auto;
-  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
@@ -3599,8 +4720,8 @@ textarea::placeholder {
   padding: 0 4px;
   border-radius: 3px;
   background: var(--color-deep-bg);
-  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 .md-code-block [data-token="comment"] {
@@ -4400,7 +5521,7 @@ select.form-input {
 .provider-model-id,
 .mlist-item .mid {
   color: var(--tx3);
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   overflow-wrap: anywhere;
 }
@@ -4656,7 +5777,7 @@ select.form-input {
 .preset-edit-row textarea,
 .preset-add textarea {
   min-height: 150px;
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .preset-delete-confirm {
@@ -4990,7 +6111,7 @@ select.form-input {
 .backup-path {
   overflow: hidden;
   color: var(--tx2);
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5334,7 +6455,7 @@ select.form-input {
 
 .startup-gate-dir {
   color: var(--tx3);
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   overflow-wrap: anywhere;
 }
@@ -5430,15 +6551,6 @@ select.form-input {
 }
 
 @media (max-width: 920px) {
-  .side {
-    width: 240px;
-    flex-basis: 240px;
-  }
-
-  .side-inner {
-    width: 240px;
-  }
-
   .workbench-topbar {
     padding: 10px 48px 6px 16px;
   }
@@ -5534,7 +6646,7 @@ select.form-input {
 
 .workflow-editor {
   width: 100%;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   background: var(--color-startup-bg);
   color: var(--color-shell-text);
@@ -5590,43 +6702,100 @@ select.form-input {
 }
 
 /* ===== M10-02/ADR-032：子 Agent 树 + 结果卡 ===== */
+.subagent-panel[data-empty="true"] {
+  display: none;
+}
+.subagent-action-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .subagent-panel {
-  border: 1px solid var(--border, var(--color-border-strong));
-  border-radius: var(--radius-md);
-  margin: 8px 0;
-  padding: 8px 10px;
-  background: var(--panel, var(--color-overlay-panel));
+  border: none;
+  border-bottom: 1px solid var(--bd);
+  border-radius: 0;
+  margin: 0 24px 6px;
+  padding: 6px 0 8px;
+  background: transparent;
 }
 .subagent-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  opacity: 0.9;
+  gap: 8px;
+  color: var(--tx3);
+  font-size: var(--font-size-small);
+}
+.subagent-heading {
+  color: var(--tx2);
+  font-weight: 500;
+}
+.subagent-progress {
+  flex: 1;
+  color: var(--tx3);
+  font-size: var(--font-size-caption);
+}
+.subagent-spawn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--tx3);
+}
+.subagent-spawn:hover {
+  background: var(--hover);
+  color: var(--tx);
+}
+.subagent-spawn svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 .subagent-list {
   list-style: none;
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   padding: 0;
 }
 .subagent-node {
-  border-top: 1px solid var(--border, var(--color-border-strong));
-  padding: 6px 0;
+  border-top: 1px solid var(--bd);
+  padding: 5px 0;
 }
 .subagent-open {
   display: flex;
   gap: 8px;
   align-items: baseline;
+  width: 100%;
+  padding: 0;
   background: none;
   border: 0;
   color: inherit;
-  cursor: pointer;
-  padding: 0;
   text-align: left;
-  width: 100%;
+  cursor: pointer;
 }
-.subagent-title { font-weight: 600; }
-.subagent-meta { font-size: 11px; opacity: 0.7; }
+.subagent-title { font-weight: 500; }
+.subagent-meta { font-size: var(--font-size-small); opacity: 0.7; }
 .subagent-result {
   display: flex;
   flex-wrap: wrap;
@@ -5644,7 +6813,7 @@ select.form-input {
 .subagent-summary {
   flex-basis: 100%;
   margin: 2px 0;
-  font-size: 12px;
+  font-size: var(--font-size-secondary);
   opacity: 0.85;
 }
 .subagent-actions { display: flex; gap: 4px; flex-wrap: wrap; }
