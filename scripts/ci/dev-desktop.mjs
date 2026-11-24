@@ -3,13 +3,18 @@
  * 开发模式启动器（M9-07 DoD-1）：`pnpm dev:desktop`。
  *
  * 流程：
- *   1. 确保 `aetherd` 已构建（缺省 target/debug；`--rebuild-daemon` 强制重建）；
- *   2. 构建 Electron main/preload（`apps/desktop/electron/dist`）；
- *   3. 启动 Vite dev server（127.0.0.1:5173，strictPort）；
- *   4. 以 `AETHER_RENDERER_URL` 启动 Electron；退出时回收 Vite。
+ *   1. 确保运行时注册包存在（缺省 `dist-out/runtime-bundle/`；缺失时调用
+ *      `build-runtime-bundles.mjs` 构建），并以同一目录作为 `aetherd` 的构建期
+ *      信任锚（否则注册清单会被 fail-closed 拒绝，运行时选择器为空）；
+ *   2. 构建 `aetherd`（缺省 target/debug；始终以信任锚环境变量增量构建，
+ *      保证清单/程序摘要与运行时目录同源）；
+ *   3. 构建 Electron main/preload（`apps/desktop/electron/dist`）；
+ *   4. 启动 Vite dev server（127.0.0.1:5173，strictPort）；
+ *   5. 以 `AETHER_RENDERER_URL` 启动 Electron；退出时回收 Vite。
  *
  * 参数透传：`pnpm dev:desktop -- --rebuild-daemon`；其余参数交给 Electron。
- * 环境变量（AETHER_DATA_DIR / AETHER_RUNTIME_BUNDLE_DIR 等）原样继承。
+ * 环境变量（AETHER_DATA_DIR / AETHER_RUNTIME_BUNDLE_DIR 等）原样继承；显式设置
+ * `AETHER_RUNTIME_BUNDLE_DIR` 或 `AETHER_RUNTIME_REGISTRY_DIR` 时以该目录为准。
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -54,14 +59,43 @@ function runCommand(command, args, options = {}) {
   return result.status ?? 1;
 }
 
-// 1) daemon
+// 1) 运行时注册包 + daemon
 const daemonName = process.platform === "win32" ? "aetherd.exe" : "aetherd";
 const daemonPath = path.join(repoRoot, "target", "debug", daemonName);
-if (rebuildDaemon || !existsSync(daemonPath)) {
-  console.log(`[dev] 构建 aetherd（${daemonPath}）…`);
+const buildBundleScript = path.join(repoRoot, "scripts", "ci", "build-runtime-bundles.mjs");
+const runtimeBundleDir = path.resolve(
+  process.env.AETHER_RUNTIME_BUNDLE_DIR ||
+    process.env.AETHER_RUNTIME_REGISTRY_DIR ||
+    path.join(repoRoot, "dist-out", "runtime-bundle"),
+);
+const runtimeManifest = path.join(runtimeBundleDir, "runtimes.json");
+if (!existsSync(runtimeManifest)) {
+  console.log(`[dev] 缺少运行时注册包，先构建：${runtimeBundleDir}`);
+  const bundleCode = runCommand(
+    process.execPath,
+    [buildBundleScript, "--out", runtimeBundleDir],
+    { cwd: repoRoot },
+  );
+  if (bundleCode !== 0 || !existsSync(runtimeManifest)) {
+    fail(
+      `运行时注册包构建失败（${runtimeBundleDir}）；` +
+        "请确认 Bun 可用（AETHER_BUN 或 ~/.bun/bin），或按 README 手工构建后重试",
+    );
+  }
+}
+console.log(`[dev] 运行时注册包：${runtimeBundleDir}`);
+
+// 始终以同一信任锚增量构建：清单/程序摘要与运行期加载目录必须同源
+// （ADR-015 §2.2#2；更换目录后 build.rs 需重新内嵌摘要）。
+if (rebuildDaemon) {
+  console.log("[dev] --rebuild-daemon：按当前信任锚重新构建（cargo 增量）");
+}
+console.log(`[dev] 同步 aetherd（${daemonPath}；信任锚 ${runtimeBundleDir}）…`);
+{
   const cargo = bin("cargo");
   const code = runCommand(cargo, ["build", "-p", "aether-daemon"], {
     env: {
+      AETHER_RUNTIME_BUNDLE_DIR: runtimeBundleDir,
       CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS ?? "1",
       CARGO_INCREMENTAL: process.env.CARGO_INCREMENTAL ?? "0",
     },
@@ -137,6 +171,12 @@ const child = spawn(electronPath, launchArgs, {
     ...process.env,
     AETHER_RENDERER_URL: devUrl,
     AETHER_DEVTOOLS: process.env.AETHER_DEVTOOLS ?? "1",
+    // 显式锁定本次构建的 debug daemon（优先于 target/release 旧产物）。
+    AETHERD_BIN: process.env.AETHERD_BIN ?? daemonPath,
+    // daemon 运行期按同一目录加载注册清单（与构建期信任锚同源）。
+    AETHER_RUNTIME_BUNDLE_DIR: runtimeBundleDir,
+    AETHER_RUNTIME_REGISTRY_DIR:
+      process.env.AETHER_RUNTIME_REGISTRY_DIR ?? runtimeBundleDir,
   },
 });
 

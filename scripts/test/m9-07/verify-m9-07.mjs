@@ -4,12 +4,12 @@
  *
  * 静态门禁（可执行；动态证据见 `docs/M9-07-证据.md`）：
  *  1. Electron 精确 45.0.0、`pnpm build:desktop` / `dev:desktop`、生产入口 main；
- *  2. 窗口 1280×800 / min 960×640；preload 五成员（无额外）；webPreferences 安全基线；
+ *  2. 内容区 1280×800 / min 960×640；preload 五成员（无额外）；webPreferences 安全基线；
  *  3. CSP 生产/开发断言；导航/新窗口/webview/权限/DevTools 拦截；
  *  4. 启动顺序（窗口→daemon）、initialize 10s 硬超时 + 重试 1 次、S-12 六原因、
  *     `quick_check` degraded 不退出、无 S-01/S-01a/`startup_*` UI 入口；
  *  5. 4 条壳本地命令与 87/83/4 路由；路径 canonicalize/校验；
- *  6. UI-UX v0.20 S-12/S-13 锚点、数据目录/手动移动、锚点 22；证据文件。
+ *  6. UI-UX v0.21 S-12/S-13 锚点、数据目录/手动移动、锚点 22；证据文件。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -221,6 +221,8 @@ expectMatch(
 const app = read("apps/desktop/electron/app.ts");
 for (const [label, pattern] of [
   ["单实例锁", /requestSingleInstanceLock\(\)/],
+  ["内容区尺寸", /useContentSize: true/],
+  ["Windows 一体化标题区（WCO）", /titleBarOverlay: \{/],
   ["第二实例聚焦", /second-instance/],
   ["自定义协议注册", /registerSchemesAsPrivileged/],
   ["生产协议处理", /protocol\.handle\(APP_SCHEME/],
@@ -374,7 +376,7 @@ expect(
 );
 expect(exists("docs/M9-07-证据.md"), "缺少 docs/M9-07-证据.md");
 const uiux = read("docs/UI-UX-设计规格.md");
-expect(uiux.includes("设计规格 v0.20"), "UI-UX 必须 v0.20");
+expect(uiux.includes("设计规格 v0.21"), "UI-UX 必须 v0.21");
 expect(uiux.includes("22"), "UI-UX 必须登记锚点 22");
 expect(uiux.includes("S-12") && uiux.includes("S-13"), "UI-UX 缺少 S-12/S-13");
 expect(uiux.includes("data_dir_locked") && uiux.includes("db_open_failed"), "UI-UX 缺少业务码");

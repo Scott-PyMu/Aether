@@ -47,13 +47,16 @@ DevTools；release 构建不注册测试钩子。
 pnpm dev:desktop
 ```
 
-- 默认注册表为空（运行时选择器无条目）。需在调试中真实启动运行时，先构建运行时包并在
-  **编译前**注入（`build.rs` 会内嵌清单/程序摘要；更换目录后需重新构建）：
+- `pnpm dev:desktop` 会自动确保运行时注册包存在（缺省 `dist-out/runtime-bundle/`；缺失时调用
+  `build-runtime-bundles.mjs` 构建），并以同一目录作为 `aetherd` 的构建期信任锚与运行期加载目录
+  （`build.rs` 内嵌清单/程序摘要，ADR-015 §2.2#2）。首次启动会编译适配器宿主，之后为增量构建。
+  如需指定其它目录，显式设置 `AETHER_RUNTIME_BUNDLE_DIR` / `AETHER_RUNTIME_REGISTRY_DIR`：
 
 ```powershell
-node scripts/ci/build-runtime-bundles.mjs        # 默认 dist-out/runtime-bundle；AETHER_BUNDLE_MOCK=1 另含 Mock
-$env:AETHER_RUNTIME_BUNDLE_DIR="$PWD\dist-out\runtime-bundle"
-$env:AETHER_RUNTIME_REGISTRY_DIR="$PWD\dist-out\runtime-bundle"
+# 可选：测试构建含 Mock 适配器；指定后按该目录构建/加载
+$env:AETHER_BUNDLE_MOCK="1"
+node scripts/ci/build-runtime-bundles.mjs --out dist-out/mock-bundle
+$env:AETHER_RUNTIME_BUNDLE_DIR="$PWD\dist-out\mock-bundle"
 pnpm dev:desktop
 ```
 

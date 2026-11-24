@@ -4,7 +4,7 @@
  *
  * 覆盖 DoD：
  *  1. 生产加载 `apps/desktop/dist`（`aether://app`）、无 Tauri 运行时（壳层静态另验）；
- *  2. 窗口 1280×800/min 960×640；preload 五成员；nodeIntegration/contextIsolation/
+ *  2. 内容区 1280×800/min 960×640；preload 五成员；nodeIntegration/contextIsolation/
  *     sandbox/webviewTag；CSP（connect-src/frame-src none）；导航/新窗口拦截；
  *  3. 单实例：第二实例聚焦主窗口并退出，不重复 spawn daemon；
  *  4. 启动顺序（S-00 → daemon）、initialize 10s 硬超时重试 1 次、quick_check
@@ -285,10 +285,20 @@ async function testWindowPreloadAndSecurity() {
       const win = BrowserWindow.getAllWindows().find((item) => !item.isDestroyed());
       if (!win) return null;
       const bounds = win.getBounds();
+      const contentBounds = win.getContentBounds();
+      const minimum = win.getMinimumSize();
+      // `useContentSize` 下 minWidth/minHeight 也按内容区解释，getMinimumSize 返回
+      // 含外框的窗口尺寸；换算回内容区后再核对 960×640。
+      const minContent = [
+        minimum[0] - (bounds.width - contentBounds.width),
+        minimum[1] - (bounds.height - contentBounds.height),
+      ];
       const prefs = win.webContents.getLastWebPreferences();
       return {
         bounds,
-        minimum: win.getMinimumSize(),
+        contentBounds,
+        minimum,
+        minContent,
         prefs: {
           nodeIntegration: prefs.nodeIntegration,
           contextIsolation: prefs.contextIsolation,
@@ -301,12 +311,17 @@ async function testWindowPreloadAndSecurity() {
     });
     assert("窗口存在", windowInfo !== null);
     record(
-      "DoD-2 窗口 1280×800 / min 960×640",
-      windowInfo.bounds.width === 1280 &&
-        windowInfo.bounds.height === 800 &&
-        windowInfo.minimum[0] === 960 &&
-        windowInfo.minimum[1] === 640,
-      JSON.stringify({ bounds: windowInfo.bounds, minimum: windowInfo.minimum }),
+      "DoD-2 内容区 1280×800 / min 960×640",
+      windowInfo.contentBounds.width === 1280 &&
+        windowInfo.contentBounds.height === 800 &&
+        windowInfo.minContent[0] === 960 &&
+        windowInfo.minContent[1] === 640,
+      JSON.stringify({
+        bounds: windowInfo.bounds,
+        contentBounds: windowInfo.contentBounds,
+        minimum: windowInfo.minimum,
+        minContent: windowInfo.minContent,
+      }),
     );
     record(
       "DoD-2 webPreferences 安全基线 + preload",

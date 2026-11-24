@@ -233,8 +233,7 @@ async function launch(ws) {
     Array.isArray(runtimes) && runtimes.some((runtime) => runtime.id === "mock"),
     "缺少 mock 运行时：先执行 pnpm prepare:m9-12:e2e（bundle 摘要与 aetherd 必须同源）",
   );
-  // 默认右栏可能展开并覆盖输入区（视图宽度 < 1440 时）；E2E 先收起，保证点击
-  // composer 不被 `right-panel` 子树拦截。
+  // 右栏默认折叠；若外部状态将其展开，先收起，避免窄视口抽屉覆盖 composer。
   const rightPanel = page.locator("[data-testid='right-panel']");
   if ((await rightPanel.getAttribute("data-open")) === "true") {
     await page.click("[data-testid='right-panel-toggle']");
@@ -330,28 +329,31 @@ async function openSettingsTab(tab) {
   await page.click(`[data-testid='settings-tab-${tab}']`);
 }
 
-async function createSessionByUi(title) {
+async function createSessionByUi() {
+  const before = await sessions();
+  const beforeIds = new Set(before.map((item) => item.id));
+  // 新建会话进入 DSH 首屏；配置表单保留在 DOM（侧栏视觉隐藏），E2E 仍按
+  // “选 mock 运行时 → 创建空会话”路径，避免首条消息影响后续流。
   await page.click("[data-testid='new-session-open']");
   await page.waitForSelector("[data-testid='session-create-form'][data-open='true']", {
+    state: "attached",
     timeout: 5_000,
   });
-  await page.click("[data-testid='agent-picker-toggle']");
-  await page.waitForSelector(
-    "[data-testid='runtime-option'][data-runtime-id='mock']",
-    { timeout: 10_000 },
-  );
-  await page.click("[data-testid='runtime-option'][data-runtime-id='mock']");
-  await page.fill("[data-testid='session-title-input']", title);
-  await page.click("[data-testid='session-create-submit']");
+  await page.selectOption("[data-testid='session-runtime-select']", "mock", {
+    force: true,
+  });
+  await page.click("[data-testid='session-create-submit']", { force: true });
+  let created = null;
   await waitFor(
     async () => {
       const list = await sessions();
-      return list.find((item) => item.title === title) ?? null;
+      created = list.find((item) => !beforeIds.has(item.id)) ?? null;
+      return created;
     },
     15_000,
     "session_create → session_list",
   );
-  return (await sessions()).find((item) => item.title === title);
+  return created;
 }
 
 async function sendMessage(text) {
@@ -388,7 +390,7 @@ async function waitPermissionCard(timeoutMs = 20_000) {
 
 const flowImpl = {
   async session_create() {
-    const created = await createSessionByUi("M9-12 session");
+    const created = await createSessionByUi();
     assert(created, "会话未出现在 session_list");
     sessionId = created.id;
     assert(created.runtime_id === "mock", `runtime_id=${created.runtime_id}`);
