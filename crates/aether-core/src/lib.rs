@@ -13,6 +13,7 @@ pub mod error;
 pub mod event;
 pub mod ids;
 pub mod session_state;
+pub mod session_title;
 pub mod subagent;
 
 pub use attachments::{
@@ -52,6 +53,7 @@ pub use session_state::{
     session_status_is_terminal, session_transition_allowed, SessionFsm, SessionStatusChange,
     SessionTransitionError,
 };
+pub use session_title::{auto_session_title, SESSION_TITLE_AUTO_MAX_BYTES};
 pub use subagent::{
     truncate_utf8, AppliedSubagentMode, SubagentContext, SubagentDeliveryMode, SubagentEvidenceRef,
     SubagentFinding, SubagentResult, SubagentSeverity, SubagentUsage, SubagentVerdict,

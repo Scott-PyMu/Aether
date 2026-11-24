@@ -57,6 +57,7 @@ pub mod shutdown;
 pub mod startup;
 pub mod storage_check;
 pub mod subagent;
+pub mod title_generation;
 pub mod workflow;
 
 pub use ipc::{BusinessCode, IpcBackend, IpcError, IpcErrorCode, IpcState, COMMANDS, SHELL_COMMANDS};

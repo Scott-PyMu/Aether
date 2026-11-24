@@ -101,6 +101,9 @@ pub struct SessionCreateRequest {
     /// 合成结果落 `sessions.system_prompt` 并经 `session.create` 下发适配器。
     #[serde(default)]
     pub preset_id: Option<String>,
+    /// 标题自动生成（可选；`true` = 新建会话默认启用，首条用户消息后由核心生成）。
+    #[serde(default)]
+    pub auto_title: Option<bool>,
 }
 
 impl SessionCreateRequest {
@@ -945,13 +948,16 @@ fn validate_provider_name(name: &str) -> Result<(), IpcError> {
     reject_control_chars(name, "name", false)
 }
 
-/// M7-06/ADR-024：供应商连通性测试（`provider_test`；`{ provider_id }`）。
+/// M7-06/ADR-024：供应商连通性测试（`provider_test`）。
 ///
-/// 网络请求参数（超时/端点/错误码）在命令后端实现；本层只做参数校验。
+/// `api_key` 可选：表单中尚未保存的密钥仅本次请求使用（不落库、不写 keychain），
+/// 便于「输入即可测试」；缺省时使用供应商已保存的 `api_key_ref`。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderTestRequest {
     pub provider_id: String,
+    #[serde(default)]
+    pub api_key: Option<String>,
 }
 
 impl CommandRequest for ProviderTestRequest {
@@ -959,21 +965,31 @@ impl CommandRequest for ProviderTestRequest {
         if !is_ulid(&self.provider_id) {
             return Err(IpcError::invalid_format("provider_id", "必须是 26 位 ULID"));
         }
+        if let Some(api_key) = &self.api_key {
+            validate_api_key(api_key)?;
+        }
         Ok(())
     }
 }
 
-/// M7-06/ADR-024：从供应商获取模型列表（`provider_models_fetch`；`{ provider_id }`）。
+/// M7-06/ADR-024：从供应商获取模型列表（`provider_models_fetch`）。
+///
+/// `api_key` 可选语义同 [`ProviderTestRequest`]（仅本次请求使用的草稿密钥）。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderModelsFetchRequest {
     pub provider_id: String,
+    #[serde(default)]
+    pub api_key: Option<String>,
 }
 
 impl CommandRequest for ProviderModelsFetchRequest {
     fn validate(&self) -> Result<(), IpcError> {
         if !is_ulid(&self.provider_id) {
             return Err(IpcError::invalid_format("provider_id", "必须是 26 位 ULID"));
+        }
+        if let Some(api_key) = &self.api_key {
+            validate_api_key(api_key)?;
         }
         Ok(())
     }

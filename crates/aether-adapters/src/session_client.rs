@@ -163,6 +163,9 @@ pub struct SessionCreateParams<'a> {
     pub thinking_depth: Option<u8>,
     pub permission_mode: Option<&'a str>,
     pub provider_id: Option<&'a str>,
+    /// 会话工作区根（绝对路径；适配器投影为 CLI 工作目录——Claude `cwd` /
+    /// Codex `--cd` / DSH ACP `session/new.cwd`）。缺省 = 适配器自身 cwd。
+    pub workspace: Option<&'a str>,
 }
 
 impl AdapterSessionClient {
@@ -285,6 +288,7 @@ impl AdapterSessionClient {
             thinking_depth,
             permission_mode,
             provider_id: None,
+            workspace: None,
         })
         .await
     }
@@ -302,6 +306,7 @@ impl AdapterSessionClient {
             thinking_depth,
             permission_mode,
             provider_id,
+            workspace,
         } = options;
         let mut params = json!({});
         if let Some(title) = title {
@@ -324,6 +329,9 @@ impl AdapterSessionClient {
         }
         if let Some(provider_id) = provider_id {
             params["provider_id"] = Value::String(provider_id.to_owned());
+        }
+        if let Some(workspace) = workspace {
+            params["workspace"] = Value::String(workspace.to_owned());
         }
         let response = self
             .connection
@@ -1367,5 +1375,55 @@ mod tests {
         peer.respond(request["id"].as_u64().unwrap(), json!({"ok": true}))
             .await;
         assert_eq!(task.await.unwrap().unwrap()["ok"], true);
+    }
+
+    #[tokio::test]
+    async fn create_session_includes_workspace_only_when_provided() {
+        let (client, mut peer) = setup();
+        let client = Arc::new(client);
+
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move {
+                client
+                    .create_session_with_all_options(SessionCreateParams {
+                        title: Some("t"),
+                        workspace: Some("C:/ws/demo"),
+                        ..SessionCreateParams::default()
+                    })
+                    .await
+            }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create with workspace");
+        assert_eq!(request["method"], "session.create");
+        assert_eq!(request["params"]["workspace"], "C:/ws/demo");
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-ws"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-ws");
+
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move { client.create_session(Some("t"), None, None).await }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create without workspace");
+        assert!(
+            request["params"].get("workspace").is_none(),
+            "未提供 workspace 时不得下发该字段（旧适配器兼容）"
+        );
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-no-ws"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-no-ws");
     }
 }

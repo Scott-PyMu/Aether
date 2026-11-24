@@ -915,6 +915,7 @@ fn protocol_reported_tool_calls_are_fully_audited_end_to_end() {
             permission_mode: None,
             preset_id: None,
             provider_id: None,
+            auto_title: None,
         })
         .expect("session_create");
     let session_id = created["id"].as_str().expect("会话 id").to_owned();

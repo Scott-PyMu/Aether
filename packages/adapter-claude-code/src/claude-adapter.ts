@@ -170,6 +170,12 @@ interface ClaudeSession {
   systemPromptFile?: string;
   /** ADR-028：会话选中的供应商 id（broker 按需取凭据；缺省 = 旧单供应商 env）。 */
   providerId?: string;
+  /**
+   * 会话工作区根（核心 `session.create.workspace`）：作为每次 CLI 调用的 `cwd`，
+   * 保证 Claude 的 `workspace_write`/`acceptEdits` 边界与核心权限基准同源。
+   * `undefined` = 使用适配器 CLI 的 `--workspace`/进程 cwd（单机/测试形态）。
+   */
+  workspace?: string;
   lastInit: ClaudeInitEvent | null;
   clientMsgIds: Map<string, string>;
   runs: Map<string, ClaudeRunState>;
@@ -335,6 +341,12 @@ export class ClaudeCodeAdapter {
       typeof input.provider_id === "string" && input.provider_id.length > 0
         ? input.provider_id
         : undefined;
+    // 核心下发会话工作区根：投影为 CLI cwd（否则 CLI 继承适配器进程 cwd，
+    // 即 daemon/安装目录——不是用户配置的工作区）。空值/非法形态忽略。
+    const workspace =
+      typeof input.workspace === "string" && input.workspace.length > 0
+        ? input.workspace
+        : undefined;
     if (providerId !== undefined) {
       await this.ensureCatalogSelection(providerId, model);
     }
@@ -348,6 +360,7 @@ export class ClaudeCodeAdapter {
       ...(permissionMode !== undefined ? { permissionMode } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
       ...(providerId !== undefined ? { providerId } : {}),
+      ...(workspace !== undefined ? { workspace } : {}),
       lastInit: null,
       clientMsgIds: new Map(),
       runs: new Map(),
@@ -470,6 +483,8 @@ export class ClaudeCodeAdapter {
         ...(session.permissionMode !== undefined
           ? { permissionMode: session.permissionMode }
           : {}),
+        // 会话工作区根覆盖适配器 CLI 缺省（核心 `session.create.workspace`）。
+        ...(session.workspace !== undefined ? { workspace: session.workspace } : {}),
       },
       spec: {
         nativeId: session.nativeId,

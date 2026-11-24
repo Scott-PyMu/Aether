@@ -339,6 +339,11 @@ interface DshSession {
   providerId?: string;
   providerHome?: string;
   providerPromptDir?: string;
+  /**
+   * 会话工作区根（核心 `session.create.workspace`）：作为 ACP `session/new|resume`
+   * 的 `cwd`，决定 DSH agent 的工作区边界。`undefined` = 适配器 CLI `--workspace`。
+   */
+  workspace?: string;
   clientMsgIds: Map<string, string>;
   runs: Map<string, DshRunState>;
   observedTools: Set<string>;
@@ -728,6 +733,7 @@ export class DshAdapter {
     providerId: string,
     model: string | undefined,
     copyState: boolean,
+    workspace?: string,
   ): Promise<ProviderServer> {
     const existing = this.providerServers.get(sessionKey);
     if (existing !== undefined) {
@@ -831,7 +837,7 @@ export class DshAdapter {
       profile: cli.profile,
       patchPath,
       home,
-      workspace: cli.workspace,
+      workspace: workspace ?? cli.workspace,
       deltaFile,
       extraArgs: cli.extraArgs,
       env: {
@@ -893,6 +899,12 @@ export class DshAdapter {
     }
     const model = typeof input.model === "string" && input.model.length > 0 ? input.model : undefined;
     const thinkingDepth = parseThinkingDepth(input.thinking_depth);
+    // 核心下发会话工作区根：ACP `session/new|resume` 的 `cwd`（否则继承适配器进程
+    // cwd，即 daemon/安装目录——不是用户配置的工作区）。空值/非法形态忽略。
+    const workspace =
+      typeof input.workspace === "string" && input.workspace.length > 0
+        ? input.workspace
+        : undefined;
     const providerId =
       typeof input.provider_id === "string" && input.provider_id.length > 0
         ? input.provider_id
@@ -920,12 +932,13 @@ export class DshAdapter {
             providerId,
             model,
             typeof requested === "string",
+            workspace,
           )
         : null;    const server = providerServer?.server ?? this.server;
     if (!server) throw new RpcError(ERROR_CODES.INTERNAL_ERROR, "DSH ACP 未连接");
     const promptDir = providerServer?.promptDir ?? this.promptDir;
     const createParams = {
-      cwd: this.options.cli.workspace,
+      cwd: workspace ?? this.options.cli.workspace,
       mcpServers: [] as unknown[],
       ...(providerId !== undefined
         ? { provider: dshProviderKey(providerId), ...(model !== undefined ? { model } : {}) }
@@ -1020,6 +1033,7 @@ export class DshAdapter {
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
       ...(providerId !== undefined ? { providerId } : {}),
+      ...(workspace !== undefined ? { workspace } : {}),
       ...(providerServer !== null
         ? { providerHome: providerServer.home, providerPromptDir: providerServer.promptDir }
         : {}),

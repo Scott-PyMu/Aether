@@ -314,6 +314,7 @@ async function main() {
         invocationFile,
         `${JSON.stringify({
           argv: process.argv.slice(2),
+          cwd: process.cwd(),
           max_thinking_tokens: process.env.MAX_THINKING_TOKENS ?? null,
           // ADR-028：只记录端点与 key 是否存在，绝不落盘 key 明文。
           provider_base_url: process.env.ANTHROPIC_BASE_URL ?? null,

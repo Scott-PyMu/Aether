@@ -114,6 +114,36 @@ impl Default for LifecycleConfig {
     }
 }
 
+/// 会话标题自动生成配置段/键（`sessions.config.aether.title_auto`）。
+///
+/// 仅在新建会话时由 `session_create.auto_title` 置位；首条用户消息到达后由
+/// [`SessionManager::auto_title_session`] 生成标题并清除（系统行为，不新增命令/事件）。
+pub const SESSION_CONFIG_TITLE_SECTION: &str = "aether";
+pub const SESSION_CONFIG_TITLE_AUTO_KEY: &str = "title_auto";
+
+/// 读取 `sessions.config` 的自动标题标记（缺失/非布尔 → `false`）。
+pub fn session_title_auto(config: &Value) -> bool {
+    config
+        .get(SESSION_CONFIG_TITLE_SECTION)
+        .and_then(Value::as_object)
+        .and_then(|section| section.get(SESSION_CONFIG_TITLE_AUTO_KEY))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// 移除 `sessions.config.aether.title_auto`（保留其余 `aether` 键；无变化返回原副本）。
+pub fn config_without_title_auto(config: &Value) -> Value {
+    let mut updated = config.clone();
+    let Some(section) = updated
+        .get_mut(SESSION_CONFIG_TITLE_SECTION)
+        .and_then(Value::as_object_mut)
+    else {
+        return updated;
+    };
+    section.remove(SESSION_CONFIG_TITLE_AUTO_KEY);
+    updated
+}
+
 /// 会话创建选项（M6-01/ADR-014：档位与思考深度为显式会话级参数；缺省值见
 /// [`SessionCreateOptions::default`]）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +162,8 @@ pub struct SessionCreateOptions {
     /// 自动路由决策（M7-02/ADR-022；`Some` = `runtime_id` 缺省经自动路由选中，
     /// 落审计 `route.decided` 且 `session.created.routed=true`；手动指定 = `None`）。
     pub route: Option<RouteDecision>,
+    /// 标题自动生成（新建会话未填标题时置位；首条用户消息后由核心生成标题）。
+    pub auto_title: bool,
 }
 
 impl Default for SessionCreateOptions {
@@ -145,6 +177,7 @@ impl Default for SessionCreateOptions {
             permission_mode: aether_core::PermissionMode::default(),
             provider_id: None,
             route: None,
+            auto_title: false,
         }
     }
 }
@@ -967,9 +1000,26 @@ impl SessionManager {
         let session_id = SessionId::new(ulid::generate()).map_err(internal_from)?;
         let runtime_id = runtime.id.clone();
         // ADR-028：provider_id 落 `sessions.config.aether.provider_id`（重试/恢复可复用）。
-        let config = match options.provider_id.as_deref() {
-            Some(provider_id) => json!({ "aether": { "provider_id": provider_id } }),
-            None => json!({}),
+        // 自动标题：`title_auto` 由首条用户消息消费（见 `auto_title_session`）。
+        let mut aether = serde_json::Map::new();
+        if let Some(provider_id) = options.provider_id.as_deref() {
+            aether.insert(
+                "provider_id".to_owned(),
+                Value::String(provider_id.to_owned()),
+            );
+        }
+        if options.auto_title {
+            aether.insert(SESSION_CONFIG_TITLE_AUTO_KEY.to_owned(), Value::Bool(true));
+        }
+        let config = if aether.is_empty() {
+            json!({})
+        } else {
+            let mut root = serde_json::Map::new();
+            root.insert(
+                SESSION_CONFIG_TITLE_SECTION.to_owned(),
+                Value::Object(aether),
+            );
+            Value::Object(root)
         };
         let session = Session {
             id: session_id.clone(),
@@ -2363,12 +2413,39 @@ impl SessionManager {
 
     /// 会话改名（M7-07/ADR-025 §2.1-3：`session_rename`）。
     ///
-    /// 单写队列更新 `sessions.title`（FTS 触发器自动同步）→ 审计 `session.renamed`
-    /// → 先日志后广播 `session.updated`（`changed_fields=["title"]` + 新标题）。
+    /// 单写队列更新 `sessions.title`（FTS 触发器自动同步）→ 清除自动标题标记
+    /// （防止首条消息覆盖用户手动标题）→ 审计 `session.renamed` → 先日志后广播
+    /// `session.updated`（`changed_fields=["title"]` + 新标题）。
     pub async fn rename_session(
         &self,
         session_id: &SessionId,
         title: &str,
+    ) -> Result<Session, LifecycleError> {
+        self.update_session_title(session_id, title, "user", None)
+            .await
+    }
+
+    /// 首条用户消息后自动生成会话标题（系统行为；仅当创建时置位的
+    /// `sessions.config.aether.title_auto` 仍为 true 时生效）。
+    ///
+    /// 与手动改名同路径：更新 `sessions.title` + 清除自动标题标记 + 审计
+    /// `session.renamed`（actor=`system`，detail 标记 `source=auto`）+ 广播
+    /// `session.updated`。失败由调用方记录诊断，不阻断消息发送。
+    pub async fn auto_title_session(
+        &self,
+        session_id: &SessionId,
+        title: &str,
+    ) -> Result<Session, LifecycleError> {
+        self.update_session_title(session_id, title, "system", Some("auto"))
+            .await
+    }
+
+    async fn update_session_title(
+        &self,
+        session_id: &SessionId,
+        title: &str,
+        actor: &str,
+        source: Option<&str>,
     ) -> Result<Session, LifecycleError> {
         let now = self.inner.clock.now_ms();
         let mut session = self.inner.reads.session(session_id).await?.ok_or_else(|| {
@@ -2376,6 +2453,10 @@ impl SessionManager {
                 session_id: session_id.clone(),
             }
         })?;
+        // 自动标题一次性：手动改名已清除标记（或另一并发 send 已消费）→ no-op。
+        if source == Some("auto") && !session_title_auto(&session.config) {
+            return Ok(session);
+        }
         let outcome = self
             .inner
             .write
@@ -2398,17 +2479,28 @@ impl SessionManager {
                 });
             }
         }
-        self.insert_audit(
-            session_id,
-            "user",
-            "session.renamed",
-            "renamed",
-            json!({
-                "title": title,
-                "previous_title": session.title.clone(),
-            }),
-        )
-        .await?;
+        // 用户手动改名 / 自动标题完成后清除标记（保留其余 aether 配置）。
+        let config = config_without_title_auto(&session.config);
+        if config != session.config {
+            self.inner
+                .write
+                .execute(StoreCommand::UpdateSessionConfig {
+                    session_id: session_id.clone(),
+                    config: config.clone(),
+                    updated_at: now,
+                })
+                .await?;
+            session.config = config;
+        }
+        let mut detail = json!({
+            "title": title,
+            "previous_title": session.title.clone(),
+        });
+        if let Some(source) = source {
+            detail["source"] = json!(source);
+        }
+        self.insert_audit(session_id, actor, "session.renamed", "renamed", detail)
+            .await?;
         self.emit(
             session_id,
             None,
@@ -5168,5 +5260,34 @@ mod tests {
         assert_eq!(config.run_stream_timeout_ms, 5);
         assert_eq!(config.task_force_cleanup_ms, 50);
         assert_eq!(LifecycleConfig::default().max_waiting_runs, 1);
+    }
+
+    #[test]
+    fn title_auto_config_helpers_are_fail_safe_and_preserve_other_keys() {
+        assert!(!session_title_auto(&json!({})));
+        assert!(!session_title_auto(
+            &json!({"aether": {"title_auto": "yes"}})
+        ));
+        assert!(session_title_auto(&json!({"aether": {"title_auto": true}})));
+
+        let config = config_without_title_auto(&json!({
+            "native_id": "n-1",
+            "aether": {
+                "provider_id": "01J00000000000000000000P01",
+                "title_auto": true,
+                "workspace_baseline_root": "C:/ws"
+            }
+        }));
+        assert_eq!(
+            config,
+            json!({
+                "native_id": "n-1",
+                "aether": {
+                    "provider_id": "01J00000000000000000000P01",
+                    "workspace_baseline_root": "C:/ws"
+                }
+            })
+        );
+        assert!(!session_title_auto(&config));
     }
 }

@@ -100,7 +100,10 @@ async function main() {
   }
   if (invocationFile) {
     try {
-      appendFileSync(invocationFile, `${JSON.stringify({ argv, prompt })}\n`);
+      appendFileSync(
+        invocationFile,
+        `${JSON.stringify({ argv, cwd: process.cwd(), prompt })}\n`,
+      );
     } catch {
       /* 观测文件可选 */
     }

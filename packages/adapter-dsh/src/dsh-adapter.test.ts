@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -869,5 +869,29 @@ describe("DshAdapter: per-session provider（ADR-028 v0.9）", () => {
       if (previousEnvFile === undefined) delete process.env.FAKE_DSH_ENV_FILE;
       else process.env.FAKE_DSH_ENV_FILE = previousEnvFile;
     }
+  });
+});
+
+describe("DshAdapter：会话工作区（session.create.workspace）", () => {
+  it("workspace → ACP session/new.cwd；未提供时使用适配器 CLI 缺省", { timeout: 60_000 }, async () => {
+    const { harness } = await initializedHarness();
+    const workspace = mkdtempSync(join(tmpdir(), "aether-dsh-ws-"));
+    const scoped = await harness.requestResult("session.create", { workspace });
+    const scopedRun = await harness.send(String(scoped.session_id), "chat", "dsh-ws-1");
+    expect(await harness.waitTerminal(String(scopedRun.run_id))).toBe("run.completed");
+
+    const plain = await harness.requestResult("session.create", {});
+    const plainRun = await harness.send(String(plain.session_id), "chat", "dsh-ws-2");
+    expect(await harness.waitTerminal(String(plainRun.run_id))).toBe("run.completed");
+
+    const sessions = JSON.parse(
+      readFileSync(join(harness.home, "fake-dsh-sessions.json"), "utf8"),
+    ) as { sessions: Record<string, { cwd?: string | null }> };
+    const scopedCwd = sessions.sessions[String(scoped.session_id)]?.cwd;
+    const plainCwd = sessions.sessions[String(plain.session_id)]?.cwd;
+    // 会话工作区 → ACP `session/new` 的 cwd（agent 工作区边界）。
+    expect(realpathSync(String(scopedCwd))).toBe(realpathSync(workspace));
+    // 未下发 workspace → 适配器 CLI 缺省 `--workspace`。
+    expect(realpathSync(String(plainCwd))).toBe(realpathSync(harness.workspace));
   });
 });

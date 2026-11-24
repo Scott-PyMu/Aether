@@ -70,6 +70,7 @@ impl SessionAgentExecutor {
             thinking_depth: Some(i64::from(anchor.thinking_depth)),
             permission_mode: Some(permission_mode),
             preset_id: anchor.preset_id.as_ref().map(|id| id.as_str().to_owned()),
+            auto_title: None,
         };
         let created = tokio::task::spawn_blocking(move || backend.session_create(&create))
             .await

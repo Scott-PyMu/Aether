@@ -19,6 +19,7 @@
 //! 桥接口径与 `runtime_control` 一致：async 服务 spawn 到核心运行时 + `std::sync::mpsc`
 //! 同步等待（不阻塞运行时线程），30s 硬超时。
 
+use std::collections::HashSet;
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -28,13 +29,13 @@ use aether_adapters::connection::ConnectionState;
 use aether_adapters::supervisor::Supervisor;
 use aether_control::{
     compose_memory_injection, compose_system_prompt, config_with_session_baseline,
-    session_baseline_from_config, LifecycleError, MemoryInjection, PermissionError,
-    PermissionService, SessionCreateOptions, SessionManager, MEMORY_INJECTION_HEADER,
-    READBACK_MAX_GAP,
+    session_baseline_from_config, session_title_auto, LifecycleError, MemoryInjection,
+    PermissionError, PermissionService, SessionCreateOptions, SessionManager,
+    MEMORY_INJECTION_HEADER, READBACK_MAX_GAP,
 };
 use aether_core::{
-    EventEnvelope, Message, PermissionDecision, PermissionScope, Preset, PresetId, Runtime,
-    RuntimeId, RuntimeStatus, SessionId, SessionStatus, Workspace, WorkspaceId,
+    auto_session_title, EventEnvelope, Message, PermissionDecision, PermissionScope, Preset,
+    PresetId, Runtime, RuntimeId, RuntimeStatus, SessionId, SessionStatus, Workspace, WorkspaceId,
     PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY, THINKING_DEPTH_DEFAULT,
 };
 use aether_security::{normalize_rule_target, PermissionResource, RuleError, RuleTargetKind};
@@ -421,6 +422,22 @@ impl WorkspaceBinding {
 }
 
 /// 会话命令后端（装饰器：其余命令透传内层）。
+/// 自动标题任务清理守卫（任务结束/panic 时从去重集合移除）。
+struct TitleJobGuard {
+    jobs: Arc<Mutex<HashSet<SessionId>>>,
+    session: SessionId,
+}
+
+impl Drop for TitleJobGuard {
+    fn drop(&mut self) {
+        let mut jobs = match self.jobs.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        jobs.remove(&self.session);
+    }
+}
+
 pub struct SessionBackend {
     inner: Arc<dyn IpcBackend>,
     manager: Option<SessionManager>,
@@ -445,6 +462,8 @@ pub struct SessionBackend {
     timeout: Duration,
     /// 自动补读缺口上限（默认 [`READBACK_MAX_GAP`]；常量级调参，测试注入用）。
     gap_limit: u64,
+    /// 自动标题生成在途任务（按会话去重；避免首条消息并发发送触发多次模型调用）。
+    title_jobs: Arc<Mutex<HashSet<SessionId>>>,
 }
 
 impl SessionBackend {
@@ -472,6 +491,7 @@ impl SessionBackend {
             handle,
             timeout: SESSION_COMMAND_TIMEOUT,
             gap_limit: READBACK_MAX_GAP,
+            title_jobs: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 
@@ -981,6 +1001,7 @@ impl IpcBackend for SessionBackend {
         let thinking_depth_request = request.thinking_depth_value()?;
         let permission_mode = request.permission_mode_value()?.unwrap_or_default();
         let preset_id = request.preset_id.clone();
+        let auto_title = request.auto_title.unwrap_or(false);
         self.call(async move {
             let supervisor = supervisor.ok_or_else(|| {
                 IpcError::core_not_ready("监督器未接线：无法解析 runtime_id（启动序列未完成）")
@@ -1251,6 +1272,8 @@ impl IpcBackend for SessionBackend {
                         // M7-02/ADR-022：自动路由决策随创建入控制层（审计
                         // `route.decided` + `session.created.routed=true`）；手动为 `None`。
                         route,
+                        // 标题自动生成：首条用户消息后由核心生成（新建会话默认启用）。
+                        auto_title,
                     },
                 )
                 .await
@@ -2131,6 +2154,9 @@ impl IpcBackend for SessionBackend {
         let request_context = request.subagent_context_value()?;
         // M10-07/ADR-037：调度选项（priority/timeout_ms/max_attempts；命令层已校验）。
         let schedule = request.schedule_options();
+        // 自动标题后台任务句柄与去重集合（模型调用不阻塞 `session_send` ack）。
+        let title_handle = self.handle.clone();
+        let title_jobs = Arc::clone(&self.title_jobs);
         self.call(async move {
             let session_id = parse_session_id(&session_id)?;
             let session_row = match &reads {
@@ -2437,7 +2463,7 @@ impl IpcBackend for SessionBackend {
             let warnings = match (&reads, &supervisor) {
                 (Some(_reads), Some(supervisor)) => {
                     let mut warnings = None;
-                    if let Some(session) = session_row {
+                    if let Some(session) = session_row.as_ref() {
                         if let Some(runtime) = supervisor.get(session.runtime_id.as_str()) {
                             if let Some(connection) = runtime.connection().await {
                                 let (capabilities, ready) = match connection.state() {
@@ -2461,6 +2487,12 @@ impl IpcBackend for SessionBackend {
                 _ => None,
             };
             let applied_context = request_context.clone();
+            // 新建会话未填标题的标记（首条用户消息到达后消费；与 provider 补选互不影响）。
+            let auto_title_pending = session_row
+                .as_ref()
+                .is_some_and(|session| session_title_auto(&session.config));
+            // 仅普通用户消息触发自动标题（子 Agent 结果回注等内部投递不参与）。
+            let auto_title_eligible = request_context.is_none();
             let ack = manager
                 .send_with_schedule(
                     &session_id,
@@ -2474,6 +2506,56 @@ impl IpcBackend for SessionBackend {
                 )
                 .await
                 .map_err(map_lifecycle_error)?;
+            // 新建会话未填标题：首条用户消息到达后自动生成（模型标题；失败回退本地首行）。
+            // 标记由 `session_create.auto_title` 置位，生成后清除；手动改名也会清除。
+            // 模型调用在后台任务中执行，不阻塞 `session_send` 的 ack 快路径。
+            if !ack.duplicate
+                && auto_title_pending
+                && auto_title_eligible
+                && !text.trim().is_empty()
+            {
+                let claimed = match title_jobs.lock() {
+                    Ok(mut jobs) => jobs.insert(session_id.clone()),
+                    Err(poisoned) => poisoned.into_inner().insert(session_id.clone()),
+                };
+                if claimed {
+                    let manager = manager.clone();
+                    let provider_env = provider_env.clone();
+                    let session_for_title = session_row.clone();
+                    let user_text = text.clone();
+                    let session_id_for_title = session_id.clone();
+                    let title_jobs = Arc::clone(&title_jobs);
+                    title_handle.spawn(async move {
+                        let _guard = TitleJobGuard {
+                            jobs: title_jobs,
+                            session: session_id_for_title.clone(),
+                        };
+                        let generated = match (provider_env.as_deref(), session_for_title.as_ref())
+                        {
+                            (Some(env), Some(session)) => {
+                                crate::title_generation::generate_title_for_session(
+                                    env, session, &user_text,
+                                )
+                                .await
+                            }
+                            _ => None,
+                        };
+                        let title = generated.or_else(|| auto_session_title(&user_text));
+                        if let Some(title) = title {
+                            if let Err(error) = manager
+                                .auto_title_session(&session_id_for_title, &title)
+                                .await
+                            {
+                                tracing::warn!(
+                                    session_id = %session_id_for_title,
+                                    error = %error,
+                                    "自动生成会话标题失败（不阻断发送）"
+                                );
+                            }
+                        }
+                    });
+                }
+            }
             let mut response = json!({
                 "session_id": ack.session_id.as_str(),
                 "message_id": ack.message_id.as_str(),

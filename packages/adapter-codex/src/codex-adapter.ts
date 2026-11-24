@@ -182,6 +182,12 @@ interface CodexSession {
   providerId?: string;
   /** ADR-028 v0.9：per-session `CODEX_HOME`（首次补选时创建并复制/采用原生状态）。 */
   home?: string;
+  /**
+   * 会话工作区根（核心 `session.create.workspace`）：新会话映射为 `--cd`，
+   * 所有 run 同时作为 CLI 进程 cwd（resume 不接受 `--cd`）。`undefined` = 使用
+   * 适配器 CLI 的 `--workspace`/进程 cwd。
+   */
+  workspace?: string;
   clientMsgIds: Map<string, string>;
   runs: Map<string, CodexRunState>;
   observedTools: Set<string>;
@@ -357,6 +363,12 @@ export class CodexAdapter {
       typeof input.provider_id === "string" && input.provider_id.length > 0
         ? input.provider_id
         : undefined;
+    // 核心下发会话工作区根：投影为 CLI `--cd`/进程 cwd（否则继承适配器进程 cwd，
+    // 即 daemon/安装目录——不是用户配置的工作区）。空值/非法形态忽略。
+    const workspace =
+      typeof input.workspace === "string" && input.workspace.length > 0
+        ? input.workspace
+        : undefined;
     if (providerId !== undefined) {
       await this.ensureCatalogSelection(providerId, model);
     }
@@ -409,6 +421,7 @@ export class CodexAdapter {
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(providerId !== undefined ? { providerId } : {}),
       ...(home !== undefined ? { home } : {}),
+      ...(workspace !== undefined ? { workspace } : {}),
       clientMsgIds: new Map(),
       runs: new Map(),
       observedTools: new Set(),
@@ -546,6 +559,8 @@ export class CodexAdapter {
         ...(reasoning !== undefined ? { reasoning } : {}),
         // M7-06/ADR-024 A-4：会话创建的档位投影覆盖 CLI 缺省沙箱（仅新会话生效）。
         ...(session.sandbox !== undefined ? { sandbox: session.sandbox } : {}),
+        // 会话工作区根覆盖适配器 CLI 缺省（核心 `session.create.workspace`）。
+        ...(session.workspace !== undefined ? { workspace: session.workspace } : {}),
       },
       spec: {
         threadId: session.threadId,

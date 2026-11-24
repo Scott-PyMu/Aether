@@ -526,10 +526,13 @@ impl ProviderControl {
         let reads = self.reads.clone();
         let secrets = self.secrets.clone();
         let provider_id = request.provider_id.clone();
+        let draft_api_key = request.api_key.clone();
         let connect_timeout = self.network_connect_timeout;
         let total_timeout = self.network_total_timeout;
         self.call_with_timeout(self.network_command_timeout(), async move {
-            let context = resolve_network_context(&reads, &secrets, &provider_id).await?;
+            let context =
+                resolve_network_context(&reads, &secrets, &provider_id, draft_api_key.as_deref())
+                    .await?;
             let outcome = run_connectivity(context, connect_timeout, total_timeout).await?;
             Ok(json!({
                 "provider_id": provider_id,
@@ -553,10 +556,13 @@ impl ProviderControl {
         let write = self.write.clone();
         let secrets = self.secrets.clone();
         let provider_id = request.provider_id.clone();
+        let draft_api_key = request.api_key.clone();
         let connect_timeout = self.network_connect_timeout;
         let total_timeout = self.network_total_timeout;
         self.call_with_timeout(self.network_command_timeout(), async move {
-            let context = resolve_network_context(&reads, &secrets, &provider_id).await?;
+            let context =
+                resolve_network_context(&reads, &secrets, &provider_id, draft_api_key.as_deref())
+                    .await?;
             let outcome = run_connectivity(context, connect_timeout, total_timeout).await?;
             let fetched = outcome.models;
             let existing: std::collections::HashMap<String, ProviderModelRecord> = reads
@@ -640,59 +646,72 @@ struct NetworkContext {
     api_key: String,
 }
 
-/// 前置解析：供应商 → `api_key_ref`（存在且可读）→ 密钥值（阻塞读取走 `spawn_blocking`）。
+/// 前置解析：供应商 → 密钥值（草稿密钥优先；否则 `api_key_ref` 存在且可读）。
 ///
-/// 缺失/不可读 → `invalid_value`（field=`api_key_ref`；**不发任何请求**，ADR-024 §2.1-2）。
+/// 草稿密钥来自表单输入（尚未保存），仅驻留本次请求内存，不写 keychain / 落库。
+/// 无草稿且引用缺失/不可读 → `invalid_value`（field=`api_key_ref`；**不发任何请求**，
+/// ADR-024 §2.1-2）。
 async fn resolve_network_context(
     reads: &ReadPool,
     secrets: &Option<Arc<dyn SecretStore>>,
     provider_id: &str,
+    draft_api_key: Option<&str>,
 ) -> Result<NetworkContext, IpcError> {
     let provider = reads
         .provider(provider_id)
         .await
         .map_err(|error| IpcError::internal(format!("供应商读取失败：{error}")))?
         .ok_or_else(|| IpcError::provider_not_found(provider_id))?;
-    let api_key_ref = provider
-        .api_key_ref
-        .clone()
-        .filter(|reference| !reference.is_empty())
-        .ok_or_else(|| {
-            IpcError::at_field(
-                crate::ipc::error::IpcErrorCode::InvalidValue,
-                "api_key_ref",
-                format!("供应商 {provider_id} 未配置密钥；请先配置 API Key 后重试（不发任何请求）"),
-            )
-        })?;
-    let reference = KeychainRef::parse(&api_key_ref).map_err(|error| {
-        IpcError::at_field(
-            crate::ipc::error::IpcErrorCode::InvalidValue,
-            "api_key_ref",
-            format!("密钥引用不可用（{error}）；请重新配置 API Key"),
-        )
-    })?;
-    let store = secrets.clone().ok_or_else(|| {
-        IpcError::at_field(
-            crate::ipc::error::IpcErrorCode::InvalidValue,
-            "api_key_ref",
-            secrets_unavailable().message,
-        )
-    })?;
-    // 密钥读取为阻塞调用（OS 凭据库 / 加密文件）→ spawn_blocking；错误不回显引用细节。
-    let api_key = tokio::task::spawn_blocking(move || store.get(&reference))
-        .await
-        .map_err(|error| IpcError::internal(format!("密钥读取任务失败：{error}")))?
-        .map_err(|_| {
-            IpcError::at_field(
-                crate::ipc::error::IpcErrorCode::InvalidValue,
-                "api_key_ref",
-                "密钥不可读（凭据库条目缺失或不可用）；请重新配置 API Key",
-            )
-        })?;
+    // 表单草稿密钥优先：用户「输入即可测试/获取模型」，无需先保存。
+    let api_key = match draft_api_key.filter(|value| !value.is_empty()) {
+        Some(value) => value.to_owned(),
+        None => {
+            let api_key_ref = provider
+                .api_key_ref
+                .clone()
+                .filter(|reference| !reference.is_empty())
+                .ok_or_else(|| {
+                    IpcError::at_field(
+                        crate::ipc::error::IpcErrorCode::InvalidValue,
+                        "api_key_ref",
+                        format!(
+                            "供应商 {provider_id} 未配置密钥；请先配置 API Key 后重试（不发任何请求）"
+                        ),
+                    )
+                })?;
+            let reference = KeychainRef::parse(&api_key_ref).map_err(|error| {
+                IpcError::at_field(
+                    crate::ipc::error::IpcErrorCode::InvalidValue,
+                    "api_key_ref",
+                    format!("密钥引用不可用（{error}）；请重新配置 API Key"),
+                )
+            })?;
+            let store = secrets.clone().ok_or_else(|| {
+                IpcError::at_field(
+                    crate::ipc::error::IpcErrorCode::InvalidValue,
+                    "api_key_ref",
+                    secrets_unavailable().message,
+                )
+            })?;
+            // 密钥读取为阻塞调用（OS 凭据库 / 加密文件）→ spawn_blocking；错误不回显引用细节。
+            tokio::task::spawn_blocking(move || store.get(&reference))
+                .await
+                .map_err(|error| IpcError::internal(format!("密钥读取任务失败：{error}")))?
+                .map_err(|_| {
+                    IpcError::at_field(
+                        crate::ipc::error::IpcErrorCode::InvalidValue,
+                        "api_key_ref",
+                        "密钥不可读（凭据库条目缺失或不可用）；请重新配置 API Key",
+                    )
+                })?
+                .expose()
+                .to_owned()
+        }
+    };
     Ok(NetworkContext {
         provider_type: provider.provider_type,
         base_url: provider.base_url,
-        api_key: api_key.expose().to_owned(),
+        api_key,
     })
 }
 

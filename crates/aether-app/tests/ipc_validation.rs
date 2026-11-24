@@ -1947,6 +1947,34 @@ fn valid_requests_reach_backend_exactly_once() {
     );
 }
 
+/// M7-06：表单草稿密钥（未保存）随 `provider_test` / `provider_models_fetch`
+/// 透传；严格解析接受可选 `api_key` 并到达后端（密钥不写库由命令实现保证）。
+#[test]
+fn provider_probe_commands_accept_draft_api_key() {
+    let fixture = fixture("provider-draft-key");
+    for (command, payload) in [
+        (
+            "provider_test",
+            json!({ "provider_id": ULID, "api_key": "sk-draft-not-saved" }),
+        ),
+        (
+            "provider_models_fetch",
+            json!({ "provider_id": ULID, "api_key": "sk-draft-not-saved" }),
+        ),
+    ] {
+        let result = invoke(&fixture.state, command, payload);
+        assert!(result.is_ok(), "{command} 应接受草稿密钥：{result:?}");
+    }
+    assert_eq!(
+        fixture.backend.calls(),
+        vec![
+            "provider_test".to_owned(),
+            "provider_models_fetch".to_owned()
+        ],
+        "草稿密钥请求应各到达后端一次"
+    );
+}
+
 /// ADR-006 v0.3：`app_exit` 在 `{confirm:true}` 通过严格解析后才进入命令体；
 /// 框架夹具无应用句柄 → 命令体返回 `not_implemented`（证明校验已通过、未透传后端）。
 #[test]

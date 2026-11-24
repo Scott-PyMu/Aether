@@ -422,6 +422,7 @@ impl SubagentControlBackend {
             thinking_depth: Some(i64::from(parent.thinking_depth)),
             permission_mode: Some(child_mode.as_str().to_owned()),
             preset_id: parent.preset_id.as_ref().map(|id| id.as_str().to_owned()),
+            auto_title: None,
         };
         let created = self.inner_create(create).await?;
         let child_id = created
@@ -1066,6 +1067,7 @@ impl SubagentControlBackend {
             thinking_depth: Some(i64::from(parent.thinking_depth)),
             permission_mode: Some(parent.permission_mode.as_str().to_owned()),
             preset_id: None,
+            auto_title: None,
         };
         let created = match self.inner_create(create).await {
             Ok(value) => value,

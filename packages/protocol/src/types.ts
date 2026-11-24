@@ -426,18 +426,25 @@ export type ProviderModelToggleRequest = {
 	enabled: boolean,
 };
 
-/**  M7-06/ADR-024：从供应商获取模型列表（`provider_models_fetch`；`{ provider_id }`）。 */
+/**
+ *  M7-06/ADR-024：从供应商获取模型列表（`provider_models_fetch`）。
+ * 
+ *  `api_key` 可选语义同 [`ProviderTestRequest`]（仅本次请求使用的草稿密钥）。
+ */
 export type ProviderModelsFetchRequest = {
 	provider_id: string,
+	api_key?: string | null,
 };
 
 /**
- *  M7-06/ADR-024：供应商连通性测试（`provider_test`；`{ provider_id }`）。
+ *  M7-06/ADR-024：供应商连通性测试（`provider_test`）。
  * 
- *  网络请求参数（超时/端点/错误码）在命令后端实现；本层只做参数校验。
+ *  `api_key` 可选：表单中尚未保存的密钥仅本次请求使用（不落库、不写 keychain），
+ *  便于「输入即可测试」；缺省时使用供应商已保存的 `api_key_ref`。
  */
 export type ProviderTestRequest = {
 	provider_id: string,
+	api_key?: string | null,
 };
 
 /**  `provider_toggle`（ADR-010 决策 3）：快速启用/停用（内置可停用）。 */
@@ -600,6 +607,8 @@ export type SessionCreateRequest = {
 	 *  合成结果落 `sessions.system_prompt` 并经 `session.create` 下发适配器。
 	 */
 	preset_id?: string | null,
+	/**  标题自动生成（可选；`true` = 新建会话默认启用，首条用户消息后由核心生成）。 */
+	auto_title?: boolean | null,
 };
 
 /**  `session_delete`（M7-07/ADR-025 §2.1-4）：硬删除会话（UI 二次确认 + 不可恢复提示）。 */

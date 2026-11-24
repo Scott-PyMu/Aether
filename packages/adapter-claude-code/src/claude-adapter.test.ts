@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -641,6 +641,42 @@ describe("ClaudeCodeAdapter：档位投影与引用注入（M7-06 / ADR-024）",
           "读一下引用文件",
         ].join("\n"),
       );
+    } finally {
+      if (previous === undefined) delete process.env.FAKE_CLAUDE_INVOCATION_FILE;
+      else process.env.FAKE_CLAUDE_INVOCATION_FILE = previous;
+    }
+  });
+});
+
+describe("ClaudeCodeAdapter：会话工作区（session.create.workspace）", () => {
+  it("工作区根覆盖 CLI cwd；未提供时保持适配器缺省 cwd", { timeout: 60_000 }, async () => {
+    const invocationFile = join(
+      mkdtempSync(join(tmpdir(), "fake-claude-workspace-")),
+      "invocations.jsonl",
+    );
+    const workspace = mkdtempSync(join(tmpdir(), "aether-claude-ws-"));
+    const previous = process.env.FAKE_CLAUDE_INVOCATION_FILE;
+    process.env.FAKE_CLAUDE_INVOCATION_FILE = invocationFile;
+    try {
+      const harness = new Harness();
+      await harness.start();
+      const scoped = await harness.createSession({ workspace });
+      const scopedRun = await harness.sendMessage(String(scoped["session_id"]), "chat-ws");
+      expect(await harness.waitTerminal(scopedRun)).toBe("run.completed");
+
+      const plain = await harness.createSession();
+      const plainRun = await harness.sendMessage(String(plain["session_id"]), "chat-plain");
+      expect(await harness.waitTerminal(plainRun)).toBe("run.completed");
+
+      const records = readFileSync(invocationFile, "utf8")
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => JSON.parse(line) as { cwd: string });
+      expect(records).toHaveLength(2);
+      // 会话工作区 → CLI 子进程 cwd（权限档位/工作区写边界同源）。
+      expect(realpathSync(records[0]?.cwd ?? "")).toBe(realpathSync(workspace));
+      // 未下发 workspace → 适配器 CLI 缺省（进程 cwd）。
+      expect(realpathSync(records[1]?.cwd ?? "")).toBe(realpathSync(process.cwd()));
     } finally {
       if (previous === undefined) delete process.env.FAKE_CLAUDE_INVOCATION_FILE;
       else process.env.FAKE_CLAUDE_INVOCATION_FILE = previous;

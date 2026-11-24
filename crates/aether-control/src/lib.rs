@@ -70,13 +70,13 @@ pub use journal::{
     JournalFuture, JournalMetrics, JournalReceipt, JournalWriter, PressureLevel, StoreJournal,
 };
 pub use lifecycle::{
-    run_is_retryable, ExecutorFuture, ExecutorOutcome, InterruptReport, LifecycleConfig,
-    LifecycleError, PauseMarker, PauseNotifier, PauseReport, PauseStats, QueueEntry,
-    QueueListReport, QueuePosition, ReconcileReport, ResumeReport, RetryAck, RunExecutor,
-    RunRequest, RunScheduleOptions, SendAck, SessionCreateOptions, SessionManager,
-    MAX_WAITING_RUNS_PER_SESSION, QUEUE_LIST_MAX_LIMIT, RUN_INTERRUPTED_CODE,
-    RUN_STREAM_TIMEOUT_CODE, RUN_STREAM_TIMEOUT_MS, RUN_TASK_PANIC_CODE, RUN_TIMEOUT_CODE,
-    WATCHDOG_TICK,
+    config_without_title_auto, run_is_retryable, session_title_auto, ExecutorFuture,
+    ExecutorOutcome, InterruptReport, LifecycleConfig, LifecycleError, PauseMarker, PauseNotifier,
+    PauseReport, PauseStats, QueueEntry, QueueListReport, QueuePosition, ReconcileReport,
+    ResumeReport, RetryAck, RunExecutor, RunRequest, RunScheduleOptions, SendAck,
+    SessionCreateOptions, SessionManager, MAX_WAITING_RUNS_PER_SESSION, QUEUE_LIST_MAX_LIMIT,
+    RUN_INTERRUPTED_CODE, RUN_STREAM_TIMEOUT_CODE, RUN_STREAM_TIMEOUT_MS, RUN_TASK_PANIC_CODE,
+    RUN_TIMEOUT_CODE, SESSION_CONFIG_TITLE_AUTO_KEY, SESSION_CONFIG_TITLE_SECTION, WATCHDOG_TICK,
 };
 pub use memory::{
     compose_memory_injection, compose_system_prompt, evaluate_memory_tool,

@@ -34,7 +34,8 @@ use aether_adapters::session_client::{
 };
 use aether_adapters::supervisor::Supervisor;
 use aether_control::{
-    EventPipeline, ExecutorFuture, ExecutorOutcome, RunExecutor, RunRequest, SubmitOutcome,
+    session_baseline_from_config, EventPipeline, ExecutorFuture, ExecutorOutcome, RunExecutor,
+    RunRequest, SubmitOutcome,
 };
 use aether_core::{
     ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, Session, SessionId,
@@ -257,6 +258,22 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     match mutex.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+/// 会话工作区根（`session.create.workspace`）的配置快照解析。
+///
+/// M7-08/R15：权限基准在会话创建时固定并持久化到
+/// `sessions.config.aether.workspace_baseline_root`；该基准同时作为适配器 CLI 的
+/// 工作目录（Claude `cwd` / Codex `--cd` / DSH `session/new.cwd`），保证运行时自身
+/// 的工作区边界与核心权限门一致。`None` = 未登记（旧会话），由调用方回退到当前
+/// `workspace_id` 绑定。
+fn workspace_root_from_config(config: &Value) -> Option<String> {
+    match session_baseline_from_config(config) {
+        Some(Some(root)) if !root.as_os_str().is_empty() => {
+            Some(root.to_string_lossy().into_owned())
+        }
+        _ => None,
     }
 }
 
@@ -578,6 +595,30 @@ impl AdapterRunExecutor {
         });
     }
 
+    /// 解析会话运行目录（`session.create.workspace`）。
+    ///
+    /// 优先使用创建时固定的权限基准快照（M7-08/R15：改派不重算，运行时自身工作区
+    /// 边界与核心权限门一致）；旧会话（无快照）回退当前 `sessions.workspace_id`
+    /// 对应工作区根。未绑定工作区 → `None`（适配器保持自身缺省 cwd，兼容既有行为）。
+    async fn session_workspace(&self, session: &Session) -> Option<String> {
+        if let Some(root) = workspace_root_from_config(&session.config) {
+            return Some(root);
+        }
+        let workspace_id = session.workspace_id.as_ref()?;
+        match self.reads.workspace(workspace_id).await {
+            Ok(Some(workspace)) if !workspace.root_path.is_empty() => Some(workspace.root_path),
+            Ok(_) => None,
+            Err(error) => {
+                tracing::warn!(
+                    session_id = %session.id,
+                    error = %error,
+                    "会话工作区读取失败（workspace 不透传，适配器使用自身 cwd）"
+                );
+                None
+            }
+        }
+    }
+
     /// 确保核心会话在适配器侧存在（Mode R：携带 `native_id` 恢复）。
     ///
     /// `thinking_depth` 为已过能力门的会话级生效值（`None` = 运行时未声明该能力，
@@ -626,6 +667,17 @@ impl AdapterRunExecutor {
             Some((_, Some(model))) => Some(model.to_owned()),
             _ => session.model.clone(),
         };
+        // 会话工作区根随 `session.create` 下发：适配器投影为 CLI 工作目录
+        // （Claude `cwd` / Codex `--cd` / DSH `session/new.cwd`），否则 CLI 继承
+        // 适配器进程 cwd（aetherd 启动目录，通常是安装目录——不是用户配置的工作区）。
+        let workspace = self.session_workspace(session).await;
+        if let Some(root) = workspace.as_deref() {
+            tracing::debug!(
+                session_id = %session.id,
+                workspace = root,
+                "session.create 下发会话工作区（适配器 CLI 工作目录）"
+            );
+        }
         let created = client
             .create_session_with_all_options(SessionCreateParams {
                 title: Some(&session.title),
@@ -635,6 +687,7 @@ impl AdapterRunExecutor {
                 thinking_depth,
                 permission_mode: Some(session.permission_mode.as_str()),
                 provider_id: provider_id.as_deref(),
+                workspace: workspace.as_deref(),
             })
             .await
             .map_err(request_error_info)?;
@@ -1010,6 +1063,24 @@ mod tests {
                 }),
             },
         }
+    }
+
+    #[test]
+    fn workspace_root_from_config_uses_baseline_snapshot() {
+        // 未登记（键缺失）→ None（回退 workspace_id 绑定）。
+        assert_eq!(workspace_root_from_config(&json!({})), None);
+        // 数据目录基准（null）→ None（不透传，适配器缺省 cwd）。
+        assert_eq!(
+            workspace_root_from_config(&json!({"aether": {"workspace_baseline_root": null}})),
+            None
+        );
+        // 创建时工作区根 → 原样透传（适配器 CLI 工作目录）。
+        assert_eq!(
+            workspace_root_from_config(
+                &json!({"aether": {"workspace_baseline_root": "C:/ws/demo"}})
+            ),
+            Some("C:/ws/demo".to_owned())
+        );
     }
 
     #[test]

@@ -21,7 +21,7 @@ use aether_app::core_health::{boot_core_full, CoreBoot, StaticRuntimeSummaries};
 use aether_app::ipc::backend::{IpcBackend, NotImplementedBackend};
 use aether_app::ipc::dto::{
     MessagesPageRequest, SessionCreateRequest, SessionIdRequest, SessionListRequest,
-    SessionSendRequest,
+    SessionRenameRequest, SessionSendRequest,
 };
 use aether_app::ipc::error::IpcErrorCode;
 use aether_app::runtime_control::{boot_supervisor, mock_spec};
@@ -202,6 +202,7 @@ fn session_create(backend: &dyn IpcBackend, title: &str, model: Option<&str>) ->
         permission_mode: None,
         preset_id: None,
         provider_id: None,
+        auto_title: None,
     };
     backend.session_create(&request).expect("session_create")
 }
@@ -557,6 +558,102 @@ fn session_create_persists_model_and_send_interrupt_dispose_are_wired() {
         .expect("session_dispose");
     let status = disposed["status"].as_str().unwrap_or_default();
     assert!(matches!(status, "completed" | "cancelled"), "{disposed}");
+}
+
+#[test]
+fn auto_title_fills_from_first_message_and_manual_rename_wins() {
+    let h = harness();
+    let create = |title: &str, auto_title: bool| SessionCreateRequest {
+        runtime_id: Some("mock".to_owned()),
+        title: title.to_owned(),
+        workspace_id: None,
+        model: None,
+        provider_id: None,
+        thinking_depth: None,
+        permission_mode: None,
+        preset_id: None,
+        auto_title: Some(auto_title),
+    };
+    let send = |session_id: &str, text: &str, client_msg_id: &str| SessionSendRequest {
+        session_id: session_id.to_owned(),
+        text: text.to_owned(),
+        client_msg_id: client_msg_id.to_owned(),
+        thinking_depth: None,
+        references: Vec::new(),
+        provider_id: None,
+        model: None,
+        subagent_context: None,
+        attachments: None,
+        priority: None,
+        timeout_ms: None,
+        max_attempts: None,
+    };
+
+    // 1) 未填标题（auto_title=true）：首条用户消息生成标题，并清除标记。
+    let created = h
+        .backend
+        .session_create(&create("会话 12:00", true))
+        .expect("session_create");
+    let session_id = created["id"].as_str().expect("会话 id").to_owned();
+    let ack = h
+        .backend
+        .session_send(&send(
+            &session_id,
+            "帮我修复登录 bug\n\n补充复现步骤",
+            "01J8ZQ5R0N7W9Y8X6V4T2S0K1P",
+        ))
+        .expect("session_send");
+    assert_eq!(ack["duplicate"], false);
+    // 模型/回退标题在后台任务中生成；等待 `session.updated` 对应的 DB 标题落库。
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            h.runtime
+                .block_on(
+                    h.reads
+                        .session(&SessionId::new(session_id.clone()).unwrap()),
+                )
+                .ok()
+                .flatten()
+                .is_some_and(|row| row.title == "帮我修复登录 bug")
+        }),
+        "自动标题应在后台生成"
+    );
+    let stored = h
+        .runtime
+        .block_on(h.reads.session(&SessionId::new(session_id).unwrap()))
+        .expect("读会话")
+        .expect("会话存在");
+    assert_eq!(stored.title, "帮我修复登录 bug");
+    assert!(!aether_control::session_title_auto(&stored.config));
+
+    // 2) 首条消息前手动改名：清除自动标题标记，发送后标题不被覆盖。
+    let created = h
+        .backend
+        .session_create(&create("会话 13:00", true))
+        .expect("session_create");
+    let session_id = created["id"].as_str().expect("会话 id").to_owned();
+    h.backend
+        .session_rename(&SessionRenameRequest {
+            session_id: session_id.clone(),
+            title: "手动标题".to_owned(),
+        })
+        .expect("session_rename");
+    h.backend
+        .session_send(&send(
+            &session_id,
+            "这条消息不应成为标题",
+            "01J8ZQ5R0N7W9Y8X6V4T2S0K1Q",
+        ))
+        .expect("session_send");
+    // 手动改名已清除自动标题标记：后台任务（若有）不得覆盖手动标题。
+    std::thread::sleep(Duration::from_millis(200));
+    let stored = h
+        .runtime
+        .block_on(h.reads.session(&SessionId::new(session_id).unwrap()))
+        .expect("读会话")
+        .expect("会话存在");
+    assert_eq!(stored.title, "手动标题");
+    assert!(!aether_control::session_title_auto(&stored.config));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -608,6 +608,52 @@ describe("CodexAdapter：档位投影、引用注入与供应商消费映射（M
       else process.env.AETHER_PROVIDER_ID = previous.id;
       if (previous.key === undefined) delete process.env.AETHER_PROVIDER_ENV_KEY;
       else process.env.AETHER_PROVIDER_ENV_KEY = previous.key;
+    }
+  });
+});
+
+describe("CodexAdapter：会话工作区（session.create.workspace）", () => {
+  it("工作区根覆盖 --cd 与 CLI cwd（含 resume）；未提供时保持适配器缺省", { timeout: 60_000 }, async () => {
+    const invocationFile = join(
+      mkdtempSync(join(tmpdir(), "fake-codex-workspace-")),
+      "invocations.jsonl",
+    );
+    const workspace = mkdtempSync(join(tmpdir(), "aether-codex-ws-"));
+    const previous = process.env.FAKE_CODEX_INVOCATION_FILE;
+    process.env.FAKE_CODEX_INVOCATION_FILE = invocationFile;
+    try {
+      const harness = new Harness();
+      await harness.start();
+      const scoped = await harness.requestResult("session.create", { workspace });
+      const first = await send(harness, String(scoped.session_id), "chat-1", "ws-1");
+      expect(await harness.waitTerminal(String(first.run_id))).toBe("run.completed");
+      // 第二轮走 `exec resume`：不再携带 `--cd`，进程 cwd 必须仍为会话工作区。
+      const second = await send(harness, String(scoped.session_id), "chat-2", "ws-2");
+      expect(await harness.waitTerminal(String(second.run_id))).toBe("run.completed");
+
+      const plain = await createSession(harness);
+      const plainRun = await send(harness, String(plain.session_id), "chat-plain", "ws-plain");
+      expect(await harness.waitTerminal(String(plainRun.run_id))).toBe("run.completed");
+
+      const records = readFileSync(invocationFile, "utf8")
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => JSON.parse(line) as { argv: string[]; cwd: string });
+      expect(records).toHaveLength(3);
+      // 新会话：`--cd <workspace>` 与进程 cwd 同步。
+      const cdFlag = records[0]?.argv.indexOf("--cd") ?? -1;
+      expect(cdFlag).toBeGreaterThanOrEqual(0);
+      expect(realpathSync(records[0]?.argv[cdFlag + 1] ?? "")).toBe(realpathSync(workspace));
+      expect(realpathSync(records[0]?.cwd ?? "")).toBe(realpathSync(workspace));
+      // resume：argv 无 `--cd`，但进程 cwd 仍为会话工作区。
+      expect(records[1]?.argv).toContain("resume");
+      expect(records[1]?.argv).not.toContain("--cd");
+      expect(realpathSync(records[1]?.cwd ?? "")).toBe(realpathSync(workspace));
+      // 未下发 workspace → 适配器 CLI 缺省（进程 cwd）。
+      expect(realpathSync(records[2]?.cwd ?? "")).toBe(realpathSync(process.cwd()));
+    } finally {
+      if (previous === undefined) delete process.env.FAKE_CODEX_INVOCATION_FILE;
+      else process.env.FAKE_CODEX_INVOCATION_FILE = previous;
     }
   });
 });

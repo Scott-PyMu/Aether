@@ -396,7 +396,11 @@ function handleMessage(message) {
         return;
       }
       const sessionId = `acp-${Math.random().toString(36).slice(2, 10)}`;
-      sessions.sessions[sessionId] = { memory: null, created_at: Date.now() };
+      sessions.sessions[sessionId] = {
+        memory: null,
+        created_at: Date.now(),
+        cwd: message.params?.cwd ?? null,
+      };
       saveSessions();
       reply(message.id, { sessionId, configOptions: reasoningConfigOptions(sessionId) });
       return;
@@ -407,6 +411,8 @@ function handleMessage(message) {
         replyError(message.id, -32002, `session not found: ${sessionId}`);
         return;
       }
+      sessions.sessions[sessionId].cwd = message.params?.cwd ?? sessions.sessions[sessionId].cwd ?? null;
+      saveSessions();
       reply(message.id, { sessionId, configOptions: reasoningConfigOptions(sessionId) });
       return;
     }
