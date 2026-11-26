@@ -152,11 +152,16 @@ pub fn request_title(
     api_key: &str,
     model: &str,
     user_text: &str,
+    session_header: Option<&str>,
 ) -> Result<String, String> {
     let (url, anthropic) = title_endpoint(protocol, base_url)?;
     let prompt = build_title_prompt(user_text);
     let agent = tls_agent();
     let mut request = agent.post(&url).header("content-type", "application/json");
+    // ADR-041：OpenCode 网关要求 x-opencode-session；缺失直接 400 MissingSessionID。
+    if let Some(session_id) = session_header {
+        request = request.header("x-opencode-session", session_id);
+    }
     request = if anthropic {
         request
             .header("x-api-key", api_key)
@@ -214,9 +219,17 @@ pub async fn generate_title_for_session(
     let protocol = protocol.to_owned();
     let model = model.to_owned();
     let api_key = credential.api_key;
+    let session_header = (credential.provider_type == "opencode").then(|| session.id.to_string());
     let user_text = user_text.to_owned();
     let raw = match tokio::task::spawn_blocking(move || {
-        request_title(&protocol, &base_url, &api_key, &model, &user_text)
+        request_title(
+            &protocol,
+            &base_url,
+            &api_key,
+            &model,
+            &user_text,
+            session_header.as_deref(),
+        )
     })
     .await
     {
@@ -397,6 +410,10 @@ mod tests {
                 lower.contains("authorization: bearer unit-key"),
                 "必须携带注入密钥：{request}"
             );
+            assert!(
+                lower.contains("x-opencode-session: session-1"),
+                "ADR-041：网关标题请求必须携带会话头：{request}"
+            );
             assert!(request.contains("帮我修复登录 bug"), "{request}");
             http_response(
                 200,
@@ -409,6 +426,7 @@ mod tests {
             "unit-key",
             "unit-model",
             "帮我修复登录 bug",
+            Some("session-1"),
         )
         .expect("标题请求");
         server.join().unwrap();
@@ -438,6 +456,7 @@ mod tests {
             "unit-key",
             "unit-model",
             "帮我修复登录 bug",
+            None,
         )
         .expect("标题请求");
         server.join().unwrap();

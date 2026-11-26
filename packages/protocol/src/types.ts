@@ -454,7 +454,9 @@ export type ProviderToggleRequest = {
 };
 
 /**  供应商类型（ADR-010 决策 3：应用层枚举校验，不加 CHECK；创建后不可改）。 */
-export type ProviderType = "anthropic" | "openai" | "deepseek" | "google" | "custom";
+export type ProviderType = "anthropic" | "openai" | "deepseek" | "google" | "custom" | 
+/**  ADR-041：多厂商模型网关（OpenCode Go / Zen 等），端点按类型模板派生。 */
+"opencode";
 
 /**
  *  `provider_update`（ADR-010 决策 3）：整体更新；`type` 不可改；

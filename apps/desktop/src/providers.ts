@@ -13,7 +13,7 @@ import { client } from "@aether/protocol";
 import { t } from "./i18n";
 
 /** 供应商类型（ADR-010 决策 3：创建后不可改）。 */
-export type ProviderType = "anthropic" | "openai" | "deepseek" | "google" | "custom";
+export type ProviderType = "anthropic" | "openai" | "deepseek" | "google" | "custom" | "opencode";
 
 /**
  * ADR-028：主流供应商默认协议端点（用户只需填 Key；可覆盖）。
@@ -47,6 +47,16 @@ export const PROVIDER_ENDPOINT_PRESETS: Record<
   },
   custom: {
     endpoints: {},
+    models: [],
+  },
+  // ADR-041：OpenCode Go 只填根 URL，端点由类型模板派生并固化（UI 不暴露端点编辑）。
+  opencode: {
+    endpoints: {
+      anthropic: "https://opencode.ai/inference/go/anthropic",
+      openai: "https://opencode.ai/inference/go/openai/v1",
+      google: "https://opencode.ai/inference/go/google/v1beta",
+      dsh: "https://opencode.ai/inference/go/openai/v1",
+    },
     models: [],
   },
 };
@@ -225,6 +235,13 @@ export const OFFICIAL_PROVIDER_PRESETS: Record<
     preview: "https://generativelanguage.googleapis.com/v1beta/models",
     color: "var(--brand-google)",
     abbr: "G",
+  },
+  opencode: {
+    name: "OpenCode Go",
+    baseUrl: "https://opencode.ai/inference/go",
+    preview: "https://opencode.ai/inference/go/v1/models",
+    color: "var(--brand-opencode)",
+    abbr: "OC",
   },
 };
 

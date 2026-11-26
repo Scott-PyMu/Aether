@@ -285,6 +285,12 @@ export function projectSession(
   }
 
   const ordered = [...bubbles.values()].sort((left, right) => {
+    // 同一 run 的用户消息恒在助手回复之前：`run.started` 的事件时钟可能早于
+    // 发送 ack 后才落地的乐观用户气泡（本地时间），仅按 ts 排序会把「思考中」
+    // 占位气泡排到用户消息上方（显示在上一轮回复下面）。
+    if (left.runId !== null && left.runId === right.runId && left.role !== right.role) {
+      return left.role === "user" ? -1 : 1;
+    }
     if (left.ts !== right.ts) {
       return left.ts - right.ts;
     }

@@ -5,7 +5,8 @@
  * - **不产生原始 HTML**：全部输出 React 元素，不使用 `dangerouslySetInnerHTML`，
  *   从根上规避消息内容注入（CSP 之外的第二道防线，D7 安全基线）；
  * - 支持子集：标题 / 段落 / 无序与有序列表 / 引用 / 围栏代码块 / 行内代码 /
- *   粗体 / 斜体 / 链接（仅 `http(s)`，其余按纯文本渲染）；
+ *   粗体 / 斜体 / 链接（仅 `http(s)`，其余按纯文本渲染）/ GFM 管道表格
+ *   （表头 + 分隔行、列对齐、`\|` 转义）；
  * - 代码高亮：内置轻量分词器（注释 / 字符串 / 数字 / 关键字），覆盖
  *   js/ts/json/rust/python/bash 关键字表；输出带 `data-token` 的 `<span>`
  *   供测试与样式断言。
@@ -221,6 +222,133 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
+/** GFM 表格单元格对齐方式（分隔行 `:---:`）。 */
+type TableAlignment = "left" | "center" | "right" | undefined;
+
+/** 拆分表格行（支持首尾可选的 `|` 与转义 `\|`）。 */
+function splitTableRow(line: string): string[] {
+  let text = line.trim();
+  if (text.startsWith("|")) {
+    text = text.slice(1);
+  }
+  if (text.endsWith("|") && !text.endsWith("\\|")) {
+    text = text.slice(0, -1);
+  }
+  const cells: string[] = [];
+  let current = "";
+  for (let cursor = 0; cursor < text.length; cursor += 1) {
+    const char = text[cursor] ?? "";
+    if (char === "\\" && text[cursor + 1] === "|") {
+      current += "|";
+      cursor += 1;
+      continue;
+    }
+    if (char === "|") {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function isTableSeparatorCell(cell: string): boolean {
+  return /^:?-{1,}:?$/.test(cell);
+}
+
+function tableAlignment(cell: string): TableAlignment {
+  const left = cell.startsWith(":");
+  const right = cell.endsWith(":");
+  if (left && right) {
+    return "center";
+  }
+  if (right) {
+    return "right";
+  }
+  if (left) {
+    return "left";
+  }
+  return undefined;
+}
+
+interface TableStart {
+  header: string[];
+  alignments: TableAlignment[];
+  /** 数据行起始下标（分隔行之后）。 */
+  bodyStart: number;
+}
+
+/** 识别表格起始（表头 + 分隔行）；不满足 GFM 结构时返回 `null`。 */
+function tableStartAt(lines: string[], index: number): TableStart | null {
+  const headerLine = lines[index] ?? "";
+  const separatorLine = lines[index + 1];
+  if (
+    !headerLine.includes("|") ||
+    separatorLine === undefined ||
+    !separatorLine.includes("|")
+  ) {
+    return null;
+  }
+  const header = splitTableRow(headerLine);
+  const separator = splitTableRow(separatorLine);
+  if (header.length !== separator.length || !separator.every(isTableSeparatorCell)) {
+    return null;
+  }
+  return {
+    header,
+    alignments: separator.map(tableAlignment),
+    bodyStart: index + 2,
+  };
+}
+
+function renderTable(
+  header: string[],
+  alignments: TableAlignment[],
+  rows: string[][],
+  key: string,
+): ReactNode {
+  return (
+    <div key={key} className="md-table-wrap" data-testid="markdown-table">
+      <table className="md-table">
+        <thead>
+          <tr>
+            {header.map((cell, cellIndex) => (
+              <th
+                key={cellIndex}
+                style={
+                  alignments[cellIndex] ? { textAlign: alignments[cellIndex] } : undefined
+                }
+              >
+                {renderInline(cell, `${key}-h-${cellIndex}`)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, rowIndex) => (
+            <tr key={rowIndex}>
+              {header.map((_, cellIndex) => (
+                <td
+                  key={cellIndex}
+                  style={
+                    alignments[cellIndex]
+                      ? { textAlign: alignments[cellIndex] }
+                      : undefined
+                  }
+                >
+                  {renderInline(row[cellIndex] ?? "", `${key}-r-${rowIndex}-${cellIndex}`)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** 安全 Markdown 子集渲染（块级 + 行内）。 */
 export function Markdown({ text }: { text: string }): JSX.Element {
   const lines = text.split("\n");
@@ -308,6 +436,24 @@ export function Markdown({ text }: { text: string }): JSX.Element {
       continue;
     }
 
+    // GFM 表格：表头行 + 分隔行（`|---|:---:|`）+ 连续数据行。
+    const table = tableStartAt(lines, index);
+    if (table) {
+      const rows: string[][] = [];
+      index = table.bodyStart;
+      while (index < lines.length) {
+        const rowLine = lines[index] ?? "";
+        if (rowLine.trim().length === 0 || !rowLine.includes("|")) {
+          break;
+        }
+        rows.push(splitTableRow(rowLine));
+        index += 1;
+      }
+      blocks.push(renderTable(table.header, table.alignments, rows, `table-${key}`));
+      key += 1;
+      continue;
+    }
+
     if (line.trim().length === 0) {
       index += 1;
       continue;
@@ -321,7 +467,8 @@ export function Markdown({ text }: { text: string }): JSX.Element {
       !/^>\s?/.test(lines[index] ?? "") &&
       !/^[-*]\s+/.test(lines[index] ?? "") &&
       !/^\d+\.\s+/.test(lines[index] ?? "") &&
-      !(lines[index] ?? "").trim().startsWith("```")
+      !(lines[index] ?? "").trim().startsWith("```") &&
+      tableStartAt(lines, index) === null
     ) {
       paragraph.push(lines[index] ?? "");
       index += 1;

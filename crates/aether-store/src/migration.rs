@@ -107,6 +107,12 @@ pub const EMBEDDED_MIGRATIONS: &[MigrationFile] = &[
         name: "0014_session_shard.sql",
         bytes: include_bytes!("../../../migrations/0014_session_shard.sql"),
     },
+    // ADR-041/M11-01：内置供应商 OpenCode Go（固定 ULID；enabled=0、is_builtin=1）。
+    MigrationFile {
+        version: 15,
+        name: "0015_opencode_go_provider.sql",
+        bytes: include_bytes!("../../../migrations/0015_opencode_go_provider.sql"),
+    },
 ];
 
 /// 迁移文件 sha256（小写十六进制）。

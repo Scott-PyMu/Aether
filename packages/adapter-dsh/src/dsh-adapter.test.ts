@@ -225,6 +225,25 @@ async function initializedHarness(options: Partial<DshAdapterOptions> = {}) {
 }
 
 describe("DshAdapter initialize / 版本门闩 / 注入（DoD1/2）", () => {
+  it("broker 路径：initialize 不启动 DSH（推迟到 session.create）", async () => {
+    const { harness, initialized } = await initializedHarness({
+      credentialClient: {
+        get: async () => ({
+          api_key: "unit-key",
+          auth_env: "DEEPSEEK_API_KEY",
+          base_url: "https://example.invalid/v1",
+        }),
+      },
+    });
+    expect(initialized.dsh_version).toBe(DEFAULT_DSH_VERSION_PIN);
+    expect(initialized.plugin_contract).toBe("aether-dsh-stream@1");
+    const pong = await harness.requestResult("health.ping");
+    expect(pong.dsh_pid).toBeNull();
+    const pids = existsSync(harness.pidFile) ? readFileSync(harness.pidFile, "utf8").trim() : "";
+    expect(pids).toBe("");
+    await harness.shutdown();
+  });
+
   it("initialize 返回 dsh 版本与插件契约；health.ping 两态", async () => {
     const { harness, initialized } = await initializedHarness();
     expect(initialized.dsh_version).toBe(DEFAULT_DSH_VERSION_PIN);

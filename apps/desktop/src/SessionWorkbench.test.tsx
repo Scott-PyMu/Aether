@@ -329,6 +329,39 @@ describe("SessionWorkbench（M3-02）", () => {
     );
   });
 
+  it("新建会话首屏点击已有会话 → 退出首屏并切换到目标会话", async () => {
+    const SESSION_A = "01J8ZQ5R0N7W9Y8X6V4T2S0K2A";
+    const SESSION_B = "01J8ZQ5R0N7W9Y8X6V4T2S0K2B";
+    const ipc = fakeIpc({
+      listSessions: async () => [
+        sessionSummary("idle", { id: SESSION_A, title: "会话 A" }),
+        sessionSummary("idle", { id: SESSION_B, title: "会话 B" }),
+      ],
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+    await screen.findAllByTestId("session-item");
+
+    // 打开「新建会话」→ 主窗格进入首屏（data-new-session=true）。
+    fireEvent.click(screen.getByTestId("new-session-open"));
+    const pane = screen.getByTestId("pane-primary");
+    await waitFor(() => expect(pane.getAttribute("data-new-session")).toBe("true"));
+
+    // 在首屏点击左栏已有会话：必须退出首屏并切到该会话。
+    const target = screen
+      .getAllByTestId("session-item")
+      .find((item) => item.getAttribute("data-session-id") === SESSION_B);
+    expect(target).toBeTruthy();
+    fireEvent.click(target as HTMLElement);
+    await waitFor(() => expect(pane.getAttribute("data-session-id")).toBe(SESSION_B));
+    expect(pane.getAttribute("data-new-session")).toBe("false");
+    expect(screen.queryByTestId("new-session-hero")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("session-create-form").getAttribute("data-open")).toBe(
+        "false",
+      ),
+    );
+  });
+
   it("Agent/模型/推理强度按会话独立展示与回显", async () => {
     const SESSION_A = "01J8ZQ5R0N7W9Y8X6V4T2S0K2A";
     const SESSION_B = "01J8ZQ5R0N7W9Y8X6V4T2S0K2B";
@@ -527,6 +560,46 @@ describe("SessionWorkbench（M3-02）", () => {
       expect(screen.getByTestId("run-status").textContent).toBe("cancelled");
     });
     expect((screen.getByTestId("interrupt") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("发送后首 token 前：左对齐「思考中」紧随用户消息（不排到上一轮回复下）", async () => {
+    const ipc = fakeIpc({
+      listRuntimes: async () => [runtime({ status: "ready" })],
+      listSessions: async () => [sessionSummary("idle")],
+    });
+    const store = newStore();
+    render(<SessionWorkbench store={store} ipc={ipc} />);
+    fireEvent.click(await screen.findByTestId("session-item"));
+    fireEvent.change(screen.getByTestId("composer-input"), {
+      target: { value: "你好" },
+    });
+    fireEvent.click(screen.getByTestId("composer-send"));
+    // 乐观用户气泡已落地（其 created_at 为本地时间，晚于 run.started 事件时钟）。
+    await screen.findByText("你好");
+
+    act(() => {
+      store.ingest(event(1, "run.started", { run_id: RUN_1 }, RUN_1));
+      store.flush();
+    });
+
+    const thinking = await screen.findByTestId("streaming-indicator");
+    expect(thinking.getAttribute("data-state")).toBe("thinking");
+    expect(thinking.textContent).toBe("思考中…");
+    expect(thinking.closest('[data-role="assistant"]')).toBeTruthy();
+    // 气泡顺序：用户消息在前，助手占位（思考中）紧随其后。
+    const roles = screen
+      .getAllByTestId("message-bubble")
+      .map((bubble) => bubble.getAttribute("data-role"));
+    expect(roles.slice(-2)).toEqual(["user", "assistant"]);
+
+    // 首 token 到达后切换为「生成中」指示（文字流已可见）。
+    act(() => {
+      store.ingest(event(2, "message.delta", { message_id: "m-1", text: "答" }, RUN_1));
+      store.flush();
+    });
+    const generating = await screen.findByTestId("streaming-indicator");
+    expect(generating.getAttribute("data-state")).toBe("generating");
+    expect(generating.textContent).toBe("生成中…");
   });
 
   it("无运行时/无会话时给出空态提示且发送禁用", async () => {

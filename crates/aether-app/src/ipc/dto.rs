@@ -771,6 +771,8 @@ pub enum ProviderType {
     Deepseek,
     Google,
     Custom,
+    /// ADR-041：多厂商模型网关（OpenCode Go / Zen 等），端点按类型模板派生。
+    Opencode,
 }
 
 /// 供应商名称上限（ADR-010 附录 B.1：≤128 字符）。

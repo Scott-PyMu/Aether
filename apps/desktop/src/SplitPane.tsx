@@ -184,8 +184,16 @@ export function SplitPane({
                 )}
               </div>
               {bubble.streaming ? (
-                <span className="message-streaming" data-testid="split-streaming-indicator">
-                  {t("app.common.generating")}
+                <span
+                  className="message-streaming"
+                  data-testid="split-streaming-indicator"
+                  data-state={bubble.text.length === 0 ? "thinking" : "generating"}
+                >
+                  {t(
+                    bubble.text.length === 0
+                      ? "app.common.thinking"
+                      : "app.common.generating",
+                  )}
                 </span>
               ) : null}
             </article>

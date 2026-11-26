@@ -8,7 +8,7 @@
  * - 失效回退：已选模型随供应商/模型停用消失时回退到首个可用模型（无则清空）；
  * - 运行期无切换入口（无 update 命令；会话级模型只读展示）。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   deriveModelGroups,
@@ -70,6 +70,7 @@ export function ModelSelector({
   thinkingSupported = false,
 }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [pane, setPane] = useState<"root" | "model" | "effort">("root");
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -94,6 +95,19 @@ export function ModelSelector({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // 点击弹层外部自动关闭（与原生菜单一致）。
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const root = rootRef.current;
+      if (root !== null && !root.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
 
   const groups = useMemo(() => deriveModelGroups(providers), [providers]);
 
@@ -176,13 +190,14 @@ export function ModelSelector({
       ),
     }))
     .filter((group) => group.models.length > 0);
-  /** 扁平模型列表：不渲染供应商分组标题，只显示模型。 */
-  const flatModels = filtered.flatMap((group) =>
-    group.models.map((model) => ({ model, providerId: group.id })),
-  );
 
   return (
-    <div className="model-selector picker" data-testid="model-selector" data-value={value ?? ""}>
+    <div
+      ref={rootRef}
+      className="model-selector picker"
+      data-testid="model-selector"
+      data-value={value ?? ""}
+    >
       <button
         type="button"
         className={value ? "model-selector-btn picker-btn" : "model-selector-btn picker-btn empty"}
@@ -288,7 +303,7 @@ export function ModelSelector({
             </div>
             <div className="model-list">
               {error ? <p className="model-selector-error">{error}</p> : null}
-              {flatModels.length === 0 ? (
+              {filtered.length === 0 ? (
                 <p
                   className="model-selector-empty model-empty"
                   data-testid="model-selector-empty"
@@ -298,37 +313,47 @@ export function ModelSelector({
                     : t("provider.models.no_available_models_enable_providers")}
                 </p>
               ) : (
-                flatModels.map(({ model, providerId }) => {
-                  const selected = model.model_id === value;
-                  return (
-                    <button
-                      key={`${providerId}:${model.id}`}
-                      type="button"
-                      className={
-                        selected
-                          ? "model-selector-item model-item on"
-                          : "model-selector-item model-item"
-                      }
-                      data-testid="model-selector-item"
-                      data-provider-id={providerId}
-                      data-model-id={model.model_id}
-                      data-enabled={String(model.enabled)}
-                      onClick={() => {
-                        onChange(model.model_id);
-                        onProviderChange?.(providerId);
-                        setOpen(false);
-                      }}
-                    >
-                      <span className="model-selector-item-name nm">
-                        {model.display_name}
-                      </span>
-                      <span className="model-selector-item-id">{model.model_id}</span>
-                      {selected ? (
-                        <span className="model-selector-check ck">✓</span>
-                      ) : null}
-                    </button>
-                  );
-                })
+                filtered.map((group) => (
+                  <div
+                    className="model-group"
+                    key={group.id}
+                    data-testid="model-provider-group"
+                    data-provider-id={group.id}
+                  >
+                    <div className="model-group-head model-group-label">{group.name}</div>
+                    {group.models.map((model) => {
+                      const selected = model.model_id === value;
+                      return (
+                        <button
+                          key={`${group.id}:${model.id}`}
+                          type="button"
+                          className={
+                            selected
+                              ? "model-selector-item model-item on"
+                              : "model-selector-item model-item"
+                          }
+                          data-testid="model-selector-item"
+                          data-provider-id={group.id}
+                          data-model-id={model.model_id}
+                          data-enabled={String(model.enabled)}
+                          onClick={() => {
+                            onChange(model.model_id);
+                            onProviderChange?.(group.id);
+                            setOpen(false);
+                          }}
+                        >
+                          <span className="model-selector-item-name nm">
+                            {model.display_name}
+                          </span>
+                          <span className="model-selector-item-id">{model.model_id}</span>
+                          {selected ? (
+                            <span className="model-selector-check ck">✓</span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))
               )}
             </div>
           </div>

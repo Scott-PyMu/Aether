@@ -194,7 +194,7 @@ fn dod1_provider_tables_match_adr_010_and_seed_builtins() {
         "provider_models.provider_id 必须 ON DELETE CASCADE"
     );
 
-    // 内置播种：4 条固定 ULID，`enabled=0`、`is_builtin=1`、无密钥、无模型。
+    // 内置播种：5 条固定 ULID（ADR-041 增 OpenCode Go），`enabled=0`、`is_builtin=1`、无密钥、无模型。
     type SeededRow = (String, String, String, String, Option<String>, i64, i64);
     let seeded: Vec<SeededRow> = {
         let mut statement = connection
@@ -219,7 +219,7 @@ fn dod1_provider_tables_match_adr_010_and_seed_builtins() {
             .map(Result::unwrap)
             .collect()
     };
-    assert_eq!(seeded.len(), 4, "内置供应商播种必须恰为 4 条");
+    assert_eq!(seeded.len(), 5, "内置供应商播种必须恰为 5 条");
     let expected: Vec<(&str, &str, &str, &str)> = vec![
         (
             "01J00000000000000000000B01",
@@ -244,6 +244,12 @@ fn dod1_provider_tables_match_adr_010_and_seed_builtins() {
             "Google Gemini",
             "google",
             "https://generativelanguage.googleapis.com",
+        ),
+        (
+            "01J00000000000000000000B05",
+            "OpenCode Go",
+            "opencode",
+            "https://opencode.ai/inference/go",
         ),
     ];
     for (row, want) in seeded.iter().zip(expected.iter()) {
@@ -366,10 +372,10 @@ fn dod1_provider_writes_go_through_single_write_queue() {
         "供应商/模型写路径必须逐条经单写队列（D3；重复插入失败不提交）"
     );
 
-    // 读取：排序（created_at 升序）+ 形状（内置 4 条播种的 created_at = 迁移执行时刻，
+    // 读取：排序（created_at 升序）+ 形状（内置 5 条播种的 created_at = 迁移执行时刻，
     // 晚于夹具时间戳，故自定义供应商在前）。
     let providers = handle.block_on(reads.providers()).unwrap();
-    assert_eq!(providers.len(), 6, "4 条内置播种 + 2 条自定义");
+    assert_eq!(providers.len(), 7, "5 条内置播种 + 2 条自定义");
     let custom: Vec<&str> = providers
         .iter()
         .filter(|provider| !provider.is_builtin)
@@ -406,7 +412,7 @@ fn dod1_provider_writes_go_through_single_write_queue() {
         StoreOutcome::Applied { affected: 1 }
     );
     assert_eq!(handle.block_on(reads.provider_models()).unwrap().len(), 0);
-    assert_eq!(handle.block_on(reads.providers()).unwrap().len(), 5);
+    assert_eq!(handle.block_on(reads.providers()).unwrap().len(), 6);
     assert_eq!(
         queue.metrics().committed_entries,
         committed_before + 7,
@@ -430,5 +436,5 @@ fn dod1_provider_writes_go_through_single_write_queue() {
         .connection()
         .query_row("SELECT COUNT(*) FROM providers", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(rows, 5, "4 条内置播种 + 1 条保留（跨重启）");
+    assert_eq!(rows, 6, "5 条内置播种 + 1 条保留（跨重启）");
 }

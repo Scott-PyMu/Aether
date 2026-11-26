@@ -26,7 +26,7 @@
     "event_envelope_fields": 9,
     "event_types": 31,
     "settings_keys": 11,
-    "migrations": 14,
+    "migrations": 15,
     "response_types": 31,
     "event_payload_types": 31
   },
@@ -571,7 +571,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/migrations.json",
-      "sha256": "98c61095e5c688ff7d2f37ab09920f8dd415d2c55fe91b309449262beafbc02e"
+      "sha256": "e70facdc492c6f3a4f09c83079ede5ead810391d838ae97256867523298d498c"
     },
     {
       "path": "docs/M9-01-baseline/contract/diagnostics.json",
@@ -614,7 +614,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "71ab5ced9f8b81edcfa5a9a9b7b9849a5ce7ae8dd42e509c5420581a376057b5",
+  "contract_digest": "0dfe7f8d0b6d7680c4490d41b885699f7f7fed186cae02c9e48aca1e103a8bca",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

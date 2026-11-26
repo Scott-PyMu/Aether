@@ -569,6 +569,19 @@ export function SessionWorkbench({
   const [rightTab, setRightTab] = useState<"files" | "changes">("files");
   /** 输入区 Agent 运行时选择器（原型 agent picker）。 */
   const [agentPickerOpen, setAgentPickerOpen] = useState(false);
+  const agentPickerRef = useRef<HTMLDivElement | null>(null);
+  // 点击 agent 选择弹层外部自动关闭。
+  useEffect(() => {
+    if (!agentPickerOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const root = agentPickerRef.current;
+      if (root !== null && !root.contains(event.target as Node)) {
+        setAgentPickerOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [agentPickerOpen]);
   /** DSH 新会话首屏：工作区选择（下拉）与切换中的忙碌态。 */
   const [heroWorkspaces, setHeroWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [heroWorkspaceMenuOpen, setHeroWorkspaceMenuOpen] = useState(false);
@@ -1211,20 +1224,34 @@ export function SessionWorkbench({
     [archivedSessionIds, persistArchivedSessionIds],
   );
 
+  /**
+   * DSH 首屏：退出「新建会话」草稿态（收起首屏/配置面板）。
+   * `isNewSessionHero` 在 `newSessionDraft !== null` 时恒为真，因此打开已有会话前
+   * 必须先退出草稿态，否则主窗格会继续停留在新会话首屏（点击会话看似无响应）。
+   */
+  const exitNewSessionDraft = useCallback(() => {
+    setNewSessionDraft(null);
+    setCreateOpen(false);
+    setCreateWorkspaceId(null);
+    setHeroWorkspaceMenuOpen(false);
+  }, []);
+
   /** M7-04：打开/切换标签（左栏会话项点击与新建会话复用；不存在则追加标签）。 */
   const openSessionView = useCallback(
     (sessionId: string) => {
+      exitNewSessionDraft();
       applyLayout(openTab(layout, sessionId));
     },
-    [applyLayout, layout],
+    [applyLayout, exitNewSessionDraft, layout],
   );
 
   /** M7-04：标签点击（聚焦；分屏窗格会话被聚焦时两窗格对调）。 */
   const onActivateTab = useCallback(
     (sessionId: string) => {
+      exitNewSessionDraft();
       applyLayout(activateTab(layout, sessionId));
     },
-    [applyLayout, layout],
+    [applyLayout, exitNewSessionDraft, layout],
   );
 
   /** M7-04：关闭标签（不删除会话；聚焦/分屏归位）。 */
@@ -1249,12 +1276,13 @@ export function SessionWorkbench({
             ? previous
             : [...previous, child],
         );
+        exitNewSessionDraft();
         applyLayout(openTab(layout, child.id));
       } catch (failure) {
         reportError(failure);
       }
     },
-    [applyLayout, ipc, layout, reportError],
+    [applyLayout, exitNewSessionDraft, ipc, layout, reportError],
   );
 
   /** M7-04：分屏开关（打开 = 第二个已打开标签进入右窗格；关闭 = 回单窗格）。 */
@@ -1581,7 +1609,13 @@ export function SessionWorkbench({
     // provider/model，否则取该运行时下首个启用供应商的首个启用模型（选择器仍可改）。
     const requiresProvider = autoRoute || requiresProviderSelection(selectedRuntime);
     let catalog = providerCatalog;
-    if (requiresProvider && catalog.length === 0 && !providerCatalogLoaded) {
+    // 供应商目录可能在本页挂载后才被配置/启用（例如刚在供应商页保存）：
+    // 只要当前运行时没有可用候选，就按需刷新一次，避免“模型可选但提示请选择供应商”。
+    const hasUsableProvider = (entries: ProviderEntry[]): boolean =>
+      autoRoute
+        ? entries.some((entry) => entry.enabled)
+        : providersForRuntime(entries, selectedRuntime).some((entry) => entry.enabled);
+    if (requiresProvider && !hasUsableProvider(catalog)) {
       try {
         catalog = await providersIpcProp.list();
         setProviderCatalog(catalog);
@@ -3165,8 +3199,16 @@ export function SessionWorkbench({
                       <span className="message-meta">{t("session.sent")}</span>
                     ) : null}
                     {bubble.streaming ? (
-                      <span className="message-streaming" data-testid="streaming-indicator">
-                        {t("app.common.generating")}
+                      <span
+                        className="message-streaming"
+                        data-testid="streaming-indicator"
+                        data-state={bubble.text.length === 0 ? "thinking" : "generating"}
+                      >
+                        {t(
+                          bubble.text.length === 0
+                            ? "app.common.thinking"
+                            : "app.common.generating",
+                        )}
                       </span>
                     ) : null}
                     {retryable && bubble.runId ? (
@@ -3711,7 +3753,11 @@ export function SessionWorkbench({
               </button>
               <div className="input-spacer" />
               {/* 原型 agent picker：运行时选择 + 运行时状态管理（常驻 DOM，未展开时隐藏）。 */}
-              <div className="picker agent-picker" data-testid="agent-picker">
+              <div
+                ref={agentPickerRef}
+                className="picker agent-picker"
+                data-testid="agent-picker"
+              >
                 <button
                   type="button"
                   className="picker-btn"

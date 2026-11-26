@@ -314,6 +314,8 @@ pub struct ProviderCredential {
     pub base_url: Option<String>,
     pub api_key: String,
     pub auth_env: String,
+    /// ADR-041：供应商类型（`opencode` 等），供适配器注入网关级请求头；非机密。
+    pub provider_type: String,
 }
 
 /// `protocol` → 适配器子进程认证 env 名（派生字段，不进入目录响应）。
@@ -488,6 +490,7 @@ impl ProviderEnvHook {
             base_url,
             api_key: secret.expose().to_owned(),
             auth_env,
+            provider_type: provider.provider_type.clone(),
         })
     }
 }

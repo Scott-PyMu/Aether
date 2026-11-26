@@ -468,13 +468,20 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
                 data-testid="provider-name-input"
                 placeholder={t("providers.e_g_my_anthropic")}
                 value={formName}
-                disabled={busy}
+                disabled={busy || Boolean(editing && editing.is_builtin && editing.type === "opencode")}
+                title={
+                  editing && editing.is_builtin && editing.type === "opencode"
+                    ? t("providers.builtin_name_locked")
+                    : undefined
+                }
                 onChange={(event) => setFormName(event.target.value)}
               />
             </div>
 
             <div className="form-row">
-              <div className="form-label">Base URL</div>
+              <div className="form-label">
+                {formType === "opencode" ? t("providers.base_url_root") : "Base URL"}
+              </div>
               <div className="preview-hint">
                 {t("providers.preview")}<b>{previewPath}</b>
               </div>
@@ -513,6 +520,17 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
               />
             </div>
 
+            {formType === "opencode" ? (
+              <div className="form-row" data-testid="provider-opencode-hint">
+                <div className="form-label">
+                  {t("providers.protocol_endpoint_prefilled_by_provider")}
+                </div>
+                <p className="preview-hint">{t("providers.opencode_gateway_hint")}</p>
+                <p className="preview-hint provider-endpoint-risk" role="note">
+                  {t("providers.third_party_gateway_notice")}
+                </p>
+              </div>
+            ) : (
             <div className="form-row">
               <div className="form-label">{t("providers.protocol_endpoint_prefilled_by_provider")}</div>
               <div className="provider-endpoint-grid">
@@ -596,6 +614,7 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
                 {t(PROVIDER_ENDPOINT_RISK_NOTICE)}
               </p>
             </div>
+            )}
 
             <div className="form-row">
               <div className="form-label">

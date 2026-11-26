@@ -26,6 +26,8 @@ const DEFAULT_ANTHROPIC_BASE: &str = "https://api.anthropic.com/v1";
 const DEFAULT_OPENAI_BASE: &str = "https://api.openai.com/v1";
 const DEFAULT_DEEPSEEK_BASE: &str = "https://api.deepseek.com";
 const DEFAULT_GOOGLE_BASE: &str = "https://generativelanguage.googleapis.com/v1beta";
+/// ADR-041：OpenCode Go 根 URL（模型清单在 `{root}/v1/models`）。
+const DEFAULT_OPENCODE_BASE: &str = "https://opencode.ai/inference/go";
 
 /// 归一化后的模型 id 长度上限（ADR-024 §2.1-4：长度 ≤128 校验；口径同 IPC `model`）。
 pub const MAX_FETCHED_MODEL_CHARS: usize = 128;
@@ -49,13 +51,25 @@ pub fn models_endpoint(provider_type: &str, base_url: Option<&str>) -> Result<St
         ("openai", _) => DEFAULT_OPENAI_BASE.to_owned(),
         ("deepseek", _) => DEFAULT_DEEPSEEK_BASE.to_owned(),
         ("google", _) => DEFAULT_GOOGLE_BASE.to_owned(),
+        ("opencode", _) => DEFAULT_OPENCODE_BASE.to_owned(),
         (other, _) => {
             return Err(IpcError::invalid_value(format!(
                 "供应商类型 {other} 无默认端点；请先配置 base_url"
             )))
         }
     };
-    Ok(format!("{}/models", base.trim_end_matches('/')))
+    // ADR-041：OpenCode 的清单在根 + `/v1/models`，不在 `base_url + /models` 层；失败不回落。
+    let suffix = if provider_type == "opencode" {
+        "/v1/models"
+    } else {
+        "/models"
+    };
+    let base = if provider_type == "opencode" {
+        base.trim_end_matches('/').trim_end_matches("/v1").to_owned()
+    } else {
+        base
+    };
+    Ok(format!("{}{suffix}", base.trim_end_matches('/')))
 }
 
 /// 发起连通性测试（阻塞；调用方经 `spawn_blocking` 执行）。
@@ -300,6 +314,23 @@ mod tests {
         );
         let err = models_endpoint("custom", None).expect_err("custom 必须有 base_url");
         assert_eq!(err.code.as_str(), "invalid_value");
+    }
+
+    #[test]
+    fn opencode_models_endpoint_uses_v1_models_suffix() {
+        // ADR-041：OpenCode 的清单在根 + `/v1/models`，不在 `base_url + /models` 层。
+        assert_eq!(
+            models_endpoint("opencode", None).unwrap(),
+            "https://opencode.ai/inference/go/v1/models"
+        );
+        assert_eq!(
+            models_endpoint("opencode", Some("https://proxy.example.com/go/")).unwrap(),
+            "https://proxy.example.com/go/v1/models"
+        );
+        assert_eq!(
+            models_endpoint("opencode", Some("https://proxy.example.com/go/v1")).unwrap(),
+            "https://proxy.example.com/go/v1/models"
+        );
     }
 
     #[test]

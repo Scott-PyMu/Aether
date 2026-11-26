@@ -22,6 +22,33 @@ describe("Markdown（M3-02）", () => {
     expect(document.querySelector("blockquote")?.textContent).toBe("引用");
   });
 
+  it("GFM 表格渲染为 table（表头/对齐/转义管道符）", () => {
+    render(
+      <Markdown
+        text={
+          "具体如下：\n| 项目 | 说明 | 备注 |\n| :--- | :---: | ---: |\n| 会话工作区 | E:\\aethertest | `x` |\n| 可写范围 | 仅限工作区 | a \\| b |"
+        }
+      />,
+    );
+    const table = screen.getByTestId("markdown-table");
+    const headers = [...table.querySelectorAll<HTMLElement>("thead th")];
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "项目",
+      "说明",
+      "备注",
+    ]);
+    expect(headers[1]?.style.textAlign).toBe("center");
+    expect(headers[2]?.style.textAlign).toBe("right");
+    const cells = [...table.querySelectorAll("tbody td")];
+    expect(cells).toHaveLength(6);
+    expect(cells[0]?.textContent).toBe("会话工作区");
+    expect(cells[2]?.textContent).toBe("x");
+    expect(cells[2]?.querySelector("code")).toBeTruthy();
+    // 转义管道符保留在单元格内，不再被当作列分隔。
+    expect(cells[5]?.textContent).toBe("a | b");
+    expect(screen.queryByText(/\| 项目 \|/)).toBeNull();
+  });
+
   it("围栏代码块带语言与高亮 token（data-token）", () => {
     render(
       <Markdown

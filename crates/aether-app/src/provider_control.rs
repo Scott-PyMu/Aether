@@ -197,7 +197,16 @@ impl ProviderControl {
         let name = request.name.clone();
         let provider_type = request.provider_type;
         let base_url = normalize_base_url(request.base_url.as_deref());
-        let endpoints = endpoints_json(request.endpoints.as_ref())?;
+        // ADR-041：`opencode` 只接受根 URL，端点按类型模板派生并固化（忽略请求里的 endpoints）。
+        let endpoints = {
+            use crate::ipc::dto::ProviderType;
+            match request.provider_type {
+                ProviderType::Opencode => {
+                    endpoints_json(Some(&opencode_endpoints_map(base_url.as_deref())))?
+                }
+                _ => endpoints_json(request.endpoints.as_ref())?,
+            }
+        };
         let api_key = request.api_key.clone();
         let enabled = request.enabled;
         self.call(async move {
@@ -269,6 +278,12 @@ impl ProviderControl {
                 .map_err(|error| IpcError::internal(format!("供应商读取失败：{error}")))?
                 .ok_or_else(|| IpcError::provider_not_found(&id))?;
 
+            // ADR-041 D-041-8：内置 `opencode` 行禁止改名（其余内置行行为不变）。
+            // 校验放在写密钥之前，避免副作用。
+            if builtin_name_locked(&existing, &name) {
+                return Err(IpcError::invalid_value("内置供应商名称不可修改"));
+            }
+
             // `api_key` 三态：缺省=不变、空串=清除（含 keychain 自身命名空间条目）、
             // 非空=覆盖（明文写 keyring/A3，响应只回引用）。
             let api_key_ref = match api_key.as_deref() {
@@ -295,9 +310,14 @@ impl ProviderControl {
                 Some(value) => Some(value),
             };
             // ADR-028：`endpoints` 缺省=不变；`Some(map)` = 整体替换（`{}` 清除）。
-            let endpoints = match endpoints.as_ref() {
-                Some(map) => endpoints_json(Some(map))?,
-                None => existing.endpoints.clone(),
+            // ADR-041：`opencode` 类型端点恒由 `base_url` 派生（UI 不暴露端点编辑）。
+            let endpoints = if existing.provider_type == "opencode" {
+                endpoints_json(Some(&opencode_endpoints_map(base_url.as_deref())))?
+            } else {
+                match endpoints.as_ref() {
+                    Some(map) => endpoints_json(Some(map))?,
+                    None => existing.endpoints.clone(),
+                }
             };
             let updated = ProviderRecord {
                 id: id.clone(),
@@ -743,6 +763,7 @@ fn provider_type_str(provider_type: crate::ipc::dto::ProviderType) -> &'static s
         ProviderType::Deepseek => "deepseek",
         ProviderType::Google => "google",
         ProviderType::Custom => "custom",
+        ProviderType::Opencode => "opencode",
     }
 }
 
@@ -777,6 +798,34 @@ fn provider_json(provider: &ProviderRecord, models: &[ProviderModelRecord]) -> V
         "updated_at": provider.updated_at,
         "models": models.iter().map(model_json).collect::<Vec<_>>(),
     })
+}
+
+/// ADR-041：OpenCode Go 默认根 URL（`base_url` 缺省时使用）。
+pub(crate) const OPENCODE_DEFAULT_BASE: &str = "https://opencode.ai/inference/go";
+
+/// ADR-041：OpenCode 网关端点模板（根 URL → 三种协议 + `dsh` 传输别名）。
+///
+/// `dsh` 不是厂商协议，而是 DSH 适配器的传输绑定（`openai-completions`）；
+/// 实现上显式登记为别名，避免解析器出现只对某类型生效的隐藏分支。
+fn opencode_endpoints_map(base_url: Option<&str>) -> BTreeMap<String, String> {
+    let base = opencode_root(base_url.unwrap_or(OPENCODE_DEFAULT_BASE));
+    BTreeMap::from([
+        ("anthropic".to_owned(), format!("{base}/anthropic")),
+        ("openai".to_owned(), format!("{base}/openai/v1")),
+        ("google".to_owned(), format!("{base}/google/v1beta")),
+        ("dsh".to_owned(), format!("{base}/openai/v1")),
+    ])
+}
+
+/// ADR-041 D-041-8：内置 `opencode` 行禁止改名（其余内置行行为不变）。
+fn builtin_name_locked(existing: &ProviderRecord, new_name: &str) -> bool {
+    existing.is_builtin && existing.provider_type == "opencode" && new_name != existing.name
+}
+
+/// ADR-041：OpenCode 根 URL 归一化（去尾部 `/`；容忍误填的 `/v1` 后缀）。
+fn opencode_root(base_url: &str) -> &str {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    trimmed.strip_suffix("/v1").unwrap_or(trimmed)
 }
 
 /// ADR-028：端点映射 → 持久化 JSON（`None`/空 = `{}`）。
@@ -858,5 +907,81 @@ fn now_ms() -> i64 {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(duration) => i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
         Err(_) => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provider(provider_type: &str, name: &str, is_builtin: bool) -> ProviderRecord {
+        ProviderRecord {
+            id: "01J00000000000000000000T01".to_owned(),
+            name: name.to_owned(),
+            provider_type: provider_type.to_owned(),
+            base_url: Some(OPENCODE_DEFAULT_BASE.to_owned()),
+            endpoints: "{}".to_owned(),
+            api_key_ref: None,
+            enabled: false,
+            is_builtin,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn opencode_endpoints_are_derived_from_root() {
+        let map = opencode_endpoints_map(Some("https://opencode.ai/inference/go"));
+        assert_eq!(
+            map.get("anthropic").map(String::as_str),
+            Some("https://opencode.ai/inference/go/anthropic")
+        );
+        assert_eq!(
+            map.get("openai").map(String::as_str),
+            Some("https://opencode.ai/inference/go/openai/v1")
+        );
+        assert_eq!(
+            map.get("google").map(String::as_str),
+            Some("https://opencode.ai/inference/go/google/v1beta")
+        );
+        // `dsh` 是 DSH 适配器的传输绑定（openai-completions），不是厂商协议。
+        assert_eq!(
+            map.get("dsh").map(String::as_str),
+            Some("https://opencode.ai/inference/go/openai/v1")
+        );
+    }
+
+    #[test]
+    fn opencode_root_tolerates_trailing_slash_and_v1() {
+        let trimmed = opencode_endpoints_map(Some("https://proxy.example.com/go/"));
+        assert_eq!(
+            trimmed.get("anthropic").map(String::as_str),
+            Some("https://proxy.example.com/go/anthropic")
+        );
+        let with_v1 = opencode_endpoints_map(Some("https://proxy.example.com/go/v1"));
+        assert_eq!(
+            with_v1.get("openai").map(String::as_str),
+            Some("https://proxy.example.com/go/openai/v1")
+        );
+        let defaulted = opencode_endpoints_map(None);
+        assert_eq!(
+            defaulted.get("openai").map(String::as_str),
+            Some("https://opencode.ai/inference/go/openai/v1")
+        );
+    }
+
+    #[test]
+    fn builtin_opencode_name_is_locked_only_for_opencode() {
+        let opencode = provider("opencode", "OpenCode Go", true);
+        assert!(builtin_name_locked(&opencode, "Renamed"));
+        assert!(!builtin_name_locked(&opencode, "OpenCode Go"));
+
+        // 其余内置行保持 ADR-010 现有行为（允许改名）。
+        let deepseek = provider("deepseek", "DeepSeek", true);
+        assert!(!builtin_name_locked(&deepseek, "Renamed"));
+
+        // 非内置的 opencode 供应商不锁名。
+        let custom = provider("opencode", "My Gateway", false);
+        assert!(!builtin_name_locked(&custom, "Renamed"));
     }
 }

@@ -3,9 +3,9 @@
  *
  * CLI：
  * - `--launch-token=<ULID>`（D5：核心 spawn 注入）
- * - `--dsh-bin <path>`（必填；`@deepseek-ai/dsh/lib/bin.js`）
+ * - `--dsh-bin <path>`（可选；缺省自动探测 `@deepseek-ai/dsh/lib/bin.js`）
  * - `--dsh-node <path>`（Node 可执行文件；默认当前进程）
- * - `--dsh-home <dir>`（必填；隔离 DSH_HOME）
+ * - `--dsh-home <dir>`（可选；缺省 `~/.aether/dsh`）
  * - `--dsh-profile <name>`（默认 acp）
  * - `--dsh-provider <name>` / `--dsh-model <name>`（overlay 覆写）
  * - `--dsh-version <ver>`（显式版本；缺省从 dsh-bin 向上解析 package.json）
@@ -19,7 +19,9 @@
  * - `--run-timeout-ms <n>` / `--permission-timeout-ms <n>`
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 
 import { isUlid, type LineWriter } from "@aether/adapter-sdk";
 import { fetchProviderCatalog } from "@aether/adapter-sdk";
@@ -28,6 +30,112 @@ import { DEFAULT_DSH_VERSION_PIN, validateProviderConfig } from "./dsh-plugin";
 import { DshAdapter, DEFAULT_RUN_TIMEOUT_MS, type DshCliConfig } from "./dsh-adapter";
 
 export const LAUNCH_TOKEN_FLAG = "--launch-token=";
+
+/** `@deepseek-ai/dsh/lib/bin.js` 相对包的路径（全局/本地 node_modules 通用）。 */
+const DSH_PACKAGE_ENTRY = join("@deepseek-ai", "dsh", "lib", "bin.js");
+
+/** 自动探测候选（顺序即优先级；环境变量优先）。 */
+export function dshBinCandidates(
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  const candidates: string[] = [];
+  if (typeof env.AETHER_DSH_BIN === "string" && env.AETHER_DSH_BIN.length > 0) {
+    candidates.push(env.AETHER_DSH_BIN);
+  }
+  // 当前工作目录及其祖先的本地 node_modules（仓库开发/内置安装）。
+  let dir = process.cwd();
+  for (let depth = 0; depth < 6; depth += 1) {
+    candidates.push(join(dir, "node_modules", DSH_PACKAGE_ENTRY));
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  // PATH 中的全局安装：
+  // - Windows npm 全局：<prefix>\node_modules\@deepseek-ai\dsh\lib\bin.js
+  // - Unix npm 全局：<prefix>/lib/node_modules/@deepseek-ai/dsh/lib/bin.js
+  const pathValue = env.PATH ?? env.Path ?? "";
+  for (const pathDir of pathValue.split(delimiter)) {
+    if (pathDir.length === 0) continue;
+    candidates.push(join(pathDir, "node_modules", DSH_PACKAGE_ENTRY));
+    candidates.push(join(dirname(pathDir), "lib", "node_modules", DSH_PACKAGE_ENTRY));
+  }
+  const appData = env.APPDATA ?? join(homedir(), "AppData", "Roaming");
+  candidates.push(join(appData, "npm", "node_modules", DSH_PACKAGE_ENTRY));
+  candidates.push(join("/usr/local/lib/node_modules", DSH_PACKAGE_ENTRY));
+  candidates.push(join("/usr/lib/node_modules", DSH_PACKAGE_ENTRY));
+  candidates.push(join(homedir(), ".npm-global", "lib", "node_modules", DSH_PACKAGE_ENTRY));
+  candidates.push(join(homedir(), ".bun", "install", "global", "node_modules", DSH_PACKAGE_ENTRY));
+  return [...new Set(candidates)];
+}
+
+/** 自动探测 `lib/bin.js`；未命中返回 `null`。 */
+export function discoverDshBin(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): string | null {
+  for (const candidate of dshBinCandidates(env)) {
+    if (exists(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** 缺省隔离 DSH_HOME（`AETHER_DSH_HOME` 可覆盖）。 */
+export function defaultDshHome(env: NodeJS.ProcessEnv = process.env): string {
+  return env.AETHER_DSH_HOME ?? join(homedir(), ".aether", "dsh");
+}
+
+/**
+ * 自动探测 Node 可执行文件。
+ *
+ * 适配器宿主是 Bun 编译产物，`process.execPath` 指向宿主自身而非 Node；
+ * DSH 的 `lib/bin.js` 必须由 Node 启动，因此缺省 `--dsh-node` 时按 PATH 探测。
+ */
+export function discoverNodeBin(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): string | null {
+  if (typeof env.AETHER_DSH_NODE === "string" && env.AETHER_DSH_NODE.length > 0) {
+    return env.AETHER_DSH_NODE;
+  }
+  const names =
+    process.platform === "win32" ? ["node.exe", "node"] : ["node", "nodejs"];
+  const pathValue = env.PATH ?? env.Path ?? "";
+  for (const pathDir of pathValue.split(delimiter)) {
+    if (pathDir.length === 0) continue;
+    for (const name of names) {
+      const candidate = join(pathDir, name);
+      if (exists(candidate)) return candidate;
+    }
+  }
+  const programFiles = env.ProgramFiles ?? "C:\\Program Files";
+  const fallback = join(programFiles, "nodejs", "node.exe");
+  return exists(fallback) ? fallback : null;
+}
+
+/**
+ * 补齐可选路径参数：显式 `--dsh-bin`/`--dsh-home` 优先；缺省自动探测。
+ * 未探测到 DSH 时保持缺省（由 {@link parseArgs} 给出带指引的错误）。
+ */
+export function withDiscoveredArgs(
+  argv: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): string[] {
+  const has = (flag: string) => argv.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
+  const injected: string[] = [];
+  if (!has("--dsh-bin")) {
+    const bin = discoverDshBin(env, exists);
+    if (bin !== null) injected.push("--dsh-bin", bin);
+  }
+  if (!has("--dsh-home")) {
+    injected.push("--dsh-home", defaultDshHome(env));
+  }
+  if (!has("--dsh-node")) {
+    const node = discoverNodeBin(env, exists);
+    if (node !== null) injected.push("--dsh-node", node);
+  }
+  return injected.length > 0 ? [...injected, ...argv] : argv;
+}
 
 export interface CliOptions {
   cli: DshCliConfig;
@@ -142,7 +250,11 @@ export function parseArgs(argv: string[], warn: (line: string) => void): CliOpti
         throw new Error(`未知参数: ${flag || "<empty>"}`);
     }
   }
-  if (!cli.bin) throw new Error("缺少 --dsh-bin（@deepseek-ai/dsh/lib/bin.js）");
+  if (!cli.bin) {
+    throw new Error(
+      "缺少 --dsh-bin（@deepseek-ai/dsh/lib/bin.js）；自动探测未命中，请安装 DSH 或设置 AETHER_DSH_BIN",
+    );
+  }
   if (!cli.home) throw new Error("缺少 --dsh-home（隔离 DSH_HOME）");
   if (!cli.workspace) cli.workspace = process.cwd();
   return options;
@@ -159,7 +271,7 @@ export interface CliStreams {
 export async function runCli(streams: CliStreams): Promise<void> {
   let options: CliOptions;
   try {
-    options = parseArgs(streams.argv, streams.stderr);
+    options = parseArgs(withDiscoveredArgs(streams.argv), streams.stderr);
   } catch (error) {
     streams.stderr(`参数错误: ${error instanceof Error ? error.message : String(error)}`);
     streams.exit(2);

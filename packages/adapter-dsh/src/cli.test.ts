@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { parseArgs } from "./cli";
+import { parseArgs, defaultDshHome, discoverDshBin, discoverNodeBin, withDiscoveredArgs } from "./cli";
 import { DEFAULT_DSH_VERSION_PIN } from "./dsh-plugin";
 
 const baseArgs = ["--dsh-bin", "/opt/dsh/lib/bin.js", "--dsh-home", "/tmp/dsh-home"];
@@ -62,6 +62,29 @@ describe("parseArgs（DSH CLI）", () => {
     ).toThrow("不得为空");
     expect(() => parseArgs(["--dsh-home", "/tmp/h"], () => {})).toThrow("--dsh-bin");
     expect(() => parseArgs(["--dsh-bin", "/x"], () => {})).toThrow("--dsh-home");
+  });
+
+  it("自动探测 DSH 入口：AETHER_DSH_BIN 优先，缺省 home，显式参数不覆盖", () => {
+    const env = {
+      AETHER_DSH_BIN: "/custom/dsh/lib/bin.js",
+      AETHER_DSH_HOME: "/custom/dsh-home",
+    } as NodeJS.ProcessEnv;
+    const exists = (path: string) => path === "/custom/dsh/lib/bin.js" || path === "/custom/node";
+    expect(discoverDshBin(env, exists)).toBe("/custom/dsh/lib/bin.js");
+    expect(defaultDshHome(env)).toBe("/custom/dsh-home");
+    expect(discoverNodeBin({ AETHER_DSH_NODE: "/custom/node" }, exists)).toBe("/custom/node");
+    const args = withDiscoveredArgs([], env, exists);
+    expect(args[args.indexOf("--dsh-bin") + 1]).toBe("/custom/dsh/lib/bin.js");
+    expect(args[args.indexOf("--dsh-home") + 1]).toBe("/custom/dsh-home");
+    expect(
+      withDiscoveredArgs(["--dsh-bin", "/x", "--dsh-home", "/y"], env, exists),
+    ).toEqual(["--dsh-bin", "/x", "--dsh-home", "/y"]);
+  });
+
+  it("自动探测未命中：不注入 --dsh-bin，错误信息给出 AETHER_DSH_BIN 指引", () => {
+    const args = withDiscoveredArgs([], {} as NodeJS.ProcessEnv, () => false);
+    expect(args).not.toContain("--dsh-bin");
+    expect(() => parseArgs(args, () => {})).toThrow("AETHER_DSH_BIN");
   });
 
   it("launch-token 非法值忽略且不阻塞", () => {

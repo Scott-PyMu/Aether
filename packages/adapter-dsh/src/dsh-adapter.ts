@@ -434,7 +434,10 @@ export class DshAdapter {
   }
 
   get pluginContract(): string | null {
-    return this.pluginHello?.contract ?? null;
+    return (
+      this.pluginHello?.contract ??
+      (this.credentialClient !== null ? PLUGIN_CONTRACT : null)
+    );
   }
 
   private registerHandlers(): void {
@@ -487,10 +490,41 @@ export class DshAdapter {
 
   private onInitialize(): Promise<Record<string, unknown>> | Record<string, unknown> {
     if (this.initializeInfo !== null) return this.initializeInfo;
+    // 多供应商/官方路径（凭据 broker 已接线）：握手**不启动 DSH**，只返回静态版本与契约，
+    // 真正的进程启动推迟到 `session.create`。避免 DSH 冷启动超过 D6 `initialize` 10s 预算
+    // （与 hermes-studio「启动路径不碰 DSH」同口径）。
+    if (this.credentialClient !== null) {
+      const cli = this.options.cli;
+      const version = cli.dshVersion ?? resolveDshVersion(cli.bin);
+      const latch = checkVersionLatch(version, cli.versionPin);
+      if (!latch.ok) {
+        throw new RpcError(ERROR_CODES.VERSION_MISMATCH, latch.detail);
+      }
+      this.initializeInfo = {
+        capabilities: this.runtime.capabilities,
+        protocol: "1.0",
+        acknowledged: true,
+        dsh_version: version,
+        plugin_contract: PLUGIN_CONTRACT,
+        acp: {},
+      };
+      return this.initializeInfo;
+    }
+    // 旧路径（无 broker，单供应商 env）：保留原有的默认 profile 探测行为。
     if (this.initializePromise === null) {
       this.initializePromise = this.performInitialize();
     }
     return this.initializePromise;
+  }
+
+  /** 旧路径（无 provider_id）按需启动默认 profile；失败抛结构化错误。 */
+  private async ensureDefaultServer(): Promise<DshAcpClient> {
+    if (this.server !== null && !this.server.isClosed) return this.server;
+    await this.performInitialize();
+    if (this.server === null) {
+      throw new RpcError(ERROR_CODES.INTERNAL_ERROR, "DSH ACP 未连接");
+    }
+    return this.server;
   }
 
   private async performInitialize(): Promise<Record<string, unknown>> {
@@ -805,6 +839,12 @@ export class DshAdapter {
       throw new RpcError(ERROR_CODES.VERSION_MISMATCH, latch.detail);
     }
     const providerKey = dshProviderKey(providerId);
+    // ADR-041 D-041-9：OpenCode 网关需要稳定的会话头（提升路由/缓存命中）。
+    // 头值取 Aether 会话 id（不透明串；禁止拼接工作区路径/用户名）。
+    const gatewayHeaders =
+      credential.provider_type === "opencode"
+        ? { "x-opencode-session": sessionKey }
+        : undefined;
     const providerConfig = {
       providers: {
         [providerKey]: {
@@ -812,7 +852,10 @@ export class DshAdapter {
           apiKeyEnv: credential.auth_env,
           api: "openai-completions",
           baseURL: credential.base_url,
-          models: [],
+          ...(gatewayHeaders !== undefined ? { headers: gatewayHeaders } : {}),
+          // llm-pi-ai 对**非目录路由**要求显式模型列表；空列表会被拒绝
+          // （`resolves no models; the installed catalog does not define this provider`）。
+          models: model !== undefined ? [{ id: model, name: model }] : [],
         },
       },
     };
@@ -934,8 +977,9 @@ export class DshAdapter {
             typeof requested === "string",
             workspace,
           )
-        : null;    const server = providerServer?.server ?? this.server;
-    if (!server) throw new RpcError(ERROR_CODES.INTERNAL_ERROR, "DSH ACP 未连接");
+        : null;
+    // 旧路径（无 provider_id）：按需启动默认 profile，不在 initialize 阶段提前启动。
+    const server = providerServer?.server ?? (await this.ensureDefaultServer());
     const promptDir = providerServer?.promptDir ?? this.promptDir;
     const createParams = {
       cwd: workspace ?? this.options.cli.workspace,

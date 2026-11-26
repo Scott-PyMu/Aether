@@ -82,6 +82,7 @@
   --brand-anthropic: #d97757;
   --brand-openai: #10a37f;
   --brand-google: #4285f4;
+  --brand-opencode: #6d5efc;
   --brand-fallback: #666666;
   --font-body:
     -apple-system,
@@ -204,6 +205,7 @@
   --brand-anthropic: #c2410c;
   --brand-openai: #0f766e;
   --brand-google: #1a73e8;
+  --brand-opencode: #5b4ddb;
   --brand-fallback: #5f6670;
   --color-overlay-30: rgba(15, 18, 24, 0.3);
   --color-overlay-35: rgba(15, 18, 24, 0.35);
@@ -2946,19 +2948,67 @@ textarea::placeholder {
   font-size: 10px;
 }
 
+/* 首 token 前的占位：紧随用户消息、左对齐的「思考中」胶囊（呼吸点）。 */
+.message-streaming[data-state="thinking"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--tx2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.message-streaming[data-state="thinking"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ac);
+  animation: message-thinking-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes message-thinking-pulse {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-streaming[data-state="thinking"]::before {
+    animation: none;
+  }
+}
+
+/* 失败/中断行：错误文案可换行，操作按钮固定宽度（不被长文案挤压后竖排）。 */
 .message-run-actions {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin-top: 6px;
 }
 
 .run-outcome {
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--color-danger-soft);
   font-size: 10px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .message-run-actions button {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 3px 9px;
   border: 1px solid var(--bd2);
   border-radius: var(--radius-sm);
@@ -3570,7 +3620,21 @@ textarea::placeholder {
 .model-list {
   max-height: 320px;
   overflow-y: auto;
+  /* 消除 Chromium 在圆角滚动容器上的绘制残留（滚动时的“边框”伪影）。 */
+  contain: paint;
+  outline: none;
   padding: 0 6px 6px;
+}
+
+.model-group + .model-group {
+  margin-top: 6px;
+}
+
+.model-group-head.model-group-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tx);
+  padding: 10px 10px 4px;
 }
 
 .model-group-label,
@@ -3598,9 +3662,19 @@ textarea::placeholder {
   gap: 10px;
   width: 100%;
   padding: 9px 10px;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background-clip: padding-box;
   border-radius: var(--radius-md);
   text-align: left;
   font-size: var(--font-size-secondary);
+}
+
+.model-selector-item:focus,
+.model-selector-item:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .model-item:hover,
@@ -4703,6 +4777,40 @@ button.model-menu-row:hover {
 .md-list {
   margin: 2px 0;
   padding-left: 1.2rem;
+}
+
+/* GFM 表格：窄屏横向滚动；单元格可换行（长路径/错误串不撑破气泡）。 */
+.md-table-wrap {
+  max-width: 100%;
+  margin: 4px 0;
+  overflow-x: auto;
+}
+
+.md-table {
+  width: max-content;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.md-table th,
+.md-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--bd2);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.md-table th {
+  background: var(--hover);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.md-table tbody tr:nth-child(even) {
+  background: var(--color-deep-bg);
 }
 
 .md-code-block {

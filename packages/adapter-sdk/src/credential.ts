@@ -15,6 +15,8 @@ export interface BrokerCredential {
   api_key: string;
   /** 子进程认证 env 名（`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`）。 */
   auth_env: string;
+  /** ADR-041：供应商类型（`opencode` 等；非机密，用于网关级请求头）。 */
+  provider_type?: string;
 }
 
 interface BrokerInfo {
@@ -27,6 +29,7 @@ interface BrokerResponse {
   base_url?: string;
   api_key?: string;
   auth_env?: string;
+  provider_type?: string;
   error?: string;
 }
 
@@ -120,6 +123,9 @@ export class CredentialClient {
             : {}),
           api_key: response.api_key,
           auth_env: response.auth_env,
+          ...(typeof response.provider_type === "string" && response.provider_type.length > 0
+            ? { provider_type: response.provider_type }
+            : {}),
         });
       });
       socket.on("error", (error) => {

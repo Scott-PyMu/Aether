@@ -42,6 +42,9 @@ struct BrokerResponse {
     api_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     auth_env: Option<String>,
+    /// ADR-041：供应商类型（非机密；供适配器注入网关级请求头）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
@@ -237,6 +240,7 @@ async fn process_request(line: &str, hook: &ProviderEnvHook, token: &str) -> Bro
             base_url: credential.base_url,
             api_key: Some(credential.api_key),
             auth_env: Some(credential.auth_env),
+            provider_type: Some(credential.provider_type),
             error: None,
         },
         Err(error) => BrokerResponse::error(error),
@@ -250,6 +254,7 @@ impl BrokerResponse {
             base_url: None,
             api_key: None,
             auth_env: None,
+            provider_type: None,
             error: Some(message.into()),
         }
     }

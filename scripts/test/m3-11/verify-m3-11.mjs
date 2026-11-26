@@ -2,7 +2,7 @@
  * M3-11 验证入口：模型与供应商配置（P0 UI + 数据模型；ADR-010 决策 3/4）。
  *
  * 覆盖 DoD：
- *   1) 迁移 0003 `providers`/`provider_models` 表/约束/播种（4 条内置、UNIQUE、
+ *   1) 迁移 0003 `providers`/`provider_models` 表/约束/播种（4 条内置，ADR-041 增至 5 条、UNIQUE、
  *      ON DELETE CASCADE）；写路径经单写队列（D3）
  *      —— `aether-store --test m3_11_providers` + `aether-tauri --test m3_11_providers`
  *      + `verify:m1-03`（迁移集有效 schema ↔ 设计文档附录 C 逐项一致）；

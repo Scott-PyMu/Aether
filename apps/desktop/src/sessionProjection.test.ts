@@ -102,6 +102,33 @@ describe("projectSession（M3-02）", () => {
     expect(projection.bubbles[1]?.text).toBe("历史终稿增量");
   });
 
+  it("同一 run 的用户消息排在助手占位气泡之前（事件时钟早于本地发送时间）", () => {
+    // run.started 的 ts（event 基准 1_700_000_000_001）早于乐观用户气泡的
+    // created_at（下面的 1_700_000_000_900）；仅按 ts 排序会把「思考中」占位
+    // 排到用户消息上方。归属同一 run 时必须用户在前。
+    const messages = [
+      messageRow({
+        run_id: RUN,
+        seq: Number.MAX_SAFE_INTEGER,
+        created_at: 1_700_000_000_900,
+      }),
+    ];
+    const projection = projectSession(
+      [event(1, "run.started", { run_id: RUN })],
+      messages,
+    );
+    expect(projection.bubbles.map((bubble) => bubble.role)).toEqual([
+      "user",
+      "assistant",
+    ]);
+    expect(projection.bubbles[1]).toMatchObject({
+      role: "assistant",
+      runId: RUN,
+      text: "",
+      streaming: true,
+    });
+  });
+
   it("run 失败/取消与工具调用状态收口", () => {
     const events = [
       event(1, "run.started", { run_id: RUN }),

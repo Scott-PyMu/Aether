@@ -11,7 +11,7 @@
  * - 文案纪律（ADR-014 附录 B 不变量 12）：不得出现「完全权限仍无终端/网络通道」
  *   式表述；边界声明原文照落。
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { type PermissionMode, type SessionIpc } from "./session";
 import { t } from "./i18n";
@@ -63,14 +63,29 @@ export function PermissionModeSelector({
   disabled = false,
 }: PermissionModeSelectorProps) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   /** `ipc` 仅作测试/E2E 注入占位（本组件不直接调用；真实 IPC 由父组件回调用）。 */
   void ipc;
   const noSession = sessionId === null;
   const disabledAll = disabled || noSession;
   const visible = open && !disabledAll;
 
+  // 点击弹层外部自动关闭（与原生菜单一致）。
+  useEffect(() => {
+    if (!visible) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const root = rootRef.current;
+      if (root !== null && !root.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [visible]);
+
   return (
     <div
+      ref={rootRef}
       className="permission-mode-selector"
       data-testid="permission-mode-selector"
       data-mode={value ?? ""}
@@ -155,8 +170,11 @@ export function PermissionModeSelector({
             </button>
           ))}
         </div>
-        {/* R14：常驻一行（不随档位切换消失/清空；DOM 常驻逻辑见上）。 */}
-        <p className="permission-mode-boundary" data-testid="permission-mode-boundary">
+        {/* ADR-014 F-3：边界声明保留在 DOM 与无障碍树中，但不再以可见小字展示。 */}
+        <p
+          className="permission-mode-boundary visually-hidden"
+          data-testid="permission-mode-boundary"
+        >
           {t(PERMISSION_MODE_BOUNDARY_TEXT)}
         </p>
       </div>
