@@ -147,7 +147,12 @@ fn envelope_samples() -> Vec<(EventType, &'static str, Option<&'static str>)> {
         ),
         (
             MessageReasoningDelta,
-            r#"{"message_id":"msg-1","text":"think"}"#,
+            r#"{"message_id":"msg-1","text":"think","kind":"raw"}"#,
+            Some("run-1"),
+        ),
+        (
+            ToolOutputDelta,
+            r#"{"tool_call_id":"tc-1","tool_name":"read_file","stream":"stdout","text":"out","offset":0}"#,
             Some("run-1"),
         ),
         (

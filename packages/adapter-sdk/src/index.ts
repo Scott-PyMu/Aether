@@ -45,6 +45,16 @@ export {
   type EventEnvelope,
 } from "./envelope";
 export {
+  ARTIFACT_MAX_BYTES,
+  ARTIFACT_PREVIEW_BYTES,
+  ARTIFACT_STAGING_ENV,
+  STAGING_REF_PREFIX,
+  artifactStagingDir,
+  stringifyToolOutput,
+  writeStagedArtifact,
+  type StagedArtifact,
+} from "./artifacts";
+export {
   isUlid,
   resetUlidState,
   ulid,

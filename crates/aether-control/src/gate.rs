@@ -57,20 +57,12 @@ pub const WAIT_BOOST_MAX: i32 = 60;
 pub const STARVATION_GUARD_MS: i64 = 300_000;
 /// 饥饿保护惩罚（ADR-037：−100）。
 pub const STARVATION_GUARD_PENALTY: i32 = 100;
-/// run 超时缺省值（ADR-037 D-037-2：30min）。
-pub const DEFAULT_RUN_TIMEOUT_MS: i64 = 30 * 60 * 1000;
-/// run 超时下界（ADR-037：1s）。
-pub const MIN_RUN_TIMEOUT_MS: i64 = 1_000;
-/// run 超时上界（ADR-037：24h）。
-pub const MAX_RUN_TIMEOUT_MS: i64 = 24 * 60 * 60 * 1000;
 /// 自动重试最大次数（ADR-037：1–5；缺省 1 = 关闭）。
 pub const MAX_ATTEMPTS_LIMIT: u32 = 5;
 /// 自动重试退避序列（ADR-037：1s/2s/4s/8s/16s/30s/60s）。
 pub const RETRY_BACKOFF_MS: [i64; 7] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 60_000];
 /// 退避抖动幅度（ADR-037：±20%）。
 pub const RETRY_BACKOFF_JITTER_PERCENT: i64 = 20;
-/// 超时后等待适配器收口的宽限（ADR-037 D-037-2：5s）。
-pub const TIMEOUT_SETTLE_GRACE_MS: i64 = 5_000;
 
 /// 闸门上限：`clamp(floor(free_ram_gb / 1.5), 2, 10)`（A5）。
 ///

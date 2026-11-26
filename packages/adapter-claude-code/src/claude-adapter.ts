@@ -27,6 +27,7 @@ import {
   parseSubagentContext,
   SUBAGENT_SPAWN_TOOL,
   ulid,
+  writeStagedArtifact,
   type AdapterRuntimeInfo,
   type BrokerCredential,
   type EnvelopeContext,
@@ -71,6 +72,12 @@ export const RUNTIME_CAPABILITIES: readonly string[] = [
   "thinking_depth",
   // M7-03/ADR-017：受控中断 + Mode R 原生恢复（`--session-id`/`--resume`，ADR-005）。
   "pause_resume",
+  // ADR-043 v0.2：思考/工具输出/artifact/answer-complete 能力。
+  "reasoning_delta:raw",
+  "reasoning_delta:summary",
+  "tool_output_delta",
+  "tool_result_artifact",
+  "answer_complete",
   // ADR-028：按会话 provider 向核心凭据 broker 取数（同一适配器并发多供应商）。
   "multi_provider",
   "multimodal",
@@ -209,7 +216,8 @@ export interface ClaudeAdapterOptions {
 }
 
 /** 默认 run 硬超时（常量级；核心断流看门狗 120s 在其之前生效）。 */
-export const DEFAULT_RUN_TIMEOUT_MS = 30 * 60 * 1000;
+/// ADR-043：0 = 不设适配器侧 run 超时（核心 30min 空闲规则为唯一活性判据）。
+export const DEFAULT_RUN_TIMEOUT_MS = 0;
 
 export class ClaudeCodeAdapter {
   readonly adapter: Adapter;
@@ -428,7 +436,11 @@ export class ClaudeCodeAdapter {
       runId,
       sessionId: session.id,
       messageId,
-      mapper: new ClaudeRunMapper({ sessionId: session.id, runId, messageId }),
+      mapper: new ClaudeRunMapper(
+        { sessionId: session.id, runId, messageId },
+        Date.now,
+        (token, text) => writeStagedArtifact(token, text),
+      ),
       cli: null,
       emitChain: Promise.resolve(),
       interrupted: false,
@@ -649,7 +661,7 @@ export class ClaudeCodeAdapter {
   private async awaitRun(session: ClaudeSession, run: ClaudeRunState): Promise<void> {
     const cli = run.cli;
     if (!cli) return;
-    await cli.waitExit(this.runTimeoutMs + 10_000);
+    await cli.waitExit(this.runTimeoutMs > 0 ? this.runTimeoutMs + 10_000 : 0);
     const end = this.endInfo(run);
     await this.enqueue(run, async () => {
       if (run.finished) return;

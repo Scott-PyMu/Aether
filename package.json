@@ -183,7 +183,15 @@
     "m10-09:bench": "node scripts/test/m10-09/run-bench.mjs",
     "m10-09:merge-bench": "node scripts/test/m10-09/merge-bench.mjs",
     "verify:shard": "node scripts/test/m10-09/verify-m10-09.mjs",
-    "stage:native-runtime": "node scripts/ci/stage-native-runtime.mjs"
+    "stage:native-runtime": "node scripts/ci/stage-native-runtime.mjs",
+    "verify:m12-01": "node scripts/test/m12/verify-m12.mjs 01",
+    "verify:m12-02": "node scripts/test/m12/verify-m12.mjs 02",
+    "verify:m12-03": "node scripts/test/m12/verify-m12.mjs 03",
+    "verify:m12-04": "node scripts/test/m12/verify-m12.mjs 04",
+    "verify:m12-05": "node scripts/test/m12/verify-m12.mjs 05",
+    "verify:m12-06": "node scripts/test/m12/verify-m12.mjs 06",
+    "verify:m12-07": "node scripts/test/m12/verify-m12.mjs 07",
+    "verify:m12": "node scripts/test/m12/verify-m12.mjs all"
   },
   "devDependencies": {
     "electron-builder": "26.18.0",

@@ -274,7 +274,11 @@ describe("CodexAdapter（D6 方法实现）", () => {
     const normalTools = harness
       .runTypes(normalId)
       .filter((type) => type.startsWith("tool."));
-    expect(normalTools).toEqual(["tool.call_started", "tool.call_completed"]);
+    expect(normalTools).toEqual([
+      "tool.call_started",
+      "tool.output_delta",
+      "tool.call_completed",
+    ]);
 
     const failed = await send(harness, String(session.session_id), "tool:fail", "m-codex-tool-2");
     const failedId = String(failed.run_id);

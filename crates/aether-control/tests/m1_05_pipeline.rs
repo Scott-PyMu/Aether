@@ -583,3 +583,81 @@ async fn shutdown_discards_unflushed_deltas() {
         .unwrap_err();
     assert_eq!(error.code(), "pipeline_closed");
 }
+
+
+/// ADR-043：reasoning/tool output delta 合并与每工具 1MB 后采样。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn m12_reasoning_and_tool_output_delta_merge_and_sample() {
+    let journal = FakeJournal::new();
+    let pipeline = start_pipeline_with(
+        &journal,
+        PipelineConfig {
+            delta_flush_interval: Duration::from_millis(100),
+            ..PipelineConfig::default()
+        },
+    );
+    // reasoning：同一 message/kind 合并为一条。
+    pipeline
+        .submit(raw_event(
+            "01J00000000000000000000R01",
+            SESSION_A,
+            "message.reasoning_delta",
+            json!({"message_id": MESSAGE_1, "text": "think ", "kind": "raw"}),
+        ))
+        .await
+        .unwrap();
+    pipeline
+        .submit(raw_event(
+            "01J00000000000000000000R02",
+            SESSION_A,
+            "message.reasoning_delta",
+            json!({"message_id": MESSAGE_1, "text": "more", "kind": "raw"}),
+        ))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let reasoning: Vec<_> = journal
+        .persisted()
+        .into_iter()
+        .filter(|event| event.event_type() == EventType::MessageReasoningDelta)
+        .collect();
+    assert_eq!(reasoning.len(), 1, "reasoning 必须 16ms/8KB 合并");
+    match &reasoning[0].payload {
+        EventPayload::MessageReasoningDelta(payload) => {
+            assert_eq!(payload.text, "think more");
+            assert_eq!(payload.kind, Some(aether_core::ReasoningDeltaKind::Raw));
+        }
+        other => panic!("类型不符: {other:?}"),
+    }
+
+    // tool output：每条 8KB 立即冲刷；累计 >1MB 后采样（持久化条数 < 输入）。
+    let chunk = "x".repeat(8 * 1024);
+    for index in 0..140u32 {
+        pipeline
+            .submit(raw_event(
+                &format!("01J{:023}", 500_000 + index),
+                SESSION_A,
+                "tool.output_delta",
+                json!({
+                    "tool_call_id": "01J00000000000000000000T1",
+                    "tool_name": "shell",
+                    "stream": "stdout",
+                    "text": chunk,
+                    "offset": index as u64 * 8192,
+                }),
+            ))
+            .await
+            .unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let persisted = journal
+        .persisted()
+        .into_iter()
+        .filter(|event| event.event_type() == EventType::ToolOutputDelta)
+        .count();
+    assert!(persisted > 0, "至少保留首段输出");
+    assert!(
+        persisted < 140,
+        "超过 1MB 后必须采样（persisted={persisted}）"
+    );
+}

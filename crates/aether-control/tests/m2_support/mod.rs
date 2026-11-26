@@ -36,6 +36,9 @@ impl ScriptedExecutor {
             outcome: Mutex::new(ExecutorOutcome::Completed {
                 assistant_text: None,
                 usage: None,
+                reasoning: None,
+                reasoning_kind: None,
+                reasoning_ref: None,
             }),
         })
     }
@@ -74,9 +77,15 @@ impl RunExecutor for ScriptedExecutor {
                 ExecutorOutcome::Completed {
                     assistant_text,
                     usage,
+                    reasoning,
+                    reasoning_kind,
+                    reasoning_ref,
                 } => ExecutorOutcome::Completed {
                     assistant_text: assistant_text.clone(),
                     usage: *usage,
+                    reasoning: reasoning.clone(),
+                    reasoning_kind: *reasoning_kind,
+                    reasoning_ref: reasoning_ref.clone(),
                 },
                 ExecutorOutcome::Failed { error } => ExecutorOutcome::Failed {
                     error: error.clone(),
@@ -134,6 +143,9 @@ impl RunExecutor for CancellableExecutor {
                 _ = permits.acquire() => ExecutorOutcome::Completed {
                     assistant_text: Some("done".to_owned()),
                     usage: None,
+                    reasoning: None,
+                    reasoning_kind: None,
+                    reasoning_ref: None,
                 },
                 _ = cancel.cancelled() => ExecutorOutcome::Cancelled {
                     reason: Some("cancelled".to_owned()),

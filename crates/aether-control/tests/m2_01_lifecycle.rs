@@ -21,6 +21,31 @@ fn client_id(label: &str) -> String {
     format!("{label}-{}", COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
+/// 提交一条带 run 归属的合法事件（活动/工具 open 测试）。
+async fn submit_event(
+    core: &TestCore,
+    session: &aether_core::SessionId,
+    run: Option<&aether_core::RunId>,
+    event_type: &str,
+    payload: serde_json::Value,
+    ts: i64,
+) {
+    static EVENT_COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let serial = EVENT_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let event = serde_json::json!({
+        "v": 1,
+        "id": format!("01J{:023}", serial),
+        "session_id": session.as_str(),
+        "run_id": run.map(aether_core::RunId::as_str),
+        "runtime_id": "mock",
+        "seq": 0,
+        "ts": ts,
+        "type": event_type,
+        "payload": payload,
+    });
+    core.pipeline.submit(event).await.unwrap();
+}
+
 /// DoD1（集成侧）：会话状态机全转移——创建 → 运行 → 回 idle → 关闭；终态拒绝新 run。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn session_state_machine_end_to_end() {
@@ -273,9 +298,10 @@ async fn ack_returns_after_commit_without_waiting_for_model() {
     core.storage.shutdown().await.unwrap();
 }
 
-/// DoD5：120s 无事件 → run failed（`run_stream_timeout`）且可重试（时钟注入）。
+/// ADR-043 DoD5：30min 空闲 → run.failed + run_no_progress；session busy 到 adapter
+/// 终态（迟到终态只清 busy、不改 run 状态）；期间 send/retry 被门禁。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn run_stream_timeout_fails_run_and_allows_retry() {
+async fn no_progress_fails_run_and_gates_until_adapter_terminal() {
     let core = TestCore::open().await;
     let clock = manual_clock(1_000_000);
     let executor = ScriptedExecutor::new(0);
@@ -285,38 +311,44 @@ async fn run_stream_timeout_fails_run_and_allows_retry() {
         executor.clone(),
         aether_control::LifecycleConfig::default(),
     );
-    let session = create_session(&manager, "timeout").await;
+    let session = create_session(&manager, "no-progress").await;
     let ack = manager
         .send(&session.id, "hang", &client_id("hang"))
         .await
         .unwrap();
     assert!(wait_for(|| executor.call_count() == 1, Duration::from_secs(5)).await);
 
+    assert!(manager.watchdog_once().await.is_empty(), "未到 30min 不得收口");
+    clock.advance(aether_control::IDLE_CAP_MS - 1);
     assert!(
         manager.watchdog_once().await.is_empty(),
-        "未到 120s 不得判超时"
-    );
-    clock.advance(119_999);
-    assert!(
-        manager.watchdog_once().await.is_empty(),
-        "119.999s 不得判超时"
+        "29:59.999 不得收口"
     );
 
     clock.advance(1);
     let failed = manager.watchdog_once().await;
-    assert_eq!(failed, vec![ack.run_id.clone()], "恰好 120s 判超时");
+    assert_eq!(failed, vec![ack.run_id.clone()], "恰好 30min 收口");
 
     let run = manager.run(&ack.run_id).await.unwrap().unwrap();
     assert_eq!(run.status, RunStatus::Failed);
-    assert_eq!(run.error.as_deref(), Some("run_stream_timeout"));
-    assert!(run_is_retryable(run.status), "超时 run 必须可重试");
+    assert_eq!(run.error.as_deref(), Some("run_no_progress"));
+    assert!(run_is_retryable(run.status), "无进展 run 必须可重试");
     assert!(run.finished_at.is_some());
-    assert!(
-        wait_session_status(&manager, &session.id, SessionStatus::Idle).await,
-        "超时后会话回 idle 可继续送消息"
+    // ADR-043：不等待 5s、不 settle idle；session busy 直到 adapter 终态。
+    assert_eq!(
+        manager.session_status(&session.id).await.unwrap(),
+        SessionStatus::Running,
+        "adapter 未确认停止前 session 必须保持 busy"
     );
+    let busy = manager
+        .send(&session.id, "blocked", &client_id("blocked"))
+        .await
+        .unwrap_err();
+    assert_eq!(busy.code(), "session_busy", "busy 期间新 send 被门禁");
+    let retry_busy = manager.retry_run(&ack.run_id).await.unwrap_err();
+    assert_eq!(retry_busy.code(), "session_busy", "busy 期间 retry 被门禁");
 
-    // 超时事件已广播（error.code = run_stream_timeout）。
+    // 审计与事件。
     let readback = core.pipeline.readback(&session.id, 0).await.unwrap();
     let failed_event = readback
         .events
@@ -324,23 +356,42 @@ async fn run_stream_timeout_fails_run_and_allows_retry() {
         .find(|event| event.event_type().as_str() == "run.failed")
         .expect("run.failed 事件必须落库");
     let payload = failed_event.payload.to_value().unwrap();
-    assert_eq!(payload["error"]["code"], "run_stream_timeout");
+    assert_eq!(payload["error"]["code"], "run_no_progress");
     assert_eq!(payload["error"]["recoverable"], true);
-
-    // 重试：新消息可正常受理（旧执行器阻塞任务迟到结果被忽略）。
-    let retry = manager
-        .send(&session.id, "retry", &client_id("retry"))
+    let audit = core
+        .reads()
+        .audit_query(aether_store::AuditQuery {
+            action: Some("run.no_progress_timeout".to_owned()),
+            limit: Some(10),
+            ..aether_store::AuditQuery::default()
+        })
         .await
         .unwrap();
-    assert!(!retry.duplicate);
+    assert_eq!(audit.rows.len(), 1, "无进展审计必须落库");
+
+    // 迟到终态：只清 busy、不改 run 状态（旧 run 仍 failed）。
+    executor.release(1);
+    assert!(
+        wait_session_status(&manager, &session.id, SessionStatus::Idle).await,
+        "adapter 终态后 session 回 idle"
+    );
+    let late = manager.run(&ack.run_id).await.unwrap().unwrap();
+    assert_eq!(late.status, RunStatus::Failed, "迟到终态不得改 run 状态");
+
+    // 新 run 可正常受理。
+    let next = manager
+        .send(&session.id, "next", &client_id("next"))
+        .await
+        .unwrap();
+    assert!(!next.duplicate);
     assert!(wait_for(|| executor.call_count() == 2, Duration::from_secs(5)).await);
     core.pipeline.shutdown().await.unwrap();
     core.storage.shutdown().await.unwrap();
 }
 
-/// DoD5（活动重置）：任意事件到达重置断流计时。
+/// ADR-043：工具 open 期间暂停 30min 计时（40min/2h 工具不被误杀）。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn event_activity_resets_stream_timeout() {
+async fn open_tool_call_suspends_idle_timer_indefinitely() {
     let core = TestCore::open().await;
     let clock = manual_clock(2_000_000);
     let executor = ScriptedExecutor::new(0);
@@ -350,23 +401,283 @@ async fn event_activity_resets_stream_timeout() {
         executor.clone(),
         aether_control::LifecycleConfig::default(),
     );
+    let _ = manager.spawn_background(&tokio::runtime::Handle::current());
+    let session = create_session(&manager, "long-tool").await;
+    let ack = manager
+        .send(&session.id, "build", &client_id("build"))
+        .await
+        .unwrap();
+    assert!(wait_for(|| executor.call_count() == 1, Duration::from_secs(5)).await);
+    submit_event(
+        &core,
+        &session.id,
+        Some(&ack.run_id),
+        "tool.call_started",
+        serde_json::json!({
+            "tool_call_id": "01J000000000000000000000T1",
+            "tool_name": "shell",
+            "args": {"command": "build"},
+        }),
+        clock.now_ms(),
+    )
+    .await;
+    let mut registered = false;
+    for _ in 0..50 {
+        if manager
+            .run_activity_snapshot(&ack.run_id)
+            .await
+            .map(|(_, tools)| tools.iter().any(|id| id == "01J000000000000000000000T1"))
+            .unwrap_or(false)
+        {
+            registered = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(registered, "后台事件监听必须登记 open tool");
+
+    // 40min 与 2h 都不触发收口（任何工具 open = 无限期暂停）。
+    clock.advance(40 * 60 * 1000);
+    assert!(manager.watchdog_once().await.is_empty(), "40min 工具不得被杀");
+    clock.advance(80 * 60 * 1000);
+    assert!(manager.watchdog_once().await.is_empty(), "2h 工具不得被杀");
+
+    // 工具收口后重新开始 30min 空闲计时。
+    submit_event(
+        &core,
+        &session.id,
+        Some(&ack.run_id),
+        "tool.call_completed",
+        serde_json::json!({
+            "tool_call_id": "01J000000000000000000000T1",
+            "tool_name": "shell",
+            "duration_ms": 7_200_000,
+        }),
+        clock.now_ms(),
+    )
+    .await;
+    let mut closed = false;
+    for _ in 0..50 {
+        if manager
+            .run_activity_snapshot(&ack.run_id)
+            .await
+            .map(|(_, tools)| tools.is_empty())
+            .unwrap_or(false)
+        {
+            closed = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(closed, "后台事件监听必须收口 open tool");
+    clock.advance(aether_control::IDLE_CAP_MS);
+    let failed = manager.watchdog_once().await;
+    assert_eq!(failed, vec![ack.run_id.clone()], "工具收口后 30min 才收口");
+    manager.shutdown_background().await;
+    core.pipeline.shutdown().await.unwrap();
+    core.storage.shutdown().await.unwrap();
+}
+
+/// ADR-043：waiting_permission 暂停空闲计时（审批 300s 自收口，不叠加）。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn waiting_permission_suspends_idle_timer() {
+    let core = TestCore::open().await;
+    let clock = manual_clock(3_000_000);
+    let executor = ScriptedExecutor::new(0);
+    let manager = build_manager(
+        &core,
+        clock.clone(),
+        executor.clone(),
+        aether_control::LifecycleConfig::default(),
+    );
+    let session = create_session(&manager, "waiting").await;
+    let ack = manager
+        .send(&session.id, "approve", &client_id("approve"))
+        .await
+        .unwrap();
+    assert!(wait_for(|| executor.call_count() == 1, Duration::from_secs(5)).await);
+    assert!(manager.mark_waiting_permission(&session.id).await.unwrap());
+
+    clock.advance(aether_control::IDLE_CAP_MS * 2);
+    assert!(
+        manager.watchdog_once().await.is_empty(),
+        "waiting_permission 不适用 30min 空闲"
+    );
+    assert!(manager.clear_waiting_permission(&session.id).await.unwrap());
+    clock.advance(aether_control::IDLE_CAP_MS);
+    assert_eq!(
+        manager.watchdog_once().await,
+        vec![ack.run_id.clone()],
+        "回 running 后重新计时"
+    );
+    core.pipeline.shutdown().await.unwrap();
+    core.storage.shutdown().await.unwrap();
+}
+
+/// ADR-043 D-043-11：父 run 在子 run active 期间暂停空闲计时；子完成后恢复。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn parent_run_pauses_idle_timer_while_subagent_active() {
+    let core = TestCore::open().await;
+    let clock = manual_clock(5_000_000);
+    let executor = ScriptedExecutor::new(0);
+    let manager = build_manager(
+        &core,
+        clock.clone(),
+        executor.clone(),
+        aether_control::LifecycleConfig::default(),
+    );
+    let _ = manager.spawn_background(&tokio::runtime::Handle::current());
+    let session = create_session(&manager, "subagent-parent").await;
+    let ack = manager
+        .send(&session.id, "delegate", &client_id("delegate"))
+        .await
+        .unwrap();
+    assert!(wait_for(|| executor.call_count() == 1, Duration::from_secs(5)).await);
+
+    let child = "01J0000000000000000000000C";
+    submit_event(
+        &core,
+        &session.id,
+        None,
+        "subagent.spawned",
+        serde_json::json!({
+            "child_session_id": child,
+            "parent_session_id": session.id.as_str(),
+            "role": "explore",
+            "mode": "custom",
+            "depth": 1,
+            "context_refs_count": 0,
+        }),
+        clock.now_ms(),
+    )
+    .await;
+    let mut counted = false;
+    for _ in 0..50 {
+        if manager.subagent_active_count(&session.id).await == 1 {
+            counted = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(counted, "subagent.spawned 必须登记父会话活动子 Agent");
+
+    // 子 run >2h 有进展：父 run 不被 30min 空闲杀掉。
+    clock.advance(2 * 60 * 60 * 1000);
+    assert!(
+        manager.watchdog_once().await.is_empty(),
+        "父 run 在子 run active 期间必须暂停 30min 计时"
+    );
+
+    submit_event(
+        &core,
+        &session.id,
+        None,
+        "subagent.completed",
+        serde_json::json!({
+            "child_session_id": child,
+            "parent_session_id": session.id.as_str(),
+            "status": "succeeded",
+            "batch_id": "batch-1",
+            "injected": true,
+        }),
+        clock.now_ms(),
+    )
+    .await;
+    let mut cleared = false;
+    for _ in 0..50 {
+        if manager.subagent_active_count(&session.id).await == 0 {
+            cleared = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(cleared, "subagent.completed 必须清除父会话暂停");
+
+    clock.advance(aether_control::IDLE_CAP_MS);
+    assert_eq!(
+        manager.watchdog_once().await,
+        vec![ack.run_id.clone()],
+        "子完成后父 run 恢复 30min 空闲规则"
+    );
+    manager.shutdown_background().await;
+    core.pipeline.shutdown().await.unwrap();
+    core.storage.shutdown().await.unwrap();
+}
+
+/// ADR-043（活动事件）：文本/推理/工具/权限事件刷新 last_activity；log 等不刷新。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn activity_events_reset_idle_timer_but_blind_heartbeat_does_not() {
+    let core = TestCore::open().await;
+    let clock = manual_clock(4_000_000);
+    let executor = ScriptedExecutor::new(0);
+    let manager = build_manager(
+        &core,
+        clock.clone(),
+        executor.clone(),
+        aether_control::LifecycleConfig::default(),
+    );
+    let _ = manager.spawn_background(&tokio::runtime::Handle::current());
     let session = create_session(&manager, "activity").await;
     let ack = manager
         .send(&session.id, "active", &client_id("active"))
         .await
         .unwrap();
     assert!(wait_for(|| executor.call_count() == 1, Duration::from_secs(5)).await);
+    let baseline = manager.run_activity_snapshot(&ack.run_id).await.unwrap().0;
 
-    clock.advance(119_000);
-    manager.touch_run(&ack.run_id).await;
-    clock.advance(119_000);
+    clock.advance(aether_control::IDLE_CAP_MS - 60_000);
+    submit_event(
+        &core,
+        &session.id,
+        Some(&ack.run_id),
+        "message.reasoning_delta",
+        serde_json::json!({
+            "message_id": "01J000000000000000000000M1",
+            "text": "thinking",
+            "kind": "raw",
+        }),
+        clock.now_ms(),
+    )
+    .await;
+    let mut driven = false;
+    for _ in 0..50 {
+        if manager
+            .run_activity_snapshot(&ack.run_id)
+            .await
+            .map(|(activity, _)| activity > baseline)
+            .unwrap_or(false)
+        {
+            driven = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(driven, "reasoning_delta 必须刷新活动时间");
+    clock.advance(aether_control::IDLE_CAP_MS - 1);
     assert!(
         manager.watchdog_once().await.is_empty(),
-        "活动事件必须重置断流计时（2×119s < 120s 间隔）"
+        "reasoning_delta 必须刷新活动时间"
     );
-    clock.advance(1_000);
-    let failed = manager.watchdog_once().await;
-    assert_eq!(failed, vec![ack.run_id.clone()]);
+
+    // 盲心跳（log）不刷新活动时间。
+    clock.advance(aether_control::IDLE_CAP_MS - 1);
+    submit_event(
+        &core,
+        &session.id,
+        Some(&ack.run_id),
+        "log",
+        serde_json::json!({"level": "info", "message": "heartbeat"}),
+        clock.now_ms(),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    clock.advance(2);
+    assert_eq!(
+        manager.watchdog_once().await,
+        vec![ack.run_id.clone()],
+        "log 不得伪造活动"
+    );
+    manager.shutdown_background().await;
     core.pipeline.shutdown().await.unwrap();
     core.storage.shutdown().await.unwrap();
 }
@@ -467,9 +778,9 @@ async fn interrupt_cancels_active_and_waiting_then_dispose_closes() {
     core.storage.shutdown().await.unwrap();
 }
 
-/// 后台任务：事件监听重置断流计时 + 看门狗在 120s 后判超时（真实后台循环）。
+/// 后台任务：活动事件重置空闲计时 + 看门狗在 30min 后判无进展（真实后台循环）。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn background_tasks_track_events_and_watchdog_timeout() {
+async fn background_tasks_track_events_and_idle_timeout() {
     let core = TestCore::open().await;
     let clock = manual_clock(3_000_000);
     let executor = ScriptedExecutor::new(0);
@@ -486,34 +797,49 @@ async fn background_tasks_track_events_and_watchdog_timeout() {
         .await
         .unwrap();
     assert!(wait_for(|| executor.call_count() == 1, Duration::from_secs(5)).await);
+    let baseline = manager.run_activity_snapshot(&ack.run_id).await.unwrap().0;
+    clock.advance(1);
 
-    // 事件监听：落盘事件（带 run_id）重置活动时间。
-    let event = serde_json::json!({
-        "v": 1,
-        "id": "01J00000000000000000000EV1",
-        "session_id": session.id.as_str(),
-        "run_id": ack.run_id.as_str(),
-        "runtime_id": "mock",
-        "seq": 0,
-        "ts": clock.now_ms(),
-        "type": "log",
-        "payload": {"level": "info", "message": "活动"},
-    });
-    core.pipeline.submit(event).await.unwrap();
+    // 事件监听：真实活动事件（message.delta）重置活动时间。
+    submit_event(
+        &core,
+        &session.id,
+        Some(&ack.run_id),
+        "message.delta",
+        serde_json::json!({
+            "message_id": "01J000000000000000000000M2",
+            "text": "活动",
+        }),
+        clock.now_ms(),
+    )
+    .await;
     // 等待后台事件监听消费（广播投递异步；确保 touch 发生在时钟推进之前）。
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    clock.advance(119_000);
+    let mut driven = false;
+    for _ in 0..50 {
+        if manager
+            .run_activity_snapshot(&ack.run_id)
+            .await
+            .map(|(activity, _)| activity > baseline)
+            .unwrap_or(false)
+        {
+            driven = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(driven, "后台事件监听必须刷新活动时间");
+    clock.advance(aether_control::IDLE_CAP_MS - 1_000);
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert!(
         manager.run(&ack.run_id).await.unwrap().unwrap().status != RunStatus::Failed,
-        "事件活动应重置断流计时（后台看门狗持续巡检）"
+        "活动事件应重置空闲计时（后台看门狗持续巡检）"
     );
 
-    // 超过 120s 无事件 → 后台看门狗自动判超时。
+    // 超过 30min 无事件 → 后台看门狗自动判无进展。
     clock.advance(2_000);
     assert!(
         wait_run_status(&manager, &ack.run_id, RunStatus::Failed).await,
-        "后台看门狗应判 120s 断流"
+        "后台看门狗应判 30min 无进展"
     );
     manager.shutdown_background().await;
     core.pipeline.shutdown().await.unwrap();

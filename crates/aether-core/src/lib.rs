@@ -36,11 +36,12 @@ pub use error::{EnvelopeError, UnknownValue};
 pub use event::{
     ErrorInfo, EventEnvelope, EventPayload, EventType, LogPayload, MessageCompletedPayload,
     MessageDeltaPayload, MessageReasoningDeltaPayload, MessageSummary, PermissionRequestedPayload,
-    PermissionResolvedPayload, RunCancelledPayload, RunCompletedPayload, RunFailedPayload,
-    RunStartedPayload, RuntimeStatusChangedPayload, SessionClosedPayload, SessionCreatedPayload,
-    SessionStatusChangedPayload, SessionSummary, SessionUpdatedPayload, SubagentCompletedPayload,
-    SubagentSpawnedPayload, ToolCallCompletedPayload, ToolCallFailedPayload,
-    ToolCallStartedPayload, UsagePayload, WorkflowCancelledPayload, WorkflowCompletedPayload,
+    PermissionResolvedPayload, ReasoningDeltaKind, ReasoningFidelity, RunCancelledPayload,
+    RunCompletedPayload, RunFailedPayload, RunStartedPayload, RuntimeStatusChangedPayload,
+    SessionClosedPayload, SessionCreatedPayload, SessionStatusChangedPayload, SessionSummary,
+    SessionUpdatedPayload, SubagentCompletedPayload, SubagentSpawnedPayload,
+    ToolCallCompletedPayload, ToolCallFailedPayload, ToolCallStartedPayload, ToolOutputDeltaPayload,
+    ToolOutputStream, UsagePayload, WorkflowCancelledPayload, WorkflowCompletedPayload,
     WorkflowFailedPayload, WorkflowNodeCancelledPayload, WorkflowNodeCompletedPayload,
     WorkflowNodeFailedPayload, WorkflowNodeSkippedPayload, WorkflowNodeStartedPayload,
     WorkflowStartedPayload, ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
@@ -61,7 +62,7 @@ pub use subagent::{
     SUBAGENT_CONTEXT_TEXT_MAX_BYTES, SUBAGENT_DEPTH_MAX, SUBAGENT_ENVELOPE_MAX_BYTES,
     SUBAGENT_EVIDENCE_MAX, SUBAGENT_FANOUT_MAX, SUBAGENT_FINDINGS_MAX, SUBAGENT_FOLD_KEEP,
     SUBAGENT_FOLD_SUMMARY_MAX_BYTES, SUBAGENT_RESULT_MAX_BYTES, SUBAGENT_SPAWN_COUNT_MAX,
-    SUBAGENT_SUMMARY_MAX_BYTES, SUBAGENT_TIMEOUT_DEFAULT_MS, SUBAGENT_TIMEOUT_MAX_MS,
+    SUBAGENT_SUMMARY_MAX_BYTES, SUBAGENT_TIMEOUT_DEFAULT_MS,
 };
 
 /// 核心层版本号——取自单一版本来源（工作区 `Cargo.toml`）。

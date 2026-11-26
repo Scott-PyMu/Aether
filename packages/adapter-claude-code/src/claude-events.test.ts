@@ -43,7 +43,11 @@ describe("ClaudeRunMapper：流式与终态（附录 B）", () => {
         usage: { input_tokens: 3, output_tokens: 5 },
       },
     ]);
-    expect(types(streamed)).toEqual(["message.delta", "message.delta"]);
+    expect(types(streamed)).toEqual([
+      "message.delta",
+      "message.delta",
+      "message.reasoning_delta",
+    ]);
     expect(payloadOf(streamed, "message.delta")).toEqual({ message_id: "msg-1", text: "你好" });
     expect(mapper.streamedText).toBe("你好，世界");
     expect(mapper.initEvent?.session_id).toBe("native-1");
@@ -86,6 +90,44 @@ describe("ClaudeRunMapper：流式与终态（附录 B）", () => {
     ).toBe(CLAUDE_ERROR_CODES.CLI_EXIT);
   });
 
+  it("thinking_delta → message.reasoning_delta(raw)；durable reasoning 挂 message.completed", () => {
+    const mapper = new ClaudeRunMapper(CONTEXT, () => 100);
+    const deltas = pushAndCollect(mapper, [
+      {
+        type: "stream_event",
+        event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hmm" } },
+      },
+      {
+        type: "stream_event",
+        event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: " more" } },
+      },
+    ]);
+    expect(types(deltas)).toEqual(["message.reasoning_delta", "message.reasoning_delta"]);
+    expect(payloadOf(deltas, "message.reasoning_delta")).toMatchObject({ kind: "raw" });
+    pushAndCollect(mapper, [
+      { type: "result", subtype: "success", is_error: false, result: "done" },
+    ]);
+    const completed = mapper.finish({ reason: "process-exit", exitCode: 0 });
+    const messageCompleted = completed.find((event) => event.type === "message.completed");
+    expect(messageCompleted?.payload.reasoning).toBe("hmm more");
+    expect(messageCompleted?.payload.reasoning_kind).toBe("raw");
+  });
+
+  it("只有 signature 时标 omitted（不伪造 CoT）", () => {
+    const mapper = new ClaudeRunMapper(CONTEXT, () => 100);
+    pushAndCollect(mapper, [
+      {
+        type: "stream_event",
+        event: { type: "content_block_delta", delta: { type: "signature_delta", signature: "sig" } },
+      },
+      { type: "result", subtype: "success", is_error: false, result: "done" },
+    ]);
+    const completed = mapper.finish({ reason: "process-exit", exitCode: 0 });
+    const messageCompleted = completed.find((event) => event.type === "message.completed");
+    expect(messageCompleted?.payload.reasoning).toBeUndefined();
+    expect(messageCompleted?.payload.reasoning_kind).toBe("omitted");
+  });
+
   it("assistant tool_use → tool.call_started（幂等）；user tool_result → completed/failed", () => {
     let clock = 10_000;
     const mapper = new ClaudeRunMapper(CONTEXT, () => clock);
@@ -121,11 +163,14 @@ describe("ClaudeRunMapper：流式与终态（附录 B）", () => {
         },
       },
     ]);
-    expect(types(finishers)).toEqual(["tool.call_completed"]);
-    expect(payloadOf(finishers, "tool.call_completed")).toEqual({
+    // ADR-043：工具结果先转发 live delta，再发终态（含 preview/bytes）。
+    expect(types(finishers)).toEqual(["tool.output_delta", "tool.call_completed"]);
+    expect(payloadOf(finishers, "tool.call_completed")).toMatchObject({
       tool_call_id: "toolu_1",
       tool_name: "Write",
       duration_ms: 42,
+      output_preview: "ok",
+      output_bytes: 2,
     });
     expect(mapper.openToolCalls).toBe(0);
 
@@ -143,7 +188,7 @@ describe("ClaudeRunMapper：流式与终态（附录 B）", () => {
         },
       },
     ]);
-    expect(types(failed)).toEqual(["tool.call_failed"]);
+    expect(types(failed)).toEqual(["tool.output_delta", "tool.call_failed"]);
     const error = payloadOf(failed, "tool.call_failed")["error"] as Record<string, unknown>;
     expect(error["code"]).toBe(CLAUDE_ERROR_CODES.TOOL_EXECUTION_FAILED);
     expect(error["message"]).toBe("ENOENT");

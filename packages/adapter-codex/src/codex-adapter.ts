@@ -24,6 +24,7 @@ import {
   SUBAGENT_SPAWN_TOOL,
   stripBrokerEnv,
   ulid,
+  writeStagedArtifact,
   type AdapterRuntimeInfo,
   type BrokerCredential,
   type EnvelopeContext,
@@ -79,6 +80,11 @@ export const RUNTIME_CAPABILITIES: readonly string[] = [
   "thinking_depth",
   // M7-03/ADR-017：受控中断 + Mode R 原生恢复（`codex exec resume`，ADR-008 §3.3）。
   "pause_resume",
+  // ADR-043 v0.2：思考/工具输出/artifact/answer-complete 能力。
+  "reasoning_delta:summary",
+  "tool_output_delta",
+  "tool_result_artifact",
+  "answer_complete",
   // ADR-028 v0.9：会话级多供应商（per-session CODEX_HOME + 按 run 取凭据）。
   "multi_provider",
   "multimodal",
@@ -112,7 +118,8 @@ export function reasoningForThinkingDepth(depth: unknown): string | undefined {
 export const CLI_INVALID_LINE_THRESHOLD = 20;
 
 /** 默认 run 硬超时（常量级；核心断流看门狗 120s 在其之前生效）。 */
-export const DEFAULT_RUN_TIMEOUT_MS = 30 * 60 * 1000;
+/// ADR-043：0 = 不设适配器侧 run 超时（核心 30min 空闲规则为唯一活性判据）。
+export const DEFAULT_RUN_TIMEOUT_MS = 0;
 
 /** Codex 工具条目目录（`tools.list` 静态部分）。 */
 export const CODEX_TOOL_CATALOG: ReadonlyArray<{ name: string; description: string }> = [
@@ -489,7 +496,11 @@ export class CodexAdapter {
       runId,
       sessionId: session.id,
       messageId,
-      mapper: new CodexRunMapper({ sessionId: session.id, runId, messageId }),
+      mapper: new CodexRunMapper(
+        { sessionId: session.id, runId, messageId },
+        Date.now,
+        (token, text) => writeStagedArtifact(token, text),
+      ),
       cli: null,
       emitChain: Promise.resolve(),
       interrupted: false,
@@ -841,7 +852,7 @@ export class CodexAdapter {
   private async awaitRun(session: CodexSession, run: CodexRunState): Promise<void> {
     const cli = run.cli;
     if (!cli) return;
-    await cli.waitExit(this.runTimeoutMs + 10_000);
+    await cli.waitExit(this.runTimeoutMs > 0 ? this.runTimeoutMs + 10_000 : 0);
     const end = this.endInfo(run);
     await this.enqueue(run, async () => {
       if (run.finished) return;

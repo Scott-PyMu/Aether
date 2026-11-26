@@ -21,6 +21,7 @@ import {
   parseSubagentContext,
   SUBAGENT_SPAWN_TOOL,
   ulid,
+  writeStagedArtifact,
   type AdapterRuntimeInfo,
   type BrokerCredential,
   type EnvelopeContext,
@@ -28,7 +29,17 @@ import {
   type ProviderCatalog,
   type ProviderCatalogClient,
 } from "@aether/adapter-sdk";
-import { cpSync, existsSync, mkdirSync, readdirSync, copyFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  copyFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 import { DshAcpClient, AcpError, type AcpUpdateParams } from "./dsh-acp-client";
@@ -54,10 +65,42 @@ import {
   writePatchFile,
 } from "./dsh-plugin";
 
+/** ACP tool content（字符串 / `{text}` / 数组）→ 文本。 */
+function acpContentText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (content === null || content === undefined) return "";
+  if (Array.isArray(content)) {
+    return content.map((entry) => acpContentText(entry)).join("");
+  }
+  if (typeof content === "object") {
+    const record = content as Record<string, unknown>;
+    if (typeof record.text === "string") return record.text;
+    if (record.content !== undefined) return acpContentText(record.content);
+  }
+  return "";
+}
+
 /** 运行时 id（DDL 注释/官方白名单）。 */
 export const RUNTIME_NAME = "deepseek-harness";
 /** 适配器版本（semver，hello 上报）。 */
 export const ADAPTER_VERSION = "0.1.0";
+/**
+ * DSH ACP `initialize` 预算。
+ *
+ * M7-03 证据记录：全新隔离 `DSH_HOME` 首轮需物化 profile 包树，实测 8.6s 且偶发
+ * 超过旧 10s 预算；per-session provider profile 同样走冷启动。ADR-043「尽量少做
+ * 时间限制」下放宽到 30s（仅握手传输层兜底，不参与 run 活性判定）。
+ */
+export const ACP_INITIALIZE_TIMEOUT_MS = 30_000;
+/** `AETHER_DSH_INIT_TIMEOUT_MS`：冷启动预算覆盖（毫秒；上限 5min）。 */
+export const ENV_DSH_INIT_TIMEOUT_MS = "AETHER_DSH_INIT_TIMEOUT_MS";
+
+/** 读取 initialize 预算（未设置/非法 → 30s；上限 300s）。 */
+export function dshInitializeTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env[ENV_DSH_INIT_TIMEOUT_MS]);
+  if (!Number.isFinite(raw) || raw <= 0) return ACP_INITIALIZE_TIMEOUT_MS;
+  return Math.min(Math.trunc(raw), 300_000);
+}
 
 /** 适配器能力清单（hello/initialize 上报；M3-10 增 `thinking_depth`；
  * M7-03/ADR-017 增 `pause_resume`——依据 M2-11 真实运行 Mode R 实测证据登记）。 */
@@ -74,6 +117,11 @@ export const RUNTIME_CAPABILITIES: readonly string[] = [
   // M7-03/ADR-017：受控中断 + Mode R 原生恢复（ACP `session/resume`；
   // M2-11 真实证据：`real-dsh-*` Mode R PASS）。
   "pause_resume",
+  // ADR-043 v0.2：思考/工具输出/artifact/answer-complete 能力。
+  "reasoning_delta:raw",
+  "tool_output_delta",
+  "tool_result_artifact",
+  "answer_complete",
   // ADR-028 v0.9：会话级多供应商（per-session DSH_HOME/profile + 按 run 取凭据）。
   "multi_provider",
   "multimodal",
@@ -145,7 +193,8 @@ export function dshReasoningValueForDepth(
 }
 
 /** 默认 run 硬超时（常量级；核心 120s 断流看门狗优先）。 */
-export const DEFAULT_RUN_TIMEOUT_MS = 30 * 60 * 1000;
+/// ADR-043：0 = 不设适配器侧 run 超时（核心 30min 空闲规则为唯一活性判据）。
+export const DEFAULT_RUN_TIMEOUT_MS = 0;
 /** 权限决议等待上限（D9 300s 超时 deny；适配器侧同口径兜底）。 */
 export const DEFAULT_PERMISSION_TIMEOUT_MS = 300_000;
 /** 中断后等待 `session/prompt` settle 的上限（D6 `session.interrupt` 5s）。 */
@@ -309,6 +358,10 @@ interface DshRunState {
   promptError: string | null;
   usage: Record<string, number> | null;
   openTools: Map<string, { name: string; args: unknown; startedAt: number; settled: boolean }>;
+  /** ADR-043：DSH `agent_thought_chunk` 整段思考（raw）。 */
+  reasoningParts: string[];
+  /** 工具输出文本（tool_call_update.content；完成时 staging + preview）。 */
+  toolOutputs: Map<string, string>;
   settleWaiters: Array<() => void>;
 }
 
@@ -386,6 +439,8 @@ export class DshAdapter {
   private pluginHello: PluginHello | null = null;
   /** ADR-028 v0.9：provider 会话 → 独立 ACP 进程/profile（按会话隔离）。 */
   private readonly providerServers = new Map<string, ProviderServer>();
+  /** home key → provider server（Mode R：native id 经索引解析到原 home key）。 */
+  private readonly providerByHome = new Map<string, ProviderServer>();
   private readonly credentialClient: Pick<CredentialClient, "get"> | null;
   private readonly catalogClient: ProviderCatalogClient | null;
   /**
@@ -617,7 +672,7 @@ export class DshAdapter {
           clientCapabilities: {},
           clientInfo: { name: "aether-adapter-dsh", version: ADAPTER_VERSION },
         },
-        10_000,
+        dshInitializeTimeoutMs(),
       );
       const hello = await this.waitPluginHello(
         cli.helloTimeoutMs ?? DEFAULT_PLUGIN_HELLO_TIMEOUT_MS,
@@ -633,17 +688,15 @@ export class DshAdapter {
       };
       return this.initializeInfo;
     } catch (error) {
+      const stderrTail = (this.server?.stderr ?? "").trim();
       await this.cleanupServer();
       if (error instanceof RpcError) throw error;
-      if (error instanceof AcpError) {
-        throw new RpcError(
-          ERROR_CODES.INTERNAL_ERROR,
-          `DSH ACP initialize 失败：${error.message}`,
-        );
-      }
+      const detail = error instanceof Error ? error.message : String(error);
       throw new RpcError(
         ERROR_CODES.INTERNAL_ERROR,
-        `DSH 启动失败：${error instanceof Error ? error.message : String(error)}`,
+        `${error instanceof AcpError ? "DSH ACP initialize 失败" : "DSH 启动失败"}：${detail}${
+          stderrTail.length > 0 ? `；stderr 尾部：${stderrTail.slice(-600)}` : ""
+        }`,
       );
     }
   }
@@ -758,6 +811,57 @@ export class DshAdapter {
     );
   }
 
+  /** per-session home 索引：native ACP sessionId → home key（Mode R 跨进程恢复）。 */
+  private providerHomeIndexPath(): string {
+    return join(this.sessionHomeRoot(), "provider-homes.json");
+  }
+
+  private loadProviderHomeIndex(): Record<string, string> {
+    try {
+      const parsed = JSON.parse(readFileSync(this.providerHomeIndexPath(), "utf8")) as unknown;
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+      const index: Record<string, string> = {};
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value)) index[key] = value;
+      }
+      return index;
+    } catch {
+      return {};
+    }
+  }
+
+  /** native id → 已存在的 per-session home key（未登记 → 原值）。 */
+  private resolveProviderHomeKey(nativeId: string): string {
+    const mapped = this.loadProviderHomeIndex()[nativeId];
+    return mapped ?? nativeId;
+  }
+
+  private rememberProviderHome(nativeId: string, homeKey: string): void {
+    if (nativeId === homeKey) return;
+    const index = this.loadProviderHomeIndex();
+    index[nativeId] = homeKey;
+    try {
+      mkdirSync(this.sessionHomeRoot(), { recursive: true });
+      const path = this.providerHomeIndexPath();
+      writeFileSync(`${path}.tmp`, JSON.stringify(index), "utf8");
+      rmSync(path, { force: true });
+      renameSync(`${path}.tmp`, path);
+    } catch (error) {
+      this.options.stderr?.(`[dsh] provider home 索引写入失败：${String(error)}`);
+    }
+  }
+
+  private forgetProviderHome(nativeId: string): void {
+    const index = this.loadProviderHomeIndex();
+    if (!(nativeId in index)) return;
+    delete index[nativeId];
+    try {
+      writeFileSync(this.providerHomeIndexPath(), JSON.stringify(index), "utf8");
+    } catch {
+      /* 清理失败不影响会话收口 */
+    }
+  }
+
   /**
    * 首次 provider 会话：创建 per-session `DSH_HOME`/profile，复制/采用 legacy profile
    * 原生状态（legacy 不动），物化插件 + overlay patch + 独立 ACP 进程。
@@ -769,7 +873,7 @@ export class DshAdapter {
     copyState: boolean,
     workspace?: string,
   ): Promise<ProviderServer> {
-    const existing = this.providerServers.get(sessionKey);
+    const existing = this.providerByHome.get(sessionKey) ?? this.providerServers.get(sessionKey);
     if (existing !== undefined) {
       return existing;
     }
@@ -900,9 +1004,10 @@ export class DshAdapter {
           clientCapabilities: {},
           clientInfo: { name: "aether-adapter-dsh", version: ADAPTER_VERSION },
         },
-        10_000,
+        dshInitializeTimeoutMs(),
       );
     } catch (error) {
+      const stderrTail = (server.stderr ?? "").trim();
       await server.close(2_000);
       channel.stop();
       rmSync(home, { recursive: true, force: true });
@@ -910,7 +1015,7 @@ export class DshAdapter {
         ERROR_CODES.INTERNAL_ERROR,
         `DSH provider ACP initialize 失败（已清理 profile）：${
           error instanceof Error ? error.message : String(error)
-        }`,
+        }${stderrTail.length > 0 ? `；stderr 尾部：${stderrTail.slice(-600)}` : ""}`,
       );
     }
     const state: ProviderServer = {
@@ -922,6 +1027,7 @@ export class DshAdapter {
       channel,
     };
     this.providerServers.set(sessionKey, state);
+    this.providerByHome.set(sessionKey, state);
     return state;
   }
 
@@ -967,7 +1073,12 @@ export class DshAdapter {
         "会话有在途 run：禁止切换供应商/复制状态（session_busy）",
       );
     }
-    const providerKey = requested ?? ulid();
+    // Mode R：native_id 经索引解析到创建时的 per-session home key（否则会新建空 home
+    // 并导致 `session is not resumable`）。
+    const providerKey =
+      typeof requested === "string" && providerId !== undefined
+        ? this.resolveProviderHomeKey(requested)
+        : (requested ?? ulid());
     const providerServer =
       providerId !== undefined
         ? await this.ensureProviderServer(
@@ -1028,6 +1139,9 @@ export class DshAdapter {
     // per-session ACP 进程按 sessionId 复用（provider 会话 id = 会话键）。
     if (providerServer !== null) {
       this.providerServers.set(sessionId, providerServer);
+      this.providerByHome.set(providerKey, providerServer);
+      // 首次创建：记录 native id → home key，供适配器/应用重启后 Mode R 恢复。
+      this.rememberProviderHome(sessionId, providerKey);
     }
     const reasoningValues = dshReasoningValuesFrom(configOptions);
     // M7-06/ADR-024 DoD4：`session/new|resume` 广告的模型选项（provider×model）。
@@ -1308,6 +1422,8 @@ export class DshAdapter {
       promptError: null,
       usage: null,
       openTools: new Map(),
+      reasoningParts: [],
+      toolOutputs: new Map(),
       settleWaiters: [],
     };
     session.clientMsgIds.set(clientMsgId, runId);
@@ -1397,6 +1513,16 @@ export class DshAdapter {
         };
         const completedPayload: Record<string, unknown> = { message };
         if (run.usage) completedPayload["usage"] = run.usage;
+        if (run.reasoningParts.length > 0) {
+          const reasoning = run.reasoningParts.join("");
+          completedPayload["reasoning_kind"] = "raw";
+          if (reasoning.length <= 1024 * 1024) {
+            completedPayload["reasoning"] = reasoning;
+          } else {
+            const staged = writeStagedArtifact(`reasoning-${run.messageId}`, reasoning);
+            if (staged !== null) completedPayload["reasoning_ref"] = staged.ref;
+          }
+        }
         await this.emit(run, "message.completed", completedPayload);
         const runPayload: Record<string, unknown> = { run_id: run.runId };
         if (run.usage) runPayload["usage"] = run.usage;
@@ -1454,9 +1580,13 @@ export class DshAdapter {
       const provider = this.providerServers.get(session.id);
       if (provider !== undefined) {
         this.providerServers.delete(session.id);
+        for (const [homeKey, value] of this.providerByHome) {
+          if (value === provider) this.providerByHome.delete(homeKey);
+        }
         provider.channel.stop();
         await provider.server.close(2_000);
         rmSync(provider.home, { recursive: true, force: true });
+        this.forgetProviderHome(session.id);
       }
     }
     return Promise.resolve({ disposed: true, residual_channels: this.residualChannels() });
@@ -1506,8 +1636,10 @@ export class DshAdapter {
       this.providerServers.delete(sessionId);
       provider.channel.stop();
       await provider.server.close(2_000);
-      rmSync(provider.home, { recursive: true, force: true });
+      // ADR-028：dispose 才清理 per-session home；**shutdown/适配器重启保留**，
+      // 否则 Mode R（session/resume）在应用重启后必然失败。
     }
+    this.providerByHome.clear();
     await this.cleanupServer();
     this.adapter.stop();
     this.options.exit?.(0);
@@ -1612,6 +1744,19 @@ export class DshAdapter {
     const run = active[0];
     if (!run) return;
     const kind = update.sessionUpdate;
+    if (kind === "agent_thought_chunk") {
+      const text = update.content?.text ?? "";
+      if (text.length === 0) return;
+      run.reasoningParts.push(text);
+      void this.enqueue(run, async () => {
+        await this.emit(run, "message.reasoning_delta", {
+          message_id: run.messageId,
+          text,
+          kind: "raw",
+        });
+      });
+      return;
+    }
     if (kind === "agent_message_chunk") {
       const text = update.content?.text ?? "";
       if (text.length === 0) return;
@@ -1650,9 +1795,44 @@ export class DshAdapter {
       if (!toolCallId) return;
       const tracked = run.openTools.get(toolCallId);
       if (!tracked || tracked.settled) return;
+      const contentText = acpContentText(update.content);
+      if (contentText.length > 0) {
+        const previous = run.toolOutputs.get(toolCallId) ?? "";
+        const suffix = contentText.startsWith(previous)
+          ? contentText.slice(previous.length)
+          : contentText;
+        run.toolOutputs.set(toolCallId, contentText.startsWith(previous) ? contentText : `${previous}${contentText}`);
+        if (suffix.length > 0) {
+          void this.enqueue(run, async () => {
+            await this.emit(run, "tool.output_delta", {
+              tool_call_id: toolCallId,
+              tool_name: tracked.name,
+              stream: "result",
+              text: suffix,
+              offset: previous.length,
+            });
+          });
+        }
+      }
       if (update.status !== "completed" && update.status !== "failed") return;
       tracked.settled = true;
       const durationMs = Math.max(0, Date.now() - tracked.startedAt);
+      const outputText = run.toolOutputs.get(toolCallId) ?? contentText;
+      const staged = writeStagedArtifact(`tool-${toolCallId}`, outputText);
+      const outputFields: Record<string, unknown> = {
+        ...(staged !== null
+          ? {
+              output_ref: staged.ref,
+              output_preview: staged.preview,
+              output_bytes: staged.bytes,
+            }
+          : outputText.length > 0
+            ? {
+                output_preview: outputText.slice(-4 * 1024),
+                output_bytes: Buffer.byteLength(outputText, "utf8"),
+              }
+            : {}),
+      };
       if (update.status === "failed") {
         void this.enqueue(run, async () => {
           await this.emit(run, "tool.call_failed", {
@@ -1664,6 +1844,7 @@ export class DshAdapter {
               message: `ACP tool_call_update.status=failed（${tracked.name}）`,
               recoverable: true,
             },
+            ...outputFields,
           });
         });
       } else {
@@ -1672,6 +1853,7 @@ export class DshAdapter {
             tool_call_id: toolCallId,
             tool_name: tracked.name,
             duration_ms: durationMs,
+            ...outputFields,
           });
         });
       }

@@ -341,8 +341,10 @@ pub struct SessionSendRequest {
     /// M10-07/ADR-037：调用方优先级（−100…100；缺省 0；只影响排队顺序）。
     #[serde(default)]
     pub priority: Option<i64>,
-    /// M10-07/ADR-037：run 超时（1s–24h；缺省 30min）。
+    /// ADR-043 D-043-13：`session.send.timeout_ms` 已删除；旧客户端字段忽略
+    /// （不参与校验/调度，且不进入 `types.ts` / `command-manifest.json`）。
     #[serde(default)]
+    #[specta(skip)]
     pub timeout_ms: Option<i64>,
     /// M10-07/ADR-037：最大尝试次数（1–5；缺省 1 = 自动重试关闭）。
     #[serde(default)]
@@ -372,13 +374,11 @@ pub struct ReferenceEntry {
 pub const MAX_SESSION_REFERENCES: usize = 32;
 
 impl SessionSendRequest {
-    /// M10-07/ADR-037：归一调度选项（缺省 priority=0 / timeout=30min / max_attempts=1）。
+    /// M10-07/ADR-037（ADR-043 修订）：归一调度选项（缺省 priority=0 / max_attempts=1；
+    /// 无 run 墙钟超时字段）。
     pub fn schedule_options(&self) -> aether_control::RunScheduleOptions {
         aether_control::RunScheduleOptions {
             priority: self.priority.unwrap_or(0) as i32,
-            timeout_ms: self
-                .timeout_ms
-                .unwrap_or(aether_control::DEFAULT_RUN_TIMEOUT_MS),
             max_attempts: u32::try_from(self.max_attempts.unwrap_or(1)).unwrap_or(1),
         }
     }
@@ -479,14 +479,7 @@ impl CommandRequest for SessionSendRequest {
                 ));
             }
         }
-        if let Some(timeout_ms) = self.timeout_ms {
-            if !(1_000..=86_400_000).contains(&timeout_ms) {
-                return Err(IpcError::out_of_range(
-                    "timeout_ms",
-                    "必须在 1000..=86400000 ms 之间（ADR-037：1s–24h）",
-                ));
-            }
-        }
+        // ADR-043：旧客户端 `timeout_ms` 忽略（不校验、不调度）。
         if let Some(max_attempts) = self.max_attempts {
             if !(1..=5).contains(&max_attempts) {
                 return Err(IpcError::out_of_range(
@@ -2836,14 +2829,12 @@ impl CommandRequest for SubagentSpawnRequest {
             validate::validate_model(model, "model")?;
         }
         self.permission_mode_value()?;
+        // ADR-043 D-043-11：取消 2h 上限；参数保留兼容，负值拒绝，运行时按 0（不设）处理。
         if let Some(timeout_ms) = self.timeout_ms {
-            if !(1..=aether_core::SUBAGENT_TIMEOUT_MAX_MS).contains(&timeout_ms) {
+            if timeout_ms < 0 {
                 return Err(IpcError::out_of_range(
                     "timeout_ms",
-                    format!(
-                        "必须在 1..={} 毫秒（上限 2h）",
-                        aether_core::SUBAGENT_TIMEOUT_MAX_MS
-                    ),
+                    "必须 >= 0（ADR-043：0 = 不设绝对超时）",
                 ));
             }
         }

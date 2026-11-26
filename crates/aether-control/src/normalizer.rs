@@ -199,17 +199,25 @@ mod tests {
     }
 
     #[test]
-    fn unknown_and_reserved_types_are_rejected() {
+    fn unknown_types_rejected_and_reasoning_delta_enabled() {
         let error = Normalizer::normalize(&raw("message.self_made", json!({})))
             .expect_err("自造事件类型必须拒绝");
         assert_eq!(error.code(), "unknown_event_type");
 
-        let error = Normalizer::normalize(&raw(
+        // ADR-043：reasoning_delta 从预留移入 MVP；tool.output_delta 新增。
+        let pending = Normalizer::normalize(&raw(
             "message.reasoning_delta",
-            json!({"message_id": "m", "text": "x"}),
+            json!({"message_id": "m", "text": "x", "kind": "raw"}),
         ))
-        .expect_err("预留类型 P0 未启用");
-        assert_eq!(error.code(), "reserved_event_type");
+        .expect("reasoning_delta 已启用");
+        assert_eq!(pending.payload.event_type(), EventType::MessageReasoningDelta);
+
+        let pending = Normalizer::normalize(&raw(
+            "tool.output_delta",
+            json!({"tool_call_id": "t", "tool_name": "shell", "text": "out"}),
+        ))
+        .expect("tool.output_delta 已启用");
+        assert_eq!(pending.payload.event_type(), EventType::ToolOutputDelta);
     }
 
     #[test]
@@ -351,6 +359,15 @@ mod tests {
             (
                 "error",
                 json!({"code": "x", "message": "y", "recoverable": false}),
+            ),
+            (
+                "message.reasoning_delta",
+                json!({"message_id": "01J0000000000000000000000M", "text": "思考", "kind": "raw"}),
+            ),
+            (
+                "tool.output_delta",
+                json!({"tool_call_id": "01J0000000000000000000000T", "tool_name": "fs.read",
+                       "stream": "stdout", "text": "out", "offset": 0}),
             ),
         ];
         assert_eq!(samples.len(), EventType::MVP.len(), "MVP 类型必须全部覆盖");

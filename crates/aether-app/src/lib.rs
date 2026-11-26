@@ -20,6 +20,7 @@
 
 pub mod adapter_executor;
 pub mod archive_control;
+pub mod artifact_store;
 pub mod attachment;
 pub mod audit_bridge;
 pub mod import_control;

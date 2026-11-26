@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  ACP_INITIALIZE_TIMEOUT_MS,
   DshAdapter,
+  dshInitializeTimeoutMs,
   dshReasoningValueForDepth,
   dshReasoningValuesFrom,
   type DshAdapterOptions,
@@ -889,6 +891,63 @@ describe("DshAdapter: per-session provider（ADR-028 v0.9）", () => {
       else process.env.FAKE_DSH_ENV_FILE = previousEnvFile;
     }
   });
+
+  it("provider 会话 Mode R：适配器重启后 native_id 索引恢复原 per-session home", {
+    timeout: 120_000,
+  }, async () => {
+    const homes = mkdtempSync(join(tmpdir(), "fake-dsh-provider-mode-r-"));
+    const home = mkdtempSync(join(tmpdir(), "fake-dsh-legacy-mode-r-"));
+    const credentialClient = {
+      get: async (providerId: string) => {
+        if (providerId !== "01J0000000000000000000PA") {
+          throw new Error(`unknown provider ${providerId}`);
+        }
+        return {
+          base_url: "https://a.example.com/open/v1",
+          api_key: "fake-key-a",
+          auth_env: "DEEPSEEK_API_KEY",
+        };
+      },
+    };
+    const first = new Harness({ sessionHomesDir: homes, credentialClient }, home);
+    await first.start();
+    await first.requestResult("initialize", {});
+    const created = await first.requestResult("session.create", {
+      provider_id: "01J0000000000000000000PA",
+      model: "fake-model",
+    });
+    const nativeId = String(created.native_id);
+    const remember = await first.requestResult("session.send", {
+      session_id: nativeId,
+      client_msg_id: "m12-dsh-provider-r1",
+      text: "remember:AETHER-PROVIDER-TOKEN",
+    });
+    expect(await first.waitTerminal(String(remember["run_id"]))).toBe("run.completed");
+    await first.shutdown();
+
+    // 适配器重启：per-session home 必须保留，索引把 native id 映射回原 home key。
+    expect(existsSync(join(homes, "provider-homes.json"))).toBe(true);
+    const second = new Harness({ sessionHomesDir: homes, credentialClient }, home);
+    await second.start();
+    await second.requestResult("initialize", {});
+    const resumed = await second.requestResult("session.create", {
+      native_id: nativeId,
+      provider_id: "01J0000000000000000000PA",
+      model: "fake-model",
+    });
+    expect(resumed["resumed"]).toBe(true);
+    const recall = await second.requestResult("session.send", {
+      session_id: nativeId,
+      client_msg_id: "m12-dsh-provider-r2",
+      text: "recall",
+    });
+    expect(await second.waitTerminal(String(recall["run_id"]))).toBe("run.completed");
+    const completed = second
+      .runEvents(String(recall["run_id"]))
+      .find((frame) => frame.params?.type === "message.completed");
+    expect(JSON.stringify(completed?.params)).toContain("AETHER-PROVIDER-TOKEN");
+    await second.shutdown();
+  });
 });
 
 describe("DshAdapter：会话工作区（session.create.workspace）", () => {
@@ -912,5 +971,15 @@ describe("DshAdapter：会话工作区（session.create.workspace）", () => {
     expect(realpathSync(String(scopedCwd))).toBe(realpathSync(workspace));
     // 未下发 workspace → 适配器 CLI 缺省 `--workspace`。
     expect(realpathSync(String(plainCwd))).toBe(realpathSync(harness.workspace));
+  });
+});
+
+describe("DSH ACP initialize 预算（ADR-043 / M7-03 冷启动）", () => {
+  it("isolated/per-session profile 首轮 initialize 预算为 30s（可 env 覆盖）", () => {
+    expect(ACP_INITIALIZE_TIMEOUT_MS).toBe(30_000);
+    expect(dshInitializeTimeoutMs({})).toBe(30_000);
+    expect(dshInitializeTimeoutMs({ AETHER_DSH_INIT_TIMEOUT_MS: "45000" })).toBe(45_000);
+    expect(dshInitializeTimeoutMs({ AETHER_DSH_INIT_TIMEOUT_MS: "999999" })).toBe(300_000);
+    expect(dshInitializeTimeoutMs({ AETHER_DSH_INIT_TIMEOUT_MS: "bad" })).toBe(30_000);
   });
 });

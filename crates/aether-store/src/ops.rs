@@ -2543,6 +2543,23 @@ impl ReadPool {
         .await
     }
 
+    /// 全量 artifact 元数据（ADR-043 v0.2 30 天 TTL 清理；只读）。
+    pub async fn all_artifacts(&self) -> Result<Vec<ArtifactRecord>, StoreError> {
+        self.with_connection(move |connection| {
+            let mut statement = connection.prepare(
+                "SELECT id, session_id, path, kind, size_bytes, created_at FROM artifacts \
+                 ORDER BY created_at ASC, rowid ASC",
+            )?;
+            let rows = statement.query_map([], read_artifact_row)?;
+            let mut artifacts = Vec::new();
+            for row in rows {
+                artifacts.push(row?);
+            }
+            Ok(artifacts)
+        })
+        .await
+    }
+
     /// 会话附件清单（M10-05 `attachment_list`；按 `created_at` 升序、`rowid` 兜底）。
     pub async fn attachments(
         &self,

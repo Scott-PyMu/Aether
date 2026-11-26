@@ -389,9 +389,8 @@ impl SubagentControlBackend {
             });
         let title = subagent_title(&request.role, &request.purpose);
         let batch_id = ulid::Ulid::new().to_string();
-        let timeout_ms = request
-            .timeout_ms
-            .unwrap_or(aether_core::SUBAGENT_TIMEOUT_DEFAULT_MS);
+        // ADR-043 D-043-11：子 Agent 不设绝对超时（参数保留兼容但不生效）。
+        let timeout_ms = aether_core::SUBAGENT_TIMEOUT_DEFAULT_MS;
         let references = request
             .context_refs
             .iter()
@@ -679,16 +678,15 @@ impl SubagentControlBackend {
     }
 
     async fn watch_child(&self, context: WatchContext) {
-        let deadline = self
-            .clock
-            .now_ms()
-            .saturating_add(context.meta.timeout_ms.max(1));
+        // ADR-043 D-043-11：无绝对超时；子 run 的 30min 空闲规则由核心生命周期裁决。
+        let deadline = (context.meta.timeout_ms > 0)
+            .then(|| self.clock.now_ms().saturating_add(context.meta.timeout_ms));
         let run_id = match aether_core::RunId::new(context.run_id.clone()) {
             Ok(run_id) => run_id,
             Err(_) => return,
         };
         let status = loop {
-            if self.clock.now_ms() >= deadline {
+            if deadline.is_some_and(|deadline| self.clock.now_ms() >= deadline) {
                 let _ = self.inner_interrupt(context.child_id.clone()).await;
                 break "timeout".to_owned();
             }
@@ -1128,15 +1126,8 @@ impl SubagentControlBackend {
             Ok(run_id) => run_id,
             Err(_) => return Ok(false),
         };
-        let deadline = self
-            .clock
-            .now_ms()
-            .saturating_add(aether_core::SUBAGENT_TIMEOUT_DEFAULT_MS);
         loop {
-            if self.clock.now_ms() >= deadline {
-                self.inner_interrupt(callback_id.clone()).await;
-                return Ok(false);
-            }
+            // ADR-043：无绝对超时；由子 run 的 30min 空闲规则收口。
             match self.reads.run(&run_id).await {
                 Ok(Some(run)) if run.status == aether_core::RunStatus::Succeeded => break,
                 Ok(Some(run))
@@ -1201,6 +1192,9 @@ impl SubagentControlBackend {
                     created_at: message.created_at,
                 },
                 usage: None,
+                reasoning: None,
+                reasoning_kind: None,
+                reasoning_ref: None,
             })
             .unwrap_or(Value::Null),
         )

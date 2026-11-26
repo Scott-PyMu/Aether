@@ -33,8 +33,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use aether_core::{
-    ErrorInfo, EventEnvelope, EventId, EventPayload, EventType, MessageId, RunId, RuntimeId,
-    SessionId, EVENT_ENVELOPE_VERSION,
+    ErrorInfo, EventEnvelope, EventId, EventPayload, EventType, RunId, RuntimeId, SessionId,
+    EVENT_ENVELOPE_VERSION,
 };
 use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -386,8 +386,12 @@ impl DedupSet {
 struct SessionState {
     /// 单一 sequencer（`None` = 待从库中 `max(seq)` 初始化/重启后重建）。
     sequencer: Option<SessionSequencer>,
-    /// 待合并 delta（按消息保序）。
+    /// 待合并 delta（按目标保序）。
     deltas: Vec<DeltaBuffer>,
+    /// 单工具累计 live 输出字节（ADR-043 D-043-6：超过 1MB 后采样）。
+    tool_output_bytes: HashMap<String, u64>,
+    /// 单工具输出合并批次计数（采样间隔）。
+    tool_output_batches: HashMap<String, u64>,
     /// 最近一次事件上报的 runtime（降级 `error` 事件需要用）。
     last_runtime_id: Option<RuntimeId>,
 }
@@ -840,12 +844,28 @@ impl Actor {
     }
 
     async fn process(&mut self, pending: PendingEvent) -> Result<SubmitOutcome, PipelineError> {
-        let message_id = match &pending.payload {
-            EventPayload::MessageDelta(delta) => Some(delta.message_id.clone()),
+        let target = match &pending.payload {
+            EventPayload::MessageDelta(delta) => {
+                Some(crate::delta::DeltaTarget::Message {
+                    message_id: delta.message_id.clone(),
+                })
+            }
+            EventPayload::MessageReasoningDelta(delta) => {
+                Some(crate::delta::DeltaTarget::Reasoning {
+                    message_id: delta.message_id.clone(),
+                    kind: delta.kind,
+                })
+            }
+            EventPayload::ToolOutputDelta(delta) => Some(crate::delta::DeltaTarget::ToolOutput {
+                tool_call_id: delta.tool_call_id.clone(),
+                tool_name: delta.tool_name.clone(),
+                stream: delta.stream,
+                offset: delta.offset,
+            }),
             _ => None,
         };
-        if let Some(message_id) = message_id {
-            return self.buffer_delta(pending, message_id).await;
+        if let Some(target) = target {
+            return self.buffer_delta(pending, target).await;
         }
         let tracked_run = self.track_run(&pending);
         if let Err(error) = self
@@ -904,22 +924,22 @@ impl Actor {
     async fn buffer_delta(
         &mut self,
         pending: PendingEvent,
-        message_id: MessageId,
+        target: crate::delta::DeltaTarget,
     ) -> Result<SubmitOutcome, PipelineError> {
-        let (session_id, run_id, runtime_id, text) = match pending {
-            PendingEvent {
-                session_id,
-                run_id,
-                runtime_id,
-                payload: EventPayload::MessageDelta(delta),
-                ..
-            } => (session_id, run_id, runtime_id, delta.text),
+        let PendingEvent {
+            session_id,
+            run_id,
+            runtime_id,
+            payload,
+            ..
+        } = pending;
+        let text = match payload {
+            EventPayload::MessageDelta(delta) => delta.text,
+            EventPayload::MessageReasoningDelta(delta) => delta.text,
+            EventPayload::ToolOutputDelta(delta) => delta.text,
             other => {
                 return Err(PipelineError::Internal {
-                    reason: format!(
-                        "delta 路径收到非 delta 事件: {:?}",
-                        other.payload.event_type()
-                    ),
+                    reason: format!("delta 路径收到非 delta 事件: {:?}", other.event_type()),
                 })
             }
         };
@@ -933,7 +953,7 @@ impl Actor {
         match state
             .deltas
             .iter_mut()
-            .position(|buffer| buffer.message_id == message_id)
+            .position(|buffer| buffer.target == target)
         {
             Some(index) => {
                 let buffer = &mut state.deltas[index];
@@ -954,7 +974,7 @@ impl Actor {
                     session_id.clone(),
                     run_id,
                     runtime_id,
-                    message_id,
+                    target,
                     now,
                     interval,
                 );
@@ -1037,6 +1057,25 @@ impl Actor {
             Some(state) if index < state.deltas.len() => state.deltas.remove(index),
             _ => return Ok(()),
         };
+        // ADR-043 D-043-6：单工具超过 1MB 后按批次采样（artifact 才承载完整输出）。
+        if let crate::delta::DeltaTarget::ToolOutput { tool_call_id, .. } = &buffer.target {
+            let key = tool_call_id.as_str().to_owned();
+            let mut sampled = false;
+            if let Some(state) = self.sessions.get_mut(session_id) {
+                let total = state.tool_output_bytes.entry(key.clone()).or_insert(0);
+                let batch = state.tool_output_batches.entry(key).or_insert(0);
+                *batch = batch.saturating_add(1);
+                if *total >= crate::delta::TOOL_OUTPUT_LIVE_BYTES
+                    && *batch % crate::delta::TOOL_OUTPUT_SAMPLE_EVERY != 0
+                {
+                    sampled = true;
+                }
+                *total = total.saturating_add(buffer.bytes() as u64);
+            }
+            if sampled {
+                return Ok(());
+            }
+        }
         let input_events = buffer.event_count;
         let id = match EventId::new(ulid::generate()) {
             Ok(id) => id,

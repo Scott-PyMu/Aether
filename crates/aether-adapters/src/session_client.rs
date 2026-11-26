@@ -42,6 +42,12 @@ pub enum RunOutcome {
         assistant_text: Option<String>,
         /// usage（原样 JSON；形状见附录 B）。
         usage: Option<Value>,
+        /// ADR-043 v0.2：durable 思考块（`message.completed.reasoning`）。
+        reasoning: Option<String>,
+        /// ADR-043 v0.2：思考保真度（`raw|summary|omitted`）。
+        reasoning_kind: Option<aether_core::ReasoningFidelity>,
+        /// ADR-043 v0.2：>1MiB 思考块 artifact 引用。
+        reasoning_ref: Option<String>,
     },
     /// 收到 `run.failed`。
     Failed {
@@ -121,6 +127,13 @@ pub enum SessionClientError {
     Protocol(String),
 }
 
+/// durable 思考块投影（`reasoning` / `reasoning_kind` / `reasoning_ref`）。
+type ReasoningProjection = (
+    Option<String>,
+    Option<aether_core::ReasoningFidelity>,
+    Option<String>,
+);
+
 #[derive(Debug, Default)]
 struct ClientState {
     /// 已收终态的 run。
@@ -129,6 +142,8 @@ struct ClientState {
     active: HashSet<String>,
     /// 各 run 的 `message.completed` 终稿正文（`run.completed` 到达前已入库）。
     message_texts: HashMap<String, String>,
+    /// 各 run 的 durable 思考块（`reasoning` / `reasoning_kind` / `reasoning_ref`）。
+    message_reasonings: HashMap<String, ReasoningProjection>,
     /// 全部事件（有界）。
     events: Vec<EventEnvelope>,
     /// 溢出丢弃计数。
@@ -539,7 +554,23 @@ impl AdapterSessionClient {
         Ok(self.connection.request(Method::Shutdown, json!({})).await?)
     }
 
-    /// 等待 run 终态（超时返回 `None`）。
+    /// 等待 run 终态（无超时；ADR-043：核心不再使用墙钟/30min wait）。
+    ///
+    /// 仅在连接断开（pump 写入 `Disconnected`）或 run 终态到达时返回。
+    pub async fn wait_run_outcome_forever(&self, run_id: &str) -> Option<RunOutcome> {
+        loop {
+            if let Some(outcome) = self.run_outcome(run_id).await {
+                return Some(outcome);
+            }
+            let notified = self.notify.notified();
+            if let Some(outcome) = self.run_outcome(run_id).await {
+                return Some(outcome);
+            }
+            notified.await;
+        }
+    }
+
+    /// 等待 run 终态（超时返回 `None`；测试/诊断用）。
     pub async fn wait_run_outcome(&self, run_id: &str, timeout: Duration) -> Option<RunOutcome> {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
@@ -702,10 +733,23 @@ async fn pump_notifications(
                                             guard
                                                 .message_texts
                                                 .insert(run_id.to_owned(), payload.message.content.clone());
+                                            guard.message_reasonings.insert(
+                                                run_id.to_owned(),
+                                                (
+                                                    payload.reasoning.clone(),
+                                                    payload.reasoning_kind,
+                                                    payload.reasoning_ref.clone(),
+                                                ),
+                                            );
                                         }
                                     }
                                     EventType::RunCompleted => {
                                         let assistant_text = guard.message_texts.get(run_id).cloned();
+                                        let (reasoning, reasoning_kind, reasoning_ref) = guard
+                                            .message_reasonings
+                                            .get(run_id)
+                                            .cloned()
+                                            .unwrap_or((None, None, None));
                                         let usage = match &envelope.payload {
                                             EventPayload::RunCompleted(payload) => payload
                                                 .usage
@@ -719,6 +763,9 @@ async fn pump_notifications(
                                             RunOutcome::Completed {
                                                 assistant_text,
                                                 usage,
+                                                reasoning,
+                                                reasoning_kind,
+                                                reasoning_ref,
                                             },
                                         );
                                     }
@@ -964,9 +1011,15 @@ mod tests {
             RunOutcome::Completed {
                 assistant_text,
                 usage,
+                reasoning,
+                reasoning_kind,
+                reasoning_ref,
             } => {
                 assert_eq!(assistant_text.as_deref(), Some("hi"));
                 assert_eq!(usage, Some(usage_json()));
+                assert!(reasoning.is_none());
+                assert!(reasoning_kind.is_none());
+                assert!(reasoning_ref.is_none());
             }
             other => panic!("期望 Completed，实际 {other:?}"),
         }

@@ -567,18 +567,6 @@ fn malformed_samples_return_structured_errors_and_do_not_reach_backend() {
         ),
         (
             "session_send",
-            json!({ "session_id": ULID, "text": "hi", "client_msg_id": CLIENT_MSG_ID, "timeout_ms": 999 }),
-            "out_of_range",
-            Some("timeout_ms"),
-        ),
-        (
-            "session_send",
-            json!({ "session_id": ULID, "text": "hi", "client_msg_id": CLIENT_MSG_ID, "timeout_ms": 86_400_001 }),
-            "out_of_range",
-            Some("timeout_ms"),
-        ),
-        (
-            "session_send",
             json!({ "session_id": ULID, "text": "hi", "client_msg_id": CLIENT_MSG_ID, "max_attempts": 0 }),
             "out_of_range",
             Some("max_attempts"),
@@ -2751,5 +2739,22 @@ fn backup_and_restore_maintenance_allow_only_health_and_app_exit() {
     assert!(
         !exit_message.contains("备份维护中"),
         "app_exit 不得被维护态拒绝：{exit}"
+    );
+}
+
+
+/// ADR-043 D-043-13：旧客户端 `session.send.timeout_ms` 忽略（不校验、不调度）。
+#[test]
+fn legacy_session_send_timeout_is_ignored() {
+    let fixture = fixture("legacy-timeout");
+    let accepted = invoke(
+        &fixture.state,
+        "session_send",
+        json!({ "session_id": ULID, "text": "hi", "client_msg_id": CLIENT_MSG_ID, "timeout_ms": 999 }),
+    )
+    .expect("旧 timeout_ms 必须被忽略（不得报错）");
+    assert_eq!(
+        accepted.get("recorded").and_then(Value::as_str),
+        Some("session_send")
     );
 }

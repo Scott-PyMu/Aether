@@ -17,12 +17,24 @@ import type { MessageRow } from "./session";
 import type { MessageContentPart } from "./session";
 import { t } from "./i18n";
 
+/** 思考保真度（ADR-043：raw/summary/omitted）。 */
+export type ReasoningFidelity = "raw" | "summary" | "omitted";
+
+export interface ReasoningView {
+  text: string;
+  fidelity: ReasoningFidelity;
+  /** `message.reasoning_delta` 仍在追加。 */
+  streaming: boolean;
+}
+
 export interface ChatBubble {
   key: string;
   role: "user" | "assistant";
   text: string;
   /** M10-05/ADR-035：消息附件引用（缩略图协议由 main 提供）。 */
   attachments?: MessageContentPart[];
+  /** ADR-043 v0.2：折叠思考块（默认折叠；UI 不伪造 CoT）。 */
+  reasoning?: ReasoningView;
   /** 流式进行中（`message.delta` 已到、终稿未到）。 */
   streaming: boolean;
   runId: string | null;
@@ -32,13 +44,24 @@ export interface ChatBubble {
 }
 
 export type ToolCallStatus = "running" | "completed" | "failed";
+export type ToolOutputState = "waiting" | "streaming" | "available" | "unavailable";
 
 export interface ToolCallView {
   id: string;
   name: string;
   status: ToolCallStatus;
   errorCode?: string;
+  errorMessage?: string;
   durationMs?: number;
+  /** 参数摘要（脱敏后 JSON；展开态显示全文）。 */
+  args?: string;
+  /** live tail / preview（≤4KiB；artifact 为准）。 */
+  outputPreview?: string;
+  outputRef?: string;
+  outputBytes?: number;
+  outputState?: ToolOutputState;
+  /** 运行中 elapsed 起点（事件 ts）。 */
+  startedAt?: number;
 }
 
 export type RunStatusView = "running" | "completed" | "failed" | "cancelled";
@@ -51,6 +74,10 @@ export interface RunView {
   recoverable?: boolean;
   /** 取消原因（`run.cancelled.payload.reason`；`persist_degraded` 为存储降级中断）。 */
   cancelReason?: string;
+  /** 最近活动事件 ts（25min 无进展提示；不伪造心跳）。 */
+  lastActivityTs?: number;
+  /** answer complete：adapter 停止运行时后立即收口（无长态）。 */
+  answerComplete?: boolean;
 }
 
 export interface SessionProjection {
@@ -121,7 +148,7 @@ export function projectSession(
     switch (event.type) {
       case "run.started": {
         if (runId) {
-          runs.set(runId, { runId, status: "running" });
+          runs.set(runId, { runId, status: "running", lastActivityTs: event.ts });
           activeRunId = runId;
           // 立即建立流式助手气泡（首 token 前显示生成中）。
           const key = assistantKey(runId, undefined);
@@ -159,6 +186,45 @@ export function projectSession(
             order: event.seq,
           });
         }
+        if (runId) {
+          const run = runs.get(runId);
+          if (run) run.lastActivityTs = event.ts;
+        }
+        break;
+      }
+      case "message.reasoning_delta": {
+        const messageId = asString(payload.message_id);
+        const text = asString(payload.text) ?? "";
+        const kind = asString(payload.kind);
+        const fidelity: ReasoningFidelity = kind === "summary" ? "summary" : "raw";
+        const key = assistantKey(runId, messageId);
+        const existing = bubbles.get(key);
+        if (existing) {
+          const reasoning = existing.reasoning ?? {
+            text: "",
+            fidelity,
+            streaming: true,
+          };
+          reasoning.text += text;
+          reasoning.fidelity = fidelity;
+          reasoning.streaming = true;
+          existing.reasoning = reasoning;
+        } else {
+          bubbles.set(key, {
+            key,
+            role: "assistant",
+            text: "",
+            reasoning: { text, fidelity, streaming: true },
+            streaming: true,
+            runId,
+            ts: event.ts,
+            order: event.seq,
+          });
+        }
+        if (runId) {
+          const run = runs.get(runId);
+          if (run) run.lastActivityTs = event.ts;
+        }
         break;
       }
       case "message.completed": {
@@ -167,26 +233,53 @@ export function projectSession(
         const messageId = asString(message.id);
         const key = assistantKey(runId, messageId);
         const existing = bubbles.get(key);
+        const reasoningText = asString(payload.reasoning);
+        const reasoningKind = asString(payload.reasoning_kind) as
+          | ReasoningFidelity
+          | undefined;
+        const reasoning: ReasoningView | undefined =
+          reasoningText !== undefined && reasoningText.length > 0
+            ? {
+                text: reasoningText,
+                fidelity: reasoningKind === "summary" ? "summary" : "raw",
+                streaming: false,
+              }
+            : reasoningKind === "omitted"
+              ? { text: "", fidelity: "omitted", streaming: false }
+              : existing?.reasoning
+                ? { ...existing.reasoning, streaming: false }
+                : undefined;
         if (existing) {
           existing.text = content;
           existing.streaming = false;
           existing.ts = event.ts;
+          if (reasoning !== undefined) existing.reasoning = reasoning;
         } else {
           bubbles.set(key, {
             key,
             role: "assistant",
             text: content,
+            ...(reasoning !== undefined ? { reasoning } : {}),
             streaming: false,
             runId,
             ts: event.ts,
             order: event.seq,
           });
         }
+        if (runId) {
+          const run = runs.get(runId);
+          if (run) run.lastActivityTs = event.ts;
+        }
         break;
       }
       case "run.completed": {
         if (runId) {
-          runs.set(runId, { runId, status: "completed" });
+          runs.set(runId, {
+            runId,
+            status: "completed",
+            answerComplete: true,
+            lastActivityTs: event.ts,
+          });
           if (activeRunId === runId) {
             activeRunId = null;
           }
@@ -208,6 +301,7 @@ export function projectSession(
             errorCode: code,
             errorMessage: message,
             recoverable: error.recoverable === true,
+            lastActivityTs: event.ts,
           });
           if (activeRunId === runId) {
             activeRunId = null;
@@ -226,6 +320,7 @@ export function projectSession(
             runId,
             status: "cancelled",
             cancelReason: asString(payload.reason),
+            lastActivityTs: event.ts,
           });
           if (activeRunId === runId) {
             activeRunId = null;
@@ -239,22 +334,59 @@ export function projectSession(
       }
       case "tool.call_started": {
         const id = asString(payload.tool_call_id) ?? `tool-${event.seq}`;
+        const args = payload.args;
         toolCalls.set(id, {
           id,
           name: asString(payload.tool_name) ?? "tool",
           status: "running",
+          ...(args !== undefined
+            ? { args: typeof args === "string" ? args : JSON.stringify(args) }
+            : {}),
+          outputState: "waiting",
+          startedAt: event.ts,
+        });
+        break;
+      }
+      case "tool.output_delta": {
+        const id = asString(payload.tool_call_id) ?? `tool-${event.seq}`;
+        const existing = toolCalls.get(id);
+        const text = asString(payload.text) ?? "";
+        const current = existing?.outputPreview ?? "";
+        const combined = `${current}${text}`;
+        toolCalls.set(id, {
+          id,
+          name: asString(payload.tool_name) ?? existing?.name ?? "tool",
+          status: existing?.status ?? "running",
+          ...(existing?.args !== undefined ? { args: existing.args } : {}),
+          ...(existing?.startedAt !== undefined ? { startedAt: existing.startedAt } : {}),
+          outputPreview: combined.slice(-4 * 1024),
+          outputState: "streaming",
         });
         break;
       }
       case "tool.call_completed": {
         const id = asString(payload.tool_call_id) ?? `tool-${event.seq}`;
         const existing = toolCalls.get(id);
+        const outputRef = asString(payload.output_ref);
+        const outputPreview = asString(payload.output_preview) ?? existing?.outputPreview;
+        const outputBytes =
+          typeof payload.output_bytes === "number" ? payload.output_bytes : undefined;
         toolCalls.set(id, {
           id,
           name: asString(payload.tool_name) ?? existing?.name ?? "tool",
           status: "completed",
           durationMs:
             typeof payload.duration_ms === "number" ? payload.duration_ms : undefined,
+          ...(existing?.args !== undefined ? { args: existing.args } : {}),
+          ...(existing?.startedAt !== undefined ? { startedAt: existing.startedAt } : {}),
+          ...(outputPreview !== undefined ? { outputPreview } : {}),
+          ...(outputRef !== undefined ? { outputRef } : {}),
+          ...(outputBytes !== undefined ? { outputBytes } : {}),
+          ...(outputRef !== undefined
+            ? { outputState: "available" as const }
+            : outputBytes !== undefined && outputBytes > 0
+              ? { outputState: "unavailable" as const }
+              : {}),
         });
         break;
       }
@@ -262,13 +394,28 @@ export function projectSession(
         const id = asString(payload.tool_call_id) ?? `tool-${event.seq}`;
         const existing = toolCalls.get(id);
         const error = asRecord(payload.error);
+        const outputRef = asString(payload.output_ref);
+        const outputPreview = asString(payload.output_preview) ?? existing?.outputPreview;
+        const outputBytes =
+          typeof payload.output_bytes === "number" ? payload.output_bytes : undefined;
         toolCalls.set(id, {
           id,
           name: asString(payload.tool_name) ?? existing?.name ?? "tool",
           status: "failed",
           errorCode: asString(error.code),
+          errorMessage: asString(error.message),
           durationMs:
             typeof payload.duration_ms === "number" ? payload.duration_ms : undefined,
+          ...(existing?.args !== undefined ? { args: existing.args } : {}),
+          ...(existing?.startedAt !== undefined ? { startedAt: existing.startedAt } : {}),
+          ...(outputPreview !== undefined ? { outputPreview } : {}),
+          ...(outputRef !== undefined ? { outputRef } : {}),
+          ...(outputBytes !== undefined ? { outputBytes } : {}),
+          ...(outputRef !== undefined
+            ? { outputState: "available" as const }
+            : outputBytes !== undefined && outputBytes > 0
+              ? { outputState: "unavailable" as const }
+              : {}),
         });
         break;
       }

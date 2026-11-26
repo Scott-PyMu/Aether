@@ -942,6 +942,8 @@ impl IpcBackend for SessionBackend {
         let manager = self.manager_required()?.clone();
         let reads = self.reads_required()?.clone();
         let write = self.write.clone();
+        let data_dir = self.data_dir.clone();
+        let executor = self.executor.clone();
         let session_id = parse_session_id(&request.session_id)?;
         self.call(async move {
             let children = reads
@@ -978,6 +980,19 @@ impl IpcBackend for SessionBackend {
                 .delete_session(&session_id)
                 .await
                 .map_err(map_lifecycle_error)?;
+            // ADR-028：会话删除同步释放适配器会话（清理 per-session DSH profile/Codex home）。
+            if let Some(executor) = executor {
+                executor.dispose_session(&session_id).await;
+            }
+            // ADR-043 D-043-7：会话删除同步清理 owned artifact 文件（DB 行已级联）。
+            if let (Some(data_dir), Some(write)) = (data_dir, write) {
+                let store = crate::artifact_store::ArtifactStore::new(
+                    &data_dir,
+                    reads.clone(),
+                    write,
+                );
+                let _ = store.remove_session_files(session_id.as_str()).await;
+            }
             Ok(json!({
                 "session_id": session_id.as_str(),
                 "deleted": true,
@@ -1866,9 +1881,20 @@ impl IpcBackend for SessionBackend {
     /// 幂等 `{ removed: false }`（不新增错误码）。
     fn artifact_remove(&self, request: &ArtifactRemoveRequest) -> Result<Value, IpcError> {
         let write = self.write_required()?.clone();
+        let reads = self.reads_required()?.clone();
+        let data_dir = self.data_dir.clone();
         let session_id = parse_session_id(&request.session_id)?;
         let artifact_id = request.artifact_id.clone();
         self.call(async move {
+            if let Some(data_dir) = data_dir {
+                // ADR-043 D-043-7：手动删除 owned artifact 时同步删文件。
+                let store = crate::artifact_store::ArtifactStore::new(&data_dir, reads, write);
+                let removed = store
+                    .remove_one(&session_id, &artifact_id)
+                    .await
+                    .map_err(IpcError::internal)?;
+                return Ok(json!({ "removed": removed }));
+            }
             let outcome = write
                 .execute(StoreCommand::RemoveArtifact {
                     session_id,

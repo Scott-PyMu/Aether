@@ -153,6 +153,7 @@ const missingKeyRefs = [];
 const nonI18nRefs = new Set([
   // 事件类型与设置键（非 UI 文案；事件类型见设计附录 B，设置键见核心 allowlist）。
   "permission.requested", "permission.resolved", "runtime.status_changed", "session.status_changed",
+  "session.updated",
   "backup.reminder", "backup.auto.enabled", "backup.auto.frequency", "backup.auto.retention",
   "backup.encryption.enabled",
 ]);

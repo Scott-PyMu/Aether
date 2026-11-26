@@ -153,9 +153,9 @@ export function SubagentPanel({
       <header className="subagent-header">
         <span className="subagent-heading">{t("subagent.subagents")}</span>
         <span className="subagent-progress" data-testid="subagent-progress">
-          {runningCount > 0 ? `${runningCount} 进行中` : null}
+          {runningCount > 0 ? t("subagent.running_count", { p0: runningCount }) : null}
           {runningCount > 0 && completedCount > 0 ? " · " : null}
-          {completedCount > 0 ? `${completedCount} 已完成` : null}
+          {completedCount > 0 ? t("subagent.completed_count", { p0: completedCount }) : null}
         </span>
         <button
           type="button"

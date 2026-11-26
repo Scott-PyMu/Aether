@@ -81,6 +81,9 @@ pub struct RuntimeSpec {
     /// 进程环境；`None` = 未启用附件外置（适配器不得上报引用帧——消费侧校验器无根目录
     /// 时一律拒绝）。
     pub artifacts_dir: Option<std::path::PathBuf>,
+    /// ADR-043 v0.2：工具输出/思考 staging 目录（经 `AETHER_ARTIFACT_STAGING_DIR`
+    /// 注入；adapter 只写 staging，由 core 脱敏后提交 artifact store）。
+    pub artifact_staging_dir: Option<std::path::PathBuf>,
     /// 供应商消费映射的 spawn 环境注入点（M7-06/ADR-024：密钥仅经 env 一次性注入；
     /// `None` = 不注入，适配器按各自官方默认运行）。
     pub env_source: Option<Arc<dyn SpawnEnvSource>>,
@@ -96,6 +99,7 @@ impl std::fmt::Debug for RuntimeSpec {
             .field("manifest", &self.manifest)
             .field("launch_token", &self.launch_token)
             .field("artifacts_dir", &self.artifacts_dir)
+            .field("artifact_staging_dir", &self.artifact_staging_dir)
             .field(
                 "env_source",
                 &self.env_source.as_ref().map(|_| "<SpawnEnvSource>"),
@@ -124,6 +128,7 @@ impl RuntimeSpec {
             manifest,
             launch_token: launch_token.into(),
             artifacts_dir: None,
+            artifact_staging_dir: None,
             env_source: None,
             catalog_source: None,
             subagent_source: None,
@@ -136,6 +141,7 @@ impl RuntimeSpec {
             manifest,
             launch_token: new_launch_token(),
             artifacts_dir: None,
+            artifact_staging_dir: None,
             env_source: None,
             catalog_source: None,
             subagent_source: None,
@@ -145,6 +151,15 @@ impl RuntimeSpec {
     /// 附加附件目录（D6 附件外置；环境注入见 [`RuntimeSupervisor::start`]）。
     pub fn with_artifacts_dir(mut self, artifacts_dir: impl Into<std::path::PathBuf>) -> Self {
         self.artifacts_dir = Some(artifacts_dir.into());
+        self
+    }
+
+    /// 附加 artifact staging 目录（ADR-043；`AETHER_ARTIFACT_STAGING_DIR` 注入）。
+    pub fn with_artifact_staging_dir(
+        mut self,
+        staging_dir: impl Into<std::path::PathBuf>,
+    ) -> Self {
+        self.artifact_staging_dir = Some(staging_dir.into());
         self
     }
 
@@ -172,6 +187,8 @@ impl RuntimeSpec {
 
 /// `AETHER_ARTIFACTS_DIR`：注入适配器进程的附件目录环境变量（M2-09/D6）。
 pub const ENV_ARTIFACTS_DIR: &str = "AETHER_ARTIFACTS_DIR";
+/// `AETHER_ARTIFACT_STAGING_DIR`：工具输出/思考 staging 目录（ADR-043 v0.2）。
+pub const ENV_ARTIFACT_STAGING_DIR: &str = "AETHER_ARTIFACT_STAGING_DIR";
 
 /// 启动结果。
 #[derive(Debug, Clone, PartialEq)]
@@ -492,6 +509,21 @@ impl RuntimeSupervisor {
             envs.push((
                 std::ffi::OsString::from(ENV_ARTIFACTS_DIR),
                 per_runtime.as_os_str().to_os_string(),
+            ));
+        }
+        // ADR-043 v0.2：artifact staging 目录（shared；adapter 只写、core ingest 后删除）。
+        if let Some(staging) = self.spec.artifact_staging_dir.as_ref() {
+            if let Err(error) = std::fs::create_dir_all(staging) {
+                return self.fail_start_locked(
+                    &mut state,
+                    DisabledReason::StartFailed,
+                    format!("artifact staging 目录创建失败：{error}"),
+                    Vec::new(),
+                );
+            }
+            envs.push((
+                std::ffi::OsString::from(ENV_ARTIFACT_STAGING_DIR),
+                staging.as_os_str().to_os_string(),
             ));
         }
         // M7-06/ADR-024：供应商消费映射——spawn 前现取环境变量（密钥经 env 一次性注入；

@@ -447,6 +447,9 @@ pub fn completed_envelope(
                 created_at: 1,
             },
             usage: None,
+            reasoning: None,
+            reasoning_kind: None,
+            reasoning_ref: None,
         }),
     }
 }

@@ -1,13 +1,13 @@
-# Aether UI/UX 设计规格 v0.21（v0.2 已评审通过；v0.3 为 M3-12 锚点登记；v0.4 为 M3-11 前置登记；v0.5 为 ADR-014 P1 锚点与权限模式登记；v0.6 为 ADR-015 热插拔锚点/文案/配色分色/计数登记；v0.7 为 M5-01 批次 ADR-017–ADR-026 锚点/文案/暂停状态/计数登记；v0.8 为 M7-04 标签页/分屏锚点与 C1 修订登记；v0.9 为 ADR-028 v0.4 多供应商选择/记忆/只读锚点与文案登记；v0.10–v0.14 为 ADR-028 复审/旧会话重选/model 状态/补选上下文文案；v0.15–v0.17 为 ADR-029/M9 S-12/S-13/启动门修订；v0.18 为 M10-00 P2 前置登记；v0.19 为 M10 方案决策记录 v0.5；v0.20 为 ADR-039 v1.0；**v0.21 为 ADR-040 v1.0：S-00 x/8+已跳过 N/旧 daemon 兼容、S-08 调度器失败/超时降级、health `contract_version` v2；锚点 29/testid 18 不变**）
+# Aether UI/UX 设计规格 v0.22（v0.2 已评审通过；v0.3 为 M3-12 锚点登记；v0.4 为 M3-11 前置登记；v0.5 为 ADR-014 P1 锚点与权限模式登记；v0.6 为 ADR-015 热插拔锚点/文案/配色分色/计数登记；v0.7 为 M5-01 批次 ADR-017–ADR-026 锚点/文案/暂停状态/计数登记；v0.8 为 M7-04 标签页/分屏锚点与 C1 修订登记；v0.9 为 ADR-028 v0.4 多供应商选择/记忆/只读锚点与文案登记；v0.10–v0.14 为 ADR-028 复审/旧会话重选/model 状态/补选上下文文案；v0.15–v0.17 为 ADR-029/M9 S-12/S-13/启动门修订；v0.18 为 M10-00 P2 前置登记；v0.19 为 M10 方案决策记录 v0.5；v0.20 为 ADR-039 v1.0；**v0.21 为 ADR-040 v1.0：S-00 x/8+已跳过 N/旧 daemon 兼容、S-08 调度器失败/超时降级、health `contract_version` v2；锚点 29/testid 18 不变**；**v0.22 为 ADR-043 v0.2：思考块折叠/fidelity、工具输出 live/preview/完整 artifact、run_no_progress 文案、无 2h 警告；锚点 29/testid 18 不变**）
 
 | 项 | 内容 |
 |---|---|
-| 文档 | Aether UI/UX 设计规格 v0.21（**v0.21 = 2026-11-17 ADR-040 v1.0：S-00 x/8 + 已跳过 N + 旧 daemon 兼容、S-08 调度器失败/超时降级、`health.storage_check` `contract_version=2`；锚点 29 组/testid 18 不变**；v0.20 = ADR-039 v1.0：S-00 校验中/进度、S-06 整套备份/旧 `single_file` 禁用/附件提示/维护页、S-08 检查中不显示/失败才降级、S-12 `incomplete_generation`；v0.19 = M10 方案决策记录 v0.5；v0.18 = M10-00 P2 前置登记；v0.17 = ADR-029 v0.4；v0.16 = ADR-029 v0.3；v0.15 = ADR-029 v0.2；其余见版本记录） |
-| 依据基线 | 《需求文档》v0.18、《设计文档》**v1.36**（ADR-031–ADR-040；ADR-039 v1.1 amended by ADR-040；ADR-040 v1.0 已签署）、《实施计划与验收标准》v1.24、`docs/P1-实施计划与验收标准.md` **v0.14**、`docs/P2-架构迁移-实施计划与验收标准.md` **v0.15**、`AGENTS.md`、ADR-010/011/014/015/017–**040** |
+| 文档 | Aether UI/UX 设计规格 v0.22（**v0.22 = 2026-11-26 ADR-043 v0.2：思考块折叠/fidelity、工具输出 live/preview/完整 artifact、run_no_progress 文案、无 2h 警告；锚点 29/testid 18 不变**；v0.21 = 2026-11-17 ADR-040 v1.0：S-00 x/8 + 已跳过 N + 旧 daemon 兼容、S-08 调度器失败/超时降级、`health.storage_check` `contract_version=2`；锚点 29 组/testid 18 不变**；v0.20 = ADR-039 v1.0：S-00 校验中/进度、S-06 整套备份/旧 `single_file` 禁用/附件提示/维护页、S-08 检查中不显示/失败才降级、S-12 `incomplete_generation`；v0.19 = M10 方案决策记录 v0.5；v0.18 = M10-00 P2 前置登记；v0.17 = ADR-029 v0.4；v0.16 = ADR-029 v0.3；v0.15 = ADR-029 v0.2；其余见版本记录） |
+| 依据基线 | 《需求文档》v0.18、《设计文档》**v1.38**（ADR-031–ADR-041、ADR-043；ADR-039 v1.1 amended by ADR-040；ADR-040 v1.0 已签署；ADR-043 v0.2 四角色签署）、《实施计划与验收标准》v1.24、`docs/P1-实施计划与验收标准.md` **v0.14**、`docs/P2-架构迁移-实施计划与验收标准.md` **v0.17**、`AGENTS.md`、ADR-010/011/014/015/017–**041、043** |
 | 参考对象 | Proma（proma-ai/Proma）信息组织范式；Hermes Studio / Ekko Studio（EKKOLearnAI/hermes-studio）界面范式（仅借鉴公开界面思路，不拷贝代码，A11/SE-05） |
 | 效力 | **本文件不构成冻结基线**。与设计文档冲突时以设计文档为准；本文件中的实现偏差须先提 ADR（AGENTS §3） |
-| 适用范围 | P0 前端（M3-01…M3-12）与 E2E；**P1 新增界面锚点按 ADR-014 / ADR-015 / ADR-017–ADR-028 登记（P1 任务 M5–M8，§7.3）**；**M7-04 任务登记锚点（标签页/分屏）自 v0.8 冻结；M7-10 供应商选择/记忆/只读锚点自 v0.9 冻结（v0.10/v0.11/v0.12/v0.13/v0.14 扩展属性、不新增组）**；**M9 v0.15 新增 S-12/S-13；v0.16 标 S-01/S-01a M9 不可达、S-12 路径/手动移动、`data_dir_locked`；v0.17 去启动门/补 `db_open_failed`（ADR-029 v0.4，锚点 22）**；**M10 v0.18 新增 S-14 工作流管理/运行视图（无画布）、S-15 外观设置、子 Agent 树/结果卡、多模态附件、i18n/主题锚点（ADR-031/032/035/036，锚点 29）；v0.19 父会话授权/深链带 parent、pending/folded、`session_has_children`、87 命令；testid 18 不变**；P1+ 其余仍仅作预留说明，不进入排期 |
-| 状态 | **已评审通过（2026-09-24，随 ADR-010 批次）**；**M10 文档 v1.0 已冻结（2026-11-05）**；**v0.21（2026-11-17，ADR-040 v1.0）：S-00 x/8+已跳过 N/旧 daemon 兼容、S-08 调度器失败/超时降级、health `contract_version=2`；锚点 29/testid 18 不变**；**v0.19（2026-11-05）：M10 方案决策记录 v0.5——C10 87、父会话授权/深链带 parent、pending/injected/folded、`session_has_children`、testid 18 不变**；**v0.20（2026-11-14，ADR-039 v1.0）：S-00 校验中/进度、S-06 整套备份/旧 `single_file` 禁用/附件提示/维护页、S-08 检查中不显示/失败才降级、S-12 `incomplete_generation`；锚点 29/testid 18 不变**；**v0.18（2026-11-05）：M10-00 P2 前置登记——S-14 工作流管理/运行视图（无画布）、S-15 外观设置、子 Agent 树/结果卡、多模态附件、i18n/主题；锚点 22 → 29；C10 命令 63 → 86 登记；C11 i18n/主题**；v0.2 已回流 ADR-010（文件引用面板 / 思考深度 / 模型与供应商配置，M3-09/M3-10/M3-11）；**v0.3（2026-09-29）：按 ADR-011 决策 5 登记 M3-12 分组锚点契约并冻结（§7.3），依据基线同步计划 v1.18**；**v0.4（2026-09-30）：按 M3-11 DoD6 前置要求登记「模型选择器空态与手动输入共存口径」（ADR-010 §5-9；UI-05 回归防护；实施记录见 `docs/M3-11-证据.md`）**；**v0.5（2026-09-30，ADR-014 合入 / 拟合入）：① §7.3 P1 锚点增量 10 组（含 `permission-mode-boundary` 常驻文案，R14）；② §5 文案表 +2 错误码（`provider_unreachable` / `provider_auth_failed`，ADR-014 附录 C-5）；③ 废止 §5「连通性测试将在 P1 开放」行与 `provider-test-notice` 提示（语义相反，ADR-014 附录 F-2）；④ §2.4 增权限模式选择器（三档）与常驻边界声明（ADR-014 决策 3 / 附录 F-3）**；**v0.6（2026-10-08，ADR-015 合入 / 拟合入）：E-0 头部同步；E-1 §3.2 用户启停边与 `user_disabled` 呈现行；E-2 配色分色注（`user_disabled` 灰 / 故障类红，§4.4/§6.4 同步）；E-3/E-5 §5 文案表 +2（`user_disabled` / `runtime_busy`）；E-4 §7.3 锚点 +2（`runtime-toggle` / `runtime-disable-confirm`，注与计数十组 → 十二组）；E-6 §8#10 补注；E-7 §0.1 C10 计数 36 → 52**；**v0.7（2026-10-09，M5-01 批次 ADR-017–ADR-026 合入 / 拟合入）：① §0.1 C2 更新（P1 起 pause/resume 开放，能力未声明置灰；ADR-017）与 C10 计数 52 → 63（ADR-018）；② §5 文案表 +10（`paused` 状态行 + 9 个新错误码：`pause_unsupported`/`rule_not_found`/`no_candidate_runtime`/`provider_error`/`session_not_found`/`workspace_not_found`/`workspace_in_use`/`preset_not_found`/`builtin_preset_undeletable`）；③ §7.3 锚点 +3（`session-pause-toggle`（M7-03）/ `archive`（M5-05）/ `file-reference`（M7-06）；十二组 → **十五组**）；④ §2.4 增暂停语义常驻声明（ADR-017 A-8）；本文件仍不构成冻结基线（与设计文档冲突以设计文档为准）；「开放问题」未关闭前不得据此定稿**；**v0.8（2026-10-18，M7-04）：① §0.1 C1 修订——P1 起标签页/分屏在单窗口内开放（M7-04；多窗口仍不做）；② §2.1/§2.2 增标签栏与分屏窗格线框说明（布局持久化 = settings ui.layout，ADR-018 附录 A-6）；③ §7.3 登记并冻结 M7-04 锚点组（workbench-tabs / session-tab / session-tab-badge / split-toggle / split-pane 等）；④ §8#1 更新（标签/分屏 P1 已实现，多窗口仍不做）；⑤ §0.2「Chrome 风格 Tab 栏」处置同步为 P1 落地形态（工作台会话视图标签，非多标签窗口）**；**v0.9（2026-10-22，ADR-028 v0.4）：① §2.2 增三运行时供应商选择（全局记忆预填视为已选）；② §2.4 供应商失效/删除只读禁用发送；③ §2.5 当前供应商回显；④ §5 +4 条文案；⑤ §7.3 +5 锚点（15→20）；⑥ §8 增 M7-10 P1 行**；**v0.10（2026-10-23，ADR-028 v0.5）：① §2.2 provider+model 必选、自动路由过滤；② §2.4 旧会话重选/只读中断可用/矩阵；③ §3.3 只读中断；④ §5.1 文案补“可中断”；⑤ §7.3 `session-provider-select` 增 `data-context`、`provider-required-notice` 增 `data-field`（计数仍 20）；⑥ 版本记录 v0.10**；**v0.11（2026-10-23，ADR-028 v0.6）：① §2.4 旧会话适配器准备/失败回滚、model 空/失效补选；② §2.5 `data-model-state`；③ §5.1 +1 条 model 失效文案；④ §7.3 `session-provider-current` 增 `data-model-state`；⑤ 版本记录 v0.11**；**v0.12（2026-10-23，ADR-028 v0.7）：① §2.4/§5.1 model 不属于 provider 文案；② §2.5/§7.3 `data-model-state` 语义补“不属于”；③ §8 M7-10 行；④ 版本记录 v0.12**；**v0.13（2026-10-23，ADR-028 v0.8）：① §2.4 UI 优先级 provider 失效禁用所有补选；② §2.5 provider 空 model_state 语义；③ §5.1 文案优先级；④ 版本记录 v0.13**；**v0.14（2026-10-23，ADR-028 v0.9）：① §2.5/§3.3 provider 空 `model_state` 明确“存在且启用”；② §7.3 `session-provider-select` 锚点日期改 v0.14；③ §2.4/§5.1 补选 `session_busy` 上下文文案（不复用队列满文案）；④ 版本记录 v0.14** |
+| 适用范围 | P0 前端（M3-01…M3-12）与 E2E；**P1 新增界面锚点按 ADR-014 / ADR-015 / ADR-017–ADR-028 登记（P1 任务 M5–M8，§7.3）**；**M7-04 任务登记锚点（标签页/分屏）自 v0.8 冻结；M7-10 供应商选择/记忆/只读锚点自 v0.9 冻结（v0.10/v0.11/v0.12/v0.13/v0.14 扩展属性、不新增组）**；**M9 v0.15 新增 S-12/S-13；v0.16 标 S-01/S-01a M9 不可达、S-12 路径/手动移动、`data_dir_locked`；v0.17 去启动门/补 `db_open_failed`（ADR-029 v0.4，锚点 22）**；**M10 v0.18 新增 S-14 工作流管理/运行视图（无画布）、S-15 外观设置、子 Agent 树/结果卡、多模态附件、i18n/主题锚点（ADR-031/032/035/036，锚点 29）；v0.19 父会话授权/深链带 parent、pending/folded、`session_has_children`、87 命令；testid 18 不变**；P1+ 其余仍仅作预留说明，不进入排期；**v0.22 为 ADR-043 v0.2：思考块/工具输出复用既有 `message-bubble`/`tool-call`/`run-status` testid，仅新增 `data-*` 属性；锚点 29/testid 18 不变** |
+| 状态 | **已评审通过（2026-09-24，随 ADR-010 批次）**；**M10 文档 v1.0 已冻结（2026-11-05）**；**v0.21（2026-11-17，ADR-040 v1.0）：S-00 x/8+已跳过 N/旧 daemon 兼容、S-08 调度器失败/超时降级、health `contract_version=2`；锚点 29/testid 18 不变**；**v0.22（2026-11-26，ADR-043 v0.2 四角色签署）：思考块折叠/fidelity、工具输出 live/preview/完整 artifact、run_no_progress 文案、无 2h 警告；锚点 29/testid 18 不变**；**v0.19（2026-11-05）：M10 方案决策记录 v0.5——C10 87、父会话授权/深链带 parent、pending/injected/folded、`session_has_children`、testid 18 不变**；**v0.20（2026-11-14，ADR-039 v1.0）：S-00 校验中/进度、S-06 整套备份/旧 `single_file` 禁用/附件提示/维护页、S-08 检查中不显示/失败才降级、S-12 `incomplete_generation`；锚点 29/testid 18 不变**；**v0.18（2026-11-05）：M10-00 P2 前置登记——S-14 工作流管理/运行视图（无画布）、S-15 外观设置、子 Agent 树/结果卡、多模态附件、i18n/主题；锚点 22 → 29；C10 命令 63 → 86 登记；C11 i18n/主题**；v0.2 已回流 ADR-010（文件引用面板 / 思考深度 / 模型与供应商配置，M3-09/M3-10/M3-11）；**v0.3（2026-09-29）：按 ADR-011 决策 5 登记 M3-12 分组锚点契约并冻结（§7.3），依据基线同步计划 v1.18**；**v0.4（2026-09-30）：按 M3-11 DoD6 前置要求登记「模型选择器空态与手动输入共存口径」（ADR-010 §5-9；UI-05 回归防护；实施记录见 `docs/M3-11-证据.md`）**；**v0.5（2026-09-30，ADR-014 合入 / 拟合入）：① §7.3 P1 锚点增量 10 组（含 `permission-mode-boundary` 常驻文案，R14）；② §5 文案表 +2 错误码（`provider_unreachable` / `provider_auth_failed`，ADR-014 附录 C-5）；③ 废止 §5「连通性测试将在 P1 开放」行与 `provider-test-notice` 提示（语义相反，ADR-014 附录 F-2）；④ §2.4 增权限模式选择器（三档）与常驻边界声明（ADR-014 决策 3 / 附录 F-3）**；**v0.6（2026-10-08，ADR-015 合入 / 拟合入）：E-0 头部同步；E-1 §3.2 用户启停边与 `user_disabled` 呈现行；E-2 配色分色注（`user_disabled` 灰 / 故障类红，§4.4/§6.4 同步）；E-3/E-5 §5 文案表 +2（`user_disabled` / `runtime_busy`）；E-4 §7.3 锚点 +2（`runtime-toggle` / `runtime-disable-confirm`，注与计数十组 → 十二组）；E-6 §8#10 补注；E-7 §0.1 C10 计数 36 → 52**；**v0.7（2026-10-09，M5-01 批次 ADR-017–ADR-026 合入 / 拟合入）：① §0.1 C2 更新（P1 起 pause/resume 开放，能力未声明置灰；ADR-017）与 C10 计数 52 → 63（ADR-018）；② §5 文案表 +10（`paused` 状态行 + 9 个新错误码：`pause_unsupported`/`rule_not_found`/`no_candidate_runtime`/`provider_error`/`session_not_found`/`workspace_not_found`/`workspace_in_use`/`preset_not_found`/`builtin_preset_undeletable`）；③ §7.3 锚点 +3（`session-pause-toggle`（M7-03）/ `archive`（M5-05）/ `file-reference`（M7-06）；十二组 → **十五组**）；④ §2.4 增暂停语义常驻声明（ADR-017 A-8）；本文件仍不构成冻结基线（与设计文档冲突以设计文档为准）；「开放问题」未关闭前不得据此定稿**；**v0.8（2026-10-18，M7-04）：① §0.1 C1 修订——P1 起标签页/分屏在单窗口内开放（M7-04；多窗口仍不做）；② §2.1/§2.2 增标签栏与分屏窗格线框说明（布局持久化 = settings ui.layout，ADR-018 附录 A-6）；③ §7.3 登记并冻结 M7-04 锚点组（workbench-tabs / session-tab / session-tab-badge / split-toggle / split-pane 等）；④ §8#1 更新（标签/分屏 P1 已实现，多窗口仍不做）；⑤ §0.2「Chrome 风格 Tab 栏」处置同步为 P1 落地形态（工作台会话视图标签，非多标签窗口）**；**v0.9（2026-10-22，ADR-028 v0.4）：① §2.2 增三运行时供应商选择（全局记忆预填视为已选）；② §2.4 供应商失效/删除只读禁用发送；③ §2.5 当前供应商回显；④ §5 +4 条文案；⑤ §7.3 +5 锚点（15→20）；⑥ §8 增 M7-10 P1 行**；**v0.10（2026-10-23，ADR-028 v0.5）：① §2.2 provider+model 必选、自动路由过滤；② §2.4 旧会话重选/只读中断可用/矩阵；③ §3.3 只读中断；④ §5.1 文案补“可中断”；⑤ §7.3 `session-provider-select` 增 `data-context`、`provider-required-notice` 增 `data-field`（计数仍 20）；⑥ 版本记录 v0.10**；**v0.11（2026-10-23，ADR-028 v0.6）：① §2.4 旧会话适配器准备/失败回滚、model 空/失效补选；② §2.5 `data-model-state`；③ §5.1 +1 条 model 失效文案；④ §7.3 `session-provider-current` 增 `data-model-state`；⑤ 版本记录 v0.11**；**v0.12（2026-10-23，ADR-028 v0.7）：① §2.4/§5.1 model 不属于 provider 文案；② §2.5/§7.3 `data-model-state` 语义补“不属于”；③ §8 M7-10 行；④ 版本记录 v0.12**；**v0.13（2026-10-23，ADR-028 v0.8）：① §2.4 UI 优先级 provider 失效禁用所有补选；② §2.5 provider 空 model_state 语义；③ §5.1 文案优先级；④ 版本记录 v0.13**；**v0.14（2026-10-23，ADR-028 v0.9）：① §2.5/§3.3 provider 空 `model_state` 明确“存在且启用”；② §7.3 `session-provider-select` 锚点日期改 v0.14；③ §2.4/§5.1 补选 `session_busy` 上下文文案（不复用队列满文案）；④ 版本记录 v0.14** |
 
 **阅读顺序**：§0 硬约束与参考采纳 → §1 界面清单 → §2 线框 → §3 状态图 → §4 组件矩阵 → §5 文案表 → §6 Token/可访问性 → §7 E2E 选择器 → §8 范围冻结 → §9 开放问题。
 
@@ -227,7 +227,8 @@
   - `assistant`：左对齐，Markdown 子集（标题/列表/引用/行内码/代码块/链接），代码块高亮；**禁止原始 HTML**（无 `dangerouslySetInnerHTML`）；链接仅放行 `http(s)`，点击转交系统浏览器（D7 `on_navigation` 兜底）。
   - `system`：居中弱化小字（如「会话已恢复（Mode R）」「原生上下文可能丢失（Mode N）」——重放语义由 M1-11 结论决定，ADR-005）。
   - `tool`：不渲染为独立气泡；按 `run_id`/工具调用 id 并入对应工具调用卡片；无法关联时渲染为折叠的「工具输出」卡片。
-- **工具调用卡片**：折叠态 = 工具名 + 状态 + 耗时；展开态 = 参数（脱敏后）+ 结果摘要；`started` 时若该工具调用在等权限，显示「等待审批」并与审批卡联动；详情见 §4.2。
+- **工具调用卡片**：折叠态 = 工具名 + 状态 + 耗时/elapsed；展开态 = 参数（脱敏后）+ 输出 live tail/preview + 「查看完整输出」artifact 入口；`tool.output_delta` 实时刷新，每工具 1MB 后采样；`output_ref` 可打开完整 artifact；导出/恢复后不可用显示「输出不可用」；`started` 时若该工具调用在等权限，显示「等待审批」并与审批卡联动；**无 2h 警告**；详情见 §4.2。
+- **思考块（ADR-043 v0.2）**：assistant 消息可挂折叠思考区块；默认折叠；标题按 fidelity 显示「思考」（raw）/「思考摘要」（summary）/「思考不可用」（omitted）；展开显示 `message.reasoning_delta` 拼接/`message.completed.reasoning`；omitted 无展开；不做 LLM 摘要；不进入工具 artifact。与 §2.4 的「思考深度」滑块不是同一功能。数据属性：`message-bubble[data-reasoning-state="collapsed|expanded|unavailable"]`、`[data-reasoning-fidelity="raw|summary|omitted"]`；复用 `message-bubble`，不新增 testid。
 - **虚拟滚动与锚定规则**（D8 帧级批处理；M3-02 DoD4 帧预算）：
   1. 距底部 <48px 视为「贴底」；贴底时新事件/`message.delta` 自动滚动到底部；
   2. 用户上滚超过 48px 后**暂停自动滚动**，出现「有新消息 ↓」浮动按钮；点击回底并恢复自动滚动；
@@ -454,6 +455,7 @@ stateDiagram-v2
 | user | 发送中（乐观） | 半透明 + 「发送中…」小字 | ack 失败 → 移除气泡 + 恢复草稿 + 错误提示 | D7 ack 快路径 |
 | assistant | streaming | `data-streaming=true`；「生成中…」指示；`aria-busy=true` | 不可编辑；delta 按 16ms 合并 | D4/D8 |
 | assistant | 完成 | `data-streaming=false`；终稿以 `message.completed` 为准 | 复制、代码块滚动 | D4 |
+| assistant | 思考块（ADR-043 v0.2） | 折叠态标题按 fidelity；默认折叠；`data-reasoning-state`/`data-reasoning-fidelity` | 展开/折叠；omitted 无展开 | ADR-043 |
 | assistant | 失败 | 左侧 3px danger 线 + 「运行失败：{code/message}」+ `重试` 按钮（`run_retry`） | 重试仅终态 run 可用 | ADR-004、M3-06 |
 | assistant | 已中断 | 灰化 + 「已中断」标签 + `重试` | 同上 | M2-05、M3-06 |
 | system | 信息/恢复 | 居中、弱色、小字（如「已用原生会话恢复（Mode R）」/「原生上下文可能丢失（Mode N）」） | 无 | ADR-005 |
@@ -464,13 +466,13 @@ stateDiagram-v2
 
 | 状态（`tool.call_*`） | 折叠态 | 展开态 | 交互 |
 |---|---|---|---|
-| `started` | 工具名 + 「运行中」脉冲点 + 参数摘要 | 参数（脱敏）全文；结果区「等待中」 | 点击/Enter 展开；`aria-expanded` |
+| `started` | 工具名 + 「运行中」脉冲点 + elapsed/参数摘要 | 参数（脱敏）全文；输出区 live tail（`tool.output_delta`）/「等待输出」 | 点击/Enter 展开；`aria-expanded` |
 | `started` + 权限等待 | 工具名 + 「等待审批」warning 徽标 | 参数 + 「等待用户决议」 | 与审批卡联动（同 `requestId`） |
-| `completed` | 工具名 + 「完成」+ `durationMs` | 参数 + 结果摘要（超长截断，提示「完整内容见工作区文件」） | 展开/折叠 |
-| `failed` | 工具名 + 「失败」+ 错误码（如 `denied`/`timeout`） | 参数 + 错误详情 | 展开/折叠 |
-| 关联不到事件的 `tool` 角色消息 | 「工具输出」折叠卡 | 文本摘要 | 展开/折叠 |
+| `completed` | 工具名 + 「完成」+ `durationMs` | 参数 + 输出 preview（首尾/采样）+ 「查看完整输出」artifact；不可用显示「输出不可用」 | 展开/折叠；打开 artifact |
+| `failed` | 工具名 + 「失败」+ 错误码（如 `denied`/`timeout`） | 参数 + 错误详情 + 失败输出 preview/完整 artifact | 展开/折叠；打开 artifact |
+| 关联不到事件的 `tool` 角色消息 | 「工具输出」折叠卡 | 文本 preview/artifact | 展开/折叠 |
 
-约束：参数按 D4/附录 B 为「已脱敏」；卡片不提供「重新执行」入口（无命令面；重跑走 `run_retry`）。
+约束：参数按 D4/附录 B 为「已脱敏」；工具输出 artifact 64MB 环形、滚动覆盖不提示、30 天 TTL、不进导出/备份/诊断；`tool.output_delta` 每工具 1MB 后采样，artifact 为准；**不显示 2 小时警告**；卡片不提供「重新执行」入口（无命令面；重跑走 `run_retry`）。
 
 ### 4.3 权限审批卡（S-03）
 
@@ -601,6 +603,22 @@ stateDiagram-v2
 | 语言 / 主题 | 「语言」「主题」「跟随系统」「浅色」「深色」「简体中文」「English」 | `locale-select`（`data-locale`）、`theme-select`（`data-theme`） |
 
 > 文案可微调，语义与操作口径不得改变；英文文案由 `en-US` key 提供，必须与中文 key 一一对应（ADR-036）。
+
+### 5.5 运行活性 / 思考 / 工具输出文案（ADR-043 v0.2）
+
+| 场景 | 用户可见文案（中文） | 锚点 / 状态 |
+|---|---|---|
+| `run_no_progress`（run.failed） | 「无输出且没有工具在运行超过 30 分钟，运行已停止；可重试。」 | `run-status`（`data-idle-state="timeout"`、`data-code="run_no_progress"`）；`run-retry` |
+| 25min 无进展提示 | 「已 25 分钟无输出；30 分钟将停止运行。」 | `run-status[data-idle-state="warn"]` |
+| answer complete 收尾 | 「已回答完成，正在收尾；请稍候。」 | `run-status[data-answer-complete="true"]` |
+| 思考 raw / summary / omitted | 「思考」/「思考摘要」/「思考不可用（运行时未提供文本）」 | `message-bubble[data-reasoning-fidelity="raw/summary/omitted"]` |
+| 工具输出等待 / 流式 | 「等待输出…」/「输出中…」 | `tool-call[data-output-state="waiting/streaming"]` |
+| 查看完整输出 | 「查看完整输出」 | `tool-call` 内按钮；`data-output-state="available/unavailable"` |
+| 输出不可用 | 「输出不可用（未随导出/备份恢复或已滚动覆盖）」 | `tool-call[data-output-state="unavailable"]` |
+| agent 工具自超时 | 「工具 {name} 超时（{agent code}）；这是运行时的工具超时，不是 Aether 无进展超时。」 | `tool-call[data-tool-status="failed"]`；不伪造 `run_no_progress` |
+| 2h 警告 | **不显示**（Aether 无 2h 工具上限） | 无 |
+
+> 文案可微调，语义与操作口径不得改变；不得把 agent 自超时写成 Aether 超时；不得把 summary 写成 raw CoT；工具输出 artifact 不进导出/备份/诊断。
 
 ---
 
@@ -733,9 +751,9 @@ stateDiagram-v2
 | 会话列表 | `session-list` / `session-item` / `session-item-status` / `session-item-model` / `session-list-empty` | `data-session-id`、`data-active` |
 | 运行时 | `runtime-selector` / `runtime-option` / `runtime-reason` / `runtime-capabilities` / `capability-badge` / `runtime-list-empty` | `data-runtime-id`、`data-status`、`data-selected` |
 | 新建会话 | `session-create-form` / `session-title-input` / `session-model-input` / `session-create-submit` | — |
-| 状态条 | `status-bar` / `session-status` / `run-status` / `interrupt` / `last-ack` | `data-status`、`data-run-id` |
-| 消息流 | `message-stream` / `message-list` / `message-bubble` / `streaming-indicator` / `message-stream-empty` | `data-role`、`data-streaming`、`data-run-id` |
-| 工具调用 | `tool-calls` / `tool-call` | `data-tool-name`、`data-tool-status` |
+| 状态条 | `status-bar` / `session-status` / `run-status` / `interrupt` / `last-ack` | `data-status`、`data-run-id`、`data-idle-state`、`data-answer-complete` |
+| 消息流 | `message-stream` / `message-list` / `message-bubble` / `streaming-indicator` / `message-stream-empty` | `data-role`、`data-streaming`、`data-run-id`、`data-reasoning-state`、`data-reasoning-fidelity` |
+| 工具调用 | `tool-calls` / `tool-call` | `data-tool-name`、`data-tool-status`、`data-output-state`、`data-output-ref`、`data-output-bytes` |
 | 输入区 | `composer` / `composer-input` / `composer-send` | — |
 | 错误 | `workbench-error`（`role=alert`） | 需补 `data-code`（见 §7.3） |
 | 历史缺口 | `history-overflow` / `history-reload` / `history-reload-error` | — |
@@ -850,6 +868,8 @@ stateDiagram-v2
 > **v0.18（2026-11-05，M10-00）**：新增 S-14/S-15；C4 允许工作流列表/JSON 编辑/运行视图（无画布）；C10 命令 63 → 86 登记；C11 i18n/主题；§5.4 文案；锚点 22 → 29；§8 更新工作流/多模态/i18n 行。
 >
 > **v0.19（2026-11-05，M10 决策记录 v0.5）**：C10 87；父会话授权/深链带 parent；`subagent-result` 增 `data-injection-state`（pending/injected/folded/rejected/superseded）；`session_has_children` 文案；**不新增 testid（18）/锚点组（29）不变**。
+>
+> **v0.22（2026-11-26，ADR-043 v0.2）**：不新增锚点组/testid（仍 29/18）；仅扩展 `message-bubble`（`data-reasoning-state`/`data-reasoning-fidelity`）、`tool-call`（`data-output-state`/`data-output-ref`/`data-output-bytes`）、`run-status`（`data-idle-state`/`data-answer-complete`）。
 
 ### 7.5 使用约束
 
@@ -935,6 +955,7 @@ stateDiagram-v2
 | v0.19 | 2026-11-05 | M10 方案决策记录 v0.5：C10 87；父会话授权/深链带 parent；`subagent-result` `pending/injected/folded`；`session_has_children` 父删除文案；testid 18/29 组不变；依据设计 v1.32/P2 v0.10 |
 | v0.20 | 2026-11-14 | ADR-039 v1.0：S-00 校验中/进度、S-06 整套备份/旧 `single_file` 禁用/附件提示/维护页、S-08 检查中不显示/失败才降级、S-12 `incomplete_generation`；锚点 29/testid 18 不变；依据设计 v1.35/P2 v0.14 |
 | v0.21 | 2026-11-17 | ADR-040 v1.0：S-00 x/8+已跳过 N/旧 daemon 兼容；S-08 调度器失败/超时降级与“完整性周期检查失败”；`health.storage_check` v2 `contract_version`/`planned_shards`/`skipped_shards`/`full_coverage` 只读展示；旧客户端 M10-03 发布门；锚点 29/testid 18 不变；依据设计 v1.36/P2 v0.15 |
+| v0.22 | 2026-11-26 | ADR-043 v0.2 四角色签署：思考块折叠/fidelity（`message-bubble[data-reasoning-*]`）、工具输出 live/preview/完整 artifact（`tool-call[data-output-*]`）、`run_no_progress`/25min/answer-complete 文案（`run-status[data-idle-*]`）、无 2h 警告；锚点 29/testid 18 不变；依据设计 v1.38/P2 v0.17 |
 
 ---
 

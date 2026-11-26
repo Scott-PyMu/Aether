@@ -18,7 +18,8 @@
       "provider_id",
       "thinking_depth",
       "permission_mode",
-      "preset_id"
+      "preset_id",
+      "auto_title"
     ],
     "field_types": {
       "runtime_id": "Option<String>",
@@ -28,7 +29,8 @@
       "provider_id": "Option<String>",
       "thinking_depth": "Option<i64>",
       "permission_mode": "Option<String>",
-      "preset_id": "Option<String>"
+      "preset_id": "Option<String>",
+      "auto_title": "Option<bool>"
     }
   },
   "accepted_shape": {

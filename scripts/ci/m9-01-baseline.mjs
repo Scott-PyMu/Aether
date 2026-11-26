@@ -7,7 +7,7 @@
  *   请求 DTO 形状、**可证明的**拒绝用例（unknown_field / missing_field / invalid_type /
  *   invalid_json，以及分页/时间窗语义边界）；
  * - `contract/error_codes.json`：32 枚举 + 9 业务码现状（与 `packages/protocol/src/error_codes.json` 同源）；
- * - `contract/events.json`：EventEnvelope 9 字段 + 附录 B 事件类型（含 MVP 19 项标记）；
+ * - `contract/events.json`：EventEnvelope 9 字段 + 附录 B 事件类型（含 MVP 21 项标记）；
  * - `contract/settings.json`：设置键白名单 9 项；
  * - `contract/migrations.json`：迁移 0001–0009 清单；
  * - `contract/diagnostics.json`：`export_diagnostics` 响应字段与段清单；

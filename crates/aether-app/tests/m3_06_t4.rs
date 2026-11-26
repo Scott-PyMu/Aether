@@ -123,6 +123,9 @@ impl RunExecutor for T4StreamingExecutor {
             ExecutorOutcome::Completed {
                 assistant_text: Some(text),
                 usage: None,
+                reasoning: None,
+                reasoning_kind: None,
+                reasoning_ref: None,
             }
         })
     }

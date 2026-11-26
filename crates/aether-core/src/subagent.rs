@@ -35,10 +35,9 @@ pub const SUBAGENT_DEPTH_MAX: u32 = 2;
 pub const SUBAGENT_CONTEXT_REFS_MAX: usize = 32;
 /// `context_refs` 合计文本上限（32KiB）。
 pub const SUBAGENT_CONTEXT_TEXT_MAX_BYTES: usize = 32 * 1024;
-/// 单子 Agent 缺省超时（30min）。
-pub const SUBAGENT_TIMEOUT_DEFAULT_MS: i64 = 30 * 60 * 1000;
-/// 单子 Agent 超时上限（2h）。
-pub const SUBAGENT_TIMEOUT_MAX_MS: i64 = 2 * 60 * 60 * 1000;
+/// 单子 Agent 超时（ADR-043 D-043-11：0 = 不设绝对上限；子 run 使用与主会话相同的
+/// 30min 空闲规则，父 run 在子 run active 期间暂停计时）。
+pub const SUBAGENT_TIMEOUT_DEFAULT_MS: i64 = 0;
 
 /// `subagent_context` 交付模式（ADR-032 v1.2）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

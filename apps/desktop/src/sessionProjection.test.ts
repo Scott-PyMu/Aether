@@ -77,7 +77,14 @@ describe("projectSession（M3-02）", () => {
       runId: RUN,
     });
     expect(projection.activeRunId).toBeNull();
-    expect(projection.runs).toEqual([{ runId: RUN, status: "completed" }]);
+    expect(projection.runs).toEqual([
+      {
+        runId: RUN,
+        status: "completed",
+        answerComplete: true,
+        lastActivityTs: 1_700_000_000_005,
+      },
+    ]);
   });
 
   it("助手历史消息（messages 表）与实时事件合并为同一气泡（无重复）", () => {
@@ -129,6 +136,68 @@ describe("projectSession（M3-02）", () => {
     });
   });
 
+  it("思考 delta/durable reasoning 与工具输出 live/preview/artifact", () => {
+    const events = [
+      event(1, "run.started", { run_id: RUN }),
+      event(2, "message.reasoning_delta", {
+        message_id: "m-1",
+        text: "think ",
+        kind: "raw",
+      }),
+      event(3, "message.reasoning_delta", {
+        message_id: "m-1",
+        text: "more",
+        kind: "raw",
+      }),
+      event(4, "tool.call_started", {
+        tool_call_id: "t-1",
+        tool_name: "shell",
+        args: { command: "ls" },
+      }),
+      event(5, "tool.output_delta", {
+        tool_call_id: "t-1",
+        tool_name: "shell",
+        stream: "stdout",
+        text: "a.txt",
+      }),
+      event(6, "tool.call_completed", {
+        tool_call_id: "t-1",
+        tool_name: "shell",
+        duration_ms: 9,
+        output_ref: "artifact:01J000000000000000000000A1",
+        output_preview: "a.txt",
+        output_bytes: 5,
+      }),
+      event(7, "message.completed", {
+        message: {
+          id: "m-1",
+          session_id: SESSION,
+          run_id: RUN,
+          role: "assistant",
+          content: "done",
+          created_at: 1_700_000_000_010,
+        },
+        usage: null,
+        reasoning: "think more",
+        reasoning_kind: "raw",
+      }),
+      event(8, "run.completed", { run_id: RUN, usage: null }),
+    ];
+    const projection = projectSession(events, []);
+    expect(projection.bubbles.find((bubble) => bubble.role === "assistant")?.reasoning).toEqual({
+      text: "think more",
+      fidelity: "raw",
+      streaming: false,
+    });
+    expect(projection.toolCalls[0]).toMatchObject({
+      id: "t-1",
+      outputPreview: "a.txt",
+      outputRef: "artifact:01J000000000000000000000A1",
+      outputBytes: 5,
+      outputState: "available",
+    });
+  });
+
   it("run 失败/取消与工具调用状态收口", () => {
     const events = [
       event(1, "run.started", { run_id: RUN }),
@@ -149,13 +218,16 @@ describe("projectSession（M3-02）", () => {
       }),
     ];
     const projection = projectSession(events, []);
-    expect(projection.toolCalls).toEqual([
+    expect(projection.toolCalls).toMatchObject([
       {
         id: "t-1",
         name: "mock.read_file",
         status: "failed",
         errorCode: "io_error",
+        errorMessage: "读失败",
         durationMs: 7,
+        args: "{}",
+        startedAt: 1_700_000_000_002,
       },
     ]);
     expect(projection.runs[0]).toMatchObject({

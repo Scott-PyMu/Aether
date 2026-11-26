@@ -342,6 +342,7 @@ describe("ClaudeCodeAdapter：D6 方法（M2-02 DoD1/DoD2）", () => {
     expect(await harness.waitTerminal(normalRun)).toBe("run.completed");
     expect(harness.runTypes(normalRun).filter((type) => type.startsWith("tool."))).toEqual([
       "tool.call_started",
+      "tool.output_delta",
       "tool.call_completed",
     ]);
 
@@ -349,6 +350,7 @@ describe("ClaudeCodeAdapter：D6 方法（M2-02 DoD1/DoD2）", () => {
     expect(await harness.waitTerminal(failedRun)).toBe("run.completed");
     expect(harness.runTypes(failedRun).filter((type) => type.startsWith("tool."))).toEqual([
       "tool.call_started",
+      "tool.output_delta",
       "tool.call_failed",
     ]);
     const failed = harness

@@ -31,6 +31,23 @@ describe("CodexRunMapper", () => {
     expect(mapper.streamedText).toBe("abcdef");
   });
 
+  it("reasoning item（summary）→ reasoning_delta；durable reasoning 挂 message.completed", () => {
+    const mapper = new CodexRunMapper(context, () => 100);
+    const mapped = mapper.push({
+      type: "item.completed",
+      item: { id: "r1", type: "reasoning", summary: [{ text: "plan" }, { text: " step" }] },
+    });
+    expect(mapped[0]).toEqual({
+      type: "message.reasoning_delta",
+      payload: { message_id: "m-1", text: "plan step", kind: "summary" },
+    });
+    mapper.push({ type: "turn.completed", usage: null });
+    const completed = mapper.finish({ reason: "process-exit", exitCode: 0 });
+    const messageCompleted = completed.find((event) => event.type === "message.completed");
+    expect(messageCompleted?.payload.reasoning).toBe("plan step");
+    expect(messageCompleted?.payload.reasoning_kind).toBe("summary");
+  });
+
   it("工具条目 exit_code 非零 → tool.call_failed", () => {
     const mapper = new CodexRunMapper(context, () => 100);
     mapper.push({
@@ -41,8 +58,10 @@ describe("CodexRunMapper", () => {
       type: "item.completed",
       item: { id: "t", type: "command_execution", command: "false", exit_code: 1, aggregated_output: "err" },
     });
-    expect(mapped[0]?.type).toBe("tool.call_failed");
-    expect((mapped[0]?.payload.error as { code: string }).code).toBe("tool_execution_failed");
+    const failed = mapped.find((event) => event.type === "tool.call_failed");
+    expect(failed).toBeDefined();
+    expect((failed?.payload.error as { code: string }).code).toBe("tool_execution_failed");
+    expect(mapped.some((event) => event.type === "tool.output_delta")).toBe(true);
   });
 
   it("中断时在途工具收口为 timeout/abort + run.cancelled", () => {

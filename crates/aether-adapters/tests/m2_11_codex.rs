@@ -127,6 +127,9 @@ async fn streaming_deltas_concat_equals_completed_and_envelope_contract() {
     let RunOutcome::Completed {
         assistant_text,
         usage,
+        reasoning: _,
+        reasoning_kind: _,
+        reasoning_ref: _,
     } = outcome
     else {
         panic!("期望 run.completed，实际 {outcome:?}");
@@ -744,6 +747,9 @@ fn t5a_closure_arbitration_is_explicit_and_narrow() {
     let completed = RunOutcome::Completed {
         assistant_text: None,
         usage: None,
+        reasoning: None,
+        reasoning_kind: None,
+        reasoning_ref: None,
     };
     assert!(
         catch_unwind(AssertUnwindSafe(|| common::assert_t5a_inflight_closure(

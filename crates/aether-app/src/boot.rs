@@ -154,6 +154,9 @@ pub fn build_backend(
             as std::sync::Arc<dyn aether_adapters::connection::ProviderCatalogSource>);
         spec.subagent_source = Some(subagent_bridge.clone()
             as std::sync::Arc<dyn aether_adapters::connection::SubagentRequestSource>);
+        // ADR-043 v0.2：artifact staging（adapter 只写文件，core ingest 脱敏后提交）。
+        spec.artifacts_dir = Some(data_dir.join("artifacts"));
+        spec.artifact_staging_dir = Some(data_dir.join("artifacts").join("staging"));
     }
     let supervisor: Option<std::sync::Arc<aether_adapters::supervisor::Supervisor>> =
         match runtime_control::boot_supervisor_with_observer(
@@ -329,15 +332,41 @@ pub fn build_backend(
                     .as_ref()
                     .map(|service| permission_loop::PermissionServiceGate::new(service.clone()));
                 // M3-02：真实 run 执行器（适配器会话客户端 + M2-10 权限回环）。
+                let artifact_store =
+                    crate::artifact_store::ArtifactStore::new(&data_dir, reads.clone(), write.clone());
+                if let Err(error) = artifact_store.prepare() {
+                    tracing::warn!(error = %error, "artifact 目录初始化失败（工具输出将降级为 preview）");
+                }
+                // ADR-043 D-043-7：30 天 TTL（启动 + 每 6h 清理；不删除用户文件引用）。
+                let sweep = artifact_store.clone();
+                handle.spawn(async move {
+                    loop {
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
+                            .unwrap_or(0);
+                        match sweep.sweep_expired(now).await {
+                            Ok(removed) if removed > 0 => {
+                                tracing::info!(removed, "artifact TTL 清理完成");
+                            }
+                            Ok(_) => {}
+                            Err(error) => tracing::warn!(error = %error, "artifact TTL 清理失败"),
+                        }
+                        tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
+                    }
+                });
                 let executor = supervisor.as_ref().map(|supervisor| {
-                    std::sync::Arc::new(adapter_executor::AdapterRunExecutor::new(
-                        std::sync::Arc::clone(supervisor),
-                        pipeline.clone(),
-                        reads.clone(),
-                        write.clone(),
-                        handle.clone(),
-                        permission_gate,
-                    ))
+                    std::sync::Arc::new(
+                        adapter_executor::AdapterRunExecutor::new(
+                            std::sync::Arc::clone(supervisor),
+                            pipeline.clone(),
+                            reads.clone(),
+                            write.clone(),
+                            handle.clone(),
+                            permission_gate,
+                        )
+                        .with_artifact_store(artifact_store.clone()),
+                    )
                 });
                 let run_executor: std::sync::Arc<dyn aether_control::RunExecutor> = match &executor
                 {

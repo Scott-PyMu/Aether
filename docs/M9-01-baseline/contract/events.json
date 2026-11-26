@@ -95,6 +95,10 @@
       "wire": "message.reasoning_delta"
     },
     {
+      "variant": "ToolOutputDelta",
+      "wire": "tool.output_delta"
+    },
+    {
       "variant": "SubagentSpawned",
       "wire": "subagent.spawned"
     },
@@ -158,7 +162,9 @@
     "RuntimeStatusChanged",
     "Usage",
     "Log",
-    "Error"
+    "Error",
+    "MessageReasoningDelta",
+    "ToolOutputDelta"
   ],
   "rules": [
     "seq 会话内单调唯一（DB UNIQUE(session_id,seq) 兜底，ADR-003/ADR-004）",

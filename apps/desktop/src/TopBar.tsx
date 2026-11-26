@@ -26,6 +26,12 @@ export interface TopBarProps {
   session: SessionSummary | null;
   runId: string | null;
   runStatusText: string;
+  /** ADR-043 v0.2：`data-idle-state`（none/warn/timeout）。 */
+  idleState?: "none" | "warn" | "timeout";
+  /** `run.failed.error.code`（timeout 时 `data-code="run_no_progress"`）。 */
+  idleStateCode?: string;
+  /** answer complete 收尾短暂提示（无长态）。 */
+  answerComplete?: boolean;
   interruptible: boolean;
   onInterrupt: () => void;
   lastAck: { runId: string; duplicate: boolean } | null;
@@ -78,6 +84,9 @@ export function TopBar({
   session,
   runId,
   runStatusText,
+  idleState = "none",
+  idleStateCode,
+  answerComplete = false,
   interruptible,
   onInterrupt,
   lastAck,
@@ -138,7 +147,13 @@ export function TopBar({
                   </span>
                 </div>
                 <div className="session-status-bar" data-testid="status-bar">
-                  <span data-testid="run-status" data-run-id={runId ?? ""}>
+                  <span
+                    data-testid="run-status"
+                    data-run-id={runId ?? ""}
+                    data-idle-state={idleState}
+                    data-code={idleStateCode ?? ""}
+                    data-answer-complete={String(answerComplete)}
+                  >
                     {runStatusText}
                   </span>
                   <button

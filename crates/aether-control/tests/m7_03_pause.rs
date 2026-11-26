@@ -470,7 +470,7 @@ async fn watchdog_does_not_touch_paused_session() {
 
     manager.pause(&session.id).await.unwrap();
     // 推进超过断流超时阈值后巡检：不得产生新的 run 终态（active 已摘除）。
-    clock.advance(aether_control::RUN_STREAM_TIMEOUT_MS + 10_000);
+    clock.advance(aether_control::IDLE_CAP_MS + 10_000);
     let failed = manager.watchdog_once().await;
     assert!(failed.is_empty(), "paused 会话不适用断流看门狗：{failed:?}");
     assert_eq!(

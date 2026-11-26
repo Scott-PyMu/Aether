@@ -16,7 +16,7 @@
  *  7. 每条命令基线的可证明拒绝用例齐备（unknown_field / invalid_json，含必填字段者
  *     另有 missing_field / invalid_type），分页边界仅 messages_page/audit_query 出现。
  *  8. 新增冻结面：`contract/responses.json`（命令响应恒为自由 JSON、类型 id 唯一、字段可选性齐备）、
- *     `contract/event_payloads.json`（23 类事件 / MVP 19 / 字段可选性）、`contract/stats.json`
+ *     `contract/event_payloads.json`（32 类事件 / MVP 21 / 字段可选性）、`contract/stats.json`
  *     （DoD-3 关键值）、`contract/risks.json`（DoD-5 八项，含 owner/缓解/触发）、
  *     `contract/decisions.json`（DoD-6/DoD-7 两项裁定）。
  */
@@ -294,11 +294,16 @@ if (!eventPayloads) {
   fail("contract/event_payloads.json 缺失或不可解析");
 } else {
   const payloadTypes = Array.isArray(eventPayloads.types) ? eventPayloads.types : [];
-  if (payloadTypes.length !== 31) {
-    fail(`event_payloads.types 必须是 31（附录 B 全集；M10-01 启用 workflow.* 9 子类型），实际 ${payloadTypes.length}`);
+  if (payloadTypes.length !== 32) {
+    fail(`event_payloads.types 必须是 32（附录 B 全集；ADR-043 启用 reasoning_delta/新增 tool.output_delta），实际 ${payloadTypes.length}`);
   }
   const mvp = payloadTypes.filter((type) => type.mvp).length;
-  if (mvp !== 19) fail(`event_payloads MVP 标记必须是 19 项，实际 ${mvp}`);
+  if (mvp !== 21) fail(`event_payloads MVP 标记必须是 21 项，实际 ${mvp}`);
+  for (const required of ["message.reasoning_delta", "tool.output_delta"]) {
+    if (!payloadTypes.some((type) => type.type === required)) {
+      fail(`event_payloads 缺少 ADR-043 事件类型：${required}`);
+    }
+  }
   if ((eventPayloads.envelope_fields ?? []).length !== 9) {
     fail("event_payloads.envelope_fields 必须是 9 项");
   }

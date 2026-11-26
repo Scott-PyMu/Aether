@@ -61,10 +61,9 @@ pub use gate::{
     max_concurrent_for_free_ram, ConcurrencyGateCell, ConcurrencyGateSnapshot, FixedFreeRam,
     FreeRamSource, GateQueue, GateWaiter, PriorityBucket, QueueSnapshotEntry, SysinfoFreeRam,
     WaitReason, CONCURRENCY_GATE_MAX, CONCURRENCY_GATE_MIN, CONCURRENCY_GATE_RAM_PER_SLOT_GB,
-    DEFAULT_RUN_TIMEOUT_MS, GATE_RAM_SAMPLE_INTERVAL, MAX_ATTEMPTS_LIMIT, MAX_QUEUED_GLOBAL,
-    MAX_RUN_TIMEOUT_MS, MIN_RUN_TIMEOUT_MS, QUEUE_PRIORITY_MAX, QUEUE_PRIORITY_MIN,
-    RETRY_BACKOFF_JITTER_PERCENT, RETRY_BACKOFF_MS, STARVATION_GUARD_MS, STARVATION_GUARD_PENALTY,
-    TIMEOUT_SETTLE_GRACE_MS, WAIT_BOOST_MAX, WAIT_BOOST_STEP_MS,
+    GATE_RAM_SAMPLE_INTERVAL, MAX_ATTEMPTS_LIMIT, MAX_QUEUED_GLOBAL, QUEUE_PRIORITY_MAX,
+    QUEUE_PRIORITY_MIN, RETRY_BACKOFF_JITTER_PERCENT, RETRY_BACKOFF_MS, STARVATION_GUARD_MS,
+    STARVATION_GUARD_PENALTY, WAIT_BOOST_MAX, WAIT_BOOST_STEP_MS,
 };
 pub use journal::{
     JournalFuture, JournalMetrics, JournalReceipt, JournalWriter, PressureLevel, StoreJournal,
@@ -74,9 +73,11 @@ pub use lifecycle::{
     ExecutorOutcome, InterruptReport, LifecycleConfig, LifecycleError, PauseMarker, PauseNotifier,
     PauseReport, PauseStats, QueueEntry, QueueListReport, QueuePosition, ReconcileReport,
     ResumeReport, RetryAck, RunExecutor, RunRequest, RunScheduleOptions, SendAck,
-    SessionCreateOptions, SessionManager, MAX_WAITING_RUNS_PER_SESSION, QUEUE_LIST_MAX_LIMIT,
-    RUN_INTERRUPTED_CODE, RUN_STREAM_TIMEOUT_CODE, RUN_STREAM_TIMEOUT_MS, RUN_TASK_PANIC_CODE,
-    RUN_TIMEOUT_CODE, SESSION_CONFIG_TITLE_AUTO_KEY, SESSION_CONFIG_TITLE_SECTION, WATCHDOG_TICK,
+    SessionCreateOptions, SessionManager, IDLE_CAP_MS, MAX_WAITING_RUNS_PER_SESSION,
+    QUEUE_LIST_MAX_LIMIT, REASONING_INLINE_MAX_BYTES, RUN_INTERRUPTED_CODE, RUN_NO_PROGRESS_CODE,
+    RUN_STREAM_TIMEOUT_CODE,
+    RUN_TASK_PANIC_CODE, RUN_TIMEOUT_CODE, SESSION_CONFIG_TITLE_AUTO_KEY,
+    SESSION_CONFIG_TITLE_SECTION, WATCHDOG_TICK,
 };
 pub use memory::{
     compose_memory_injection, compose_system_prompt, evaluate_memory_tool,
@@ -108,8 +109,8 @@ pub use routing::{
 };
 pub use scheduler::{
     backoff_delay_ms, backoff_with_jitter_ms, is_auto_retryable, jitter_percent,
-    manual_retry_blocked, validate_max_attempts, validate_priority, validate_timeout_ms,
-    AUTO_RETRYABLE_CODES, MANUAL_RETRY_BLOCKED_CODES,
+    manual_retry_blocked, validate_max_attempts, validate_priority, AUTO_RETRYABLE_CODES,
+    MANUAL_RETRY_BLOCKED_CODES,
 };
 pub use sequencer::SessionSequencer;
 pub use source::{EventSource, SourceFuture, StoreEventSource};

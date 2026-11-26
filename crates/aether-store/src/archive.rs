@@ -52,7 +52,13 @@ pub const ARCHIVE_TEMP_INFIX: &str = ".archive-tmp-";
 /// 归档流式缓冲（1MiB 有界；M3-04 先例）。
 pub const ARCHIVE_BUFFER_BYTES: usize = 1024 * 1024;
 /// 可清理事件类型白名单（ADR-021 §2.1-1；其余事件类型永不清理）。
-pub const RETENTION_EVENT_TYPES: [&str; 3] = ["message.delta", "usage", "log"];
+pub const RETENTION_EVENT_TYPES: [&str; 5] = [
+    "message.delta",
+    "message.reasoning_delta",
+    "tool.output_delta",
+    "usage",
+    "log",
+];
 /// 单批清理上限（ADR-021 §2.1-5：批大小 ≤5000 行/事务）。
 pub const RETENTION_BATCH_MAX: usize = 5_000;
 
@@ -766,8 +772,9 @@ pub fn verify_archive_file(path: &Path) -> Result<ArchiveVerification, StoreErro
 /// `LIMIT` 由调用方以 [`RETENTION_BATCH_MAX`] 约束；`EXPLAIN QUERY PLAN` 断言见
 /// [`explain_retention_batch`]。
 pub const RETENTION_SELECT_SQL: &str = "SELECT rowid, id, session_id, run_id, runtime_id, seq, \
-     type, payload, ts, v FROM events WHERE type IN (?1, ?2, ?3) AND ts < ?4 \
-     ORDER BY type ASC, ts ASC LIMIT ?5";
+     type, payload, ts, v FROM events \
+     WHERE type IN (?1, ?2, ?3, ?4, ?5) AND ts < ?6 \
+     ORDER BY type ASC, ts ASC LIMIT ?7";
 
 /// 保留清理候选批：白名单类型 + `ts < cutoff`（`(type, ts)` 升序，≤`limit`）。
 ///
@@ -788,6 +795,8 @@ pub fn select_retention_batch(
             RETENTION_EVENT_TYPES[0],
             RETENTION_EVENT_TYPES[1],
             RETENTION_EVENT_TYPES[2],
+            RETENTION_EVENT_TYPES[3],
+            RETENTION_EVENT_TYPES[4],
             cutoff_ts,
             limit,
         ],
@@ -819,6 +828,8 @@ pub fn explain_retention_batch(
             RETENTION_EVENT_TYPES[0],
             RETENTION_EVENT_TYPES[1],
             RETENTION_EVENT_TYPES[2],
+            RETENTION_EVENT_TYPES[3],
+            RETENTION_EVENT_TYPES[4],
             cutoff_ts,
             limit,
         ],

@@ -730,6 +730,10 @@
         {
           "variant": "Custom",
           "wire": "custom"
+        },
+        {
+          "variant": "Opencode",
+          "wire": "opencode"
         }
       ]
     },

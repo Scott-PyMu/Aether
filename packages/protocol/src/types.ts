@@ -697,8 +697,6 @@ export type SessionSendRequest = {
 	attachments?: string[] | null,
 	/**  M10-07/ADR-037：调用方优先级（−100…100；缺省 0；只影响排队顺序）。 */
 	priority?: number | null,
-	/**  M10-07/ADR-037：run 超时（1s–24h；缺省 30min）。 */
-	timeout_ms?: number | null,
 	/**  M10-07/ADR-037：最大尝试次数（1–5；缺省 1 = 自动重试关闭）。 */
 	max_attempts?: number | null,
 };

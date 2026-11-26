@@ -77,6 +77,9 @@ async fn retry_requires_terminal_run_and_preserves_old_run() {
     executor.set_outcome(ExecutorOutcome::Completed {
         assistant_text: Some("重放完成".to_owned()),
         usage: None,
+        reasoning: None,
+        reasoning_kind: None,
+        reasoning_ref: None,
     });
     let retry = manager.retry_run(&second.run_id).await.unwrap();
     assert_eq!(retry.session_id, session.id);

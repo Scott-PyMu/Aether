@@ -241,6 +241,36 @@
           "optional_when": [
             "type_option"
           ]
+        },
+        {
+          "name": "reasoning",
+          "type": "Option<String>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "reasoning_kind",
+          "type": "Option<ReasoningFidelity>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "reasoning_ref",
+          "type": "Option<String>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
         }
       ]
     },
@@ -293,6 +323,36 @@
           "type": "u64",
           "optional": false,
           "optional_when": []
+        },
+        {
+          "name": "output_ref",
+          "type": "Option<String>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "output_preview",
+          "type": "Option<String>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "output_bytes",
+          "type": "Option<u64>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
         }
       ]
     },
@@ -325,6 +385,36 @@
           "type": "ErrorInfo",
           "optional": false,
           "optional_when": []
+        },
+        {
+          "name": "output_ref",
+          "type": "Option<String>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "output_preview",
+          "type": "Option<String>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "output_bytes",
+          "type": "Option<u64>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
         }
       ]
     },
@@ -487,7 +577,7 @@
     {
       "type": "message.reasoning_delta",
       "variant": "MessageReasoningDelta",
-      "mvp": false,
+      "mvp": true,
       "payload": "MessageReasoningDeltaPayload",
       "fields": [
         {
@@ -501,6 +591,62 @@
           "type": "String",
           "optional": false,
           "optional_when": []
+        },
+        {
+          "name": "kind",
+          "type": "Option<ReasoningDeltaKind>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "tool.output_delta",
+      "variant": "ToolOutputDelta",
+      "mvp": true,
+      "payload": "ToolOutputDeltaPayload",
+      "fields": [
+        {
+          "name": "tool_call_id",
+          "type": "ToolCallId",
+          "optional": false,
+          "optional_when": []
+        },
+        {
+          "name": "tool_name",
+          "type": "String",
+          "optional": false,
+          "optional_when": []
+        },
+        {
+          "name": "stream",
+          "type": "Option<ToolOutputStream>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "text",
+          "type": "String",
+          "optional": false,
+          "optional_when": []
+        },
+        {
+          "name": "offset",
+          "type": "Option<u64>",
+          "optional": true,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if",
+            "serde_default"
+          ]
         }
       ]
     },
@@ -986,7 +1132,7 @@
     }
   ],
   "counts": {
-    "types": 31,
-    "mvp": 19
+    "types": 32,
+    "mvp": 21
   }
 }

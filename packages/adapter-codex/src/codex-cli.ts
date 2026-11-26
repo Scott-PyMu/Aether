@@ -348,11 +348,14 @@ export class CodexCliRun {
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => this.onStderrChunk(chunk));
 
-    this.timeoutTimer = setTimeout(() => {
-      this.timedOut = true;
-      void this.killTree();
-    }, Math.max(1, spec.timeoutMs));
-    if (typeof this.timeoutTimer.unref === "function") this.timeoutTimer.unref();
+    // ADR-043：`timeoutMs=0` = 不设适配器侧 run 超时。
+    if (spec.timeoutMs > 0) {
+      this.timeoutTimer = setTimeout(() => {
+        this.timedOut = true;
+        void this.killTree();
+      }, spec.timeoutMs);
+      if (typeof this.timeoutTimer.unref === "function") this.timeoutTimer.unref();
+    }
 
     child.stdin.write(`${spec.prompt}\n`);
     child.stdin.end();
@@ -376,9 +379,11 @@ export class CodexCliRun {
   async waitExit(timeoutMs: number): Promise<boolean> {
     if (this.exited) return true;
     return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), Math.max(1, timeoutMs));
+      // ADR-043：<=0 = 无限等待（活性由核心 30min 空闲规则判定）。
+      const timer =
+        timeoutMs > 0 ? setTimeout(() => resolve(false), timeoutMs) : null;
       this.exitWaiters.push(() => {
-        clearTimeout(timer);
+        if (timer !== null) clearTimeout(timer);
         resolve(true);
       });
     });

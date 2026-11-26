@@ -7,8 +7,11 @@
 //! - **幂等**（ADR-005）：`client_msg_id` 去重由存储层 `BeginRunIdempotent` 单事务支撑，
 //!   **核心重启后重放同值仍不重复**；
 //! - **ack 快路径**：消息与 run 行提交后立即返回，不等模型执行（执行器结果异步落库）；
-//! - **断流超时**（D8）：run 在 [`LifecycleConfig::run_stream_timeout_ms`]（默认 120s）内
-//!   无任何事件 → `run.failed`（`run_stream_timeout`，recoverable）且会话回 idle 可重试；
+//! - **run 活性**（ADR-043 D-043-1/2）：单一 run 级 30min 空闲上限；仅当
+//!   `open_tool_calls` 为空且无真实活动时计时。任何工具 open、`waiting_permission`、
+//!   子 run active 均暂停计时；无 per-tool/2h/绝对墙钟。到点先 `session.interrupt`
+//!   （fire-and-forget）再立即 `run.failed` + `run_no_progress`；会话保持 busy 直到
+//!   适配器终态（`draining`），迟到终态只清 busy、不改 run 状态。
 //!   时钟经 [`Clock`] 注入，测试用 [`crate::clock::ManualClock`]。
 //!
 //! 取消树与看门狗（M2-05；设计 D8）：
@@ -31,7 +34,7 @@
 //! 管理器内部对「状态机 + 行 + 事件」的每一次状态变更在状态互斥下整体串行，
 //! 避免内存状态与持久化行在并发下相互错位。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -60,22 +63,23 @@ use crate::error::PipelineError;
 use crate::gate::{
     max_concurrent_for_free_ram, ConcurrencyGateCell, ConcurrencyGateSnapshot, FreeRamSource,
     GateQueue, GateWaiter, PriorityBucket, WaitReason, CONCURRENCY_GATE_MAX,
-    DEFAULT_RUN_TIMEOUT_MS, GATE_RAM_SAMPLE_INTERVAL, MAX_QUEUED_GLOBAL, STARVATION_GUARD_MS,
-    STARVATION_GUARD_PENALTY, TIMEOUT_SETTLE_GRACE_MS,
+    GATE_RAM_SAMPLE_INTERVAL, MAX_QUEUED_GLOBAL, STARVATION_GUARD_MS, STARVATION_GUARD_PENALTY,
 };
 use crate::pipeline::{EventPipeline, RunInterrupt, SubmitOutcome};
 use crate::routing::{route_priority, RouteDecision};
 use crate::scheduler::{
     backoff_with_jitter_ms, is_auto_retryable, manual_retry_blocked, validate_max_attempts,
-    validate_priority, validate_timeout_ms,
+    validate_priority,
 };
 use crate::ulid;
 
-/// 断流超时（D8/M2-01 DoD5：120s 无事件 → run failed 且可重试）。
-pub const RUN_STREAM_TIMEOUT_MS: i64 = 120_000;
-/// 断流超时错误码（`run.failed.error.code`）。
+/// 单一 run 级空闲上限（ADR-043 D-043-1：30min；仅无 open tool 且无活动时计时）。
+pub const IDLE_CAP_MS: i64 = 30 * 60 * 1000;
+/// 无进展收口错误码（`run.failed.error.code`；recoverable，`runs.status=failed`）。
+pub const RUN_NO_PROGRESS_CODE: &str = "run_no_progress";
+/// 历史断流超时错误码（legacy 字符串：保留供历史事件/重试分类读取，不再发射）。
 pub const RUN_STREAM_TIMEOUT_CODE: &str = "run_stream_timeout";
-/// run 超时错误码（M10-07/ADR-037：`runs.status='timeout'` + `run.failed`）。
+/// 历史 run 墙钟超时错误码（legacy 字符串：ADR-043 后不再发射）。
 pub const RUN_TIMEOUT_CODE: &str = "run_timeout";
 /// 核心重启中断错误码（M3-06 重启状态重建）：未收口 run 在启动收口时写入
 /// `run.failed.error.code`（可重试；`run_retry` 准入口径为终态）。
@@ -90,8 +94,8 @@ pub const MAX_WAITING_RUNS_PER_SESSION: usize = 1;
 /// 生命周期配置（默认值即 D8 口径；故障注入/测试可参数化）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LifecycleConfig {
-    /// 断流超时（默认 120s）。
-    pub run_stream_timeout_ms: i64,
+    /// 单一 run 级空闲上限（默认 30min；ADR-043）。
+    pub idle_cap_ms: i64,
     /// 看门狗巡检周期（默认 1s）。
     pub watchdog_tick: Duration,
     /// 等待队列上限（默认 1）。
@@ -105,7 +109,7 @@ pub struct LifecycleConfig {
 impl Default for LifecycleConfig {
     fn default() -> Self {
         Self {
-            run_stream_timeout_ms: RUN_STREAM_TIMEOUT_MS,
+            idle_cap_ms: IDLE_CAP_MS,
             watchdog_tick: WATCHDOG_TICK,
             max_waiting_runs: MAX_WAITING_RUNS_PER_SESSION,
             task_force_cleanup_ms: crate::cancel::TASK_FORCE_CLEANUP_MS,
@@ -215,6 +219,12 @@ pub enum ExecutorOutcome {
         /// 助手终稿（`Some` 时写 `messages` 行并广播 `message.completed`）。
         assistant_text: Option<String>,
         usage: Option<TokenUsage>,
+        /// ADR-043 v0.2：durable 思考块（`message.completed.reasoning`）。
+        reasoning: Option<String>,
+        /// ADR-043 v0.2：思考保真度。
+        reasoning_kind: Option<aether_core::ReasoningFidelity>,
+        /// ADR-043 v0.2：>1MiB 思考块 artifact 引用。
+        reasoning_ref: Option<String>,
     },
     Failed {
         error: ErrorInfo,
@@ -248,8 +258,6 @@ pub struct QueuePosition {
 pub struct RunScheduleOptions {
     /// 调用方优先级（−100…100；缺省 0）。
     pub priority: i32,
-    /// run 超时（1s–24h；缺省 30min）。
-    pub timeout_ms: i64,
     /// 最大尝试次数（1–5；缺省 1 = 自动重试关闭）。
     pub max_attempts: u32,
 }
@@ -258,7 +266,6 @@ impl Default for RunScheduleOptions {
     fn default() -> Self {
         Self {
             priority: 0,
-            timeout_ms: DEFAULT_RUN_TIMEOUT_MS,
             max_attempts: 1,
         }
     }
@@ -269,10 +276,6 @@ impl RunScheduleOptions {
     pub fn validate(self) -> Result<Self, LifecycleError> {
         validate_priority(self.priority).map_err(|reason| LifecycleError::InvalidOption {
             field: "priority",
-            reason,
-        })?;
-        validate_timeout_ms(self.timeout_ms).map_err(|reason| LifecycleError::InvalidOption {
-            field: "timeout_ms",
             reason,
         })?;
         validate_max_attempts(self.max_attempts).map_err(|reason| {
@@ -662,25 +665,22 @@ struct ActiveRun {
     attachments: Vec<aether_core::OutboundAttachment>,
     /// M10-02/ADR-032：子 Agent 结果回注上下文（内存态；重放不带）。
     subagent_context: Option<aether_core::SubagentContext>,
+    /// 最近一次真实活动（文本/推理/工具起止/权限请求等；ADR-043 D-043-1）。
     last_activity_ms: i64,
+    /// 已 `tool.call_started`、尚未收口的工具调用 id（按 id 幂等；ADR-043）。
+    open_tool_calls: HashSet<String>,
     cancel: RunCancelToken,
     /// `true` = 已派发执行（占全局闸门槽位）；`false` = 闸门排队（占「当前 run 位」，
     /// 在全局队列中等待；ADR-022 附录 A-6）。
     dispatched: bool,
     /// M10-07/ADR-037：调用方优先级。
     priority: i32,
-    /// M10-07/ADR-037：run 超时（1s–24h）。
-    timeout_ms: i64,
     /// M10-07/ADR-037：最大尝试次数（1–5；1 = 自动重试关闭）。
     max_attempts: u32,
     /// M10-07/ADR-037：自动重试链计数（旧 attempt 行保留）。
     retry_count: u32,
     /// M10-07/ADR-037：等待时长起点。
     queued_at: i64,
-    /// 派发时刻（超时计时起点；未派发 = `None`）。
-    dispatched_at_ms: Option<i64>,
-    /// 超时已请求收口（先 interrupt，5s 未收口 → 标 timeout）。
-    timeout_requested_at_ms: Option<i64>,
 }
 
 struct QueuedRun {
@@ -695,7 +695,6 @@ struct QueuedRun {
     subagent_context: Option<aether_core::SubagentContext>,
     /// M10-07/ADR-037：调度元数据（提升到 active 时继承）。
     priority: i32,
-    timeout_ms: i64,
     max_attempts: u32,
     retry_count: u32,
     queued_at: i64,
@@ -707,7 +706,6 @@ struct PendingRetry {
     session_id: SessionId,
     input_message_id: MessageId,
     priority: i32,
-    timeout_ms: i64,
     max_attempts: u32,
     retry_count: u32,
     attempt: u32,
@@ -724,6 +722,10 @@ struct SessionState {
     cancel: RunCancelToken,
     /// 暂停标记（M7-03/ADR-017：被中断 run；内存态、不落库、不跨重启）。
     pause_marker: Option<PauseMarker>,
+    /// ADR-043 D-043-2：无进展收口后等待适配器终态（session 保持 busy，禁止新 send/retry）。
+    draining: bool,
+    /// ADR-043 D-043-11：活动子 Agent 数（父 run 在子 run active 期间暂停空闲计时）。
+    subagent_active: u32,
 }
 
 /// 全局闸门状态（M7-02/ADR-022）：上限 + FIFO 队列；`running` 计数由会话 in-memory
@@ -1123,6 +1125,8 @@ impl SessionManager {
                 waiting: None,
                 cancel,
                 pause_marker: None,
+                draining: false,
+                subagent_active: 0,
             },
         );
         drop(state);
@@ -1271,6 +1275,12 @@ impl SessionManager {
                     session_id: run.session_id.clone(),
                 });
             }
+            // ADR-043 D-043-2：无进展收口后 adapter 尚未确认停止 → 拒绝重试（busy）。
+            if session.draining {
+                return Err(LifecycleError::SessionBusy {
+                    session_id: run.session_id.clone(),
+                });
+            }
             if session.active.is_some() && session.waiting.is_some() {
                 return Err(LifecycleError::SessionBusy {
                     session_id: run.session_id.clone(),
@@ -1352,16 +1362,14 @@ impl SessionManager {
                     attachments: replay_attachments.clone(),
                     subagent_context: None,
                     last_activity_ms: now,
+                    open_tool_calls: HashSet::new(),
                     cancel,
                     // M7-02/ADR-022：闸门前置于 run 启动（`run_retry` 同 `session_send`）。
                     dispatched: has_slot,
                     priority,
-                    timeout_ms: DEFAULT_RUN_TIMEOUT_MS,
                     max_attempts,
                     retry_count,
                     queued_at: now,
-                    dispatched_at_ms: has_slot.then_some(now),
-                    timeout_requested_at_ms: None,
                 });
                 if has_slot {
                     (false, true)
@@ -1394,7 +1402,6 @@ impl SessionManager {
                     attachments: replay_attachments,
                     subagent_context: None,
                     priority,
-                    timeout_ms: DEFAULT_RUN_TIMEOUT_MS,
                     max_attempts,
                     retry_count,
                     queued_at: now,
@@ -1723,15 +1730,13 @@ impl SessionManager {
                 attachments: replay_attachments,
                 subagent_context: None,
                 last_activity_ms: now,
+                open_tool_calls: HashSet::new(),
                 cancel,
                 dispatched: has_slot,
                 priority,
-                timeout_ms: DEFAULT_RUN_TIMEOUT_MS,
                 max_attempts,
                 retry_count,
                 queued_at: now,
-                dispatched_at_ms: has_slot.then_some(now),
-                timeout_requested_at_ms: None,
             });
             if !has_slot {
                 state.gate.queue.enqueue(GateWaiter::new(
@@ -2061,6 +2066,12 @@ impl SessionManager {
                     session_id: session_id.clone(),
                 });
             }
+            // ADR-043 D-043-2：等待适配器终态期间拒绝新 send（busy 门禁）。
+            if session.draining {
+                return Err(LifecycleError::SessionBusy {
+                    session_id: session_id.clone(),
+                });
+            }
             if session.active.is_some() && session.waiting.is_some() {
                 return Err(LifecycleError::SessionBusy {
                     session_id: session_id.clone(),
@@ -2198,15 +2209,13 @@ impl SessionManager {
                     attachments: attachments.clone(),
                     subagent_context: subagent_context.clone(),
                     last_activity_ms: now,
+                    open_tool_calls: HashSet::new(),
                     cancel,
                     dispatched: has_slot,
                     priority: schedule.priority,
-                    timeout_ms: schedule.timeout_ms,
                     max_attempts: schedule.max_attempts,
                     retry_count: 0,
                     queued_at: now,
-                    dispatched_at_ms: has_slot.then_some(now),
-                    timeout_requested_at_ms: None,
                 });
                 if has_slot {
                     (false, None)
@@ -2244,7 +2253,6 @@ impl SessionManager {
                     attachments,
                     subagent_context,
                     priority: schedule.priority,
-                    timeout_ms: schedule.timeout_ms,
                     max_attempts: schedule.max_attempts,
                     retry_count: 0,
                     queued_at: now,
@@ -2395,6 +2403,18 @@ impl SessionManager {
                     .await?;
                     cancelled_waiting_run = Some(waiting.run_id);
                 }
+                // ADR-043：draining 期间用户主动中断 = 撤销 busy（run 终态已不可变）。
+                let draining = state
+                    .sessions
+                    .get(session_id)
+                    .map(|session| session.draining)
+                    .unwrap_or(false);
+                if draining {
+                    if let Some(session) = state.sessions.get_mut(session_id) {
+                        session.draining = false;
+                    }
+                    settle_idle_locked(&self.inner, &mut state, session_id, &runtime_id).await?;
+                }
             }
         }
         publish_gate_snapshot(&self.inner, &state);
@@ -2528,7 +2548,7 @@ impl SessionManager {
         {
             let state = lock_state(&self.inner).await;
             if let Some(session) = state.sessions.get(session_id) {
-                if session.active.is_some() || session.waiting.is_some() {
+                if session.active.is_some() || session.waiting.is_some() || session.draining {
                     return Err(LifecycleError::SessionBusy {
                         session_id: session_id.clone(),
                     });
@@ -2799,12 +2819,13 @@ impl SessionManager {
         Ok(descendants)
     }
 
-    /// 看门狗单次巡检：返回本轮判定断流的 run（已落 `run.failed` + 会话回 idle）。
+    /// 看门狗单次巡检：返回本轮判定无进展的 run（已落 `run.failed` + `run_no_progress`；
+    /// 会话保持 busy 直到适配器终态）。
     ///
     /// 背景任务按 [`LifecycleConfig::watchdog_tick`] 周期调用；测试可直接驱动以省略等待。
     pub async fn watchdog_once(&self) -> Vec<RunId> {
-        let timeout = self.inner.config.run_stream_timeout_ms;
-        watchdog_once_inner(&self.inner, timeout).await
+        let idle_cap_ms = self.inner.config.idle_cap_ms;
+        watchdog_once_inner(&self.inner, idle_cap_ms).await
     }
 
     /// 自动重试待执行项数（诊断/测试）。
@@ -3036,7 +3057,33 @@ impl SessionManager {
         Ok(true)
     }
 
-    /// 记录 run 活动（事件监听器在任意落盘事件到达时调用；重置断流计时）。
+    /// 诊断快照：父会话活动子 Agent 数（ADR-043 D-043-11；活动判定测试/证据）。
+    pub async fn subagent_active_count(&self, session_id: &SessionId) -> u32 {
+        let state = lock_state(&self.inner).await;
+        state
+            .sessions
+            .get(session_id)
+            .map(|session| session.subagent_active)
+            .unwrap_or(0)
+    }
+
+    /// 诊断快照：`(last_activity_ms, open_tool_calls)`（活动判定测试/证据）。
+    pub async fn run_activity_snapshot(&self, run_id: &RunId) -> Option<(i64, Vec<String>)> {
+        let state = lock_state(&self.inner).await;
+        for session in state.sessions.values() {
+            if let Some(active) = session.active.as_ref() {
+                if &active.run_id == run_id {
+                    let mut tools: Vec<String> =
+                        active.open_tool_calls.iter().cloned().collect();
+                    tools.sort();
+                    return Some((active.last_activity_ms, tools));
+                }
+            }
+        }
+        None
+    }
+
+    /// 记录 run 活动（事件监听器在真实活动事件到达时调用；重置空闲计时）。
     pub async fn touch_run(&self, run_id: &RunId) {
         let now = self.inner.clock.now_ms();
         let mut state = lock_state(&self.inner).await;
@@ -3060,8 +3107,8 @@ impl SessionManager {
             loop {
                 let tick = watchdog_inner.config.watchdog_tick;
                 tokio::time::sleep(tick).await;
-                let timeout = watchdog_inner.config.run_stream_timeout_ms;
-                let _ = watchdog_once_inner(&watchdog_inner, timeout).await;
+                let idle_cap_ms = watchdog_inner.config.idle_cap_ms;
+                let _ = watchdog_once_inner(&watchdog_inner, idle_cap_ms).await;
                 // M10-07/ADR-037：饥饿保护审计 + 到期自动重试（每 tick 一次）。
                 let _ = sweep_starvation_guard(&watchdog_inner).await;
                 let _ = process_pending_retries(&watchdog_inner).await;
@@ -3080,15 +3127,80 @@ impl SessionManager {
             loop {
                 match events.recv().await {
                     Ok(envelope) => {
+                        let now = events_inner.clock.now_ms();
+                        let mut state = lock_state(&events_inner).await;
+                        // ADR-043 D-043-11：子 Agent 活动计数（父 run 在子 run active 期间暂停）。
+                        match &envelope.payload {
+                            EventPayload::SubagentSpawned(payload) => {
+                                if let Some(session) =
+                                    state.sessions.get_mut(&payload.parent_session_id)
+                                {
+                                    session.subagent_active =
+                                        session.subagent_active.saturating_add(1);
+                                    if let Some(active) = session.active.as_mut() {
+                                        active.last_activity_ms = now;
+                                    }
+                                }
+                            }
+                            EventPayload::SubagentCompleted(payload) => {
+                                if let Some(session) =
+                                    state.sessions.get_mut(&payload.parent_session_id)
+                                {
+                                    session.subagent_active =
+                                        session.subagent_active.saturating_sub(1);
+                                    if let Some(active) = session.active.as_mut() {
+                                        active.last_activity_ms = now;
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                        // 真实活动白名单（禁止盲心跳；ADR-043 D-043-1）。
+                        let activity = matches!(
+                            envelope.payload,
+                            EventPayload::MessageDelta(_)
+                                | EventPayload::MessageReasoningDelta(_)
+                                | EventPayload::ToolOutputDelta(_)
+                                | EventPayload::ToolCallStarted(_)
+                                | EventPayload::ToolCallCompleted(_)
+                                | EventPayload::ToolCallFailed(_)
+                                | EventPayload::PermissionRequested(_)
+                                | EventPayload::PermissionResolved(_)
+                        );
                         if let Some(run_id) = envelope.run_id.clone() {
-                            let now = events_inner.clock.now_ms();
-                            let mut state = lock_state(&events_inner).await;
                             for session in state.sessions.values_mut() {
                                 if let Some(active) = session.active.as_mut() {
                                     if active.run_id == run_id {
-                                        active.last_activity_ms = now;
+                                        match &envelope.payload {
+                                            EventPayload::ToolCallStarted(payload) => {
+                                                active
+                                                    .open_tool_calls
+                                                    .insert(payload.tool_call_id.as_str().to_owned());
+                                            }
+                                            EventPayload::ToolCallCompleted(payload) => {
+                                                active
+                                                    .open_tool_calls
+                                                    .remove(payload.tool_call_id.as_str());
+                                            }
+                                            EventPayload::ToolCallFailed(payload) => {
+                                                active
+                                                    .open_tool_calls
+                                                    .remove(payload.tool_call_id.as_str());
+                                            }
+                                            _ => {}
+                                        }
+                                        if activity {
+                                            active.last_activity_ms = now;
+                                        }
                                         break;
                                     }
+                                }
+                            }
+                        } else if activity {
+                            // 权限事件 run_id=null（ADR-043 事实 8）→ 按 session 刷新。
+                            if let Some(session) = state.sessions.get_mut(&envelope.session_id) {
+                                if let Some(active) = session.active.as_mut() {
+                                    active.last_activity_ms = now;
                                 }
                             }
                         }
@@ -3565,7 +3677,6 @@ async fn take_run_start(
         subagent_context: active.subagent_context.clone(),
         cancel: active.cancel.clone(),
         priority: active.priority,
-        timeout_ms: active.timeout_ms,
         max_attempts: active.max_attempts,
         retry_count: active.retry_count,
         queued_at: active.queued_at,
@@ -3584,7 +3695,6 @@ struct RunStart {
     subagent_context: Option<aether_core::SubagentContext>,
     cancel: RunCancelToken,
     priority: i32,
-    timeout_ms: i64,
     max_attempts: u32,
     retry_count: u32,
     queued_at: i64,
@@ -3642,7 +3752,24 @@ async fn dispatch_and_finalize(
         ExecutorOutcome::Completed {
             assistant_text,
             usage,
-        } => finalize_completed(inner, session_id, &start.run_id, assistant_text, usage).await,
+            reasoning,
+            reasoning_kind,
+            reasoning_ref,
+        } => {
+            finalize_completed(
+                inner,
+                session_id,
+                &start.run_id,
+                assistant_text,
+                usage,
+                CompletedReasoning {
+                    text: reasoning,
+                    kind: reasoning_kind,
+                    reference: reasoning_ref,
+                },
+            )
+            .await
+        }
         ExecutorOutcome::Failed { error } => {
             finalize_failed(inner, session_id, &start.run_id, error).await
         }
@@ -3673,10 +3800,8 @@ struct DetachedRun {
     input_message_id: MessageId,
     runtime_id: RuntimeId,
     priority: i32,
-    timeout_ms: i64,
     max_attempts: u32,
     retry_count: u32,
-    timeout_requested_at_ms: Option<i64>,
 }
 
 /// 终态公共流程：摘除活跃位 → 等待槽提升 → 闸门调度（FIFO 推进/降级挂起）→
@@ -3689,6 +3814,17 @@ async fn detach_and_prepare(
     inner: &Arc<ManagerInner>,
     session_id: &SessionId,
     run_id: &RunId,
+) -> Result<Option<(DetachedRun, TerminalSchedule)>, LifecycleError> {
+    detach_and_prepare_with(inner, session_id, run_id, false).await
+}
+
+/// `hold_waiting=true`：无进展收口时保留等待槽（session 保持 busy 直到适配器终态），
+/// 不提升下一个 run；由 [`advance_after_drain`] 在终态到达后推进。
+async fn detach_and_prepare_with(
+    inner: &Arc<ManagerInner>,
+    session_id: &SessionId,
+    run_id: &RunId,
+    hold_waiting: bool,
 ) -> Result<Option<(DetachedRun, TerminalSchedule)>, LifecycleError> {
     let mut state = lock_state(inner).await;
     let (detached, promoted) =
@@ -3706,35 +3842,40 @@ async fn detach_and_prepare(
                         .ok_or_else(|| LifecycleError::Internal {
                             reason: "active 位竞态".to_owned(),
                         })?;
+                    if hold_waiting {
+                        // ADR-043 D-043-2：无进展收口后 session 保持 busy 直到适配器终态。
+                        session.draining = true;
+                    }
                     let detached = DetachedRun {
                         run_id: active.run_id.clone(),
                         session_id: session_id.clone(),
                         input_message_id: active.input_message_id.clone(),
                         runtime_id: active.runtime_id.clone(),
                         priority: active.priority,
-                        timeout_ms: active.timeout_ms,
                         max_attempts: active.max_attempts,
                         retry_count: active.retry_count,
-                        timeout_requested_at_ms: active.timeout_requested_at_ms,
                     };
-                    let promoted = session.waiting.take().map(|queued| RunStart {
-                        run_id: queued.run_id,
-                        input_message_id: queued.input_message_id,
-                        runtime_id: queued.runtime_id,
-                        text: queued.text,
-                        thinking_depth: queued.thinking_depth,
-                        thinking_override: queued.thinking_override,
-                        references: queued.references,
-                        attachments: queued.attachments,
-                        subagent_context: queued.subagent_context,
-                        // M2-05：提升的 run 亦为会话取消树子节点。
-                        cancel: RunCancelToken::child_of(&session.cancel),
-                        priority: queued.priority,
-                        timeout_ms: queued.timeout_ms,
-                        max_attempts: queued.max_attempts,
-                        retry_count: queued.retry_count,
-                        queued_at: queued.queued_at,
-                    });
+                    let promoted = if hold_waiting {
+                        None
+                    } else {
+                        session.waiting.take().map(|queued| RunStart {
+                            run_id: queued.run_id,
+                            input_message_id: queued.input_message_id,
+                            runtime_id: queued.runtime_id,
+                            text: queued.text,
+                            thinking_depth: queued.thinking_depth,
+                            thinking_override: queued.thinking_override,
+                            references: queued.references,
+                            attachments: queued.attachments,
+                            subagent_context: queued.subagent_context,
+                            // M2-05：提升的 run 亦为会话取消树子节点。
+                            cancel: RunCancelToken::child_of(&session.cancel),
+                            priority: queued.priority,
+                            max_attempts: queued.max_attempts,
+                            retry_count: queued.retry_count,
+                            queued_at: queued.queued_at,
+                        })
+                    };
                     if let Some(start) = &promoted {
                         session.active = Some(ActiveRun {
                             run_id: start.run_id.clone(),
@@ -3747,15 +3888,13 @@ async fn detach_and_prepare(
                             attachments: start.attachments.clone(),
                             subagent_context: start.subagent_context.clone(),
                             last_activity_ms: inner.clock.now_ms(),
+                            open_tool_calls: HashSet::new(),
                             cancel: start.cancel.clone(),
                             dispatched: false,
                             priority: start.priority,
-                            timeout_ms: start.timeout_ms,
                             max_attempts: start.max_attempts,
                             retry_count: start.retry_count,
                             queued_at: start.queued_at,
-                            dispatched_at_ms: None,
-                            timeout_requested_at_ms: None,
                         });
                     }
                     (detached, promoted)
@@ -3787,7 +3926,6 @@ async fn detach_and_prepare(
                 {
                     if active.run_id == start.run_id {
                         active.dispatched = true;
-                        active.dispatched_at_ms = Some(now);
                     }
                 }
                 (Some(start), None)
@@ -3902,7 +4040,6 @@ fn schedule_auto_retry(inner: &Arc<ManagerInner>, detached: &DetachedRun, code: 
         session_id: detached.session_id.clone(),
         input_message_id: detached.input_message_id.clone(),
         priority: detached.priority,
-        timeout_ms: detached.timeout_ms,
         max_attempts: detached.max_attempts,
         retry_count: detached.retry_count,
         attempt,
@@ -4072,6 +4209,10 @@ async fn create_auto_retry_run(
         if session.fsm.is_terminal() || session.fsm.status() == SessionStatus::Paused {
             return Ok(false);
         }
+        // ADR-043：等待适配器终态期间不创建自动重试。
+        if session.draining {
+            return Ok(false);
+        }
         if session.active.is_some() && session.waiting.is_some() {
             return Ok(false);
         }
@@ -4092,19 +4233,16 @@ async fn create_auto_retry_run(
                 attachments: attachments.clone(),
                 subagent_context: None,
                 last_activity_ms: now,
+                open_tool_calls: HashSet::new(),
                 cancel,
                 dispatched: has_slot,
                 priority: pending.priority,
-                timeout_ms: pending.timeout_ms,
                 max_attempts: pending.max_attempts,
                 retry_count,
                 queued_at: now,
-                dispatched_at_ms: None,
-                timeout_requested_at_ms: None,
             });
             if let Some(active) = session.active.as_mut() {
                 if active.dispatched {
-                    active.dispatched_at_ms = Some(now);
                     (false, true)
                 } else {
                     state.gate.queue.enqueue(GateWaiter::new(
@@ -4132,7 +4270,6 @@ async fn create_auto_retry_run(
                 attachments,
                 subagent_context: None,
                 priority: pending.priority,
-                timeout_ms: pending.timeout_ms,
                 max_attempts: pending.max_attempts,
                 retry_count,
                 queued_at: now,
@@ -4215,15 +4352,46 @@ async fn sweep_starvation_guard(inner: &Arc<ManagerInner>) -> usize {
     candidates.len()
 }
 
+/// durable 思考块 inline 上限（ADR-043 D-043-5：1MiB；超出必须走 `reasoning_ref`）。
+pub const REASONING_INLINE_MAX_BYTES: usize = 1024 * 1024;
+
+/// 规范化 durable 思考块：超过 inline 上限且没有 artifact 引用时按 `omitted` 处理
+/// （不超 2MiB 帧上限；原文仍可由 adapter 的 reasoning artifact 承载）。
+fn normalize_reasoning(
+    reasoning: Option<String>,
+    kind: Option<aether_core::ReasoningFidelity>,
+    reference: Option<String>,
+) -> (
+    Option<String>,
+    Option<aether_core::ReasoningFidelity>,
+    Option<String>,
+) {
+    match reasoning {
+        Some(text) if text.len() <= REASONING_INLINE_MAX_BYTES => (Some(text), kind, reference),
+        Some(_) if reference.is_some() => (None, kind, reference),
+        Some(_) => (None, Some(aether_core::ReasoningFidelity::Omitted), None),
+        None => (None, kind, reference),
+    }
+}
+
+/// durable 思考块（inline/引用 + fidelity；ADR-043 D-043-5）。
+#[derive(Debug, Clone, Default)]
+struct CompletedReasoning {
+    text: Option<String>,
+    kind: Option<aether_core::ReasoningFidelity>,
+    reference: Option<String>,
+}
+
 async fn finalize_completed(
     inner: &Arc<ManagerInner>,
     session_id: &SessionId,
     run_id: &RunId,
     assistant_text: Option<String>,
     usage: Option<TokenUsage>,
+    reasoning: CompletedReasoning,
 ) -> Result<Option<RunStart>, LifecycleError> {
     let Some((detached, schedule)) = detach_and_prepare(inner, session_id, run_id).await? else {
-        return Ok(None);
+        return advance_after_drain(inner, session_id).await;
     };
     let runtime_id = detached.runtime_id.clone();
     if let Some(text) = assistant_text {
@@ -4241,6 +4409,8 @@ async fn finalize_completed(
             seq: 0,
             created_at: now,
         };
+        let (inline_reasoning, reasoning_kind, reasoning_ref) =
+            normalize_reasoning(reasoning.text, reasoning.kind, reasoning.reference);
         if let Err(error) = inner
             .write
             .execute(StoreCommand::InsertMessage {
@@ -4265,6 +4435,9 @@ async fn finalize_completed(
                         created_at: now,
                     },
                     usage,
+                    reasoning: inline_reasoning,
+                    reasoning_kind,
+                    reasoning_ref,
                 }),
             )
             .await?;
@@ -4301,7 +4474,7 @@ async fn finalize_failed(
     error: ErrorInfo,
 ) -> Result<Option<RunStart>, LifecycleError> {
     let Some((detached, schedule)) = detach_and_prepare(inner, session_id, run_id).await? else {
-        return Ok(None);
+        return advance_after_drain(inner, session_id).await;
     };
     let runtime_id = detached.runtime_id.clone();
     let error_code = error.code.clone();
@@ -4331,66 +4504,6 @@ async fn finalize_failed(
     Ok(next)
 }
 
-/// 超时收口（M10-07/ADR-037 D-037-2）：`runs.status='timeout'` + `run.failed`
-/// （错误码 `run_timeout`，可重试）；自动重试分类同失败路径。
-async fn finalize_timeout(
-    inner: &Arc<ManagerInner>,
-    session_id: &SessionId,
-    run_id: &RunId,
-    detached: DetachedRun,
-    schedule: TerminalSchedule,
-) -> Result<Option<RunStart>, LifecycleError> {
-    let runtime_id = detached.runtime_id.clone();
-    let error = ErrorInfo {
-        code: crate::lifecycle::RUN_TIMEOUT_CODE.to_owned(),
-        message: format!(
-            "run 超时（{}ms；先中断，{}ms 未收口 → 标 timeout；可重试）",
-            detached.timeout_ms, TIMEOUT_SETTLE_GRACE_MS
-        ),
-        recoverable: true,
-    };
-    inner
-        .write
-        .execute(StoreCommand::FinishRun {
-            run_id: run_id.clone(),
-            status: aether_core::RunStatus::Timeout,
-            error: Some(error.code.clone()),
-            finished_at: inner.clock.now_ms(),
-        })
-        .await?;
-    emit_inner(
-        inner,
-        session_id,
-        Some(run_id),
-        &runtime_id,
-        EventPayload::RunFailed(RunFailedPayload {
-            run_id: run_id.clone(),
-            error,
-        }),
-    )
-    .await?;
-    if let Err(failure) = insert_audit_inner(
-        inner,
-        session_id,
-        "system",
-        "run.timeout",
-        "timeout",
-        json!({
-            "run_id": run_id.as_str(),
-            "timeout_ms": detached.timeout_ms,
-            "grace_ms": TIMEOUT_SETTLE_GRACE_MS,
-        }),
-    )
-    .await
-    {
-        tracing::warn!(run_id = %run_id, error = %failure, "超时审计写入失败（仅记录）");
-    }
-    settle_session_idle(inner, session_id, &runtime_id).await?;
-    let next = apply_terminal_schedule(inner, session_id, schedule).await?;
-    schedule_auto_retry(inner, &detached, RUN_TIMEOUT_CODE);
-    Ok(next)
-}
-
 async fn finalize_cancelled(
     inner: &Arc<ManagerInner>,
     session_id: &SessionId,
@@ -4398,13 +4511,8 @@ async fn finalize_cancelled(
     reason: Option<String>,
 ) -> Result<Option<RunStart>, LifecycleError> {
     let Some((detached, schedule)) = detach_and_prepare(inner, session_id, run_id).await? else {
-        return Ok(None);
+        return advance_after_drain(inner, session_id).await;
     };
-    // 超时路径：先 interrupt（取消令牌），适配器在 5s 内收口为 cancelled → 仍按
-    // `timeout` 终态收口（原因已由超时决定，不误记为普通取消）。
-    if detached.timeout_requested_at_ms.is_some() {
-        return finalize_timeout(inner, session_id, run_id, detached, schedule).await;
-    }
     let runtime_id = detached.runtime_id.clone();
     inner
         .write
@@ -4428,6 +4536,42 @@ async fn finalize_cancelled(
     .await?;
     settle_session_idle(inner, session_id, &runtime_id).await?;
     apply_terminal_schedule(inner, session_id, schedule).await
+}
+
+/// 无进展收口后的迟到终态：只清 draining（session busy），不改 run 状态；
+/// 随后回 idle 并按闸门提升等待槽 run（ADR-043 D-043-2）。
+async fn advance_after_drain(
+    inner: &Arc<ManagerInner>,
+    session_id: &SessionId,
+) -> Result<Option<RunStart>, LifecycleError> {
+    let mut state = lock_state(inner).await;
+    let (draining, runtime_id, active) = match state.sessions.get(session_id) {
+        Some(session) => (
+            session.draining,
+            session.runtime_id.clone(),
+            session.active.is_some(),
+        ),
+        None => return Ok(None),
+    };
+    if !draining {
+        return Ok(None);
+    }
+    if active {
+        // 极端竞态：active 已归下一个 run（不应发生；保留当前状态）。
+        return Ok(None);
+    }
+    // 迟到终态只清 busy：run 状态不可变，不产生新事件。
+    if let Some(session) = state.sessions.get_mut(session_id) {
+        session.draining = false;
+    }
+    settle_idle_locked(inner, &mut state, session_id, &runtime_id).await?;
+    let promoted = promote_waiting_locked(inner, &mut state, session_id);
+    publish_gate_snapshot(inner, &state);
+    drop(state);
+    if let Some((spawn_session, spawn_run)) = promoted {
+        spawn_run_inner(inner, spawn_session, spawn_run);
+    }
+    Ok(None)
 }
 
 /// run 终态后会话回 `idle`（行 + 事件；等待提升的运行随后置 `running`）。
@@ -4476,110 +4620,133 @@ fn idle_transitions(
     }
 }
 
-async fn watchdog_once_inner(inner: &Arc<ManagerInner>, timeout_ms: i64) -> Vec<RunId> {
-    /// 单轮超时分类：断流超时 / 已请求中断 / 宽限强制超时。
-    type TimeoutBatch = (
-        Vec<(SessionId, RunId)>,
-        Vec<(SessionId, RunId)>,
-        Vec<(SessionId, RunId)>,
-    );
+async fn watchdog_once_inner(inner: &Arc<ManagerInner>, idle_cap_ms: i64) -> Vec<RunId> {
     let now = inner.clock.now_ms();
-    let (timed_out, timeout_requests, forced_timeouts): TimeoutBatch = {
-        let mut state = lock_state(inner).await;
-        let mut timed_out = Vec::new();
-        let mut timeout_requests = Vec::new();
-        let mut forced_timeouts = Vec::new();
-        for (session_id, session) in state.sessions.iter_mut() {
-            let Some(active) = session.active.as_mut() else {
+    let candidates: Vec<(SessionId, RunId, i64, Vec<String>)> = {
+        let state = lock_state(inner).await;
+        let mut candidates = Vec::new();
+        for (session_id, session) in state.sessions.iter() {
+            let Some(active) = session.active.as_ref() else {
                 continue;
             };
-            if !active.dispatched {
+            // 仅已派发 run 参与（闸门排队/暂停/审批等待均不计；ADR-043 D-043-1）。
+            if !active.dispatched || session.draining {
                 continue;
             }
-            // M10-07/ADR-037 D-037-2：run 超时（先中断；宽限 5s 未收口 → 标 timeout）。
-            if let Some(requested_at) = active.timeout_requested_at_ms {
-                if now.saturating_sub(requested_at) >= TIMEOUT_SETTLE_GRACE_MS {
-                    forced_timeouts.push((session_id.clone(), active.run_id.clone()));
-                }
+            if matches!(
+                session.fsm.status(),
+                SessionStatus::WaitingPermission
+                    | SessionStatus::Paused
+                    | SessionStatus::Creating
+            ) {
                 continue;
             }
-            if let Some(dispatched_at) = active.dispatched_at_ms {
-                if now.saturating_sub(dispatched_at) >= active.timeout_ms {
-                    active.timeout_requested_at_ms = Some(now);
-                    active.cancel.cancel();
-                    timeout_requests.push((session_id.clone(), active.run_id.clone()));
-                    continue;
-                }
+            // 任何工具 open → 暂停计时，无限期；子 run active 同样暂停父 run。
+            if !active.open_tool_calls.is_empty() || session.subagent_active > 0 {
+                continue;
             }
-            // M7-02/ADR-022：闸门排队 run（未派发）不适用断流计时（无执行即无事件）。
-            if now.saturating_sub(active.last_activity_ms) >= timeout_ms {
-                timed_out.push((session_id.clone(), active.run_id.clone()));
+            let idle_ms = now.saturating_sub(active.last_activity_ms);
+            if idle_ms >= idle_cap_ms {
+                let mut tools: Vec<String> = active.open_tool_calls.iter().cloned().collect();
+                tools.sort();
+                candidates.push((
+                    session_id.clone(),
+                    active.run_id.clone(),
+                    idle_ms,
+                    tools,
+                ));
             }
         }
-        (timed_out, timeout_requests, forced_timeouts)
+        candidates
     };
-    for (session_id, run_id) in &timeout_requests {
-        tracing::warn!(
-            session_id = %session_id,
-            run_id = %run_id,
-            "run 超时：已发出中断，等待适配器收口（宽限后才标记 timeout）"
-        );
-    }
     let mut failed = Vec::new();
-    for (session_id, run_id) in timed_out {
-        let error = ErrorInfo {
-            code: RUN_STREAM_TIMEOUT_CODE.to_owned(),
-            message: format!(
-                "run 断流超时：{timeout_ms}ms 内无任何事件（D8；可重试，重放按 ADR-005 恢复模式）"
-            ),
-            recoverable: true,
-        };
-        match finalize_failed(inner, &session_id, &run_id, error).await {
-            Ok(next) => {
-                // M2-05：run 被摘除（执行器可能仍卡住）→ 看门狗计时。
-                inner
-                    .task_watchdog
-                    .mark_orphaned_by_run(&run_id, inner.clock.now_ms());
-                // M7-02：原任务可能长期卡死，等待槽提升的 run 需新任务续跑（单写者顺序）。
-                if let Some(next) = next {
-                    spawn_run_inner(inner, session_id.clone(), next.run_id.clone());
+    for (session_id, run_id, idle_ms, open_tools) in candidates {
+        // 先发 session.interrupt（取消令牌 → 执行器 fire-and-forget 下发；ADR-043 D-043-2）。
+        {
+            let state = lock_state(inner).await;
+            if let Some(active) = state
+                .sessions
+                .get(&session_id)
+                .and_then(|session| session.active.as_ref())
+            {
+                if active.run_id == run_id {
+                    active.cancel.cancel();
                 }
-                failed.push(run_id);
-            }
-            Err(error) => {
-                tracing::warn!(run_id = %run_id, error = %error, "断流超时收口失败（继续）");
             }
         }
-    }
-    for (session_id, run_id) in forced_timeouts {
-        match force_timeout(inner, &session_id, &run_id).await {
-            Ok(next) => {
-                inner
-                    .task_watchdog
-                    .mark_orphaned_by_run(&run_id, inner.clock.now_ms());
-                if let Some(next) = next {
-                    spawn_run_inner(inner, session_id.clone(), next.run_id.clone());
-                }
-                failed.push(run_id);
-            }
+        match finalize_no_progress(inner, &session_id, &run_id, idle_ms, &open_tools).await {
+            Ok(()) => failed.push(run_id),
             Err(error) => {
-                tracing::warn!(run_id = %run_id, error = %error, "超时收口失败（继续）");
+                tracing::warn!(run_id = %run_id, error = %error, "无进展收口失败（继续）");
             }
         }
     }
     failed
 }
 
-/// 强制超时收口（watchdog 宽限后；适配器未在 5s 内收口）。
-async fn force_timeout(
+/// 30min 空闲到点收口（ADR-043 D-043-2）：`runs.status=failed` + `run_no_progress`；
+/// 不等待 5s、不 settle idle（session 保持 busy 直到适配器终态）。
+async fn finalize_no_progress(
     inner: &Arc<ManagerInner>,
     session_id: &SessionId,
     run_id: &RunId,
-) -> Result<Option<RunStart>, LifecycleError> {
-    let Some((detached, schedule)) = detach_and_prepare(inner, session_id, run_id).await? else {
-        return Ok(None);
+    idle_ms: i64,
+    open_tools: &[String],
+) -> Result<(), LifecycleError> {
+    let Some((detached, schedule)) = detach_and_prepare_with(inner, session_id, run_id, true).await?
+    else {
+        return Ok(());
     };
-    finalize_timeout(inner, session_id, run_id, detached, schedule).await
+    let runtime_id = detached.runtime_id.clone();
+    let error = ErrorInfo {
+        code: RUN_NO_PROGRESS_CODE.to_owned(),
+        message: format!(
+            "run 无进展：无输出且没有工具在运行超过 {} 分钟，运行已停止（可重试）",
+            idle_ms / 60_000
+        ),
+        recoverable: true,
+    };
+    inner
+        .write
+        .execute(StoreCommand::FinishRun {
+            run_id: run_id.clone(),
+            status: aether_core::RunStatus::Failed,
+            error: Some(error.code.clone()),
+            finished_at: inner.clock.now_ms(),
+        })
+        .await?;
+    emit_inner(
+        inner,
+        session_id,
+        Some(run_id),
+        &runtime_id,
+        EventPayload::RunFailed(RunFailedPayload {
+            run_id: run_id.clone(),
+            error,
+        }),
+    )
+    .await?;
+    if let Err(failure) = insert_audit_inner(
+        inner,
+        session_id,
+        "system",
+        "run.no_progress_timeout",
+        "failed",
+        json!({
+            "run_id": run_id.as_str(),
+            "idle_ms": idle_ms,
+            "open_tools": open_tools,
+            "open_tool_count": open_tools.len(),
+        }),
+    )
+    .await
+    {
+        tracing::warn!(run_id = %run_id, error = %failure, "无进展审计写入失败（仅记录）");
+    }
+    // 不 settle idle；其他会话的闸门推进照常（本会话等待槽保留）。
+    apply_terminal_schedule(inner, session_id, schedule).await?;
+    schedule_auto_retry(inner, &detached, RUN_NO_PROGRESS_CODE);
+    Ok(())
 }
 
 /// 管线降级中断（D4 降级期语义 3）：在途 run 转 `cancelled`（行 + 事件）；
@@ -4757,6 +4924,9 @@ async fn hydrate_inner(
             cancel,
             // M7-03/ADR-017：暂停标记不跨重启（内存态）。
             pause_marker: None,
+            // ADR-043：draining 为内存态（重启后由 run 恢复收口）。
+            draining: false,
+            subagent_active: 0,
         },
     );
     Ok(())
@@ -4886,7 +5056,6 @@ fn gate_advance_locked(state: &mut ManagerState, now_ms: i64) -> Vec<(SessionId,
             continue;
         }
         active.dispatched = true;
-        active.dispatched_at_ms = Some(now_ms);
         dispatches.push((waiter.session_id, waiter.run_id));
     }
     dispatches
@@ -4929,7 +5098,6 @@ fn promote_waiting_locked(
     let run_id = queued.run_id.clone();
     let runtime_id = queued.runtime_id.clone();
     let priority = queued.priority;
-    let timeout_ms = queued.timeout_ms;
     let max_attempts = queued.max_attempts;
     let retry_count = queued.retry_count;
     let queued_at = queued.queued_at;
@@ -4945,15 +5113,13 @@ fn promote_waiting_locked(
         attachments: queued.attachments,
         subagent_context: queued.subagent_context,
         last_activity_ms: now,
+        open_tool_calls: HashSet::new(),
         cancel,
         dispatched: has_slot,
         priority,
-        timeout_ms,
         max_attempts,
         retry_count,
         queued_at,
-        dispatched_at_ms: has_slot.then_some(now),
-        timeout_requested_at_ms: None,
     });
     if has_slot {
         Some((session_id.clone(), run_id))
@@ -5040,7 +5206,7 @@ mod tests {
     #[test]
     fn default_config_matches_d8() {
         let config = LifecycleConfig::default();
-        assert_eq!(config.run_stream_timeout_ms, 120_000, "D8：120s 断流");
+        assert_eq!(config.idle_cap_ms, 30 * 60 * 1000, "ADR-043：30min 空闲上限");
         assert_eq!(config.max_waiting_runs, 1, "D8：等待队列 1");
         assert_eq!(config.watchdog_tick, Duration::from_secs(1));
         assert_eq!(
@@ -5250,14 +5416,14 @@ mod tests {
     #[test]
     fn lifecycle_config_accessor_matches_default() {
         let config = LifecycleConfig {
-            run_stream_timeout_ms: 5,
+            idle_cap_ms: 5,
             watchdog_tick: Duration::from_millis(5),
             max_waiting_runs: 2,
             task_force_cleanup_ms: 50,
             task_dump_capacity: 4,
         };
         assert_eq!(config.clone(), config);
-        assert_eq!(config.run_stream_timeout_ms, 5);
+        assert_eq!(config.idle_cap_ms, 5);
         assert_eq!(config.task_force_cleanup_ms, 50);
         assert_eq!(LifecycleConfig::default().max_waiting_runs, 1);
     }

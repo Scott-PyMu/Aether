@@ -11,9 +11,12 @@
     "required": [
       "provider_id"
     ],
-    "optional": [],
+    "optional": [
+      "api_key"
+    ],
     "field_types": {
-      "provider_id": "String"
+      "provider_id": "String",
+      "api_key": "Option<String>"
     }
   },
   "accepted_shape": {

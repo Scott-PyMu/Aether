@@ -1,21 +1,23 @@
 //! M10-07/ADR-037：调度器重试分类与退避（纯函数；无 I/O）。
 //!
-//! 口径（ADR-037 D-037-2）：
+//! 口径（ADR-037 D-037-2；ADR-043 v0.2 修订）：
 //! - 自动重试默认关闭（`max_attempts=1`）；仅来源显式设置 >1 时启用；
-//! - 可重试：`timeout`、`run_timeout`、`run_stream_timeout`、`adapter_unavailable`、
-//!   `provider_unreachable`、`storage_backpressure`；
+//! - 可重试：`timeout`、`run_no_progress`、`run_timeout`（legacy）、
+//!   `run_stream_timeout`（legacy）、`adapter_unavailable`、`provider_unreachable`、
+//!   `storage_backpressure`；
 //! - 不可重试：权限拒绝、`provider_auth_failed`、`invalid_value`、`cancelled`、
 //!   `session_disposed`；未知 `internal` 默认不自动重试（UI 提供 `run_retry`）；
 //! - 退避 1s/2s/4s/8s/16s/30s/60s，±20% 抖动（按 run id 确定性派生，测试可复现）。
 
 use crate::gate::{
-    MAX_ATTEMPTS_LIMIT, MAX_RUN_TIMEOUT_MS, MIN_RUN_TIMEOUT_MS, QUEUE_PRIORITY_MAX,
-    QUEUE_PRIORITY_MIN, RETRY_BACKOFF_JITTER_PERCENT, RETRY_BACKOFF_MS,
+    MAX_ATTEMPTS_LIMIT, QUEUE_PRIORITY_MAX, QUEUE_PRIORITY_MIN, RETRY_BACKOFF_JITTER_PERCENT,
+    RETRY_BACKOFF_MS,
 };
 
-/// 自动重试可重试错误码（ADR-037 D-037-2）。
+/// 自动重试可重试错误码（ADR-037 D-037-2；ADR-043 增 `run_no_progress`）。
 pub const AUTO_RETRYABLE_CODES: &[&str] = &[
     "timeout",
+    "run_no_progress",
     "run_timeout",
     "run_stream_timeout",
     "adapter_unavailable",
@@ -88,16 +90,6 @@ pub fn validate_priority(priority: i32) -> Result<(), String> {
     Ok(())
 }
 
-/// 超时校验（ADR-037：1s–24h）。
-pub fn validate_timeout_ms(timeout_ms: i64) -> Result<(), String> {
-    if !(MIN_RUN_TIMEOUT_MS..=MAX_RUN_TIMEOUT_MS).contains(&timeout_ms) {
-        return Err(format!(
-            "timeout_ms 必须在 {MIN_RUN_TIMEOUT_MS}..={MAX_RUN_TIMEOUT_MS} ms 之间（实际 {timeout_ms}）"
-        ));
-    }
-    Ok(())
-}
-
 /// 最大尝试次数校验（ADR-037：1–5）。
 pub fn validate_max_attempts(max_attempts: u32) -> Result<(), String> {
     if !(1..=MAX_ATTEMPTS_LIMIT).contains(&max_attempts) {
@@ -116,6 +108,7 @@ mod tests {
     fn retryable_classification_matches_adr_037() {
         for code in [
             "timeout",
+            "run_no_progress",
             "run_timeout",
             "run_stream_timeout",
             "adapter_unavailable",
@@ -180,10 +173,6 @@ mod tests {
         assert!(validate_priority(100).is_ok());
         assert!(validate_priority(-101).is_err());
         assert!(validate_priority(101).is_err());
-        assert!(validate_timeout_ms(1_000).is_ok());
-        assert!(validate_timeout_ms(86_400_000).is_ok());
-        assert!(validate_timeout_ms(999).is_err());
-        assert!(validate_timeout_ms(86_400_001).is_err());
         assert!(validate_max_attempts(1).is_ok());
         assert!(validate_max_attempts(5).is_ok());
         assert!(validate_max_attempts(0).is_err());

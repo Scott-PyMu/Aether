@@ -119,6 +119,9 @@ async fn streaming_deltas_concat_equals_completed_and_envelope_contract() {
     let RunOutcome::Completed {
         assistant_text,
         usage,
+        reasoning: _,
+        reasoning_kind: _,
+        reasoning_ref: _,
     } = outcome
     else {
         panic!("期望 run.completed，实际 {outcome:?}");

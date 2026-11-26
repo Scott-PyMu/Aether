@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use aether_core::{
     ErrorInfo, EventEnvelope, EventId, EventPayload, EventType, LogLevel, LogPayload, Message,
-    MessageCompletedPayload, MessageDeltaPayload, MessageId, MessageReasoningDeltaPayload,
-    MessageRole, MessageSummary, PermissionDecision, PermissionRequestId,
+    MessageCompletedPayload, MessageDeltaPayload, MessageId, MessageRole, MessageSummary,
+    PermissionDecision, PermissionRequestId,
     PermissionRequestedPayload, PermissionResolvedPayload, PermissionScope, PermissionStatus, Run,
     RunCancelledPayload, RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload,
     RunStatus, Runtime, RuntimeId, RuntimeStatus, RuntimeStatusChangedPayload, Session,
@@ -357,7 +357,17 @@ fn valid_payload_samples() -> Vec<(EventType, Value)> {
         ),
         (
             EventType::MessageReasoningDelta,
-            json!({"message_id": "msg-1", "text": "思考中"}),
+            json!({"message_id": "msg-1", "text": "思考中", "kind": "raw"}),
+        ),
+        (
+            EventType::ToolOutputDelta,
+            json!({
+                "tool_call_id": "tc-1",
+                "tool_name": "read_file",
+                "stream": "stdout",
+                "text": "line\n",
+                "offset": 0
+            }),
         ),
         (
             EventType::SubagentSpawned,
@@ -591,9 +601,10 @@ fn appendix_b_type_list_is_exact() {
         "usage",
         "log",
         "error",
+        "message.reasoning_delta",
+        "tool.output_delta",
     ];
     let expected_reserved = [
-        "message.reasoning_delta",
         "subagent.spawned",
         "subagent.completed",
         "workflow.started",
@@ -607,9 +618,9 @@ fn appendix_b_type_list_is_exact() {
         "workflow.cancelled",
     ];
 
-    assert_eq!(EventType::MVP.len(), 19, "MVP 集类型数应为 19");
-    assert_eq!(EventType::RESERVED.len(), 12, "预留类型数应为 12");
-    assert_eq!(EventType::ALL.len(), 31, "类型总数应为 31");
+    assert_eq!(EventType::MVP.len(), 21, "MVP 集类型数应为 21（ADR-043）");
+    assert_eq!(EventType::RESERVED.len(), 11, "预留类型数应为 11（ADR-043）");
+    assert_eq!(EventType::ALL.len(), 32, "类型总数应为 32（ADR-043）");
 
     let mvp: BTreeSet<&str> = EventType::MVP.iter().map(|t| t.as_str()).collect();
     let reserved: BTreeSet<&str> = EventType::RESERVED.iter().map(|t| t.as_str()).collect();
@@ -618,7 +629,7 @@ fn appendix_b_type_list_is_exact() {
     assert!(mvp.is_disjoint(&reserved), "MVP 与预留集合必须不相交");
 
     let all: BTreeSet<&str> = EventType::ALL.iter().map(|t| t.as_str()).collect();
-    assert_eq!(all.len(), 31, "类型字符串必须唯一");
+    assert_eq!(all.len(), 32, "类型字符串必须唯一");
     assert_eq!(
         all,
         mvp.union(&reserved).copied().collect(),
@@ -664,12 +675,6 @@ fn reserved_types_have_placeholder_definitions() {
         assert!(reserved.is_reserved());
         assert!(!reserved.is_mvp());
         let payload = match reserved {
-            EventType::MessageReasoningDelta => {
-                EventPayload::MessageReasoningDelta(MessageReasoningDeltaPayload {
-                    message_id: MessageId::new("msg-1").unwrap(),
-                    text: "思考".to_string(),
-                })
-            }
             EventType::SubagentSpawned => EventPayload::SubagentSpawned(SubagentSpawnedPayload {
                 child_session_id: SessionId::new("sess-child").unwrap(),
                 parent_session_id: SessionId::new("sess-parent").unwrap(),
@@ -1310,6 +1315,9 @@ fn typed_payload_constructors_roundtrip_through_json() {
         EventPayload::MessageCompleted(MessageCompletedPayload {
             message: message_summary(),
             usage: None,
+            reasoning: Some("思考".to_owned()),
+            reasoning_kind: Some(aether_core::ReasoningFidelity::Raw),
+            reasoning_ref: None,
         }),
         EventPayload::ToolCallStarted(ToolCallStartedPayload {
             tool_call_id: ToolCallId::new("tc-1").unwrap(),
@@ -1320,12 +1328,18 @@ fn typed_payload_constructors_roundtrip_through_json() {
             tool_call_id: ToolCallId::new("tc-1").unwrap(),
             tool_name: "read_file".to_string(),
             duration_ms: 12,
+            output_ref: Some("artifact:01J000000000000000000000T1".to_owned()),
+            output_preview: Some("tail".to_owned()),
+            output_bytes: Some(4),
         }),
         EventPayload::ToolCallFailed(ToolCallFailedPayload {
             tool_call_id: ToolCallId::new("tc-1").unwrap(),
             tool_name: "read_file".to_string(),
             duration_ms: 12,
             error: error_info(),
+            output_ref: None,
+            output_preview: Some("tail".to_owned()),
+            output_bytes: Some(4),
         }),
         EventPayload::PermissionRequested(PermissionRequestedPayload {
             request_id: PermissionRequestId::new("perm-1").unwrap(),

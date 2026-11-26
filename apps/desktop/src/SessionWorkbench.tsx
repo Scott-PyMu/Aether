@@ -98,6 +98,8 @@ import {
   type SessionSummary,
   type SessionWarning,
 } from "./session";
+import { ReasoningBlock } from "./ReasoningBlock";
+import { ToolCallCard } from "./ToolCallCard";
 import { projectSession } from "./sessionProjection";
 import {
   groupSessions,
@@ -117,7 +119,7 @@ import { useSidebarResize } from "./useSidebarResize";
 import { VirtualList } from "./VirtualList";
 import { WorkbenchTabs } from "./WorkbenchTabs";
 import { workspacesIpc as productionWorkspacesIpc, type WorkspaceSummary, type WorkspacesIpc } from "./workspace";
-import { WorkspaceTree, DEFAULT_WORKSPACE_LABEL } from "./WorkspaceTree";
+import { WorkspaceTree, DEFAULT_WORKSPACE_LABEL_KEY } from "./WorkspaceTree";
 import { t } from "./i18n";
 
 /** 历史消息加载条数（`messages_page` 最近一页；与 EventStore 重载默认一致）。 */
@@ -683,7 +685,7 @@ export function SessionWorkbench({
       : activeSession?.workspace_id ?? null;
   const heroWorkspaceLabel = useMemo(() => {
     if (!heroWorkspaceId) {
-      return DEFAULT_WORKSPACE_LABEL;
+      return t(DEFAULT_WORKSPACE_LABEL_KEY);
     }
     const known = heroWorkspaces.find(
       (workspace) => workspace.workspace_id === heroWorkspaceId,
@@ -1718,10 +1720,11 @@ export function SessionWorkbench({
         // 工作区已被删除/失效时回退到缺省工作区/数据目录，保证「新建会话」始终
         // 能打开一张空白对话（其他错误照常上报）。
         const message = describeIpcError(failure).toLowerCase();
+        const errorCode = ipcErrorCode(failure);
         const workspaceFailure =
           workspaceId !== undefined &&
-          (message.includes("workspace") ||
-            message.includes("工作区") ||
+          (errorCode === "workspace_not_found" ||
+            message.includes("workspace") ||
             message.includes("workspace_id"));
         if (!workspaceFailure) {
           throw failure;
@@ -2321,9 +2324,67 @@ export function SessionWorkbench({
 
   const interruptible =
     projection.activeRunId !== null || activeSession?.status === "running";
-  const runStatusText = projection.activeRunId
-    ? t("session.run_in_progress")
-    : (projection.runs.at(-1)?.status ?? t("session.no_run_in_progress"));
+  // ADR-043 v0.2：25min 无进展提示（不伪造心跳；30min 由核心收口）。
+  const [idleNow, setIdleNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (projection.activeRunId === null) return undefined;
+    const timer = setInterval(() => setIdleNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [projection.activeRunId]);
+  const activeRunView = projection.activeRunId
+    ? runViews.get(projection.activeRunId)
+    : undefined;
+  const idleElapsedMs =
+    activeRunView?.lastActivityTs !== undefined
+      ? Math.max(0, idleNow - activeRunView.lastActivityTs)
+      : 0;
+  const idleState =
+    activeRunView?.status === "failed" && activeRunView.errorCode === "run_no_progress"
+      ? "timeout"
+      : activeRunView !== undefined && idleElapsedMs >= 25 * 60 * 1000
+        ? "warn"
+        : "none";
+  // ADR-043：恢复/导出后 artifact 文件缺失 → 工具输出显示「输出不可用」。
+  const [sessionArtifactIds, setSessionArtifactIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const artifactRefSignature = projection.toolCalls
+    .map((tool) => tool.outputRef ?? "")
+    .join("|");
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeSessionId) {
+      setSessionArtifactIds(new Set());
+      return undefined;
+    }
+    void artifactsIpcProp
+      .list(activeSessionId)
+      .then((rows) => {
+        if (!cancelled) setSessionArtifactIds(new Set(rows.map((row) => row.id)));
+      })
+      .catch(() => {
+        if (!cancelled) setSessionArtifactIds(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSessionId, artifactRefSignature, artifactsIpcProp]);
+  const lastRun = projection.runs.at(-1);
+  const answerComplete =
+    activeRunView === undefined &&
+    lastRun?.answerComplete === true &&
+    lastRun.lastActivityTs !== undefined &&
+    Date.now() - lastRun.lastActivityTs < 3_000;
+  const runStatusText =
+    idleState === "timeout"
+      ? t("session.idle.timeout")
+      : idleState === "warn"
+        ? t("session.idle.warn")
+        : answerComplete
+          ? t("session.answer_complete")
+          : projection.activeRunId
+            ? t("session.run_in_progress")
+            : (lastRun?.status ?? t("session.no_run_in_progress"));
   /** DSH：运行中且草稿为空时，输入区主按钮切换为「停止生成」。 */
   const hasSendableContent =
     draft.trim().length > 0 ||
@@ -2946,6 +3007,9 @@ export function SessionWorkbench({
           session={activeSession}
           runId={projection.activeRunId}
           runStatusText={runStatusText}
+          idleState={idleState}
+          idleStateCode={activeRunView?.errorCode}
+          answerComplete={answerComplete}
           interruptible={interruptible}
           onInterrupt={onInterrupt}
           lastAck={lastAck}
@@ -3164,10 +3228,19 @@ export function SessionWorkbench({
                     data-streaming={String(bubble.streaming)}
                     data-run-id={bubble.runId ?? ""}
                     data-key={bubble.key}
+                    data-reasoning-state={
+                      bubble.reasoning
+                        ? bubble.reasoning.fidelity === "omitted"
+                          ? "unavailable"
+                          : "collapsed"
+                        : ""
+                    }
+                    data-reasoning-fidelity={bubble.reasoning?.fidelity ?? ""}
                   >
                     <span className="message-role">
                       {bubble.role === "user" ? t("app.common.you") : t("app.common.assistant")}
                     </span>
+                    {bubble.reasoning ? <ReasoningBlock reasoning={bubble.reasoning} /> : null}
                     <div className="message-content">
                       {bubble.role === "user" ? (
                         // 用户输入按纯文本渲染（不解释 Markdown；预格式保留换行）。
@@ -3274,15 +3347,11 @@ export function SessionWorkbench({
           {projection.toolCalls.length > 0 ? (
             <ul className="tool-calls" data-testid="tool-calls">
               {projection.toolCalls.map((tool) => (
-                <li
+                <ToolCallCard
                   key={tool.id}
-                  data-testid="tool-call"
-                  data-tool-name={tool.name}
-                  data-tool-status={tool.status}
-                >
-                  {tool.name}{t("app.punct.colon")}{tool.status}
-                  {tool.errorCode ? t("session.text", { p0: tool.errorCode }) : ""}
-                </li>
+                  tool={tool}
+                  artifactIds={sessionArtifactIds}
+                />
               ))}
             </ul>
           ) : null}
@@ -3403,7 +3472,7 @@ export function SessionWorkbench({
                           aria-pressed="true"
                           onClick={() => setHeroWorkspaceMenuOpen(false)}
                         >
-                          <span className="nm">{DEFAULT_WORKSPACE_LABEL}</span>
+                          <span className="nm">{t(DEFAULT_WORKSPACE_LABEL_KEY)}</span>
                           <span className="ck">✓</span>
                         </button>
                       )}

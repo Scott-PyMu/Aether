@@ -94,6 +94,9 @@ impl RunExecutor for PanicExecutor {
             ExecutorOutcome::Completed {
                 assistant_text: Some(format!("completed after panic isolation: {run_label}")),
                 usage: None,
+                reasoning: None,
+                reasoning_kind: None,
+                reasoning_ref: None,
             }
         })
     }

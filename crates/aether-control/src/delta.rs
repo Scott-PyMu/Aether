@@ -1,8 +1,9 @@
 //! delta 合并（D4：每 16ms 或累计 8KB 合并为一条持久化）。
 //!
-//! 语义边界：
-//! - 合并只作用于 **`message.delta` 的持久化形态**：多个输入 delta 在窗口内合并为一条
-//!   持久化事件（text 为按到达顺序的拼接），窗口满/到期/同消息 `message.completed` 到达时冲刷；
+//! 语义边界（ADR-043 v0.2 扩展）：
+//! - 合并作用于 `message.delta`、`message.reasoning_delta`、`tool.output_delta`
+//!   的**持久化形态**：多个输入 delta 在窗口内合并为一条持久化事件（text 为按到达
+//!   顺序的拼接），窗口满/到期/同会话控制事件到达时冲刷；
 //! - `message.completed` 终稿不参与合并（`content` 以 completed 为准）——冲刷顺序保证
 //!   completed 的 seq 在所属 delta 之后；
 //! - 未落盘的合并缓冲在降级/sequencer 重启时丢弃并计数（D4：不存在「仅内存广播」路径）。
@@ -11,7 +12,10 @@
 
 use std::time::Duration;
 
-use aether_core::{EventId, MessageId, RunId, RuntimeId, SessionId};
+use aether_core::{
+    EventId, MessageId, ReasoningDeltaKind, RunId, RuntimeId, SessionId, ToolCallId,
+    ToolOutputStream,
+};
 use tokio::time::Instant;
 
 use crate::normalizer::PendingEvent;
@@ -23,14 +27,38 @@ pub const DELTA_FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 pub const DELTA_FLUSH_INTERVAL_L1: Duration = Duration::from_millis(64);
 /// delta 合并字节阈值（D4：累计 8KB）。
 pub const DELTA_FLUSH_BYTES: usize = 8 * 1024;
+/// 单工具 live delta 保留上限（ADR-043 D-043-6：超过 1MB 后采样；artifact 为准）。
+pub const TOOL_OUTPUT_LIVE_BYTES: u64 = 1024 * 1024;
+/// 超过 1MB 后的采样间隔（每 N 个合并批次保留 1 个；常量级调参）。
+pub const TOOL_OUTPUT_SAMPLE_EVERY: u64 = 8;
 
-/// 单条消息的待合并 delta 缓冲。
+/// 合并目标（按目标聚合，不同目标互不串扰）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeltaTarget {
+    /// 正文增量（按 message_id）。
+    Message { message_id: MessageId },
+    /// 思考增量（按 message_id + fidelity kind）。
+    Reasoning {
+        message_id: MessageId,
+        kind: Option<ReasoningDeltaKind>,
+    },
+    /// 工具输出增量（按 tool_call_id + stream）。
+    ToolOutput {
+        tool_call_id: ToolCallId,
+        tool_name: String,
+        stream: Option<ToolOutputStream>,
+        /// 合并批次的首个偏移（后续文本按到达顺序拼接）。
+        offset: Option<u64>,
+    },
+}
+
+/// 单条 delta 的待合并缓冲。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeltaBuffer {
     pub session_id: SessionId,
     pub run_id: Option<RunId>,
     pub runtime_id: RuntimeId,
-    pub message_id: MessageId,
+    pub target: DeltaTarget,
     /// 已累积文本（按到达顺序拼接）。
     pub text: String,
     /// 进入本缓冲的输入 delta 条数（诊断/丢弃计数用）。
@@ -45,7 +73,7 @@ impl DeltaBuffer {
         session_id: SessionId,
         run_id: Option<RunId>,
         runtime_id: RuntimeId,
-        message_id: MessageId,
+        target: DeltaTarget,
         now: Instant,
         interval: Duration,
     ) -> Self {
@@ -53,7 +81,7 @@ impl DeltaBuffer {
             session_id,
             run_id,
             runtime_id,
-            message_id,
+            target,
             text: String::new(),
             event_count: 0,
             deadline: now + interval,
@@ -91,16 +119,44 @@ impl DeltaBuffer {
 
     /// 固化为待持久化事件（`id` 由调用方生成；seq 由 sequencer 分配）。
     pub fn into_pending(self, id: EventId, ts: i64) -> PendingEvent {
+        let payload = match self.target {
+            DeltaTarget::Message { message_id } => {
+                aether_core::EventPayload::MessageDelta(aether_core::MessageDeltaPayload {
+                    message_id,
+                    text: self.text,
+                })
+            }
+            DeltaTarget::Reasoning { message_id, kind } => {
+                aether_core::EventPayload::MessageReasoningDelta(
+                    aether_core::MessageReasoningDeltaPayload {
+                        message_id,
+                        text: self.text,
+                        kind,
+                    },
+                )
+            }
+            DeltaTarget::ToolOutput {
+                tool_call_id,
+                tool_name,
+                stream,
+                offset,
+            } => aether_core::EventPayload::ToolOutputDelta(
+                aether_core::ToolOutputDeltaPayload {
+                    tool_call_id,
+                    tool_name,
+                    stream,
+                    text: self.text,
+                    offset,
+                },
+            ),
+        };
         PendingEvent {
             id,
             session_id: self.session_id,
             run_id: self.run_id,
             runtime_id: self.runtime_id,
             ts,
-            payload: aether_core::EventPayload::MessageDelta(aether_core::MessageDeltaPayload {
-                message_id: self.message_id,
-                text: self.text,
-            }),
+            payload,
         }
     }
 
@@ -119,7 +175,9 @@ mod tests {
             SessionId::new("01J0000000000000000000000S").expect("会话 id"),
             None,
             RuntimeId::new("mock").expect("runtime id"),
-            MessageId::new("01J0000000000000000000000M").expect("消息 id"),
+            DeltaTarget::Message {
+                message_id: MessageId::new("01J0000000000000000000000M").expect("消息 id"),
+            },
             now,
             DELTA_FLUSH_INTERVAL,
         )
@@ -163,6 +221,63 @@ mod tests {
             aether_core::EventPayload::MessageDelta(delta) => {
                 assert_eq!(delta.text, "abc");
                 assert_eq!(delta.message_id.as_str(), "01J0000000000000000000000M");
+            }
+            other => panic!("类型不符: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn reasoning_and_tool_output_targets_keep_payload_shape() {
+        let now = Instant::now();
+        let session = SessionId::new("01J0000000000000000000000S").expect("会话 id");
+        let runtime = RuntimeId::new("mock").expect("runtime id");
+        let mut reasoning = DeltaBuffer::new(
+            session.clone(),
+            None,
+            runtime.clone(),
+            DeltaTarget::Reasoning {
+                message_id: MessageId::new("01J0000000000000000000000M").expect("消息 id"),
+                kind: Some(ReasoningDeltaKind::Summary),
+            },
+            now,
+            DELTA_FLUSH_INTERVAL,
+        );
+        reasoning.push("think");
+        let pending = reasoning.into_pending(
+            EventId::new("01J0000000000000000000000E").expect("事件"),
+            1,
+        );
+        match pending.payload {
+            aether_core::EventPayload::MessageReasoningDelta(delta) => {
+                assert_eq!(delta.text, "think");
+                assert_eq!(delta.kind, Some(ReasoningDeltaKind::Summary));
+            }
+            other => panic!("类型不符: {other:?}"),
+        }
+
+        let mut tool = DeltaBuffer::new(
+            session,
+            None,
+            runtime,
+            DeltaTarget::ToolOutput {
+                tool_call_id: ToolCallId::new("01J000000000000000000000T1").expect("工具"),
+                tool_name: "shell".to_owned(),
+                stream: Some(ToolOutputStream::Stdout),
+                offset: Some(64),
+            },
+            now,
+            DELTA_FLUSH_INTERVAL,
+        );
+        tool.push("out");
+        let pending = tool.into_pending(
+            EventId::new("01J0000000000000000000000F").expect("事件"),
+            2,
+        );
+        match pending.payload {
+            aether_core::EventPayload::ToolOutputDelta(delta) => {
+                assert_eq!(delta.text, "out");
+                assert_eq!(delta.offset, Some(64));
+                assert_eq!(delta.tool_name, "shell");
             }
             other => panic!("类型不符: {other:?}"),
         }

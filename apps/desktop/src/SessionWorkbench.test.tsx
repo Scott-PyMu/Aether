@@ -49,7 +49,7 @@ function event(
     run_id: runId,
     runtime_id: "mock",
     seq,
-    ts: 1_700_000_000_000 + seq,
+    ts: Date.now() + seq,
     type,
     payload,
   };

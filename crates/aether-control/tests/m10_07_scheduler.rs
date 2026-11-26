@@ -19,13 +19,12 @@ use aether_core::{ErrorInfo, RunStatus};
 use aether_store::AuditQuery;
 use m2_support::{
     build_manager, create_session, manual_clock, system_clock, wait_for, wait_run_status,
-    CancellableExecutor, ScriptedExecutor, TestCore, UnresponsiveExecutor,
+    CancellableExecutor, ScriptedExecutor, TestCore,
 };
 
-fn schedule(priority: i32, timeout_ms: i64, max_attempts: u32) -> RunScheduleOptions {
+fn schedule(priority: i32, max_attempts: u32) -> RunScheduleOptions {
     RunScheduleOptions {
         priority,
-        timeout_ms,
         max_attempts,
     }
 }
@@ -58,7 +57,7 @@ async fn priority_queue_orders_by_score_and_reports_queue_list() {
             Vec::new(),
             Vec::new(),
             None,
-            schedule(0, 1_800_000, 1),
+            schedule(0, 1),
         )
         .await
         .unwrap();
@@ -71,7 +70,7 @@ async fn priority_queue_orders_by_score_and_reports_queue_list() {
             Vec::new(),
             Vec::new(),
             None,
-            schedule(0, 1_800_000, 1),
+            schedule(0, 1),
         )
         .await
         .unwrap();
@@ -84,7 +83,7 @@ async fn priority_queue_orders_by_score_and_reports_queue_list() {
             Vec::new(),
             Vec::new(),
             None,
-            schedule(50, 1_800_000, 1),
+            schedule(50, 1),
         )
         .await
         .unwrap();
@@ -97,7 +96,7 @@ async fn priority_queue_orders_by_score_and_reports_queue_list() {
             Vec::new(),
             Vec::new(),
             None,
-            schedule(-50, 1_800_000, 1),
+            schedule(-50, 1),
         )
         .await
         .unwrap();
@@ -218,7 +217,7 @@ async fn wait_boost_and_starvation_guard_audit_once() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn timeout_interrupts_then_marks_timeout_and_auto_retries() {
+async fn no_progress_marks_failed_and_auto_retries() {
     let core = TestCore::open().await;
     let clock = manual_clock(1_000_000);
     let executor = CancellableExecutor::new();
@@ -226,9 +225,12 @@ async fn timeout_interrupts_then_marks_timeout_and_auto_retries() {
         &core,
         clock.clone(),
         executor.clone(),
-        LifecycleConfig::default(),
+        LifecycleConfig {
+            idle_cap_ms: 1_000,
+            ..LifecycleConfig::default()
+        },
     );
-    let session = create_session(&manager, "timeout-auto-retry").await;
+    let session = create_session(&manager, "no-progress-auto-retry").await;
     let ack = manager
         .send_with_schedule(
             &session.id,
@@ -238,7 +240,7 @@ async fn timeout_interrupts_then_marks_timeout_and_auto_retries() {
             Vec::new(),
             Vec::new(),
             None,
-            schedule(0, 1_000, 2),
+            schedule(0, 2),
         )
         .await
         .unwrap();
@@ -247,12 +249,13 @@ async fn timeout_interrupts_then_marks_timeout_and_auto_retries() {
         "run 应派发"
     );
 
-    // 到点：先 interrupt（取消令牌），执行器在 5s 宽限内返回 Cancelled → 仍按 timeout 收口。
+    // ADR-043：30min 空闲（测试注入 1s）→ run.failed + run_no_progress（无 5s settle）。
     clock.advance(1_000);
-    let _ = manager.watchdog_once().await;
+    let failed = manager.watchdog_once().await;
+    assert_eq!(failed, vec![ack.run_id.clone()]);
     assert!(
-        wait_run_status(&manager, &ack.run_id, RunStatus::Timeout).await,
-        "超时 run 必须收口为 timeout"
+        wait_run_status(&manager, &ack.run_id, RunStatus::Failed).await,
+        "无进展 run 必须收口为 failed"
     );
     assert!(
         wait_for(
@@ -260,7 +263,7 @@ async fn timeout_interrupts_then_marks_timeout_and_auto_retries() {
             Duration::from_secs(5)
         )
         .await,
-        "timeout + max_attempts=2 应登记自动重试"
+        "run_no_progress + max_attempts=2 应登记自动重试"
     );
 
     // 退避后执行自动重试（1s ±20% → 2s 足够）。
@@ -289,60 +292,6 @@ async fn timeout_interrupts_then_marks_timeout_and_auto_retries() {
         wait_run_status(&manager, &new_run, RunStatus::Succeeded).await,
         "自动重试的新 attempt 应成功"
     );
-
-    core.pipeline.shutdown().await.unwrap();
-    core.storage.shutdown().await.unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn unresponsive_timeout_is_forced_after_grace_and_audited() {
-    let core = TestCore::open().await;
-    let clock = manual_clock(1_000_000);
-    let executor = UnresponsiveExecutor::new();
-    let manager = build_manager(
-        &core,
-        clock.clone(),
-        executor.clone(),
-        LifecycleConfig::default(),
-    );
-    let session = create_session(&manager, "timeout-forced").await;
-    let ack = manager
-        .send_with_schedule(
-            &session.id,
-            "hang",
-            "01J000000000000000000000T2",
-            None,
-            Vec::new(),
-            Vec::new(),
-            None,
-            schedule(0, 1_000, 1),
-        )
-        .await
-        .unwrap();
-    assert!(wait_for(|| executor.call_count() == 1, Duration::from_secs(5)).await);
-
-    clock.advance(1_000);
-    let _ = manager.watchdog_once().await; // 请求中断
-    assert!(
-        manager.run(&ack.run_id).await.unwrap().unwrap().status == RunStatus::Running,
-        "宽限期内不提前标 timeout"
-    );
-    clock.advance(5_001);
-    let _ = manager.watchdog_once().await; // 宽限超时 → 强制 timeout
-    assert!(
-        wait_run_status(&manager, &ack.run_id, RunStatus::Timeout).await,
-        "不响应执行器必须在宽限后强制 timeout"
-    );
-    let audit = core
-        .reads()
-        .audit_query(AuditQuery {
-            action: Some("run.timeout".to_owned()),
-            limit: Some(10),
-            ..AuditQuery::default()
-        })
-        .await
-        .unwrap();
-    assert_eq!(audit.rows.len(), 1, "超时审计必须落库");
 
     core.pipeline.shutdown().await.unwrap();
     core.storage.shutdown().await.unwrap();
@@ -439,8 +388,8 @@ async fn ten_concurrent_sessions_complete_without_oversell() {
 
 #[test]
 fn schedule_options_validate_adr_ranges() {
-    assert!(schedule(0, 1_800_000, 1).validate().is_ok());
-    assert!(schedule(101, 1_800_000, 1).validate().is_err());
-    assert!(schedule(0, 999, 1).validate().is_err());
-    assert!(schedule(0, 1_800_000, 6).validate().is_err());
+    assert!(schedule(0, 1).validate().is_ok());
+    assert!(schedule(101, 1).validate().is_err());
+    assert!(schedule(0, 6).validate().is_err());
+    assert!(schedule(-101, 1).validate().is_err());
 }

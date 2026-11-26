@@ -55,8 +55,8 @@ export interface WorkspaceTreeProps {
 /** 未分配会话合成组的稳定键（`data-workspace-id=""`）。 */
 export const UNASSIGNED_WORKSPACE_KEY = "";
 
-/** 默认工作区显示文案（DSH 口径：直接显示「默认工作区」）。 */
-export const DEFAULT_WORKSPACE_LABEL = "默认工作区";
+/** 默认工作区显示文案 key（DSH 口径：直接显示「默认工作区」）。 */
+export const DEFAULT_WORKSPACE_LABEL_KEY = "workspace.default_label";
 
 /** 会话归属键：工作区 → 未分配合成组（DSH 口径不按目录再拆分）。 */
 function sessionWorkspaceKey(session: SessionSummary): string {
@@ -570,7 +570,7 @@ export function WorkspaceTree({
             data-workspace-id={key}
             title={rootPath ?? undefined}
           >
-            {key === UNASSIGNED_WORKSPACE_KEY ? DEFAULT_WORKSPACE_LABEL : name}
+            {key === UNASSIGNED_WORKSPACE_KEY ? t(DEFAULT_WORKSPACE_LABEL_KEY) : name}
           </button>
           {key === UNASSIGNED_WORKSPACE_KEY ? (
             <span hidden data-workspace-default-label>

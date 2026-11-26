@@ -80,6 +80,9 @@ pub enum EventType {
     Error,
     #[serde(rename = "message.reasoning_delta")]
     MessageReasoningDelta,
+    /// ADR-043 v0.2：工具输出实时增量（MVP）。
+    #[serde(rename = "tool.output_delta")]
+    ToolOutputDelta,
     #[serde(rename = "subagent.spawned")]
     SubagentSpawned,
     #[serde(rename = "subagent.completed")]
@@ -106,8 +109,8 @@ pub enum EventType {
 }
 
 impl EventType {
-    /// 附录 B「MVP 集」全部 19 种类型。
-    pub const MVP: [Self; 19] = [
+    /// 附录 B「MVP 集」全部 21 种类型（ADR-043：启用 reasoning_delta、新增 tool.output_delta）。
+    pub const MVP: [Self; 21] = [
         Self::SessionCreated,
         Self::SessionUpdated,
         Self::SessionStatusChanged,
@@ -127,11 +130,12 @@ impl EventType {
         Self::Usage,
         Self::Log,
         Self::Error,
+        Self::MessageReasoningDelta,
+        Self::ToolOutputDelta,
     ];
 
-    /// 附录 B「预留」类型（reasoning_delta / subagent.* / workflow.* 精确子类型）。
-    pub const RESERVED: [Self; 12] = [
-        Self::MessageReasoningDelta,
+    /// 附录 B「预留」类型（subagent.* / workflow.* 精确子类型）。
+    pub const RESERVED: [Self; 11] = [
         Self::SubagentSpawned,
         Self::SubagentCompleted,
         Self::WorkflowStarted,
@@ -146,7 +150,7 @@ impl EventType {
     ];
 
     /// 全部类型（MVP + 预留）。
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::SessionCreated,
         Self::SessionUpdated,
         Self::SessionStatusChanged,
@@ -167,6 +171,7 @@ impl EventType {
         Self::Log,
         Self::Error,
         Self::MessageReasoningDelta,
+        Self::ToolOutputDelta,
         Self::SubagentSpawned,
         Self::SubagentCompleted,
         Self::WorkflowStarted,
@@ -202,6 +207,7 @@ impl EventType {
             Self::Log => "log",
             Self::Error => "error",
             Self::MessageReasoningDelta => "message.reasoning_delta",
+            Self::ToolOutputDelta => "tool.output_delta",
             Self::SubagentSpawned => "subagent.spawned",
             Self::SubagentCompleted => "subagent.completed",
             Self::WorkflowStarted => "workflow.started",
@@ -223,8 +229,7 @@ impl EventType {
     pub const fn is_reserved(self) -> bool {
         matches!(
             self,
-            Self::MessageReasoningDelta
-                | Self::SubagentSpawned
+            Self::SubagentSpawned
                 | Self::SubagentCompleted
                 | Self::WorkflowStarted
                 | Self::WorkflowNodeStarted
@@ -365,12 +370,76 @@ pub struct MessageDeltaPayload {
     pub text: String,
 }
 
-/// `message.reasoning_delta` payload（附录 B 预留：text）。
+/// 思考增量保真度（ADR-043 D-043-4/5：live delta 仅 raw/summary）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasoningDeltaKind {
+    /// 运行时原始增量/完整思考。
+    Raw,
+    /// 运行时只给摘要。
+    Summary,
+}
+
+impl ReasoningDeltaKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Raw => "raw",
+            Self::Summary => "summary",
+        }
+    }
+}
+
+/// durable 思考块保真度（`message.completed.reasoning_kind`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasoningFidelity {
+    Raw,
+    Summary,
+    /// 运行时未提供文本（只有 signature/占位）。
+    Omitted,
+}
+
+impl ReasoningFidelity {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Raw => "raw",
+            Self::Summary => "summary",
+            Self::Omitted => "omitted",
+        }
+    }
+}
+
+/// 工具输出流（`tool.output_delta.stream`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolOutputStream {
+    Stdout,
+    Stderr,
+    /// 结构化结果/工具返回值。
+    Result,
+}
+
+/// `message.reasoning_delta` payload（ADR-043 v0.2：text + 可选 kind）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessageReasoningDeltaPayload {
     pub message_id: MessageId,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ReasoningDeltaKind>,
+}
+
+/// `tool.output_delta` payload（ADR-043 v0.2：实时输出增量）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolOutputDeltaPayload {
+    pub tool_call_id: ToolCallId,
+    pub tool_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<ToolOutputStream>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
 }
 
 /// 消息摘要（`message.completed` payload）。
@@ -391,6 +460,15 @@ pub struct MessageSummary {
 pub struct MessageCompletedPayload {
     pub message: MessageSummary,
     pub usage: Option<crate::domain::TokenUsage>,
+    /// ADR-043 v0.2：完整思考块（inline 上限 1MiB；超出走 `reasoning_ref`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
+    /// ADR-043 v0.2：思考保真度（`raw|summary|omitted`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_kind: Option<ReasoningFidelity>,
+    /// ADR-043 v0.2：超过 1MiB 的思考块 artifact 引用（`kind=reasoning`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_ref: Option<String>,
 }
 
 /// `tool.call_started` payload（附录 B：toolName、args（脱敏））。
@@ -409,6 +487,14 @@ pub struct ToolCallCompletedPayload {
     pub tool_call_id: ToolCallId,
     pub tool_name: String,
     pub duration_ms: u64,
+    /// ADR-043 v0.2：完整输出 artifact 引用（`kind=tool_output`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_ref: Option<String>,
+    /// ADR-043 v0.2：小预览（建议 ≤4KiB）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_bytes: Option<u64>,
 }
 
 /// `tool.call_failed` payload（附录 B：toolName、durationMs、error）。
@@ -419,6 +505,13 @@ pub struct ToolCallFailedPayload {
     pub tool_name: String,
     pub duration_ms: u64,
     pub error: ErrorInfo,
+    /// ADR-043 v0.2：失败输出 artifact 引用（存在部分输出时）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_bytes: Option<u64>,
 }
 
 /// `permission.requested` payload（附录 B：requestId、resource、action；D9 回环）。
@@ -623,6 +716,7 @@ pub enum EventPayload {
     Log(LogPayload),
     Error(ErrorInfo),
     MessageReasoningDelta(MessageReasoningDeltaPayload),
+    ToolOutputDelta(ToolOutputDeltaPayload),
     SubagentSpawned(SubagentSpawnedPayload),
     SubagentCompleted(SubagentCompletedPayload),
     WorkflowStarted(WorkflowStartedPayload),
@@ -659,6 +753,7 @@ impl EventPayload {
             Self::Log(_) => EventType::Log,
             Self::Error(_) => EventType::Error,
             Self::MessageReasoningDelta(_) => EventType::MessageReasoningDelta,
+            Self::ToolOutputDelta(_) => EventType::ToolOutputDelta,
             Self::SubagentSpawned(_) => EventType::SubagentSpawned,
             Self::SubagentCompleted(_) => EventType::SubagentCompleted,
             Self::WorkflowStarted(_) => EventType::WorkflowStarted,
@@ -726,6 +821,9 @@ impl EventPayload {
             EventType::Error => Self::Error(decode::<ErrorInfo>(name, value)?),
             EventType::MessageReasoningDelta => {
                 Self::MessageReasoningDelta(decode::<MessageReasoningDeltaPayload>(name, value)?)
+            }
+            EventType::ToolOutputDelta => {
+                Self::ToolOutputDelta(decode::<ToolOutputDeltaPayload>(name, value)?)
             }
             EventType::SubagentSpawned => {
                 Self::SubagentSpawned(decode::<SubagentSpawnedPayload>(name, value)?)
@@ -804,6 +902,7 @@ impl Serialize for EventPayload {
             Self::Log(payload) => payload.serialize(serializer),
             Self::Error(payload) => payload.serialize(serializer),
             Self::MessageReasoningDelta(payload) => payload.serialize(serializer),
+            Self::ToolOutputDelta(payload) => payload.serialize(serializer),
             Self::SubagentSpawned(payload) => payload.serialize(serializer),
             Self::SubagentCompleted(payload) => payload.serialize(serializer),
             Self::WorkflowStarted(payload) => payload.serialize(serializer),

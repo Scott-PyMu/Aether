@@ -21,7 +21,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use aether_adapters::connection::{ConnectionState, RequestError};
 use aether_adapters::permission_loop::{
@@ -54,8 +53,6 @@ use crate::permission_loop::PermissionServiceGate;
 pub const ADAPTER_UNAVAILABLE_CODE: &str = "adapter_unavailable";
 /// 适配器请求失败（会话创建/发送/超时/断连）。
 pub const ADAPTER_REQUEST_FAILED_CODE: &str = "adapter_request_failed";
-/// 执行器兜底超时（核心 120s 断流看门狗优先；此值仅防止执行任务永久挂起）。
-pub const RUN_EXECUTOR_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// 未映射 run 事件的本地缓冲上限（超过即丢弃并计数，缺口由核心补读恢复）。
 pub const PENDING_EVENT_LIMIT: usize = 1024;
 /// 工具调用审计动作（ADR-023 附录 A-1：`tool.call`；resource=工具名）。
@@ -103,6 +100,40 @@ impl ToolCallAuditSink {
     /// 审计写入失败计数（诊断；ADR-023「失败计入诊断」）。
     pub fn failures(&self) -> u64 {
         self.failures.load(Ordering::Relaxed)
+    }
+
+    /// artifact 提交失败审计（ADR-043 D-043-6：保留 preview、不改变 tool 终态）。
+    pub fn audit_artifact_failure(
+        &self,
+        session_id: &SessionId,
+        run_id: &RunId,
+        tool_call_id: &str,
+        reason: &str,
+    ) {
+        let record = AuditLogRecord {
+            id: ulid::Ulid::new().to_string(),
+            session_id: Some(session_id.as_str().to_owned()),
+            runtime_id: None,
+            actor: "system".to_owned(),
+            action: "artifact.commit_failed".to_owned(),
+            resource: Some(format!("tool_call:{tool_call_id}")),
+            detail: Some(
+                json!({
+                    "run_id": run_id.as_str(),
+                    "reason": reason,
+                })
+                .to_string(),
+            ),
+            result: Some("failed".to_owned()),
+            ts: now_ms(),
+        };
+        let write = self.write.clone();
+        let failures = Arc::clone(&self.failures);
+        self.handle.spawn(async move {
+            if write.execute(StoreCommand::InsertAudit { record }).await.is_err() {
+                failures.fetch_add(1, Ordering::Relaxed);
+            }
+        });
     }
 
     /// 终态工具事件 → `tool.call` 审计行（非终态类型为 no-op）。
@@ -350,6 +381,8 @@ fn forwardable(event_type: EventType) -> bool {
     matches!(
         event_type,
         EventType::MessageDelta
+            | EventType::MessageReasoningDelta
+            | EventType::ToolOutputDelta
             | EventType::ToolCallStarted
             | EventType::ToolCallCompleted
             | EventType::ToolCallFailed
@@ -413,6 +446,10 @@ pub struct AdapterRunExecutor {
     forward: Arc<Mutex<ForwardState>>,
     /// 工具调用终态审计出口（M6-03/ADR-023）。
     tool_audit: ToolCallAuditSink,
+    /// ADR-043 v0.2：artifact store（未接线时 output_ref 丢弃、保留 preview）。
+    artifacts: Option<crate::artifact_store::ArtifactStore>,
+    /// ADR-043 v0.2：ingest 脱敏器（args/reasoning/tool output/preview）。
+    redactor: Option<Arc<Redactor>>,
 }
 
 impl AdapterRunExecutor {
@@ -425,6 +462,13 @@ impl AdapterRunExecutor {
         permission_gate: Option<Arc<PermissionServiceGate>>,
     ) -> Self {
         let tool_audit = ToolCallAuditSink::new(write.clone(), handle.clone());
+        let redactor = match Redactor::new() {
+            Ok(redactor) => Some(Arc::new(redactor)),
+            Err(error) => {
+                tracing::warn!(error = %error, "事件 ingest 脱敏器初始化失败（增强内容将不提交）");
+                None
+            }
+        };
         Self {
             supervisor,
             pipeline,
@@ -438,7 +482,15 @@ impl AdapterRunExecutor {
             cancel_tokens: Arc::new(Mutex::new(HashMap::new())),
             forward: Arc::new(Mutex::new(ForwardState::default())),
             tool_audit,
+            artifacts: None,
+            redactor,
         }
+    }
+
+    /// 接线 artifact store（ADR-043 v0.2：staging → 脱敏 → 提交）。
+    pub fn with_artifact_store(mut self, artifacts: crate::artifact_store::ArtifactStore) -> Self {
+        self.artifacts = Some(artifacts);
+        self
     }
 
     /// 工具调用审计出口（统计/断言；M6-03）。
@@ -590,8 +642,10 @@ impl AdapterRunExecutor {
         let forward = Arc::clone(&self.forward);
         let pipeline = self.pipeline.clone();
         let tool_audit = self.tool_audit.clone();
+        let artifacts = self.artifacts.clone();
+        let redactor = self.redactor.clone();
         self.handle.spawn(async move {
-            forward_loop(forward, pipeline, tool_audit, receiver).await;
+            forward_loop(forward, pipeline, tool_audit, artifacts, redactor, receiver).await;
         });
     }
 
@@ -873,6 +927,8 @@ impl AdapterRunExecutor {
             submit_mapped(
                 &self.pipeline,
                 &self.tool_audit,
+                self.artifacts.as_ref(),
+                self.redactor.as_deref(),
                 &request.session_id,
                 &request.run_id,
                 envelope,
@@ -880,33 +936,52 @@ impl AdapterRunExecutor {
             .await;
         }
 
-        let outcome = tokio::select! {
-            outcome = client.wait_run_outcome(&ack.run_id, RUN_EXECUTOR_TIMEOUT) => outcome,
+        let cancelled = tokio::select! {
+            outcome = client.wait_run_outcome_forever(&ack.run_id) => {
+                outcome.ok_or_else(|| {
+                    error_info(
+                        aether_adapters::session_client::ADAPTER_DISCONNECTED_CODE,
+                        "适配器连接断开：未返回 run 终态",
+                    )
+                })?
+            }
             _ = request.cancel.cancelled() => {
-                // 取消路径：通知适配器中断（尽力而为），终态由生命周期落库。
+                // ADR-043：先 fire-and-forget 通知中断，再等待适配器真正停住的终态
+                // （session 保持 busy；停不住时任务不退出，由用户 cancel/重启适配器）。
                 let _ = client.interrupt(&adapter_session).await;
-                return Ok(ExecutorOutcome::Cancelled {
-                    reason: Some("user_interrupt".to_owned()),
-                });
+                client.wait_run_outcome_forever(&ack.run_id).await.ok_or_else(|| {
+                    error_info(
+                        aether_adapters::session_client::ADAPTER_DISCONNECTED_CODE,
+                        "适配器连接断开：中断后未返回 run 终态",
+                    )
+                })?
             }
         };
-        let outcome = outcome.ok_or_else(|| {
-            error_info(
-                "run_timeout",
-                format!(
-                    "适配器在 {:?} 内未返回终态（执行器兜底超时）",
-                    RUN_EXECUTOR_TIMEOUT
-                ),
-            )
-        })?;
+        let outcome = cancelled;
         let projected = match outcome {
             RunOutcome::Completed {
                 assistant_text,
                 usage,
-            } => ExecutorOutcome::Completed {
-                assistant_text,
-                usage: usage.and_then(|value| serde_json::from_value::<TokenUsage>(value).ok()),
-            },
+                reasoning,
+                reasoning_kind,
+                reasoning_ref,
+            } => {
+                let (reasoning, reasoning_ref) = prepare_reasoning(
+                    &request.session_id,
+                    self.artifacts.as_ref(),
+                    self.redactor.as_deref(),
+                    reasoning,
+                    reasoning_ref,
+                )
+                .await;
+                ExecutorOutcome::Completed {
+                    assistant_text,
+                    usage: usage.and_then(|value| serde_json::from_value::<TokenUsage>(value).ok()),
+                    reasoning,
+                    reasoning_kind,
+                    reasoning_ref,
+                }
+            }
             RunOutcome::Failed { error } => ExecutorOutcome::Failed { error },
             RunOutcome::Cancelled { reason } => ExecutorOutcome::Cancelled { reason },
             RunOutcome::Disconnected { detail } => {
@@ -917,6 +992,68 @@ impl AdapterRunExecutor {
             }
         };
         Ok(projected)
+    }
+}
+
+/// durable 思考块：脱敏；>1MiB 且有 artifact store 时转存 `kind=reasoning` 并返回引用。
+async fn prepare_reasoning(
+    session_id: &SessionId,
+    artifacts: Option<&crate::artifact_store::ArtifactStore>,
+    redactor: Option<&Redactor>,
+    reasoning: Option<String>,
+    reference: Option<String>,
+) -> (Option<String>, Option<String>) {
+    // adapter staging（>1MiB 思考块）：core ingest 脱敏后提交 artifact。
+    if let Some(reference) = reference.as_deref() {
+        if reference.starts_with(crate::artifact_store::STAGING_REF_PREFIX) {
+            let Some(store) = artifacts else {
+                return (None, None);
+            };
+            return match store
+                .ingest_staging(
+                    session_id.as_str(),
+                    crate::artifact_store::ARTIFACT_KIND_REASONING,
+                    reference,
+                )
+                .await
+            {
+                Ok(artifact) => (None, Some(artifact.reference())),
+                Err(error) => {
+                    tracing::warn!(session_id = %session_id, error = %error, "思考 artifact 提交失败");
+                    (None, None)
+                }
+            };
+        }
+    }
+    let Some(text) = reasoning else {
+        return (None, reference);
+    };
+    let text = match redactor {
+        Some(redactor) => redactor.redact(&text),
+        None => return (None, reference),
+    };
+    if text.len() <= aether_control::REASONING_INLINE_MAX_BYTES {
+        return (Some(text), reference);
+    }
+    if reference.is_some() {
+        return (None, reference);
+    }
+    let Some(store) = artifacts else {
+        return (None, None);
+    };
+    match store
+        .ingest_text(
+            session_id.as_str(),
+            crate::artifact_store::ARTIFACT_KIND_REASONING,
+            &text,
+        )
+        .await
+    {
+        Ok(artifact) => (None, Some(artifact.reference())),
+        Err(error) => {
+            tracing::warn!(session_id = %session_id, error = %error, "思考 artifact 提交失败");
+            (None, None)
+        }
     }
 }
 
@@ -967,6 +1104,8 @@ async fn forward_loop(
     forward: Arc<Mutex<ForwardState>>,
     pipeline: EventPipeline,
     tool_audit: ToolCallAuditSink,
+    artifacts: Option<crate::artifact_store::ArtifactStore>,
+    redactor: Option<Arc<Redactor>>,
     mut receiver: UnboundedReceiver<EventEnvelope>,
 ) {
     while let Some(envelope) = receiver.recv().await {
@@ -975,7 +1114,149 @@ async fn forward_loop(
             state.handle(envelope)
         };
         if let Some((session_id, run_id, envelope)) = mapped {
-            submit_mapped(&pipeline, &tool_audit, &session_id, &run_id, envelope).await;
+            submit_mapped(
+                &pipeline,
+                &tool_audit,
+                artifacts.as_ref(),
+                redactor.as_deref(),
+                &session_id,
+                &run_id,
+                envelope,
+            )
+            .await;
+        }
+    }
+}
+
+/// ingest 脱敏 + staging artifact 提交（ADR-043 D-043-6/8）。
+///
+/// 返回 `false` 表示该事件含无法安全落库的增强内容（脱敏器不可用）→ 丢弃。
+async fn prepare_envelope(
+    envelope: &mut EventEnvelope,
+    artifacts: Option<&crate::artifact_store::ArtifactStore>,
+    redactor: Option<&Redactor>,
+    tool_audit: Option<&ToolCallAuditSink>,
+    session_id: &SessionId,
+    run_id: &RunId,
+) -> bool {
+    match &mut envelope.payload {
+        EventPayload::MessageReasoningDelta(payload) => match redactor {
+            Some(redactor) => payload.text = redactor.redact(&payload.text),
+            None => return false,
+        },
+        EventPayload::ToolOutputDelta(payload) => match redactor {
+            Some(redactor) => payload.text = redactor.redact(&payload.text),
+            None => return false,
+        },
+        EventPayload::ToolCallStarted(payload) => match redactor {
+            Some(redactor) => payload.args = redactor.redact_json(&payload.args),
+            None => payload.args = Value::Null,
+        },
+        EventPayload::ToolCallCompleted(payload) => {
+            if let (Some(redactor), Some(preview)) = (redactor, payload.output_preview.as_mut()) {
+                *preview = redactor.redact(preview);
+            }
+            let (reference, preview, bytes) = finalize_artifact_ref(
+                payload.output_ref.take(),
+                payload.output_preview.take(),
+                payload.output_bytes,
+                artifacts,
+                redactor,
+                tool_audit,
+                session_id,
+                run_id,
+                &payload.tool_call_id,
+            )
+            .await;
+            payload.output_ref = reference;
+            payload.output_preview = preview;
+            payload.output_bytes = bytes;
+        }
+        EventPayload::ToolCallFailed(payload) => {
+            if let Some(redactor) = redactor {
+                payload.error.message = redactor.redact(&payload.error.message);
+                if let Some(preview) = payload.output_preview.as_mut() {
+                    *preview = redactor.redact(preview);
+                }
+            }
+            let (reference, preview, bytes) = finalize_artifact_ref(
+                payload.output_ref.take(),
+                payload.output_preview.take(),
+                payload.output_bytes,
+                artifacts,
+                redactor,
+                tool_audit,
+                session_id,
+                run_id,
+                &payload.tool_call_id,
+            )
+            .await;
+            payload.output_ref = reference;
+            payload.output_preview = preview;
+            payload.output_bytes = bytes;
+        }
+        _ => {}
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn finalize_artifact_ref(
+    reference: Option<String>,
+    preview: Option<String>,
+    bytes: Option<u64>,
+    artifacts: Option<&crate::artifact_store::ArtifactStore>,
+    redactor: Option<&Redactor>,
+    tool_audit: Option<&ToolCallAuditSink>,
+    session_id: &SessionId,
+    run_id: &RunId,
+    tool_call_id: &aether_core::ToolCallId,
+) -> (Option<String>, Option<String>, Option<u64>) {
+    let Some(reference) = reference else {
+        return (None, preview, bytes);
+    };
+    if !reference.starts_with(crate::artifact_store::STAGING_REF_PREFIX) {
+        return (Some(reference), preview, bytes);
+    }
+    let Some(store) = artifacts else {
+        if let Some(tool_audit) = tool_audit {
+            tool_audit.audit_artifact_failure(
+                session_id,
+                run_id,
+                tool_call_id.as_str(),
+                "store_unwired",
+            );
+        }
+        return (None, preview, bytes);
+    };
+    match store
+        .ingest_staging(
+            session_id.as_str(),
+            crate::artifact_store::ARTIFACT_KIND_TOOL_OUTPUT,
+            &reference,
+        )
+        .await
+    {
+        Ok(artifact) => (
+            Some(artifact.reference()),
+            Some(preview.unwrap_or(artifact.preview)),
+            Some(artifact.bytes),
+        ),
+        Err(error) => {
+            tracing::warn!(run_id = %run_id, error = %error, "artifact 提交失败（保留 preview）");
+            if let Some(tool_audit) = tool_audit {
+                tool_audit.audit_artifact_failure(
+                    session_id,
+                    run_id,
+                    tool_call_id.as_str(),
+                    "commit_failed",
+                );
+            }
+            let preview = preview.map(|value| match redactor {
+                Some(redactor) => redactor.redact(&value),
+                None => value,
+            });
+            (None, preview, bytes)
         }
     }
 }
@@ -987,10 +1268,25 @@ async fn forward_loop(
 async fn submit_mapped(
     pipeline: &EventPipeline,
     tool_audit: &ToolCallAuditSink,
+    artifacts: Option<&crate::artifact_store::ArtifactStore>,
+    redactor: Option<&Redactor>,
     session_id: &SessionId,
     run_id: &RunId,
-    envelope: EventEnvelope,
+    mut envelope: EventEnvelope,
 ) {
+    // ADR-043 D-043-8：ingest 脱敏 + artifact staging 提交（数据体不过线）。
+    if !prepare_envelope(
+        &mut envelope,
+        artifacts,
+        redactor,
+        Some(tool_audit),
+        session_id,
+        run_id,
+    )
+    .await
+    {
+        return;
+    }
     let mut value = match serde_json::to_value(&envelope) {
         Ok(value) => value,
         Err(error) => {
@@ -1063,6 +1359,74 @@ mod tests {
                 }),
             },
         }
+    }
+
+    #[tokio::test]
+    async fn prepare_envelope_redacts_args_reasoning_and_tool_output() {
+        let session = SessionId::new("01J0000000000000000000000S").unwrap();
+        let run = RunId::new("01J0000000000000000000000R").unwrap();
+        let redactor = Redactor::new().unwrap();
+        let secret = "sk-abcdefghijklmnopqrstuvwxyz012345";
+        let mut started = envelope(
+            session.as_str(),
+            Some(run.as_str()),
+            EventType::ToolCallStarted,
+        );
+        started.payload = EventPayload::ToolCallStarted(aether_core::ToolCallStartedPayload {
+            tool_call_id: aether_core::ToolCallId::new("01J000000000000000000000T1").unwrap(),
+            tool_name: "shell".to_owned(),
+            args: json!({"command": format!("echo {secret}")}),
+        });
+        assert!(
+            prepare_envelope(&mut started, None, Some(&redactor), None, &session, &run).await
+        );
+        let EventPayload::ToolCallStarted(payload) = &started.payload else {
+            panic!("类型不符");
+        };
+        let args = payload.args.to_string();
+        assert!(!args.contains(secret), "args 必须 ingest 脱敏：{args}");
+        assert!(args.contains("[REDACTED"), "必须替换为脱敏标记");
+
+        let mut reasoning = envelope(
+            session.as_str(),
+            Some(run.as_str()),
+            EventType::MessageReasoningDelta,
+        );
+        reasoning.payload = EventPayload::MessageReasoningDelta(
+            aether_core::MessageReasoningDeltaPayload {
+                message_id: aether_core::MessageId::new("01J000000000000000000000M1").unwrap(),
+                text: format!("think {secret}"),
+                kind: Some(aether_core::ReasoningDeltaKind::Raw),
+            },
+        );
+        assert!(
+            prepare_envelope(&mut reasoning, None, Some(&redactor), None, &session, &run).await
+        );
+        let EventPayload::MessageReasoningDelta(payload) = &reasoning.payload else {
+            panic!("类型不符");
+        };
+        assert!(!payload.text.contains(secret));
+
+        let mut output = envelope(
+            session.as_str(),
+            Some(run.as_str()),
+            EventType::ToolOutputDelta,
+        );
+        output.payload = EventPayload::ToolOutputDelta(aether_core::ToolOutputDeltaPayload {
+            tool_call_id: aether_core::ToolCallId::new("01J000000000000000000000T1").unwrap(),
+            tool_name: "shell".to_owned(),
+            stream: Some(aether_core::ToolOutputStream::Stdout),
+            text: format!("out {secret}"),
+            offset: Some(0),
+        });
+        assert!(prepare_envelope(&mut output, None, Some(&redactor), None, &session, &run).await);
+        let EventPayload::ToolOutputDelta(payload) = &output.payload else {
+            panic!("类型不符");
+        };
+        assert!(!payload.text.contains(secret));
+
+        // 脱敏器不可用 → 增强事件丢弃（不落原文）。
+        assert!(!prepare_envelope(&mut reasoning, None, None, None, &session, &run).await);
     }
 
     #[test]

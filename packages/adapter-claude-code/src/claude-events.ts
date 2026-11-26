@@ -4,7 +4,8 @@
  * 权威输入（M1-11 接入笔记「流式事件模型」）：
  * - `system`（subtype `init`）：会话 id、工具名清单、模型、cwd；
  * - `stream_event` → `content_block_delta/text_delta`：逐 token 正文（拼接即流式文本）；
- *   `thinking_delta` 为推理，不入正文（不发射事件——附录 B 预留类型 P0 不启用）；
+ *   `thinking_delta` → `message.reasoning_delta`（ADR-043 v0.2，kind=raw）；
+ *   `signature_delta` 仅表示 runtime 未提供文本 → durable 标 `omitted`；
  * - `assistant`：完整 message（含 `tool_use` 块）→ `tool.call_started`；
  * - `user`：工具结果（`tool_result` 块）→ `tool.call_completed` / `tool.call_failed`；
  * - `result`：run 终态（`is_error`/`subtype`/`usage`/`api_error_status`）→
@@ -85,6 +86,23 @@ interface TrackedToolCall {
   settled: boolean;
 }
 
+/** 适配器侧 staging 写入结果（ADR-043；未注入时为 `null`）。 */
+export interface ClaudeStagedArtifact {
+  ref: string;
+  bytes: number;
+  preview: string;
+}
+
+export type ClaudeArtifactStager = (
+  token: string,
+  text: string,
+) => ClaudeStagedArtifact | null;
+
+/** 单个 `tool.output_delta` 帧上限（core 侧 8KB 合并；避免超 2MiB 帧）。 */
+const TOOL_OUTPUT_CHUNK_BYTES = 8 * 1024;
+/** durable 思考块 inline 上限（ADR-043 D-043-5：1MiB；超出走 reasoning_ref）。 */
+const REASONING_INLINE_MAX_BYTES = 1024 * 1024;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -140,11 +158,33 @@ export class ClaudeRunMapper {
   private init: ClaudeInitEvent | null = null;
   private finished = false;
 
+  private readonly reasoningParts: string[] = [];
+  private reasoningSeen = false;
+  private reasoningOmitted = false;
+
   constructor(
     private readonly context: ClaudeRunContext,
     private readonly now: () => number = Date.now,
+    private readonly stage: ClaudeArtifactStager | null = null,
   ) {
     this.startedAt = this.now();
+  }
+
+  /** durable 思考块（raw；未提供文本 → `undefined` + omitted 标记）。 */
+  get reasoningText(): string | undefined {
+    const text = this.reasoningParts.join("");
+    return text.length > 0 ? text : undefined;
+  }
+
+  /** 是否观察到思考信号（含只有 signature 的 omitted）。 */
+  get reasoningObserved(): boolean {
+    return this.reasoningSeen || this.reasoningOmitted;
+  }
+
+  get reasoningFidelity(): "raw" | "omitted" | undefined {
+    if (this.reasoningText !== undefined) return "raw";
+    if (this.reasoningOmitted) return "omitted";
+    return undefined;
   }
 
   /** 是否已产出终态。 */
@@ -317,9 +357,28 @@ export class ClaudeRunMapper {
       content: this.finalText,
       created_at: this.now(),
     };
+    const reasoningText = this.reasoningText;
+    let reasoningPayload: Record<string, unknown> = {};
+    if (this.reasoningObserved) {
+      reasoningPayload = { reasoning_kind: this.reasoningFidelity };
+      if (reasoningText !== undefined) {
+        if (reasoningText.length <= REASONING_INLINE_MAX_BYTES) {
+          reasoningPayload["reasoning"] = reasoningText;
+        } else {
+          const staged = this.stage?.(`reasoning-${this.context.messageId}`, reasoningText);
+          if (staged !== null && staged !== undefined) {
+            reasoningPayload["reasoning_ref"] = staged.ref;
+          }
+        }
+      }
+    }
     const completed: MappedEvent = {
       type: "message.completed",
-      payload: usage ? { message, usage } : { message },
+      payload: {
+        message,
+        ...(usage ? { usage } : {}),
+        ...reasoningPayload,
+      },
     };
     const runCompleted: MappedEvent = {
       type: "run.completed",
@@ -348,6 +407,24 @@ export class ClaudeRunMapper {
     if (inner.type !== "content_block_delta") return [];
     const delta = inner.delta;
     if (!isRecord(delta)) return [];
+    if (delta.type === "thinking_delta") {
+      // 官方 CLI：`delta.thinking`；兼容测试/其他版本 `delta.text`。
+      const text = asString(delta.thinking) ?? asString(delta.text);
+      this.reasoningSeen = true;
+      if (text === undefined || text.length === 0) return [];
+      this.reasoningParts.push(text);
+      return [
+        {
+          type: "message.reasoning_delta",
+          payload: { message_id: this.context.messageId, text, kind: "raw" },
+        },
+      ];
+    }
+    if (delta.type === "signature_delta") {
+      // Anthropic 托管模型可能只给 signature（display=omitted）→ 不伪造 CoT。
+      this.reasoningOmitted = true;
+      return [];
+    }
     if (delta.type !== "text_delta") return [];
     const text = asString(delta.text);
     if (text === undefined || text.length === 0) return [];
@@ -403,6 +480,35 @@ export class ClaudeRunMapper {
       if (!tracked || tracked.settled) continue;
       tracked.settled = true;
       const durationMs = Math.max(0, this.now() - tracked.startedAt);
+      const outputText = toolResultText(block);
+      const staged = this.stage?.(`tool-${toolCallId}`, outputText) ?? null;
+      // 工具输出 live delta（分块 ≤8KB；artifact 才承载完整输出）。
+      for (let offset = 0; offset < outputText.length; offset += TOOL_OUTPUT_CHUNK_BYTES) {
+        emissions.push({
+          type: "tool.output_delta",
+          payload: {
+            tool_call_id: toolCallId,
+            tool_name: tracked.name,
+            stream: block.is_error === true ? "stderr" : "result",
+            text: outputText.slice(offset, offset + TOOL_OUTPUT_CHUNK_BYTES),
+            offset,
+          },
+        });
+      }
+      const outputFields: Record<string, unknown> = {
+        ...(staged !== null
+          ? {
+              output_ref: staged.ref,
+              output_preview: staged.preview,
+              output_bytes: staged.bytes,
+            }
+          : outputText.length > 0
+            ? {
+                output_preview: outputText.slice(-4 * 1024),
+                output_bytes: Buffer.byteLength(outputText, "utf8"),
+              }
+            : {}),
+      };
       if (block.is_error === true) {
         emissions.push({
           type: "tool.call_failed",
@@ -412,9 +518,10 @@ export class ClaudeRunMapper {
             duration_ms: durationMs,
             error: {
               code: CLAUDE_ERROR_CODES.TOOL_EXECUTION_FAILED,
-              message: truncate(toolResultText(block)),
+              message: truncate(outputText),
               recoverable: true,
             },
+            ...outputFields,
           },
         });
       } else {
@@ -424,6 +531,7 @@ export class ClaudeRunMapper {
             tool_call_id: toolCallId,
             tool_name: tracked.name,
             duration_ms: durationMs,
+            ...outputFields,
           },
         });
       }

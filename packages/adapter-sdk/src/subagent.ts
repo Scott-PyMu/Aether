@@ -50,7 +50,8 @@ export const SUBAGENT_SPAWN_TOOL = {
         type: "string",
         enum: ["read_only", "workspace_write", "danger_full_access"],
       },
-      timeout_ms: { type: "integer", minimum: 1, maximum: 7_200_000 },
+      // ADR-043 D-043-11：取消 2h 上限；0 = 不设绝对超时（参数保留兼容）。
+      timeout_ms: { type: "integer", minimum: 0 },
     },
   },
 } as const;

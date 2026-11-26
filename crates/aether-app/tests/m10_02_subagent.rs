@@ -945,12 +945,22 @@ async fn child_failure_timeout_and_reconcile_do_not_half_inject() {
         .unwrap()
         .is_empty());
 
+    // ADR-043 D-043-11：取消子 Agent 绝对超时（timeout_ms 参数被忽略）。
     let mut timeout_request = spawn_request(&parent, "custom", None);
     timeout_request.purpose = "TIMEOUT_CHILD".to_owned();
     timeout_request.timeout_ms = Some(200);
-    let timed = h.spawn(timeout_request).await.expect("spawn timeout child");
+    let timed = h.spawn(timeout_request).await.expect("spawn long child");
     let timeout_child = timed["child_session_id"].as_str().unwrap().to_owned();
-    let timeout_run = h.run_id_for(&timeout_child).expect("timeout run id");
+    let timeout_run = h.run_id_for(&timeout_child).expect("long run id");
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let running = h.reads.run(&timeout_run).await.unwrap().expect("run");
+    assert!(
+        matches!(running.status, RunStatus::Queued | RunStatus::Running),
+        "ADR-043：子 Agent 不得因 200ms 参数被杀（无绝对超时），实际 {:?}",
+        running.status
+    );
+    let child_session_id = aether_core::SessionId::new(timeout_child.clone()).unwrap();
+    h.interrupt(&child_session_id).expect("interrupt child");
     h.wait_run_status(&timeout_run, RunStatus::Cancelled).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(h

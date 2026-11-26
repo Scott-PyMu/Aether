@@ -3,12 +3,12 @@
 | 项 | 内容 |
 |---|---|
 | 编号 | ADR-043（v0.2） |
-| 版本 | **v0.2（2026-11-26 用户确认；替代 v0.1 草案）** |
-| 状态 | **已接受（2026-11-26 用户确认）；待四角色签署/评审归档** |
+| 版本 | **v0.2（2026-11-26 四角色签署；AI 代记，用户授权；替代 v0.1 草案）** |
+| 状态 | **已签署（架构/安全/QA/产品，2026-11-26；AI 代记，用户授权）；设计文档 v1.38 生效；M12-01～M12-07 已排期（P2 v0.17）** |
 | 决策类型 | 运行时活性/超时/内容转发/事件契约 |
 | 修订关系 | 替代 ADR-043 v0.1；修订设计文档 **D4/D6/D7/D8/D10/D13/附录 B/C**；修订 **ADR-037 D-037-2**（删除 `session.send.timeout_ms` 与 30min 墙钟缺省）、**ADR-021**（retention 白名单增加 reasoning/tool delta）、**ADR-032**（取消子 Agent 2h 上限）；启用附录 B 预留 `message.reasoning_delta`、新增 `tool.output_delta`、扩 `message.completed`/`tool.call_*` 可选字段；不新增命令/不改变权限矩阵/不做 DB 迁移 |
 | 关联 | 设计 D4/D6/D7/D8/D9/D10/D13/附录 B/C；ADR-003/005/008/014/017/021/024/028/032/037；`crates/aether-control/src/lifecycle.rs`；`crates/aether-app/src/adapter_executor.rs`；`packages/adapter-{dsh,claude-code,codex}`；`apps/desktop/src/{sessionProjection.ts,SessionWorkbench.tsx}` |
-| 实施任务 | 待评审后排期（建议单列后续里程碑任务；不在 M11-01 范围） |
+| 实施任务 | **已排期：M12-01～M12-07（P2 计划 v0.17；post-P2，不属于 G13）** |
 | 回退 | 见 §8；无 DB 迁移，回退为常量/代码/文档回滚 |
 
 ---
@@ -267,7 +267,7 @@ v0.1 草案的事实前提在评审中被逐条核对，以下**事实修正**�
 | DB | 无迁移；`artifacts.kind` 新增应用层值；`runs` 无 `timeout_ms` 列 |
 | 协议版本 | 事件类型增量为兼容性变更；Aether 线协议 major 不变；能力项 `reasoning_delta`/`tool_output_delta`/`tool_result_artifact`/`answer_complete` |
 | 设计文档 | 合入后升 **v1.38**：D4/D6/D7/D8/D10/D13/附录 B/C、ADR 列表、AGENTS 基线 |
-| UI-UX | 需要 v0.22 同步（思考折叠/fidelity、工具输出 preview/artifact、无 2h 警告）；本 ADR 先冻结架构口径 |
+| UI-UX | v0.22 已同步（2026-11-26）：思考折叠/fidelity、工具输出 preview/artifact、无 2h 警告；锚点 29/testid 18 不变 |
 
 ## 6. 兼容性
 
@@ -308,14 +308,25 @@ v0.1 草案的事实前提在评审中被逐条核对，以下**事实修正**�
 
 ## 9. 开放/后续（不阻塞本 ADR 合入）
 
-1. 四角色签署与评审归档日期。
-2. UI-UX 规格 v0.22 同步（思考折叠/fidelity、工具输出 preview/artifact、无 2h 警告、文案）。
+1. ~~四角色签署与评审归档日期~~ 已完成（2026-11-26；签署记录见 §10）。
+2. ~~UI-UX 规格 v0.22 同步~~ 已完成（2026-11-26；v0.22）。
 3. 三运行时 fidelity 实测证据（Claude omitted、Codex app-server、DSH whole thought）与适配器升级排期。
 4. artifact 提交失败/恢复后「输出不可用」的 UI 细节。
 5. 是否引入会话级 30 天自动删除（本 ADR 不做；需另立 ADR 修订 ADR-021/025）。
 6. 是否建立 raw-frame 诊断通道（本 ADR 不做；需另立 ADR）。
 
-## 10. 结论
+## 10. 评审与签核记录
+
+| 日期 | 角色 | 结论 | 备注 |
+|---|---|---|---|
+| 2026-11-26 | 架构 | 通过 | 单一 run 级 30min、无工具超时、answer-complete、事件/artifact 分层 |
+| 2026-11-26 | 安全 | 通过 | ingest 脱敏、artifact 不进导出/备份/诊断、D10 边界 |
+| 2026-11-26 | QA | 通过 | §7 17 条验收可执行；旧 adapter 降级；无 DB 迁移 |
+| 2026-11-26 | 产品 | 通过 | 用户 2026-11-26 确认；UI 折叠/fidelity/无 2h |
+
+> **ADR-043 v0.2 已由架构/安全/QA/产品四角色签署（2026-11-26，AI 代记，用户授权）。** 本签署仅确认设计口径；实现任务、适配器升级、UI-UX v0.22 实现与 §7 验收另验。
+
+## 11. 结论
 
 - **采纳方案 C**：单一 run 级 30min 空闲上限 + 全量思考/工具输出 + adapter 权威。
 - Aether 不做 agent 状态机、不维护 per-tool 超时表、不做 per-tool cancel、不做 2h、不做绝对墙钟。
@@ -323,4 +334,4 @@ v0.1 草案的事实前提在评审中被逐条核对，以下**事实修正**�
 - answer complete 由 adapter `run.completed` 在停止运行时后发出；core 立即 finalize，无 5s；停不住则 busy 门禁。
 - 思考/工具输出全量转发；artifact 承载大输出；ingest 脱敏；artifact 不进导出/备份/诊断。
 - 子 Agent 取消 2h 上限，同一套 30min 规则；父 run 在子 run active 期间暂停。
-- 本 ADR 为 v0.2 用户确认稿；合入设计文档 v1.38；实现任务待排期。
+- 本 ADR 为 v0.2 四角色签署稿（2026-11-26，AI 代记，用户授权）；设计文档 v1.38 生效；实现任务已排期 **M12-01～M12-07**（P2 v0.17）。

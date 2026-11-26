@@ -387,11 +387,11 @@ textarea::placeholder {
 
 .session-delete-actions .confirm-danger {
   background: var(--er);
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 .session-delete-actions .confirm-danger:hover:not(:disabled) {
-  background: #ef4444;
+  background: var(--color-danger);
 }
 
 .session-delete-actions .confirm-danger:disabled {
@@ -7024,3 +7024,40 @@ select.form-input {
   object-fit: cover;
   background: var(--bg2);
 }
+
+/* ADR-043 v0.2: reasoning block and tool output cards (no 2h warning). */
+.message-reasoning {
+  margin: 6px 0 8px;
+  border-left: 2px solid currentColor;
+  padding-left: 10px;
+  color: inherit;
+  font-size: 12px;
+}
+.message-reasoning-toggle {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.message-reasoning-text {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+  font-family: inherit;
+}
+.tool-call { list-style: none; border: 1px solid currentColor; border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.tool-call-head { display: flex; gap: 10px; align-items: center; width: 100%; background: none; border: 0; color: inherit; cursor: pointer; padding: 0; font: inherit; text-align: left; }
+.tool-call-name { font-weight: 600; }
+.tool-call-status { color: inherit; }
+.tool-call-elapsed { margin-left: auto; color: inherit; font-variant-numeric: tabular-nums; }
+.tool-call-body { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.tool-call-args, .tool-call-output, .tool-call-artifact-content { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow: auto; font-size: 12px; }
+.tool-call-output-waiting, .tool-call-output-streaming, .tool-call-output-unavailable, .tool-call-error { font-size: 12px; color: inherit; }
+.tool-call-artifact { align-self: flex-start; }
+.tool-call-artifact-dialog { position: fixed; inset: 20% 20% auto; z-index: 40; background: Canvas; color: CanvasText; border: 1px solid currentColor; border-radius: 10px; padding: 12px; }
+.tool-call-artifact-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.tool-call-artifact-ref { font-size: 11px; color: inherit; margin: 6px 0 0; }
