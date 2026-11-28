@@ -16,10 +16,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const pathOf = path.join(root, "docs", "ops", "ratchets.json");
 const mode = process.argv.includes("--update") ? "update" : "check";
 
+const zeroFiles = zeroTestFiles();
 const current = {
   ignore_count: readJson("docs/qa/ignore-register.json")?.entries?.length ?? 0,
   rust_test_count: countRustTests(),
   ts_test_count: countTsTests(),
+  zero_test_files: zeroFiles.length,
   coverage_min_lines: 70,
 };
 const baseline = existsSync(pathOf)
@@ -51,6 +53,9 @@ if (current.rust_test_count < baseline.rust_test_count) {
 }
 if (current.ts_test_count < baseline.ts_test_count) {
   failures.push(`ts_test_count ${current.ts_test_count} < baseline ${baseline.ts_test_count}`);
+}
+if (current.zero_test_files > 0) {
+  failures.push(`zero-test files: ${zeroFiles.join(", ")}`);
 }
 const coverage = readCoverage();
 if (coverage === null) {
@@ -98,6 +103,17 @@ function countTsTests() {
     }
   }
   return count;
+}
+
+function zeroTestFiles() {
+  const result = [];
+  for (const file of walk(path.join(root, "crates"))) {
+    if (!/\/tests\/[^/]+\.rs$/.test(file.replace(/\\/g, "/"))) continue;
+    const text = readFileSync(file, "utf8");
+    const tests = (text.match(/^\s*#\[(?:tokio::)?test(?:\([^\]]*\))?\]/gm) ?? []).length;
+    if (tests === 0) result.push(file.replace(/\\/g, "/").replace(`${root.replace(/\\/g, "/")}/`, ""));
+  }
+  return result;
 }
 
 function readCoverage() {

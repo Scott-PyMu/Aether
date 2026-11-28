@@ -3,7 +3,7 @@
   "policy": "ADR-044 / docs/自动化开发流程.md",
   "generated_at": "2026-11-28",
   "counts": {
-    "gate": 21,
+    "gate": 23,
     "nightly": 96,
     "release": 4,
     "retire": 0
@@ -11,10 +11,17 @@
   "entries": [
     {
       "script": "verify:adr-044",
-      "command": "pnpm verify:adr-044-tier && pnpm verify:adr-044-manifests && pnpm verify:adr-044-ignores && pnpm verify:adr-044-registry && pnpm verify:adr-044-ratchets && pnpm verify:adr-044-metadata",
+      "command": "pnpm verify:adr-044-tier && pnpm verify:adr-044-manifests && pnpm verify:adr-044-ignores && pnpm verify:adr-044-registry && pnpm verify:adr-044-ratchets && pnpm verify:adr-044-metadata && pnpm verify:adr-044-scope && pnpm verify:adr-044-gate-needs",
       "tier": "gate",
       "owner": "user",
       "reason": "PR gate candidate (verify:adr-044); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-gate-needs",
+      "command": "node scripts/ci/check-gate-needs.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-gate-needs); not necessarily wired yet"
     },
     {
       "script": "verify:adr-044-ignores",
@@ -50,6 +57,13 @@
       "tier": "gate",
       "owner": "user",
       "reason": "PR gate candidate (verify:adr-044-registry); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-scope",
+      "command": "node scripts/test/adr-044/verify-change-scope.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-scope); not necessarily wired yet"
     },
     {
       "script": "verify:adr-044-tier",
