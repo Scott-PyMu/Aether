@@ -1,0 +1,7 @@
+     Running unittests src/lib.rs (target/debug/deps/aether_core-abc123)
+running 2 tests
+test a ... ok
+test b ... ok
+
+   Doc-tests aether-core
+running 0 tests
