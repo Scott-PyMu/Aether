@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const manifest = readJson("docs/qa/ui-feature-manifest.json");
 const ignoreRegister = readJson("docs/qa/ignore-register.json");
+const realMatrix = readJson("docs/qa/real-adapter-matrix.json");
 const tierRules = readJson("docs/ops/tier-rules.json");
 const l0Allowlist = readJson("docs/ops/l0-allowlist.json");
 const expectedFlows = [
@@ -86,6 +87,83 @@ for (const flow of expectedFlows) {
   check(`M9-12 flow ${flow} referenced`, referencedFlows.has(flow));
 }
 
+check("real matrix schema", realMatrix.schema === "aether.real-adapter-matrix.v1");
+const matrixScenarios = Array.isArray(realMatrix.scenarios) ? realMatrix.scenarios : [];
+const scenarioIds = new Set();
+for (const scenario of matrixScenarios) {
+  check(`scenario ${scenario.id} unique`, !scenarioIds.has(scenario.id));
+  scenarioIds.add(scenario.id);
+  check(`scenario ${scenario.id} has title`, typeof scenario.title === "string" && scenario.title.length > 0);
+  check(
+    `scenario ${scenario.id} adapters`,
+    Array.isArray(scenario.adapters) &&
+      scenario.adapters.length > 0 &&
+      scenario.adapters.every((item) => ["claude", "codex", "dsh"].includes(item)),
+  );
+  check(`scenario ${scenario.id} has anchors`, Array.isArray(scenario.anchors) && scenario.anchors.length > 0);
+  for (const anchor of scenario.anchors ?? []) {
+    check(`scenario ${scenario.id} anchor ${anchor} known`, anchorIds.has(anchor));
+  }
+  for (const feature of scenario.features ?? []) {
+    check(`scenario ${scenario.id} feature ${feature} known`, featureIds.has(feature));
+  }
+  check(`scenario ${scenario.id} has evidence`, typeof scenario.evidence === "string" && scenario.evidence.length > 0);
+}
+const deferredScenarioIds = new Set();
+for (const scenario of matrixScenarios) {
+  if (scenario.status === "deferred") {
+    deferredScenarioIds.add(scenario.id);
+    check(
+      `deferred scenario ${scenario.id} has blocker`,
+      typeof scenario.blocker === "string" && scenario.blocker.length > 0,
+    );
+  }
+}
+for (const [profileName, list] of Object.entries(realMatrix.profiles ?? {})) {
+  check(
+    `real matrix profile ${profileName}`,
+    Array.isArray(list) && list.length > 0 && list.every((id) => scenarioIds.has(id)),
+    `实际 ${JSON.stringify(list)}`,
+  );
+  check(
+    `real matrix profile ${profileName} excludes deferred`,
+    Array.isArray(list) && !list.some((id) => deferredScenarioIds.has(id)),
+    `实际 ${JSON.stringify(list)}`,
+  );
+}
+for (const [adapterName, list] of Object.entries(realMatrix.adapter_extras ?? {})) {
+  check(`real matrix adapter ${adapterName} known`, ["claude", "codex", "dsh"].includes(adapterName));
+  check(
+    `real matrix adapter ${adapterName} scenarios`,
+    Array.isArray(list) && list.every((id) => scenarioIds.has(id)),
+    `实际 ${JSON.stringify(list)}`,
+  );
+}
+const realAnchors = new Set(realMatrix.coverage?.real_adapter_anchors ?? []);
+const deferredAnchors = new Set(Object.keys(realMatrix.coverage?.deferred_anchors ?? {}));
+const nonAdapterAnchors = new Set(Object.keys(realMatrix.coverage?.non_adapter_anchors ?? {}));
+check("real matrix anchor count", realMatrix.coverage?.anchor_group_count === 29);
+for (const anchor of [...realAnchors, ...deferredAnchors, ...nonAdapterAnchors]) {
+  check(`real matrix anchor ${anchor} known`, anchorIds.has(anchor));
+}
+for (const anchor of realAnchors) {
+  check(
+    `real anchor ${anchor} covered by scenario`,
+    matrixScenarios.some((scenario) => (scenario.anchors ?? []).includes(anchor)),
+  );
+}
+for (const [anchor, reason] of Object.entries(realMatrix.coverage?.deferred_anchors ?? {})) {
+  check(`deferred anchor ${anchor} has reason`, typeof reason === "string" && reason.length > 0);
+}
+for (const [anchor, reason] of Object.entries(realMatrix.coverage?.non_adapter_anchors ?? {})) {
+  check(`non-adapter anchor ${anchor} has reason`, typeof reason === "string" && reason.length > 0);
+}
+const matrixUnion = new Set([...realAnchors, ...deferredAnchors, ...nonAdapterAnchors]);
+check("real matrix coverage union = 29", matrixUnion.size === 29, `实际 ${matrixUnion.size}`);
+for (const anchor of anchorIds) {
+  check(`anchor ${anchor} in real matrix coverage`, matrixUnion.has(anchor));
+}
+
 for (const entry of ignoreRegister.entries ?? []) {
   check(`ignore ${entry.id} has file`, typeof entry.file === "string" && entry.file.length > 0);
   check(`ignore ${entry.id} has line`, Number.isInteger(entry.line) && entry.line > 0);
@@ -100,7 +178,9 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(` - ${failure}`);
   process.exitCode = 1;
 } else {
-  console.log(`\n[adr-044-manifests] PASS anchors=${anchorIds.size} features=${featureIds.size} ignores=${ignoreRegister.entries.length}`);
+  console.log(
+    `\n[adr-044-manifests] PASS anchors=${anchorIds.size} features=${featureIds.size} ignores=${ignoreRegister.entries.length} scenarios=${scenarioIds.size} realAnchors=${realAnchors.size}`,
+  );
 }
 
 function readJson(rel) {
