@@ -343,6 +343,19 @@ async function createSessionByUi() {
   // 仅保留 DOM 锚点兼容；Playwright 的 force/selectOption 对不可见元素不稳定。
   // 这里直接派发 input/change 让 React 更新 selectedRuntime，再等提交按钮解除
   // disabled（autoRoute 默认要求 provider/model，选 mock 后不要求），最后 DOM click。
+  // `runtimes_list` 异步返回；先等 mock option 出现，否则 select.value 会落空，
+  // autoRoute 保持 true 使提交按钮一直 disabled（CI 慢机首次暴露）。
+  await page.waitForFunction(
+    () => {
+      const select = document.querySelector("[data-testid='session-runtime-select']");
+      return (
+        select instanceof HTMLSelectElement &&
+        Array.from(select.options).some((option) => option.value === "mock")
+      );
+    },
+    undefined,
+    { timeout: 15_000 },
+  );
   await page.locator("[data-testid='session-runtime-select']").evaluate((select) => {
     select.value = "mock";
     select.dispatchEvent(new Event("input", { bubbles: true }));
@@ -353,6 +366,7 @@ async function createSessionByUi() {
       const submit = document.querySelector("[data-testid='session-create-submit']");
       return submit instanceof HTMLButtonElement && !submit.disabled;
     },
+    undefined,
     { timeout: 5_000 },
   );
   await page

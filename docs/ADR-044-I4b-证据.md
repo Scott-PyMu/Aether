@@ -112,4 +112,11 @@ PASS  run 1/1  20056ms
 
 真实运行使用官方 runtime bundle（无 Mock）+ 三个真实 CLI（Claude `2.1.304` / Codex `0.163.0` / DSH `0.2.1-rc.2`）+ OpenCode Go key；key 只经 `provider_update` 写入核心，未进入 Electron/CLI env。
 
-CI 侧 `46132235649` 仍是失败记录；修复合并后需重新 dispatch，以新的 run 作为夜间证据。
+### 5.1 CI 复跑（run 46135593942，修复分支）
+
+- Real claude / codex / dsh：**全部 success**（首次在真实 CI 上通过）。
+- Mock UI：仍失败，`waitForFunction` 30s 超时。根因是 `runtimes_list` 异步返回；`select.value='mock'` 在 option 尚未出现时落空，`autoRoute` 保持 true，提交按钮一直 `disabled`（本机加载快，未复现）。
+- 补丁：先 `waitForFunction` 等 mock option 出现，再派发 `input`/`change`；同时修正 `waitForFunction` 的 options 参数位置（原实现被当作 arg，实际走默认 30s）。
+- 本机复验：`pnpm e2e:m9-12` **13/13 PASS**（2026-11-28T10-49-50Z）。
+
+`46132235649` 与 `46135593942` 保留为失败记录；最终证据以修复分支上的下一次 run 为准。
