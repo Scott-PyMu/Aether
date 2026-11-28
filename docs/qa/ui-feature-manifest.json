@@ -1,0 +1,467 @@
+{
+  "schema": "aether.ui-feature-manifest.v1",
+  "version": 1,
+  "source": "docs/UI-UX-设计规格.md v0.22",
+  "owner": "user",
+  "policy": "ADR-044 / docs/自动化开发流程.md",
+  "anchor_groups": [
+    {
+      "id": "permission-mode",
+      "screen": "S-02/S-03",
+      "testids": ["permission-mode-selector", "permission-mode-item", "permission-mode-boundary"],
+      "owner_task": "M6-01",
+      "status": "implemented"
+    },
+    {
+      "id": "provider-test",
+      "screen": "S-04/S-05",
+      "testids": ["provider-test-result"],
+      "owner_task": "M7-06",
+      "status": "implemented"
+    },
+    {
+      "id": "session-search",
+      "screen": "S-02",
+      "testids": ["session-search", "session-search-result", "session-search-empty", "session-search-loading"],
+      "owner_task": "M7-07",
+      "status": "implemented"
+    },
+    {
+      "id": "session-management",
+      "screen": "S-02",
+      "testids": ["session-rename", "session-delete", "session-delete-confirm"],
+      "owner_task": "M7-07",
+      "status": "implemented"
+    },
+    {
+      "id": "workspace",
+      "screen": "S-02/S-05",
+      "testids": ["workspace-tree", "workspace-item", "workspace-create", "workspace-assign"],
+      "owner_task": "M7-08",
+      "status": "implemented"
+    },
+    {
+      "id": "presets",
+      "screen": "S-05",
+      "testids": ["presets-page", "preset-item", "preset-edit", "preset-use"],
+      "owner_task": "M7-09",
+      "status": "implemented"
+    },
+    {
+      "id": "audit",
+      "screen": "S-07",
+      "testids": ["audit-page", "audit-filter", "audit-rows", "audit-export"],
+      "owner_task": "M6-03",
+      "status": "implemented"
+    },
+    {
+      "id": "rules",
+      "screen": "S-05",
+      "testids": ["rules-page", "rule-item"],
+      "owner_task": "M6-01",
+      "status": "implemented"
+    },
+    {
+      "id": "backup-settings",
+      "screen": "S-05/S-06",
+      "testids": ["settings-backup-auto", "settings-retention", "backup-auto-status"],
+      "owner_task": "M5-02/M5-04",
+      "status": "implemented"
+    },
+    {
+      "id": "runtime-toggle",
+      "screen": "S-04",
+      "testids": ["runtime-toggle", "runtime-disable-confirm"],
+      "owner_task": "M7-01",
+      "status": "implemented"
+    },
+    {
+      "id": "runtime-auto-route",
+      "screen": "S-02/S-04",
+      "testids": ["runtime-auto-route", "queue-position"],
+      "owner_task": "M7-02",
+      "status": "implemented"
+    },
+    {
+      "id": "pause-resume",
+      "screen": "S-02",
+      "testids": ["session-pause-toggle", "paused-notice"],
+      "owner_task": "M7-03",
+      "status": "implemented"
+    },
+    {
+      "id": "tabs-split",
+      "screen": "S-02",
+      "testids": ["workbench-tabs", "session-tab", "split-toggle", "split-pane", "pane-primary"],
+      "owner_task": "M7-04",
+      "status": "implemented"
+    },
+    {
+      "id": "file-reference",
+      "screen": "S-11",
+      "testids": ["file-reference", "ref-item", "ref-add-file", "ref-add-folder"],
+      "owner_task": "M7-06/M3-09",
+      "status": "implemented"
+    },
+    {
+      "id": "provider-select",
+      "screen": "S-02",
+      "testids": ["session-provider-select", "provider-required-notice"],
+      "owner_task": "M7-10",
+      "status": "implemented"
+    },
+    {
+      "id": "provider-endpoint",
+      "screen": "S-05",
+      "testids": ["provider-endpoint-preview"],
+      "owner_task": "M7-10",
+      "status": "implemented"
+    },
+    {
+      "id": "provider-current",
+      "screen": "S-02",
+      "testids": ["session-provider-current", "session-provider-readonly"],
+      "owner_task": "M7-10",
+      "status": "implemented"
+    },
+    {
+      "id": "archive",
+      "screen": "S-06",
+      "testids": ["archive", "archive-external", "archive-export-result"],
+      "owner_task": "M5-05",
+      "status": "implemented"
+    },
+    {
+      "id": "session-export",
+      "screen": "S-02",
+      "testids": ["session-export", "session-export-result"],
+      "owner_task": "M5-05",
+      "status": "implemented"
+    },
+    {
+      "id": "shell-fatal",
+      "screen": "S-12",
+      "testids": ["shell-fatal", "shell-fatal-reason", "shell-fatal-retry", "shell-fatal-exit"],
+      "owner_task": "M9-07",
+      "status": "implemented"
+    },
+    {
+      "id": "keychain-reauth",
+      "screen": "S-13",
+      "testids": ["keychain-reauth", "keychain-reauth-retry", "keychain-reauth-skip"],
+      "owner_task": "M9-09",
+      "status": "implemented"
+    },
+    {
+      "id": "settings-tabs",
+      "screen": "S-05",
+      "testids": ["settings-page", "settings-tab-general", "settings-tab-providers", "settings-tab-presets"],
+      "owner_task": "M3-05/M3-11/M7-09",
+      "status": "implemented"
+    },
+    {
+      "id": "subagent-tree",
+      "screen": "S-02",
+      "testids": ["subagent-tree", "subagent-node"],
+      "owner_task": "M10-02",
+      "status": "implemented"
+    },
+    {
+      "id": "subagent-result",
+      "screen": "S-02",
+      "testids": ["subagent-result", "subagent-result-action"],
+      "owner_task": "M10-02",
+      "status": "implemented"
+    },
+    {
+      "id": "workflow-list",
+      "screen": "S-14",
+      "testids": ["workflow-list", "workflow-item"],
+      "owner_task": "M10-01",
+      "status": "implemented"
+    },
+    {
+      "id": "workflow-editor",
+      "screen": "S-14",
+      "testids": ["workflow-editor", "workflow-editor-validate", "workflow-import"],
+      "owner_task": "M10-01",
+      "status": "implemented"
+    },
+    {
+      "id": "workflow-run",
+      "screen": "S-14",
+      "testids": ["workflow-run-view", "workflow-node-status", "workflow-run-cancel", "workflow-node-retry"],
+      "owner_task": "M10-01",
+      "status": "implemented"
+    },
+    {
+      "id": "attachments",
+      "screen": "S-02",
+      "testids": ["attachment-picker", "attachment-item", "attachment-preview"],
+      "owner_task": "M10-05",
+      "status": "implemented"
+    },
+    {
+      "id": "appearance",
+      "screen": "S-15",
+      "testids": ["locale-select", "theme-select"],
+      "owner_task": "M10-06",
+      "status": "implemented"
+    }
+  ],
+  "features": [
+    {
+      "id": "startup-health",
+      "title": "启动加载/健康/降级/壳级致命/Keychain",
+      "anchor_groups": ["shell-fatal", "keychain-reauth"],
+      "extra_testids": ["startup-loading", "health-normal", "storage-degraded", "core-unresponsive"],
+      "tests": ["scripts/test/m9-07/verify-m9-07.mjs", "scripts/test/m9-09/verify-m9-09.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "session-workbench",
+      "title": "会话列表/消息流/输入/状态条/暂停恢复/标签分屏",
+      "anchor_groups": ["tabs-split", "pause-resume"],
+      "extra_testids": ["session-list", "message-stream", "composer", "status-bar"],
+      "tests": ["scripts/test/m9-12/e2e-flows.mjs", "scripts/test/m7-04/verify-m7-04.mjs"],
+      "flows": ["session_create", "session_send", "session_interrupt", "pause_resume"],
+      "real_adapter": "all",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "permissions",
+      "title": "权限待办/审批卡/权限模式",
+      "anchor_groups": ["permission-mode"],
+      "extra_testids": ["permission-panel", "permission-card", "permission-allow-once", "permission-deny"],
+      "tests": ["scripts/test/m9-12/e2e-flows.mjs", "scripts/test/m9-06/verify-m9-06.mjs"],
+      "flows": ["permission_allow", "permission_deny", "permission_timeout"],
+      "real_adapter": "all",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "backup-import-export",
+      "title": "备份/恢复/导入/导出/归档/容量",
+      "anchor_groups": ["backup-settings", "archive", "session-export"],
+      "extra_testids": ["backup-page", "import-section", "capacity-status"],
+      "tests": [
+        "scripts/test/m9-12/e2e-flows.mjs",
+        "scripts/test/m10-04/verify-m10-04.mjs",
+        "scripts/test/m9-11/smoke-installer.mjs"
+      ],
+      "flows": ["backup", "export"],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "audit",
+      "title": "审计查询/导出",
+      "anchor_groups": ["audit"],
+      "extra_testids": ["audit-page", "audit-row"],
+      "tests": ["scripts/test/m6-03/verify-m6-03.mjs", "scripts/test/m9-12/e2e-flows.mjs"],
+      "flows": ["audit"],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "settings-about-diagnostics",
+      "title": "设置/关于/诊断/外观",
+      "anchor_groups": ["settings-tabs", "appearance"],
+      "extra_testids": ["about-page", "diagnostics-page", "settings-open"],
+      "tests": [
+        "scripts/test/m3-05/verify-m3-05.mjs",
+        "scripts/test/m10-06/verify-m10-06.mjs",
+        "scripts/test/m10-06/visual-regression.mjs"
+      ],
+      "flows": ["settings"],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "providers-models",
+      "title": "供应商/模型/连接测试/旧会话补选/只读",
+      "anchor_groups": ["provider-test", "provider-select", "provider-endpoint", "provider-current"],
+      "extra_testids": ["providers-page", "model-selector", "provider-required-notice"],
+      "tests": [
+        "scripts/test/m3-11/verify-m3-11.mjs",
+        "scripts/test/m7-06/verify-m7-06.mjs",
+        "scripts/test/m7-10/verify-m7-10.mjs",
+        "scripts/test/m11-01/opencode-go-smoke.mjs"
+      ],
+      "flows": ["providers"],
+      "real_adapter": "all",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "presets",
+      "title": "预设选择/编辑/内置保护",
+      "anchor_groups": ["presets"],
+      "extra_testids": ["preset-list", "session-preset-select"],
+      "tests": ["scripts/test/m7-09/verify-m7-09.mjs"],
+      "flows": ["presets"],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "workspace",
+      "title": "工作区树/创建/改派/重命名/删除",
+      "anchor_groups": ["workspace"],
+      "extra_testids": ["workspace-tree", "workspace-assign-notice"],
+      "tests": ["scripts/test/m7-08/verify-m7-08.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "session-search-manage",
+      "title": "会话检索/重命名/删除",
+      "anchor_groups": ["session-search", "session-management"],
+      "extra_testids": ["session-search-results", "session-delete-confirm-box"],
+      "tests": ["scripts/test/m7-07/verify-m7-07.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "rules",
+      "title": "权限规则引擎 UI",
+      "anchor_groups": ["rules"],
+      "extra_testids": ["rules-page", "rule-item"],
+      "tests": ["scripts/test/m6-01/verify-m6-01.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "runtime-control",
+      "title": "运行时启停/自动路由/队列位置",
+      "anchor_groups": ["runtime-toggle", "runtime-auto-route"],
+      "extra_testids": ["runtime-panel", "runtime-selector"],
+      "tests": ["scripts/test/m7-01/verify-m7-01.mjs", "scripts/test/m7-02/verify-m7-02.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "file-reference",
+      "title": "文件引用面板/附加文件/文件夹",
+      "anchor_groups": ["file-reference"],
+      "extra_testids": ["file-panel", "ref-remove"],
+      "tests": ["scripts/test/m7-06/verify-m7-06.mjs", "scripts/test/m3-09/verify-m3-09.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "subagent",
+      "title": "子 Agent 树/结果卡/回注",
+      "anchor_groups": ["subagent-tree", "subagent-result"],
+      "extra_testids": ["subagent-tree", "subagent-result"],
+      "tests": ["scripts/test/m10-02/verify-m10-02.mjs"],
+      "flows": [],
+      "real_adapter": "all",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "workflow",
+      "title": "工作流列表/JSON 编辑/运行视图",
+      "anchor_groups": ["workflow-list", "workflow-editor", "workflow-run"],
+      "extra_testids": ["workflow-run-view", "workflow-node-status"],
+      "tests": ["scripts/test/m10-01/verify-m10-01.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "attachments",
+      "title": "多模态附件",
+      "anchor_groups": ["attachments"],
+      "extra_testids": ["attachment-picker", "attachment-item"],
+      "tests": ["scripts/test/m10-05/verify-m10-05.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "backup-auto-retention",
+      "title": "自动备份/加密/保留设置",
+      "anchor_groups": ["backup-settings"],
+      "extra_testids": ["backup-auto-status", "settings-retention"],
+      "tests": ["scripts/test/m5-02/verify-m5-02.mjs", "scripts/test/m5-04/verify-m5-04.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "provider-test",
+      "title": "供应商连接测试",
+      "anchor_groups": ["provider-test"],
+      "extra_testids": ["provider-test-result"],
+      "tests": ["scripts/test/m7-06/verify-m7-06.mjs"],
+      "flows": [],
+      "real_adapter": "all",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "shell-fatal",
+      "title": "壳级致命页",
+      "anchor_groups": ["shell-fatal"],
+      "extra_testids": ["shell-fatal-export-diagnostics"],
+      "tests": ["scripts/test/m9-07/verify-m9-07.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    },
+    {
+      "id": "keychain",
+      "title": "Keychain 重授权/降级",
+      "anchor_groups": ["keychain-reauth"],
+      "extra_testids": ["keychain-reauth-notice"],
+      "tests": ["scripts/test/m9-09/verify-m9-09.mjs"],
+      "flows": [],
+      "real_adapter": "none",
+      "tier": "L1",
+      "status": "implemented"
+    }
+  ],
+  "coverage": {
+    "anchor_group_count": 29,
+    "e2e_flow_count": 13,
+    "m9_12_flows": [
+      "session_create",
+      "session_send",
+      "session_interrupt",
+      "permission_allow",
+      "permission_deny",
+      "permission_timeout",
+      "backup",
+      "export",
+      "audit",
+      "pause_resume",
+      "settings",
+      "providers",
+      "presets"
+    ],
+    "notes": "Initial inventory for ADR-044 I2. The PR layer uses Mock Electron + real aetherd; real_adapter=all features are additionally covered by the nightly real-adapter layer (I4). UI-UX anchors are the 29 groups from v0.22; P0 testids are listed as extra_testids."
+  }
+}
