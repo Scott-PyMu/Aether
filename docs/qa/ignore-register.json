@@ -1,0 +1,197 @@
+{
+  "schema": "aether.ignore-register.v1",
+  "policy": "ADR-044 / docs/自动化开发流程.md",
+  "generated_at": "2026-11-28",
+  "entries": [
+    {
+      "id": "ignore-001",
+      "file": "crates/aether-app/tests/m10_10_check_diag.rs",
+      "line": 11,
+      "test": "diagnose_quick_check_variance",
+      "reason": "M10-10 quick_check variance diagnosis",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-002",
+      "file": "crates/aether-app/tests/m10_10_concurrency.rs",
+      "line": 70,
+      "test": "startup_check_concurrency_matrix_records_per_shard_and_failures",
+      "reason": "M10-10 startup check concurrency matrix (5.22GiB dataset)",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-003",
+      "file": "crates/aether-app/tests/m10_10_startup.rs",
+      "line": 16,
+      "test": "startup_defers_quick_check_and_completes_within_budget",
+      "reason": "M10-10 5.22GiB startup benchmark",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-004",
+      "file": "crates/aether-app/tests/m10_11_outlier_probe.rs",
+      "line": 67,
+      "test": "delete_long_tail_probe",
+      "reason": "需要 5.22GiB generation 副本（AETHER_M10_11_GENERATION）；release",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-005",
+      "file": "crates/aether-app/tests/m10_11_retention.rs",
+      "line": 551,
+      "test": "full_history_cleanup_on_standard_generation",
+      "reason": "需要 5.22GiB generation 副本（AETHER_M10_11_GENERATION）与真实磁盘",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-006",
+      "file": "crates/aether-app/tests/m10_11_retention.rs",
+      "line": 611,
+      "test": "daily_incremental_cleanup_within_five_minutes",
+      "reason": "1M 行合成数据（日常增量 5min 预算）；约数分钟",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-007",
+      "file": "crates/aether-app/tests/m10_11_retention.rs",
+      "line": 655,
+      "test": "maintenance_vacuum_on_standard_generation",
+      "reason": "需要 5.22GiB generation 副本与真实磁盘（维护态 VACUUM 约数分钟）",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-008",
+      "file": "crates/aether-app/tests/m10_14_perf.rs",
+      "line": 145,
+      "test": "prepare_clean_sidecar",
+      "reason": "M10-14 prepare clean sidecar for perf copy",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-009",
+      "file": "crates/aether-app/tests/m10_14_perf.rs",
+      "line": 167,
+      "test": "periodic_integrity_check_profile",
+      "reason": "M10-14 periodic integrity_check profile",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-010",
+      "file": "crates/aether-app/tests/m10_14_perf.rs",
+      "line": 31,
+      "test": "selective_startup_perf_cell",
+      "reason": "M10-14 5.22GiB selective startup matrix",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-011",
+      "file": "crates/aether-app/tests/m9_08_protocol.rs",
+      "line": 183,
+      "test": "export_protocol_types",
+      "reason": "M9-08 types.ts 生成入口（由 scripts/ci/protocol-types.mjs 调用）",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-012",
+      "file": "crates/aether-store/tests/m1_04_bench.rs",
+      "line": 23,
+      "test": "dod1_write_benchmark_1000_events_transaction_latency_p95",
+      "reason": "基准：由 verify-m1-04 以 --release 运行",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-013",
+      "file": "crates/aether-store/tests/m10_04_import.rs",
+      "line": 729,
+      "test": "big_import_sample_is_streamed",
+      "reason": "≥1GB 大库样本；AETHER_M10_04_BIG_MIB 驱动",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-014",
+      "file": "crates/aether-store/tests/m10_09_bench.rs",
+      "line": 32,
+      "test": "ten_concurrent_writes_and_events_page_for_600s",
+      "reason": "M10-09 standard 600s benchmark; run via pnpm m10-09:bench",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-015",
+      "file": "crates/aether-store/tests/m10_10_backup_budget.rs",
+      "line": 21,
+      "test": "backup_and_restore_staging_within_budget",
+      "reason": "M10-10 5.22GiB backup/restore benchmark",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-016",
+      "file": "crates/aether-store/tests/m10_10_restore_kill.rs",
+      "line": 34,
+      "test": "restore_kill_child_worker",
+      "reason": "restore kill child worker",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-017",
+      "file": "crates/aether-store/tests/m5_02_backup_bench.rs",
+      "line": 27,
+      "test": "dod2_write_latency_p95_during_backup",
+      "reason": "基准：由 verify-m5-02 以 --release 运行",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-018",
+      "file": "crates/aether-store/tests/m5_05_export_big.rs",
+      "line": 88,
+      "test": "big_database_export_is_complete_and_verified",
+      "reason": "≥1GB 大库抽样：由 verify-m5-05 以 AETHER_M5_05_BIG=1 启用（release）",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    },
+    {
+      "id": "ignore-019",
+      "file": "crates/aether-store/tests/m7_07_session_search.rs",
+      "line": 230,
+      "test": "search_perf_p95_under_300ms_at_1e5_sessions_1e6_messages",
+      "reason": "perf: 1e5 sessions / 1e6 messages (run via verify:m7-07)",
+      "owner": "user",
+      "expires": "2027-03-31",
+      "replacement": "nightly/release tier (I4)"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "schema": "aether.l0-allowlist.v1",
+  "policy": "ADR-044 / docs/自动化开发流程.md",
+  "note": "L0 auto-merge is off until I7. Only these explicit low-risk internal files may classify as L0; everything else is at least L1.",
+  "paths": [
+    "crates/aether-core/src/ids.rs",
+    "crates/aether-core/src/session_title.rs"
+  ]
+}
