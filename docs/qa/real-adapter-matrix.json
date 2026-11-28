@@ -1,0 +1,120 @@
+{
+  "schema": "aether.real-adapter-matrix.v1",
+  "version": 1,
+  "source": "docs/qa/ui-feature-manifest.json",
+  "policy": "ADR-044 / docs/自动化开发流程.md §5.2",
+  "profiles": {
+    "stream": ["stream"],
+    "sensitive": ["stream", "tool", "cancel", "provider_model", "error_path"],
+    "full": ["ui_smoke", "stream", "tool", "cancel", "provider_model", "error_path"]
+  },
+  "adapter_extras": {},
+  "scenarios": [
+    {
+      "id": "ui_smoke",
+      "title": "工作台/设置/供应商/预设可见性",
+      "adapters": ["claude"],
+      "anchors": ["workspace", "settings-tabs", "presets"],
+      "features": ["workspace", "settings-about-diagnostics", "presets"],
+      "evidence": "workbench + sidebar + workspace-tree + composer + settings/providers/presets 页面"
+    },
+    {
+      "id": "stream",
+      "title": "会话创建 + 流式 + run.completed + sentinel（N 次）",
+      "adapters": ["claude", "codex", "dsh"],
+      "anchors": ["tabs-split"],
+      "features": ["session-workbench"],
+      "evidence": "UI 创建真实 adapter 会话；每轮 message.delta + run.completed + assistant sentinel；N 次 ≥95%"
+    },
+    {
+      "id": "tool",
+      "title": "工具调用/权限入口",
+      "adapters": ["claude", "codex", "dsh"],
+      "anchors": ["tabs-split"],
+      "features": ["session-workbench"],
+      "evidence": "提示模型执行无害 shell 工具；断言 tool.call_started + completed；Codex 用 danger_full_access（OpenCode Go 缺 codex-auto-review）"
+    },
+    {
+      "id": "cancel",
+      "title": "流式中断/取消",
+      "adapters": ["claude", "codex", "dsh"],
+      "anchors": ["tabs-split"],
+      "features": ["session-workbench"],
+      "evidence": "UI 发送长任务，流式开始后点停止/中断，断言 run.cancelled(user_interrupt)"
+    },
+    {
+      "id": "provider_model",
+      "title": "UI 选择 provider/model 创建会话 + 缺 model 负例",
+      "adapters": ["claude", "codex", "dsh"],
+      "anchors": ["provider-select", "provider-current"],
+      "features": ["providers-models"],
+      "evidence": "缺 model 的 session_create 失败；UI 选择 runtime/provider/model 创建成功并回读"
+    },
+    {
+      "id": "error_path",
+      "title": "非法 model/runtime 结构化失败且不落库",
+      "adapters": ["claude", "codex", "dsh"],
+      "anchors": ["provider-select"],
+      "features": ["session-workbench", "providers-models"],
+      "evidence": "invalid model → invalid_value；invalid runtime → invalid_enum；session_list 数量不变"
+    },
+    {
+      "id": "permission_allow",
+      "title": "DSH 真实权限回环：允许",
+      "adapters": ["dsh"],
+      "anchors": ["permission-mode"],
+      "features": ["permissions"],
+      "status": "deferred",
+      "blocker": "真实 DSH 0.2.1-rc.2 对 workspace 外写入直接由自身 sandbox 拒绝，未发 ACP session/request_permission；Aether 审批卡不可达。需产品侧调查 DSH profile/approval 配置。",
+      "evidence": "计划：提示写 workspace 外文件；UI 审批卡 allow once；permission.resolved + tool.call_completed + 文件存在"
+    },
+    {
+      "id": "permission_deny",
+      "title": "DSH 真实权限回环：拒绝",
+      "adapters": ["dsh"],
+      "anchors": ["permission-mode"],
+      "features": ["permissions"],
+      "status": "deferred",
+      "blocker": "同 permission_allow：真实 DSH 未发 ACP 权限请求，审批卡不可达。",
+      "evidence": "计划：UI 审批卡 deny；permission.resolved + tool.call_failed + 文件不存在"
+    }
+  ],
+  "coverage": {
+    "anchor_group_count": 29,
+    "real_adapter_anchors": [
+      "workspace",
+      "settings-tabs",
+      "presets",
+      "tabs-split",
+      "provider-select",
+      "provider-current"
+    ],
+    "deferred_anchors": {
+      "permission-mode": "DSH 真实权限卡不可达（blocker 见 permission_allow/deny）；Claude/Codex 权限由 CLI 自身处理，无 Aether 审批卡",
+      "subagent-tree": "M10-02 真实 CLI spike 已覆盖子 Agent 交付；夜间 UI 矩阵不跑（模型行为/成本波动大），待 release 层补",
+      "subagent-result": "同 subagent-tree"
+    },
+    "non_adapter_anchors": {
+      "provider-test": "供应商连通性 UI 与运行时无关，PR 层 Mock/单测覆盖",
+      "session-search": "会话检索 UI 与运行时无关，PR 层 Mock E2E 覆盖",
+      "session-management": "会话管理 UI 与运行时无关，PR 层 Mock E2E 覆盖",
+      "audit": "审计 UI 与运行时无关，PR 层 Mock E2E 覆盖",
+      "rules": "规则引擎 UI 与运行时无关，PR 层单测覆盖",
+      "backup-settings": "备份设置 UI 与运行时无关，PR 层 Mock E2E 覆盖",
+      "runtime-toggle": "运行时启停 UI 与具体适配器无关，PR 层单测覆盖",
+      "runtime-auto-route": "自动路由 UI 与具体适配器无关，PR 层单测覆盖",
+      "pause-resume": "暂停/恢复与适配器协议无关，PR 层 Mock E2E 覆盖",
+      "file-reference": "文件引用 UI 与运行时无关，PR 层单测覆盖",
+      "provider-endpoint": "端点预览 UI 与运行时无关，PR 层单测覆盖",
+      "archive": "归档 UI 与运行时无关，PR 层单测覆盖",
+      "session-export": "会话导出与运行时无关，PR 层 Mock E2E 覆盖",
+      "shell-fatal": "壳级致命页与适配器无关，M9-07 单测覆盖",
+      "keychain-reauth": "Keychain 重授权与适配器无关，M9-09 单测覆盖；macOS 待 release 层",
+      "workflow-list": "工作流 UI 与运行时无关，M10-01 单测覆盖",
+      "workflow-editor": "工作流编辑与运行时无关，M10-01 单测覆盖",
+      "workflow-run": "工作流运行视图与运行时无关，M10-01 单测覆盖",
+      "attachments": "附件 UI 与运行时无关，M10-05 单测覆盖",
+      "appearance": "外观设置与运行时无关，M10-06 单测覆盖"
+    }
+  }
+}

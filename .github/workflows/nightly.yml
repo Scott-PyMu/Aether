@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       runs:
-        description: "Claude real-adapter runs (>=95% must pass)"
+        description: "Stream runs per real adapter (>=95% must pass)"
         required: false
         default: "20"
         type: string
@@ -71,10 +71,13 @@ jobs:
         include:
           - adapter: claude
             cli: "@anthropic-ai/claude-code@2.1.304"
+            profile: full
           - adapter: codex
             cli: "@openai/codex@0.163.0"
+            profile: sensitive
           - adapter: dsh
             cli: "@deepseek-ai/dsh@0.2.1-rc.2"
+            profile: sensitive
     env:
       AETHER_OPENCODE_KEY: ${{ secrets.OPENCODE_GO_KEY }}
       AETHER_I4_MODEL: ${{ inputs.model || 'deepseek-v4.1-flash' }}
@@ -96,8 +99,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Prepare official bundle + daemon + desktop
         run: pnpm prepare:i4:${{ matrix.adapter }}
-      - name: Run real adapter Electron smoke
-        run: pnpm e2e:i4:${{ matrix.adapter }} -- --runs ${{ inputs.runs || '20' }}
+      - name: Run real adapter Electron matrix
+        run: pnpm e2e:i4:${{ matrix.adapter }} -- --profile ${{ matrix.profile }} --runs ${{ inputs.runs || '20' }}
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v7
