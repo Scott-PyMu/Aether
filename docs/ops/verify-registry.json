@@ -1,0 +1,860 @@
+{
+  "schema": "aether.verify-registry.v1",
+  "policy": "ADR-044 / docs/自动化开发流程.md",
+  "generated_at": "2026-11-28",
+  "counts": {
+    "gate": 21,
+    "nightly": 96,
+    "release": 4,
+    "retire": 0
+  },
+  "entries": [
+    {
+      "script": "verify:adr-044",
+      "command": "pnpm verify:adr-044-tier && pnpm verify:adr-044-manifests && pnpm verify:adr-044-ignores && pnpm verify:adr-044-registry && pnpm verify:adr-044-ratchets && pnpm verify:adr-044-metadata",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-ignores",
+      "command": "node scripts/ci/ignore-register.mjs --check",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-ignores); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-manifests",
+      "command": "node scripts/test/adr-044/verify-manifests.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-manifests); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-metadata",
+      "command": "node scripts/test/adr-044/verify-pr-metadata.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-metadata); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-ratchets",
+      "command": "node scripts/ci/ratchets.mjs --check",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-ratchets); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-registry",
+      "command": "node scripts/ci/verify-registry.mjs --check",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-registry); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-tier",
+      "command": "node scripts/test/adr-044/verify-tier-check.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:adr-044-tier); not necessarily wired yet"
+    },
+    {
+      "script": "verify:api",
+      "command": "node scripts/test/m10-03/verify-m10-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:api-schema",
+      "command": "node scripts/ci/api-schema.mjs check",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:api-schema); not necessarily wired yet"
+    },
+    {
+      "script": "verify:coverage",
+      "command": "node scripts/test/verify-coverage-gate.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:coverage); not necessarily wired yet"
+    },
+    {
+      "script": "verify:error-codes",
+      "command": "node scripts/test/verify-error-codes.mjs --business-set",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:error-codes); not necessarily wired yet"
+    },
+    {
+      "script": "verify:i18n",
+      "command": "node scripts/test/m10-06/verify-m10-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-02",
+      "command": "node scripts/test/m1-02/verify-m1-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-03",
+      "command": "node scripts/test/m1-03/verify-m1-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-04",
+      "command": "node scripts/test/m1-04/verify-m1-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-05",
+      "command": "node scripts/test/m1-05/verify-m1-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-06",
+      "command": "node scripts/test/m1-06/verify-m1-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-07",
+      "command": "node scripts/test/m1-07-verify.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-08",
+      "command": "node scripts/test/m1-08/verify-m1-08.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-09",
+      "command": "node scripts/test/m1-09/verify-m1-09.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m1-10",
+      "command": "node scripts/test/m1-10/verify-m1-10.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-00",
+      "command": "node scripts/test/m10-00/verify-m10-00.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m10-00); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m10-01",
+      "command": "node scripts/test/m10-01/verify-m10-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-02",
+      "command": "node scripts/test/m10-02/verify-m10-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-03",
+      "command": "node scripts/test/m10-03/verify-m10-03.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m10-03); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m10-04",
+      "command": "node scripts/test/m10-04/verify-m10-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-05",
+      "command": "node scripts/test/m10-05/verify-m10-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-06",
+      "command": "node scripts/test/m10-06/verify-m10-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-06:electron",
+      "command": "node scripts/test/m10-06/electron-visual.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-06:visual",
+      "command": "node scripts/test/m10-06/visual-regression.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-07",
+      "command": "node scripts/test/m10-07/verify-m10-07.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m10-07); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m10-08",
+      "command": "node scripts/test/m10-08/verify-m10-08.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-09",
+      "command": "node scripts/test/m10-09/verify-m10-09.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-09:perf",
+      "command": "node scripts/test/m10-09/run-bench.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-10",
+      "command": "node scripts/test/m10-10/verify-m10-10.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-11",
+      "command": "node scripts/test/m10-11/verify-m10-11.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-13",
+      "command": "node scripts/test/m10-13/verify-m10-13.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-13:gates",
+      "command": "node scripts/test/m10-13/verify-m10-13.mjs --run-gates",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-14",
+      "command": "node scripts/test/m10-14/verify-m10-14.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-14:level1",
+      "command": "node scripts/test/m10-14/verify-m10-14.mjs --rollback=level1",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m10-14:level2",
+      "command": "node scripts/test/m10-14/verify-m10-14.mjs --rollback=level2",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12",
+      "command": "node scripts/test/m12/verify-m12.mjs all",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12-01",
+      "command": "node scripts/test/m12/verify-m12.mjs 01",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12-02",
+      "command": "node scripts/test/m12/verify-m12.mjs 02",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12-03",
+      "command": "node scripts/test/m12/verify-m12.mjs 03",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12-04",
+      "command": "node scripts/test/m12/verify-m12.mjs 04",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12-05",
+      "command": "node scripts/test/m12/verify-m12.mjs 05",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12-06",
+      "command": "node scripts/test/m12/verify-m12.mjs 06",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m12-07",
+      "command": "node scripts/test/m12/verify-m12.mjs 07",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-01",
+      "command": "node scripts/test/m2-01/verify-m2-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-02",
+      "command": "node scripts/test/m2-02/verify-m2-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-03",
+      "command": "node scripts/test/m2-03/verify-m2-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-04",
+      "command": "node scripts/test/m2-04/verify-m2-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-05",
+      "command": "node scripts/test/m2-05/verify-m2-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-06",
+      "command": "node scripts/test/m2-06/verify-m2-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-07",
+      "command": "node scripts/test/m2-07/verify-m2-07.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-08",
+      "command": "node scripts/test/m2-08/verify-m2-08.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-09",
+      "command": "node scripts/test/m2-09/verify-m2-09.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-10",
+      "command": "node scripts/test/m2-10/verify-m2-10.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m2-11",
+      "command": "node scripts/test/m2-11/verify-m2-11.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-01",
+      "command": "node scripts/test/m3-01/verify-m3-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-02",
+      "command": "node scripts/test/m3-02/verify-m3-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-03",
+      "command": "node scripts/test/m3-03/verify-m3-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-04",
+      "command": "node scripts/test/m3-04/verify-m3-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-05",
+      "command": "node scripts/test/m3-05/verify-m3-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-06",
+      "command": "node scripts/test/m3-06/verify-m3-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-07",
+      "command": "node scripts/test/m3-07/verify-m3-07.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-08",
+      "command": "node scripts/test/m3-08/verify-m3-08.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-09",
+      "command": "node scripts/test/m3-09/verify-m3-09.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-10",
+      "command": "node scripts/test/m3-10/verify-m3-10.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-11",
+      "command": "node scripts/test/m3-11/verify-m3-11.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m3-12",
+      "command": "node scripts/test/m3-12/verify-m3-12.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m4-01",
+      "command": "node scripts/test/m4-01/verify-m4-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m4-02",
+      "command": "node scripts/test/m4-02/verify-m4-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m4-03",
+      "command": "node scripts/test/m4-03/verify-m4-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m4-04",
+      "command": "node scripts/test/m4-04/verify-m4-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m4-05",
+      "command": "node scripts/test/m4-05/verify-m4-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m4-05:installer",
+      "command": "node scripts/test/m9-11/smoke-installer.mjs",
+      "tier": "release",
+      "owner": "user",
+      "reason": "Release/canary or installer evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m4-06",
+      "command": "node scripts/test/m4-06/verify-m4-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m5-01",
+      "command": "node scripts/test/m5-01/verify-m5-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m5-02",
+      "command": "node scripts/test/m5-02/verify-m5-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m5-03",
+      "command": "node scripts/test/m5-03/verify-m5-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m5-03:drill",
+      "command": "node scripts/test/m5-03/restore-drill.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m5-04",
+      "command": "node scripts/test/m5-04/verify-m5-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m5-05",
+      "command": "node scripts/test/m5-05/verify-m5-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m6-01",
+      "command": "node scripts/test/m6-01/verify-m6-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m6-02",
+      "command": "node scripts/test/m6-02/verify-m6-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m6-03",
+      "command": "node scripts/test/m6-03/verify-m6-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-01",
+      "command": "node scripts/test/m7-01/verify-m7-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-02",
+      "command": "node scripts/test/m7-02/verify-m7-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-03",
+      "command": "node scripts/test/m7-03/verify-m7-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-04",
+      "command": "node scripts/test/m7-04/verify-m7-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-05",
+      "command": "node scripts/test/m7-05/verify-m7-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-06",
+      "command": "node scripts/test/m7-06/verify-m7-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-07",
+      "command": "node scripts/test/m7-07/verify-m7-07.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-08",
+      "command": "node scripts/test/m7-08/verify-m7-08.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-09",
+      "command": "node scripts/test/m7-09/verify-m7-09.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m7-10",
+      "command": "node scripts/test/m7-10/verify-m7-10.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m8-01",
+      "command": "node scripts/test/m8-01/verify-m8-01.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m8-03",
+      "command": "node scripts/test/m8-03/verify-m8-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m8-04",
+      "command": "node scripts/test/m8-04/verify-m8-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-01-baseline",
+      "command": "node scripts/test/verify-m9-01-baseline.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m9-01-baseline); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m9-02",
+      "command": "node scripts/test/m9-02/verify-m9-02.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-03",
+      "command": "node scripts/test/m9-03/verify-m9-03.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-04",
+      "command": "node scripts/test/m9-04/verify-m9-04.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-05",
+      "command": "node scripts/test/m9-05/verify-m9-05.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-06",
+      "command": "node scripts/test/m9-06/verify-m9-06.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m9-06); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m9-07",
+      "command": "node scripts/test/m9-07/verify-m9-07.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m9-07); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m9-08",
+      "command": "node scripts/test/m9-08/verify-m9-08.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m9-08); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m9-09",
+      "command": "node scripts/test/m9-09/verify-m9-09.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-10",
+      "command": "node scripts/test/m9-10/verify-security.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:m9-10); not necessarily wired yet"
+    },
+    {
+      "script": "verify:m9-11",
+      "command": "node scripts/test/m9-11/verify-m9-11.mjs",
+      "tier": "release",
+      "owner": "user",
+      "reason": "Release/canary or installer evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-12",
+      "command": "node scripts/test/m9-12/verify-m9-12.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-13",
+      "command": "node scripts/test/m9-13/verify-m9-13.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m9-14",
+      "command": "node scripts/test/m9-14/verify-m9-14.mjs",
+      "tier": "release",
+      "owner": "user",
+      "reason": "Release/canary or installer evidence; not a PR gate"
+    },
+    {
+      "script": "verify:scheduler",
+      "command": "node scripts/test/m10-07/verify-m10-07.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:security",
+      "command": "node scripts/test/m9-10/verify-security.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:security); not necessarily wired yet"
+    },
+    {
+      "script": "verify:shard",
+      "command": "node scripts/test/m10-09/verify-m10-09.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:signatures",
+      "command": "node scripts/test/m9-11/signatures.mjs",
+      "tier": "release",
+      "owner": "user",
+      "reason": "Release/canary or installer evidence; not a PR gate"
+    },
+    {
+      "script": "verify:supply-chain",
+      "command": "node scripts/test/verify-supply-chain-gate.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:supply-chain); not necessarily wired yet"
+    },
+    {
+      "script": "verify:version",
+      "command": "node scripts/test/verify-version-sync.mjs",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "PR gate candidate (verify:version); not necessarily wired yet"
+    }
+  ]
+}

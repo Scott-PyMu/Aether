@@ -1049,3 +1049,63 @@ jobs:
             scripts/test/.tmp/m9-14/
           if-no-files-found: warn
           retention-days: 30
+
+  # ADR-044 I3: PR 元数据检查（push 无 PR 上下文时允许通过）。
+  pr-metadata:
+    name: PR metadata
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check PR metadata
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+        run: node scripts/ci/pr-metadata.mjs --title "$PR_TITLE" --body "$PR_BODY" --branch "$PR_BRANCH" --allow-missing
+
+  # ADR-044 I3: 唯一 required check。needs 汇总现有 job；任何非 success 即失败。
+  # branch protection 只要求 `gate`（外部配置由 I7 快照/验证）。
+  gate:
+    name: gate
+    needs: ["linux-check", "adapters-platform-tests", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Aggregate required jobs
+        shell: bash
+        run: |
+          set -u
+          failed=0
+          check() {
+            local name="$1"
+            local result="$2"
+            if [ "$result" != "success" ]; then
+              echo "::error::$name result=$result"
+              failed=1
+            fi
+          }
+          check "linux-check" "${{ needs['linux-check'].result }}"
+          check "adapters-platform-tests" "${{ needs['adapters-platform-tests'].result }}"
+          check "security-baseline" "${{ needs['security-baseline'].result }}"
+          check "wire-protocol-mock" "${{ needs['wire-protocol-mock'].result }}"
+          check "data-dir-guard" "${{ needs['data-dir-guard'].result }}"
+          check "coverage" "${{ needs['coverage'].result }}"
+          check "supply-chain" "${{ needs['supply-chain'].result }}"
+          check "m9-12-gates" "${{ needs['m9-12-gates'].result }}"
+          check "m9-12-rust-gates" "${{ needs['m9-12-rust-gates'].result }}"
+          check "m10-03-api-cli" "${{ needs['m10-03-api-cli'].result }}"
+          check "m10-07-scheduler" "${{ needs['m10-07-scheduler'].result }}"
+          check "m10-09-sharding" "${{ needs['m10-09-sharding'].result }}"
+          check "m10-11-retention" "${{ needs['m10-11-retention'].result }}"
+          check "m9-12-e2e-windows" "${{ needs['m9-12-e2e-windows'].result }}"
+          check "m9-12-e2e-macos" "${{ needs['m9-12-e2e-macos'].result }}"
+          check "m9-12-installer-windows" "${{ needs['m9-12-installer-windows'].result }}"
+          check "m9-12-installer-macos" "${{ needs['m9-12-installer-macos'].result }}"
+          check "m9-12-linux-build-smoke" "${{ needs['m9-12-linux-build-smoke'].result }}"
+          check "m9-13-windows" "${{ needs['m9-13-windows'].result }}"
+          check "m9-14-gate" "${{ needs['m9-14-gate'].result }}"
+          check "pr-metadata" "${{ needs['pr-metadata'].result }}"
+          exit "$failed"
