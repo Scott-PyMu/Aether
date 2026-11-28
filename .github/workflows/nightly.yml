@@ -1,0 +1,100 @@
+name: nightly
+
+# ADR-044 I4a: nightly real-adapter + full Mock UI regression.
+# UTC+8 00:00 = 16:00 UTC. No human gate on the cron path.
+
+on:
+  schedule:
+    - cron: "0 16 * * *"
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "Claude real-adapter runs (>=95% must pass)"
+        required: false
+        default: "20"
+        type: string
+      model:
+        description: "OpenCode Go model id"
+        required: false
+        default: "deepseek-v4.1-flash"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mock-ui:
+    name: Mock UI E2E (full regression)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Prepare Mock E2E bundle + daemon
+        run: pnpm prepare:m9-12:e2e
+      - name: Build desktop
+        run: pnpm build:desktop
+      - name: Run Mock UI E2E
+        run: pnpm e2e:m9-12
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-mock-ui
+          path: |
+            dist-out/m9-12-e2e/**
+          if-no-files-found: warn
+          retention-days: 30
+
+  real-claude:
+    name: Real Claude Electron smoke
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      AETHER_OPENCODE_KEY: ${{ secrets.OPENCODE_GO_KEY }}
+      AETHER_I4_MODEL: ${{ inputs.model || 'deepseek-v4.1-flash' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code@2.1.304
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Prepare official bundle + daemon + desktop
+        run: pnpm prepare:i4:claude
+      - name: Run real Claude Electron smoke
+        run: pnpm e2e:i4:claude -- --runs ${{ inputs.runs || '20' }}
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-real-claude
+          path: |
+            dist-out/i4-e2e/**
+            dist-out/i4-claude/prepare.json
+          if-no-files-found: warn
+          retention-days: 30
