@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "files": [
+        {
+          "filename": "/home/runner/work/Aether/Aether/crates/aether-core/src/lib.rs",
+          "summary": { "lines": { "count": 100, "covered": 80 } }
+        },
+        {
+          "filename": "/home/runner/work/Aether/Aether/crates/aether-app/src/lib.rs",
+          "summary": { "lines": { "count": 100, "covered": 50 } }
+        },
+        {
+          "filename": "/home/runner/work/Aether/Aether/crates/aether-store/src/lib.rs",
+          "summary": { "lines": { "count": 100, "covered": 90 } }
+        }
+      ]
+    }
+  ],
+  "type": "llvm.coverage.json.export",
+  "version": "2.1.0"
+}
