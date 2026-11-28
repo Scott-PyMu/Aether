@@ -1,0 +1,11 @@
+{
+  "schema": "aether.zero-test-allowlist.v1",
+  "entries": [
+    {
+      "target": "tests/empty.rs",
+      "owner": "user",
+      "reason": "fixture: explicit empty target",
+      "expires": "2027-03-31"
+    }
+  ]
+}

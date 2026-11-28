@@ -511,10 +511,10 @@ jobs:
           sudo apt-get install -y libdbus-1-dev pkg-config
       - name: Rust 构建/测试（Electron 架构；G8 后全量，Tauri 已退役）
         run: |
-          set -o pipefail
+          set -eo pipefail
           {
             cargo build --workspace
-            cargo test --workspace -j 1
+            node scripts/ci/zero-test-runtime.mjs --command "cargo test --workspace -j 1"
             cargo test -p aether-daemon --test m9_12_regressions -j 1 -- --test-threads=1
           } 2>&1 | tee m9-12-rust.log
       - name: clippy（全 workspace，-D warnings）
