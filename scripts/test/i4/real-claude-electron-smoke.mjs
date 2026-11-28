@@ -78,7 +78,7 @@ const startedAt = new Date().toISOString();
 
 try {
   workspace = makeWorkspace();
-  const { _electron } = requireFromDesktop("playwright");
+  const { _electron } = requireFromDesktop("playwright-core");
   app = await _electron.launch({
     executablePath: resolveElectronExecutable({ repoRoot: root }),
     args: [...(process.platform === "win32" ? ["--no-sandbox"] : []), root],

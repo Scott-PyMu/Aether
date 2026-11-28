@@ -339,10 +339,25 @@ async function createSessionByUi() {
     state: "attached",
     timeout: 5_000,
   });
-  await page.selectOption("[data-testid='session-runtime-select']", "mock", {
-    force: true,
+  // DSH 口径下该表单由 `.side-sessions > .session-create { display:none }` 隐藏，
+  // 仅保留 DOM 锚点兼容；Playwright 的 force/selectOption 对不可见元素不稳定。
+  // 这里直接派发 input/change 让 React 更新 selectedRuntime，再等提交按钮解除
+  // disabled（autoRoute 默认要求 provider/model，选 mock 后不要求），最后 DOM click。
+  await page.locator("[data-testid='session-runtime-select']").evaluate((select) => {
+    select.value = "mock";
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await page.click("[data-testid='session-create-submit']", { force: true });
+  await page.waitForFunction(
+    () => {
+      const submit = document.querySelector("[data-testid='session-create-submit']");
+      return submit instanceof HTMLButtonElement && !submit.disabled;
+    },
+    { timeout: 5_000 },
+  );
+  await page
+    .locator("[data-testid='session-create-submit']")
+    .evaluate((element) => element.click());
   let created = null;
   await waitFor(
     async () => {
@@ -394,7 +409,9 @@ const flowImpl = {
     assert(created, "会话未出现在 session_list");
     sessionId = created.id;
     assert(created.runtime_id === "mock", `runtime_id=${created.runtime_id}`);
-    await page.waitForSelector("[data-testid='session-item']", { timeout: 10_000 });
+    // M12/DSH 后侧栏会话由工作区树承载；旧 `session-list`/`session-item` 仅保留
+    // DOM 兼容锚点且为 display:none，可见断言改用 `workspace-session`。
+    await page.waitForSelector("[data-testid='workspace-session']", { timeout: 10_000 });
     const latency = await page.getAttribute("[data-testid='create-latency-ms']", "data-ms");
     assert(latency && Number(latency) < 2_000, `session_create 延迟 ${latency}ms`);
     return `id=${sessionId} runtime=mock createMs=${latency}`;
@@ -446,6 +463,8 @@ const flowImpl = {
     const target = path.join(workspaces[0].outside, "m9-12-allow.txt");
     await sendMessage(`permission-loop:${target}`);
     await waitPermissionCard();
+    // 超时提示在 `<details>` 折叠区里（ADR-043 后的权限卡结构），先展开再断言可见。
+    await page.click(".permission-card .permission-details summary");
     await page.waitForSelector("[data-testid='permission-timeout-note']", { timeout: 5_000 });
     await page.click("[data-testid='permission-allow-once']");
     await page.waitForSelector("[data-testid='permission-card'][data-status='pending']", {
