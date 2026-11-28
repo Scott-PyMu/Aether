@@ -16,6 +16,29 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Change scope
+    runs-on: ubuntu-22.04
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      code: ${{ steps.scope.outputs.code }}
+      desktop: ${{ steps.scope.outputs.desktop }}
+      adapters: ${{ steps.scope.outputs.adapters }}
+      installer: ${{ steps.scope.outputs.installer }}
+      bigdata: ${{ steps.scope.outputs.bigdata }}
+      protocol: ${{ steps.scope.outputs.protocol }}
+      workflows: ${{ steps.scope.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Compute change scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci/change-scope.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --github-output
+
   # DoD1：Linux cargo check + vite build
   linux-check:
     name: Linux cargo check + vite build
@@ -48,6 +71,8 @@ jobs:
 
   adapters-platform-tests:
     name: Adapters tests (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -269,6 +294,8 @@ jobs:
           done
   coverage:
     name: Coverage gate (>=70% lines)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
@@ -402,6 +429,8 @@ jobs:
           retention-days: 30
   m9-12-gates:
     name: M9-12 frontend/protocol gates
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
@@ -459,6 +488,8 @@ jobs:
 
   m9-12-rust-gates:
     name: M9-12 Rust build/test/clippy/deny
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
@@ -519,6 +550,8 @@ jobs:
 
   m10-03-api-cli:
     name: M10-03 HTTP/WS/CLI (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -568,6 +601,8 @@ jobs:
 
   m10-07-scheduler:
     name: M10-07 scheduler (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -607,6 +642,8 @@ jobs:
 
   m10-09-sharding:
     name: M10-09 event sharding (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -646,6 +683,8 @@ jobs:
 
   m10-11-retention:
     name: M10-11 retention & shrink (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -685,6 +724,8 @@ jobs:
 
   m9-12-e2e-windows:
     name: M9-12 Playwright Electron E2E (Windows)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: windows-2022
     env:
       CARGO_BUILD_JOBS: "1"
@@ -738,6 +779,8 @@ jobs:
 
   m9-12-e2e-macos:
     name: M9-12 Playwright Electron E2E (macOS)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: macos-latest
     env:
       CARGO_BUILD_JOBS: "1"
@@ -791,6 +834,8 @@ jobs:
 
   m9-12-installer-windows:
     name: M9-12 MSI silent install/uninstall smoke
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: windows-2022
     env:
       CARGO_BUILD_JOBS: "1"
@@ -826,6 +871,8 @@ jobs:
 
   m9-12-installer-macos:
     name: M9-12 DMG mount/copy/launch smoke (macOS)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: macos-latest
     env:
       CARGO_BUILD_JOBS: "1"
@@ -860,6 +907,8 @@ jobs:
 
   m9-12-linux-build-smoke:
     name: M9-12 Linux build + xvfb smoke
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-22.04
     env:
       CARGO_BUILD_JOBS: "1"
@@ -907,6 +956,8 @@ jobs:
   # M9-13 平台矩阵在证据文档中登记（macOS 签名密钥待申请，后续重新验证）。
   m9-13-windows:
     name: M9-13 regression/performance/data/coverage (Windows)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: windows-2022
     env:
       CARGO_BUILD_JOBS: "1"
@@ -1021,6 +1072,8 @@ jobs:
   # M9-14 G8：默认切换/Tauri 退役/失败处理演练。
   m9-14-gate:
     name: M9-14 G8 switch/retirement/failure drill
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
@@ -1070,7 +1123,7 @@ jobs:
   # branch protection 只要求 `gate`（外部配置由 I7 快照/验证）。
   gate:
     name: gate
-    needs: ["linux-check", "adapters-platform-tests", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
+    needs: ["changes", "linux-check", "adapters-platform-tests", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
     if: always()
     runs-on: ubuntu-22.04
     steps:
@@ -1079,27 +1132,44 @@ jobs:
         run: |
           set -u
           failed=0
+          docs_only="${{ needs.changes.outputs.docs_only }}"
+          allow_skip() {
+            local name="$1"
+            local result="$2"
+            [ "$docs_only" = "true" ] || return 1
+            [ "$result" = "skipped" ] || return 1
+            case "$name" in
+              adapters-platform-tests|coverage|m9-12-gates|m9-12-rust-gates|m10-03-api-cli|m10-07-scheduler|m10-09-sharding|m10-11-retention|m9-12-e2e-windows|m9-12-e2e-macos|m9-12-installer-windows|m9-12-installer-macos|m9-12-linux-build-smoke|m9-13-windows|m9-14-gate) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
           check() {
             local name="$1"
             local result="$2"
-            if [ "$result" != "success" ]; then
+            if [ "$result" != "success" ] && ! allow_skip "$name" "$result"; then
               echo "::error::$name result=$result"
               failed=1
             fi
           }
+          # metadata layer
+          check "changes" "${{ needs['changes'].result }}"
+          check "pr-metadata" "${{ needs['pr-metadata'].result }}"
+          # harness layer
           check "linux-check" "${{ needs['linux-check'].result }}"
-          check "adapters-platform-tests" "${{ needs['adapters-platform-tests'].result }}"
           check "security-baseline" "${{ needs['security-baseline'].result }}"
           check "wire-protocol-mock" "${{ needs['wire-protocol-mock'].result }}"
           check "data-dir-guard" "${{ needs['data-dir-guard'].result }}"
-          check "coverage" "${{ needs['coverage'].result }}"
           check "supply-chain" "${{ needs['supply-chain'].result }}"
           check "m9-12-gates" "${{ needs['m9-12-gates'].result }}"
           check "m9-12-rust-gates" "${{ needs['m9-12-rust-gates'].result }}"
           check "m10-03-api-cli" "${{ needs['m10-03-api-cli'].result }}"
           check "m10-07-scheduler" "${{ needs['m10-07-scheduler'].result }}"
+          # test layer
+          check "adapters-platform-tests" "${{ needs['adapters-platform-tests'].result }}"
+          check "coverage" "${{ needs['coverage'].result }}"
           check "m10-09-sharding" "${{ needs['m10-09-sharding'].result }}"
           check "m10-11-retention" "${{ needs['m10-11-retention'].result }}"
+          # e2e layer
           check "m9-12-e2e-windows" "${{ needs['m9-12-e2e-windows'].result }}"
           check "m9-12-e2e-macos" "${{ needs['m9-12-e2e-macos'].result }}"
           check "m9-12-installer-windows" "${{ needs['m9-12-installer-windows'].result }}"
@@ -1107,5 +1177,4 @@ jobs:
           check "m9-12-linux-build-smoke" "${{ needs['m9-12-linux-build-smoke'].result }}"
           check "m9-13-windows" "${{ needs['m9-13-windows'].result }}"
           check "m9-14-gate" "${{ needs['m9-14-gate'].result }}"
-          check "pr-metadata" "${{ needs['pr-metadata'].result }}"
           exit "$failed"

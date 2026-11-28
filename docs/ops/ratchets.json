@@ -5,5 +5,6 @@
   "ignore_count": 19,
   "rust_test_count": 1093,
   "ts_test_count": 722,
+  "zero_test_files": 0,
   "coverage_min_lines": 70
 }
