@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * ADR-044 I4a: prepare the official runtime bundle + aetherd + desktop build
+ * ADR-044 I4a/I4b: prepare the official runtime bundle + aetherd + desktop build
  * for the real-adapter Electron smoke.
  *
  * Usage:
  *   node scripts/test/i4/prepare-real-adapter.mjs --adapter claude
+ *   node scripts/test/i4/prepare-real-adapter.mjs --adapter codex
+ *   node scripts/test/i4/prepare-real-adapter.mjs --adapter dsh
  *
  * Requires: Bun (bundle build), Rust, pnpm, and the adapter CLI on PATH.
  * Does not read or log provider keys.
@@ -16,11 +18,13 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const CLIS = { claude: "claude", codex: "codex", dsh: "dsh" };
 const adapter = getArg("--adapter", "claude");
-if (adapter !== "claude") {
-  console.error(`[i4-prepare] unsupported adapter: ${adapter} (I4a only supports claude)`);
+if (!CLIS[adapter]) {
+  console.error(`[i4-prepare] unsupported adapter: ${adapter} (allowed: ${Object.keys(CLIS).join("/")})`);
   process.exit(2);
 }
+const cliName = CLIS[adapter];
 const bundleDir = path.join(root, "dist-out", `i4-${adapter}-runtime-bundle`);
 const desktopMain = path.join(root, "apps", "desktop", "electron", "dist", "main.cjs");
 const desktopIndex = path.join(root, "apps", "desktop", "dist", "index.html");
@@ -44,7 +48,7 @@ if (!existsSync(desktopMain) || !existsSync(desktopIndex)) {
   console.log("[i4-prepare] desktop build already present");
 }
 
-const cli = checkCli("claude");
+const cli = checkCli(cliName);
 const evidenceDir = path.join(root, "dist-out", `i4-${adapter}`);
 mkdirSync(evidenceDir, { recursive: true });
 writeFileSync(
@@ -57,7 +61,7 @@ writeFileSync(
       daemon: path.relative(root, daemonPath()),
       electronMain: path.relative(root, desktopMain),
       electronIndex: path.relative(root, desktopIndex),
-      cli,
+      cli: { name: cliName, version: cli },
       preparedAt: new Date().toISOString(),
     },
     null,

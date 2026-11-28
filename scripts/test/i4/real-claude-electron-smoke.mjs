@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 /**
- * ADR-044 I4a: real Claude Electron smoke.
+ * ADR-044 I4a/I4b: real adapter Electron smoke (Claude/Codex/DSH).
  *
  * Launch real Electron + real aetherd with the official runtime bundle, seed the
- * built-in OpenCode Go provider, create a claude-code session, send a sentinel
+ * built-in OpenCode Go provider, create an adapter session, send a sentinel
  * prompt N times, and assert run.completed + assistant sentinel.
  *
  * Usage:
  *   node scripts/test/i4/real-claude-electron-smoke.mjs --adapter claude --runs 1
- *   node scripts/test/i4/real-claude-electron-smoke.mjs --dry-run
+ *   node scripts/test/i4/real-claude-electron-smoke.mjs --adapter codex --runs 1
+ *   node scripts/test/i4/real-claude-electron-smoke.mjs --adapter dsh --runs 1
+ *   node scripts/test/i4/real-claude-electron-smoke.mjs --adapter claude --dry-run
  *
  * Key: AETHER_OPENCODE_KEY (env, CI secret) or AETHER_OPENCODE_KEY_FILE
  *      (default %LOCALAPPDATA%\Temp\opencode\opencode-go.key).
  * Exit: 0 pass, 1 test failure, 2 missing prerequisite/key/CLI.
+ * The filename is historical; the script is adapter-generic since I4b.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -26,13 +29,23 @@ import { fileURLToPath } from "node:url";
 import { resolveElectronExecutable } from "../../ci/electron-bin.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const ADAPTERS = {
+  claude: { runtimeId: "claude-code", sentinel: "AETHER_I4_CLAUDE_OK", cli: "claude" },
+  codex: { runtimeId: "codex", sentinel: "AETHER_I4_CODEX_OK", cli: "codex" },
+  dsh: { runtimeId: "deepseek-harness", sentinel: "AETHER_I4_DSH_OK", cli: "dsh" },
+};
 const adapter = getArg("--adapter", "claude");
-const runtimeId = "claude-code";
+const spec = ADAPTERS[adapter];
+if (!spec) {
+  console.error(`[i4-real] unsupported adapter: ${adapter} (allowed: ${Object.keys(ADAPTERS).join("/")})`);
+  process.exit(2);
+}
+const runtimeId = spec.runtimeId;
+const sentinel = spec.sentinel;
 const runs = Number(getArg("--runs", "1"));
 const timeoutMs = Number(getArg("--timeout-ms", "300000"));
 const model = getArg("--model", process.env.AETHER_I4_MODEL ?? "deepseek-v4.1-flash");
 const dryRun = process.argv.includes("--dry-run");
-const sentinel = "AETHER_I4_CLAUDE_OK";
 const prompt = `Reply with exactly: ${sentinel}`;
 const appUrl = "aether://app/index.html";
 const bundleDir = path.join(root, "dist-out", `i4-${adapter}-runtime-bundle`);
@@ -41,21 +54,17 @@ const electronMain = path.join(root, "apps", "desktop", "electron", "dist", "mai
 const electronIndex = path.join(root, "apps", "desktop", "dist", "index.html");
 const requireFromDesktop = createRequire(path.join(root, "apps", "desktop", "package.json"));
 
-if (adapter !== "claude") {
-  console.error(`[i4-real] unsupported adapter: ${adapter} (I4a only supports claude)`);
-  process.exit(2);
-}
 if (!Number.isInteger(runs) || runs < 1 || runs > 100) {
   console.error(`[i4-real] invalid --runs: ${runs}`);
   process.exit(2);
 }
 
 const keyInfo = readKey();
-const cliVersion = checkCli("claude");
+const cliVersion = checkCli(spec.cli);
 checkPrereqs();
 if (dryRun) {
   console.log(
-    `[i4-real] DRY-RUN PASS adapter=${adapter} model=${model} key=${keyInfo.source} claude=${cliVersion}`,
+    `[i4-real] DRY-RUN PASS adapter=${adapter} model=${model} key=${keyInfo.source} ${spec.cli}=${cliVersion}`,
   );
   process.exit(0);
 }
@@ -182,12 +191,13 @@ try {
   const evidenceDir = path.join(root, "dist-out", "i4-e2e", new Date().toISOString().replace(/[:.]/g, "-"));
   mkdirSync(evidenceDir, { recursive: true });
   const evidence = {
-    schema: "aether.i4.real-claude-evidence.v1",
+    schema: "aether.i4.real-adapter-evidence.v1",
     adapter,
     runtimeId,
     model,
     keySource: keyInfo.source,
-    claudeVersion: cliVersion,
+    cli: spec.cli,
+    cliVersion,
     runs,
     successes: successes.length,
     failures,
