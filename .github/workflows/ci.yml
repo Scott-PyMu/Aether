@@ -354,6 +354,12 @@ jobs:
             --output-path scripts/test/.tmp/m9-13/coverage/full.json
           node scripts/test/m9-12/coverage-incremental.mjs \
             --report scripts/test/.tmp/m9-12/coverage/llvm-cov.json
+      - name: 每 crate 覆盖率 delta（ADR-044 I3d）
+        run: |
+          node scripts/ci/coverage-delta.mjs \
+            --report scripts/test/.tmp/m9-12/coverage/llvm-cov.json \
+            --base "${{ github.event.pull_request.base.sha || github.event.before }}" \
+            --head "${{ github.sha }}"
       - name: 归档覆盖率证据（M9-12）
         if: always()
         uses: actions/upload-artifact@v7

@@ -1,0 +1,11 @@
+{
+  "schema": "aether.coverage-baseline.v1",
+  "source": "fixture",
+  "generated_at": "2026-11-28T00:00:00.000Z",
+  "tolerance_pp": 0.5,
+  "crates": {
+    "aether-core": { "lines_covered": 80, "lines_total": 100, "lines_percent": 80 },
+    "aether-app": { "lines_covered": 51, "lines_total": 100, "lines_percent": 51 },
+    "aether-store": { "lines_covered": 90, "lines_total": 100, "lines_percent": 90 }
+  }
+}

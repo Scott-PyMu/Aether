@@ -1,0 +1,48 @@
+{
+  "schema": "aether.coverage-baseline.v1",
+  "source": "m9-12 CI artifact 2026-11-03",
+  "generated_at": "2026-11-28T09:04:44.985Z",
+  "tolerance_pp": 0.5,
+  "crates": {
+    "aether-adapters": {
+      "lines_covered": 5942,
+      "lines_total": 7024,
+      "lines_percent": 84.6
+    },
+    "aether-app": {
+      "lines_covered": 7918,
+      "lines_total": 16067,
+      "lines_percent": 49.28
+    },
+    "aether-control": {
+      "lines_covered": 7210,
+      "lines_total": 8257,
+      "lines_percent": 87.32
+    },
+    "aether-core": {
+      "lines_covered": 526,
+      "lines_total": 532,
+      "lines_percent": 98.87
+    },
+    "aether-daemon": {
+      "lines_covered": 900,
+      "lines_total": 1044,
+      "lines_percent": 86.21
+    },
+    "aether-rpc": {
+      "lines_covered": 1495,
+      "lines_total": 1639,
+      "lines_percent": 91.21
+    },
+    "aether-security": {
+      "lines_covered": 2990,
+      "lines_total": 3275,
+      "lines_percent": 91.3
+    },
+    "aether-store": {
+      "lines_covered": 5685,
+      "lines_total": 6387,
+      "lines_percent": 89.01
+    }
+  }
+}
