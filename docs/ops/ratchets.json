@@ -1,0 +1,9 @@
+{
+  "schema": "aether.ratchets.v1",
+  "policy": "ADR-044 / docs/自动化开发流程.md",
+  "updated_at": "2026-11-28",
+  "ignore_count": 19,
+  "rust_test_count": 1093,
+  "ts_test_count": 722,
+  "coverage_min_lines": 70
+}
