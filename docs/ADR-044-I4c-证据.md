@@ -92,7 +92,14 @@ PASS  scenario error_path  12ms
 
 **CI 迭代（run 46151217641）**
 - Claude / DSH / Mock UI：success。
-- Codex：`cancel` 失败——长列表提示在点击停止前已完成；已改为先执行 30s `node -e` 工具命令，Codex 用 `danger_full_access`，确保有稳定窗口点击停止；待下一次 CI 复验。
+- Codex：`cancel` 失败——长列表提示在点击停止前已完成；已改为先执行 30s `node -e` 工具命令，Codex 用 `danger_full_access`，确保有稳定窗口点击停止。
+
+**最终 CI（run 46153207846，2026-11-28T14:24Z）**
+- Mock UI E2E：success
+- Real claude Electron smoke（full）：success
+- Real codex Electron smoke（sensitive）：success
+- Real dsh Electron smoke（sensitive）：success
+- `runs=1`、`model=deepseek-v4.1-flash`；Codex cancel 修复已验证。
 
 **本机环境注记**
 - 当前宿主沙箱会让 `target/debug/aetherd.exe` 创建 `.aetherd.lock` 返回 os error 5；harness 支持 `AETHERD_BIN` 覆盖，本机复验用复制到 `%TEMP%` 的同源 daemon。CI 干净 runner 不受影响。
@@ -101,8 +108,8 @@ PASS  scenario error_path  12ms
 
 | I4 DoD | 状态 |
 |---|---|
-| Claude 全量 UI 夜间 | **完成 harness/profile**：`full` 6/6 本机通过；待 CI 真跑 |
-| Codex/DSH 敏感子集 | **完成 harness/profile**：Codex 5/5、DSH 5/5 本机通过；DSH 权限场景 deferred |
+| Claude 全量 UI 夜间 | **完成**：`full` 本机 6/6；CI run 46153207846 success |
+| Codex/DSH 敏感子集 | **完成**：本机 Codex 5/5、DSH 5/5；CI 两个 job success；DSH 权限场景 deferred |
 | N=20 / ≥95% / 0 重试 | **完成**：`runs` 默认 20；95% 阈值；`attempts:1`、`retries:0` |
 | 证据归档 | **完成**：每适配器 `evidence.json` + 失败场景截图；矩阵结果按场景记录 |
 | 29 锚点覆盖 | **完成映射与校验**：6 real + 3 deferred + 20 non-adapter |
