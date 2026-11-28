@@ -61,10 +61,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  real-claude:
-    name: Real Claude Electron smoke
+  real-adapter:
+    name: Real ${{ matrix.adapter }} Electron smoke
     runs-on: windows-2022
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - adapter: claude
+            cli: "@anthropic-ai/claude-code@2.1.304"
+          - adapter: codex
+            cli: "@openai/codex@0.163.0"
+          - adapter: dsh
+            cli: "@deepseek-ai/dsh@0.2.1-rc.2"
     env:
       AETHER_OPENCODE_KEY: ${{ secrets.OPENCODE_GO_KEY }}
       AETHER_I4_MODEL: ${{ inputs.model || 'deepseek-v4.1-flash' }}
@@ -80,21 +90,21 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.2"
-      - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code@2.1.304
+      - name: Install adapter CLI
+        run: npm install -g ${{ matrix.cli }}
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Prepare official bundle + daemon + desktop
-        run: pnpm prepare:i4:claude
-      - name: Run real Claude Electron smoke
-        run: pnpm e2e:i4:claude -- --runs ${{ inputs.runs || '20' }}
+        run: pnpm prepare:i4:${{ matrix.adapter }}
+      - name: Run real adapter Electron smoke
+        run: pnpm e2e:i4:${{ matrix.adapter }} -- --runs ${{ inputs.runs || '20' }}
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: nightly-real-claude
+          name: nightly-real-${{ matrix.adapter }}
           path: |
             dist-out/i4-e2e/**
-            dist-out/i4-claude/prepare.json
+            dist-out/i4-${{ matrix.adapter }}/prepare.json
           if-no-files-found: warn
           retention-days: 30
