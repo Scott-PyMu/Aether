@@ -119,4 +119,15 @@ PASS  run 1/1  20056ms
 - 补丁：先 `waitForFunction` 等 mock option 出现，再派发 `input`/`change`；同时修正 `waitForFunction` 的 options 参数位置（原实现被当作 arg，实际走默认 30s）。
 - 本机复验：`pnpm e2e:m9-12` **13/13 PASS**（2026-11-28T10-49-50Z）。
 
-`46132235649` 与 `46135593942` 保留为失败记录；最终证据以修复分支上的下一次 run 为准。
+### 5.2 修复分支最终 CI（run 46137092443）
+
+2026-11-28T11:03Z，四个 job 全部 `success`：
+
+| Job | 结论 |
+|---|---|
+| Mock UI E2E (full regression) | success |
+| Real claude Electron smoke | success |
+| Real codex Electron smoke | success |
+| Real dsh Electron smoke | success |
+
+`46132235649` 与 `46135593942` 保留为失败记录；`46137092443` 为修复后的夜间证据（`runs=1`、`model=deepseek-v4.1-flash`）。
