@@ -415,20 +415,31 @@ async function runTool() {
 }
 
 async function runCancel() {
-  const session = await createSessionViaUi("i4 cancel");
+  // Codex workspace-write 的命令审批缺口同 tool 场景；cancel 用 danger_full_access
+  // 让长命令真正跑起来，保证有足够窗口点停止。
+  const cancelPermissionMode = adapter === "codex" ? "danger_full_access" : "workspace_write";
+  const session =
+    adapter === "codex"
+      ? await createSessionViaRpc("i4 cancel", cancelPermissionMode)
+      : await createSessionViaUi("i4 cancel");
   const before = await messages(session.id);
   const beforeEvents = Array.isArray(before.events) ? before.events.length : 0;
   const longPrompt =
-    "Write a very detailed numbered list from 1 to 400, one number per line. Do not stop early.";
+    'You MUST use your shell tool to run this exact command and wait for it to finish: node -e "setTimeout(()=>process.exit(0),30000)". Then reply with exactly: ' +
+    sentinel;
   await sendViaUi(session.id, longPrompt);
   await waitFor(
     async () => {
+      if (adapter === "dsh") {
+        await allowPermissionIfPending();
+      }
       const data = await messages(session.id);
       const events = (Array.isArray(data.events) ? data.events : []).slice(beforeEvents);
+      if (countEvents(events, "tool.call_started") > 0) return true;
       return countEvents(events, "message.delta") > 0 ? true : null;
     },
     Math.min(scenarioTimeoutMs, 120_000),
-    "streaming before cancel",
+    "run active before cancel",
   );
   const stop = page.locator("[data-testid='composer-send']");
   await stop.waitFor({ state: "visible", timeout: 10_000 });
@@ -436,7 +447,11 @@ async function runCancel() {
   if (stopClass.includes("stop")) {
     await stop.click();
   } else {
-    await page.click("[data-testid='session-actions-toggle']");
+    const toggle = page.locator("[data-testid='session-actions-toggle']");
+    if (!(await toggle.isVisible().catch(() => false))) {
+      throw new Error(`run not active at cancel (class=${stopClass})`);
+    }
+    await toggle.click();
     await page.waitForSelector("[data-testid='session-actions-menu'].show", { timeout: 5_000 });
     await page.click("[data-testid='interrupt']");
   }
@@ -456,7 +471,12 @@ async function runCancel() {
     reason === "user_interrupt" || reason === "interrupted" || reason === null,
     `run.cancelled reason=${reason}`,
   );
-  return { sessionId: session.id, reason, stopClass: stopClass.slice(0, 80) };
+  return {
+    sessionId: session.id,
+    reason,
+    stopClass: stopClass.slice(0, 80),
+    permissionMode: cancelPermissionMode,
+  };
 }
 
 async function runProviderModel() {
@@ -897,7 +917,9 @@ function readMatrix() {
 }
 
 function makeWorkspace() {
-  const base = path.join(root, "dist-out", "i4-e2e", "work");
+  const base = process.env.AETHER_I4_WORK_BASE
+    ? path.resolve(process.env.AETHER_I4_WORK_BASE)
+    : path.join(root, "dist-out", "i4-e2e", "work");
   mkdirSync(base, { recursive: true });
   const dir = mkdtempSync(path.join(base, "run-"));
   const dataDir = path.join(dir, "data");

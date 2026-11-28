@@ -90,6 +90,10 @@ PASS  scenario error_path  12ms
 - `tool` 场景改用 `danger_full_access` 验证工具事件管道；默认 `workspace_write` 的工具执行仍是产品缺口，需产品侧决定映射策略。
 - 直接 CLI 证据：`--approve-for-me` 报 `Model codex-auto-review isn't included in OpenCode Go`；`--sandbox danger-full-access` 可执行。
 
+**CI 迭代（run 46151217641）**
+- Claude / DSH / Mock UI：success。
+- Codex：`cancel` 失败——长列表提示在点击停止前已完成；已改为先执行 30s `node -e` 工具命令，Codex 用 `danger_full_access`，确保有稳定窗口点击停止；待下一次 CI 复验。
+
 **本机环境注记**
 - 当前宿主沙箱会让 `target/debug/aetherd.exe` 创建 `.aetherd.lock` 返回 os error 5；harness 支持 `AETHERD_BIN` 覆盖，本机复验用复制到 `%TEMP%` 的同源 daemon。CI 干净 runner 不受影响。
 
