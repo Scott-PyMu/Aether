@@ -2,7 +2,7 @@
   "schema": "aether.m10.doc-freeze.v1",
   "task": "M10-00",
   "frozen_at": "2026-11-05",
-  "amended_at": "2026-11-19",
+  "amended_at": "2026-11-28",
   "amendments": [
     {
       "task": "M10-01",
@@ -75,6 +75,14 @@
       "adr": "ADR-039/ADR-040",
       "field": "docs/M10-文档冻结清单.json",
       "reason": "M10-13 DoD-8：修正冻结清单漂移（v1.35→v1.36、v0.14→v0.15、v0.20→v0.21），重录 README/AGENTS/设计/P2/UI-UX 哈希，并补入 ADR-039/ADR-040 归档哈希。"
+    },
+    {
+      "task": "ADR-044",
+      "adr": "ADR-044",
+      "field": "AGENTS.md / docs/adr/ADR-039 / docs/adr/ADR-040 / docs/adr/ADR-043",
+      "status": "approved",
+      "approved_at": "2026-11-28",
+      "reason": "ADR-044 治理修订（staged，待用户批准）：未来四角色门禁退休/自动化流程；仅加治理注记与 AGENTS 规则，不改 M10 决策/计数；同步重录 AGENTS/ADR-039/040 哈希；ADR-043 不在冻结清单 artifacts 内。"
     }
   ],
   "design_version": "v1.36",
@@ -87,7 +95,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "968852098e15f9065495eecfcc73e8e24fc157f461616005856a5d327639c57f"
+      "sha256": "fe1affec8359ee13342dc117937e46afc4e2586caa5ba58564374a91f5b1fcf1"
     },
     {
       "path": "README.md",
@@ -135,11 +143,11 @@
     },
     {
       "path": "docs/adr/ADR-039-m10-event-sharding-and-startup-optimization.md",
-      "sha256": "e1135222815fcd52414341382a51b6fb9cb69cfdc0de94c00399c970817d4110"
+      "sha256": "862f9ff21fa600858685b96403ff258de55d84f600b85c24a0a6662cb1aa2e52"
     },
     {
       "path": "docs/adr/ADR-040-selective-shard-startup-check.md",
-      "sha256": "38d15d32988c9f47648e49d3492adbc1a4f1854225292261fcb4e6c87929d72d"
+      "sha256": "e9e9946c59911697a219013704e669287e63383f805a7d35a1516e4a1848d4e0"
     },
     {
       "path": "docs/M10-00-登记表.json",

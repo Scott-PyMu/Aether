@@ -4,14 +4,21 @@ name: release-desktop-installers
 # Windows MSI / macOS per-arch DMG / Linux deb+AppImage 均由 electron-builder
 # （`pnpm package:desktop`）产出；发布说明见 docs/M9-14-发布说明.md。
 # 依据：ADR-029 v0.4 §8.1、ADR-030（Windows 无证书可 unsigned；macOS 强制签名/公证）。
+# ADR-044：stable publish 只允许 workflow_dispatch + inputs.publish=true + environment:release
+# （required reviewers）；tag push 只构建/冒烟，不发布。
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (requires environment:release approval)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -212,13 +219,24 @@ jobs:
             dist-out/m9-11-build-manifest.json
           retention-days: 30
 
+  # Stable publish 只允许手动 dispatch + inputs.publish=true + environment:release
+  # （required reviewers）。tag push 只构建/冒烟，不发布。
   publish:
     name: Publish Electron installers
     needs: [windows, macos_arm64, macos_x64, linux]
-    if: always()
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    environment: release
+    permissions:
+      contents: write
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
+      - name: 校验发布 ref 为 v* tag
+        run: |
+          if [[ ! "${GITHUB_REF_NAME}" =~ ^v ]]; then
+            echo "::error::stable publish 必须在 v* tag 上 dispatch；当前 ${GITHUB_REF_NAME}"
+            exit 1
+          fi
       - name: 校验发布矩阵（macOS 签名/公证强制，G6）
         run: |
           if [ "${{ needs.windows.result }}" != "success" ] || [ "${{ needs.linux.result }}" != "success" ]; then
@@ -274,5 +292,6 @@ jobs:
               --title "Aether $tag" \
               --notes-file docs/M9-14-发布说明.md
           fi
-          find release -type f \( -name '*.msi' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name 'SHA256SUMS.txt' \) -print0 \
+          find release -type f \( -name '*.msi' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -print0 \
             | xargs -0 gh release upload "$tag" --clobber
+          gh release upload "$tag" release/SHA256SUMS.txt --clobber
