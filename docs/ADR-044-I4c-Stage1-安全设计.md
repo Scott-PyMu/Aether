@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | Stage 1a core 已实现（sandbox 模块 + 单测）；会话 wiring/diff/apply 待续 |
+| 状态 | Stage 1b 已实现：sandbox 模块 + session_create clone + session_delete 清理；diff/apply UI 待续 |
 | 关联 | ADR-044 I4c；AGENTS §2.7 D9；P3 OS 沙箱 |
 | 日期 | 2026-11-29 |
 | 层级 | L2（产品安全边界） |
@@ -78,12 +78,15 @@ Aether 决定采用全权运行，但**不把 CLI flag 当作安全边界**。�
   - `remove`：worktree remove + prune；
   - `default_sandbox_path` / 名称前缀；
   - 4 个单测：round-trip、删除隔离、非 git 拒绝、名称前缀。
-- **尚未 wiring**：session 创建仍不会自动使用 clone；diff/apply UI 也没有命令面。
-- 下一步（Stage 1b）：
-  - session_create 在 `danger_full_access` + git 工作区时创建 sandbox worktree，并用 `UpsertWorkspace` 建一个 `[sandbox] ...` 工作区行（不新增迁移/命令）；
-  - session_delete 清理 sandbox（从 worktree 的 `--git-common-dir` 反推 base root，或写 sidecar）；
-  - UI 显示 sandbox 徽标与手动 diff/应用入口；
-  - 若要做“一键 apply”的新命令，需要 L2 命令面 ADR（87→NN）与生成物/基线更新，另开任务。
+- **已 wiring（Stage 1b）**：
+  - `session_create`：`danger_full_access` + git 工作区时创建 sandbox worktree，并用 `UpsertWorkspace` 建 `[sandbox] ...` 工作区行；session 指向 clone，权限基线也在 clone；
+  - 非 git 工作区默认 fail-closed；`AETHER_FULL_ACCESS_ALLOW_DIRECT=1` 显式 opt-in 才允许直连；
+  - `session_delete`：从 worktree 的 `--git-common-dir` 反推 base root，删除 worktree + workspace 行；失败保留行供后续清理；
+  - 集成测试 `full_access_session_uses_git_sandbox_workspace` 覆盖创建/命名/clone/删除/原工作区保留。
+- **剩余**：
+  - UI sandbox 徽标与手动 diff/应用入口；
+  - 一键 apply 的新命令需要 L2 命令面 ADR（87→NN）与生成物/基线更新，另开任务；
+  - 非 git 工作区、看门狗阈值、diff 应用冲突处理仍是后续 Stage 1c。
 
 ## 4. Stage 2（P3 OS 沙箱）
 

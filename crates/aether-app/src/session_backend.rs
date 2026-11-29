@@ -34,9 +34,10 @@ use aether_control::{
     MEMORY_INJECTION_HEADER, READBACK_MAX_GAP,
 };
 use aether_core::{
-    auto_session_title, EventEnvelope, Message, PermissionDecision, PermissionScope, Preset,
-    PresetId, Runtime, RuntimeId, RuntimeStatus, SessionId, SessionStatus, Workspace, WorkspaceId,
-    PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY, THINKING_DEPTH_DEFAULT,
+    auto_session_title, EventEnvelope, Message, PermissionDecision, PermissionMode,
+    PermissionScope, Preset, PresetId, Runtime, RuntimeId, RuntimeStatus, SessionId, SessionStatus,
+    Workspace, WorkspaceId, PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY,
+    THINKING_DEPTH_DEFAULT,
 };
 use aether_security::{normalize_rule_target, PermissionResource, RuleError, RuleTargetKind};
 use aether_store::{
@@ -976,6 +977,10 @@ impl IpcBackend for SessionBackend {
                 )
                 .with_business_code(BusinessCode::SessionHasChildren));
             }
+            let session_before_delete = reads
+                .session(&session_id)
+                .await
+                .map_err(|error| IpcError::internal(format!("会话读取失败：{error}")))?;
             manager
                 .delete_session(&session_id)
                 .await
@@ -984,13 +989,61 @@ impl IpcBackend for SessionBackend {
             if let Some(executor) = executor {
                 executor.dispose_session(&session_id).await;
             }
+            // ADR-044 I4c Stage 1b：全权会话的 sandbox worktree/workspace 行随会话清理。
+            if let Some(workspace_id) = session_before_delete
+                .as_ref()
+                .and_then(|session| session.workspace_id.clone())
+            {
+                match reads.workspace(&workspace_id).await {
+                    Ok(Some(workspace))
+                        if crate::sandbox::is_sandbox_workspace_name(&workspace.name) =>
+                    {
+                        let sandbox_root = std::path::PathBuf::from(&workspace.root_path);
+                        let removed = match crate::sandbox::base_root_of(&sandbox_root) {
+                            Some(base_root) => match crate::sandbox::remove(&base_root, &sandbox_root)
+                            {
+                                Ok(()) => true,
+                                Err(error) => {
+                                    tracing::warn!(
+                                        workspace = %workspace.id,
+                                        error = %error,
+                                        "sandbox worktree 清理失败（保留 workspace 行供后续清理）"
+                                    );
+                                    false
+                                }
+                            },
+                            None => {
+                                tracing::warn!(
+                                    workspace = %workspace.id,
+                                    "sandbox worktree 基路径不可解析（保留 workspace 行供后续清理）"
+                                );
+                                false
+                            }
+                        };
+                        if removed {
+                            if let Some(write) = write.as_ref() {
+                                let _ = write
+                                    .execute(StoreCommand::DeleteWorkspace {
+                                        id: workspace.id,
+                                    })
+                                    .await;
+                            }
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(
+                            workspace = %workspace_id,
+                            error = %error,
+                            "sandbox workspace 读取失败（跳过清理）"
+                        );
+                    }
+                }
+            }
             // ADR-043 D-043-7：会话删除同步清理 owned artifact 文件（DB 行已级联）。
             if let (Some(data_dir), Some(write)) = (data_dir, write) {
-                let store = crate::artifact_store::ArtifactStore::new(
-                    &data_dir,
-                    reads.clone(),
-                    write,
-                );
+                let store =
+                    crate::artifact_store::ArtifactStore::new(&data_dir, reads.clone(), write);
                 let _ = store.remove_session_files(session_id.as_str()).await;
             }
             Ok(json!({
@@ -1006,6 +1059,7 @@ impl IpcBackend for SessionBackend {
         let reads = self.reads.clone();
         let permissions = self.permissions.clone();
         let write = self.write.clone();
+        let data_dir = self.data_dir.clone();
         let binding = lock_workspace(&self.workspace).clone();
         let requested_runtime_id = request.runtime_id.clone();
         let title = request.title.clone();
@@ -1176,7 +1230,7 @@ impl IpcBackend for SessionBackend {
             let (runtime, connection_ready) = runtime;
             // M3-08/D14：解析工作区（显式 `workspace_id` 白名单校验 → 行存在；缺省 =
             // 当前绑定），按工作区根组合记忆注入（优先级 + 32KB 截断 + 显式标记）。
-            let resolved_workspace = match workspace_id {
+            let mut resolved_workspace = match workspace_id {
                 Some(value) => {
                     let id = WorkspaceId::new(value).map_err(|error| {
                         IpcError::internal(format!("workspace_id 非法：{error}"))
@@ -1207,6 +1261,70 @@ impl IpcBackend for SessionBackend {
                     updated_at: 0,
                 }),
             };
+            // ADR-044 I4c Stage 1b：全权运行在一次性 git worktree 中执行，原工作区不被
+            // agent 直接改写/清空。非 git 工作区默认 fail-closed；显式
+            // AETHER_FULL_ACCESS_ALLOW_DIRECT=1 才允许直连（Stage 1 的已知边界）。
+            if permission_mode == PermissionMode::DangerFullAccess {
+                if let Some(base) = resolved_workspace.as_ref() {
+                    let base_root = std::path::PathBuf::from(&base.root_path);
+                    if crate::sandbox::is_git_workspace(&base_root) {
+                        let data_dir = data_dir.as_ref().ok_or_else(|| {
+                            IpcError::core_not_ready(
+                                "全权 sandbox 需要数据目录（启动序列未完成）",
+                            )
+                        })?;
+                        let write = write.as_ref().ok_or_else(|| {
+                            IpcError::core_not_ready(
+                                "全权 sandbox 需要工作区写路径（启动序列未完成）",
+                            )
+                        })?;
+                        let sandbox_id = WorkspaceId::new(ulid::Ulid::new().to_string())
+                            .map_err(|error| {
+                                IpcError::internal(format!(
+                                    "sandbox workspace_id 生成失败：{error}"
+                                ))
+                            })?;
+                        let sandbox_workspace =
+                            crate::sandbox::prepare_workspace(base, data_dir, sandbox_id)
+                                .map_err(IpcError::internal)?;
+                        let outcome = write
+                            .execute(StoreCommand::UpsertWorkspace {
+                                workspace: sandbox_workspace.clone(),
+                            })
+                            .await
+                            .map_err(|error| {
+                                IpcError::internal(format!("sandbox 工作区落库失败：{error}"))
+                            })?;
+                        if let StoreOutcome::Applied { affected } = outcome {
+                            if affected == 0 {
+                                return Err(IpcError::internal(
+                                    "sandbox 工作区落库未影响任何行（不变量破坏）",
+                                ));
+                            }
+                        }
+                        tracing::info!(
+                            base = %base.id,
+                            sandbox = %sandbox_workspace.id,
+                            root = %sandbox_workspace.root_path,
+                            "全权会话使用 sandbox worktree"
+                        );
+                        resolved_workspace = Some(sandbox_workspace);
+                    } else if std::env::var("AETHER_FULL_ACCESS_ALLOW_DIRECT")
+                        .ok()
+                        .as_deref()
+                        != Some("1")
+                    {
+                        return Err(IpcError::invalid_value(
+                            "全权会话需要 git 工作区以创建 sandbox；非 git 工作区请设置 AETHER_FULL_ACCESS_ALLOW_DIRECT=1 明确接受风险",
+                        ));
+                    } else {
+                        tracing::warn!(
+                            workspace = %base.id,
+                            "全权会话直连非 git 工作区（显式 opt-in）"
+                        );
+                    }
+                }
+            }
             let (workspace_id, memory_prompt) = match &resolved_workspace {
                 Some(workspace) => {
                     let injection: MemoryInjection =

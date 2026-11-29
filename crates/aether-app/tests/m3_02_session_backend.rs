@@ -14,14 +14,18 @@
 //! 测试豁免（AGENTS §2.2）：测试代码允许 unwrap/expect/panic。
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::fs;
+use std::path::Path;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use aether_app::core_health::{boot_core_full, CoreBoot, StaticRuntimeSummaries};
 use aether_app::ipc::backend::{IpcBackend, NotImplementedBackend};
 use aether_app::ipc::dto::{
-    MessagesPageRequest, SessionCreateRequest, SessionIdRequest, SessionListRequest,
-    SessionRenameRequest, SessionSendRequest,
+    MessagesPageRequest, SessionCreateRequest, SessionDeleteRequest, SessionIdRequest,
+    SessionListRequest, SessionRenameRequest, SessionSendRequest, WorkspaceSetRequest,
+    WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcErrorCode;
 use aether_app::runtime_control::{boot_supervisor, mock_spec};
@@ -137,6 +141,8 @@ fn harness() -> Harness {
             Some(Arc::clone(&supervisor)),
             handle,
         )
+        .with_data_dir(dir.path())
+        .with_workspace_store(write.clone())
         .with_gap_limit(GAP_LIMIT),
     );
     Harness {
@@ -829,4 +835,91 @@ fn messages_page_budget_truncates_cursor_resumes_and_zero_progress_is_safe() {
             assert_eq!(error.field.as_deref(), Some("next_cursor"));
         }
     }
+}
+
+fn git(cwd: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(cwd)
+        .args(args)
+        .status()
+        .expect("git spawn");
+    assert!(status.success(), "git {:?} failed", args);
+}
+
+#[test]
+fn full_access_session_uses_git_sandbox_workspace() {
+    let h = harness();
+    let base_root = h.dir.path().join("repo");
+    fs::create_dir_all(&base_root).expect("repo dir");
+    git(&base_root, &["init"]);
+    git(
+        &base_root,
+        &["config", "user.email", "sandbox@example.invalid"],
+    );
+    git(&base_root, &["config", "user.name", "Aether Sandbox Test"]);
+    fs::write(base_root.join("notes.txt"), "original\n").expect("notes");
+    git(&base_root, &["add", "notes.txt"]);
+    git(&base_root, &["commit", "-m", "initial"]);
+
+    let set = WorkspaceSetRequest {
+        workspace_id: None,
+        root_path: Some(base_root.to_string_lossy().to_string()),
+    };
+    let canonical = set
+        .canonical_root_path()
+        .expect("canonical")
+        .expect("root_path");
+    let bound = h
+        .backend
+        .workspace_set(&set, Some(canonical.as_path()))
+        .expect("workspace_set");
+    let base_id = bound["workspace_id"].as_str().expect("base id").to_owned();
+
+    let created = h
+        .backend
+        .session_create(&SessionCreateRequest {
+            runtime_id: Some("mock".to_owned()),
+            title: "I4c sandbox".to_owned(),
+            workspace_id: Some(base_id.clone()),
+            model: None,
+            thinking_depth: None,
+            permission_mode: Some("danger_full_access".to_owned()),
+            preset_id: None,
+            provider_id: None,
+            auto_title: None,
+        })
+        .expect("session_create");
+    let sandbox_id = created["workspace_id"]
+        .as_str()
+        .expect("sandbox workspace id");
+    assert_ne!(sandbox_id, base_id);
+
+    let list = h
+        .backend
+        .workspaces_list(&WorkspacesListRequest {})
+        .expect("workspaces_list");
+    let workspaces = list["workspaces"].as_array().expect("workspaces array");
+    let sandbox = workspaces
+        .iter()
+        .find(|item| item["workspace_id"].as_str() == Some(sandbox_id))
+        .expect("sandbox workspace row");
+    assert!(
+        sandbox["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("[sandbox] ")),
+        "sandbox name={}",
+        sandbox["name"]
+    );
+    let sandbox_root = Path::new(sandbox["root_path"].as_str().expect("sandbox root"));
+    let sandbox_path = sandbox_root.to_path_buf();
+    assert!(sandbox_root.join("notes.txt").is_file());
+    assert!(base_root.join("notes.txt").is_file());
+
+    let session_id = created["id"].as_str().expect("session id").to_owned();
+    h.backend
+        .session_delete(&SessionDeleteRequest { session_id })
+        .expect("session_delete");
+    assert!(!sandbox_path.exists(), "sandbox worktree must be removed");
+    assert!(base_root.join("notes.txt").is_file(), "base must remain");
 }

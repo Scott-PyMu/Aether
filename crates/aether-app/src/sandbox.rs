@@ -12,6 +12,9 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use aether_core::{Workspace, WorkspaceId};
 
 /// Sandbox workspace names are prefixed so cleanup/UI can identify them.
 pub const SANDBOX_NAME_PREFIX: &str = "[sandbox] ";
@@ -150,6 +153,60 @@ pub fn default_sandbox_path(data_dir: &Path, session_id: &str) -> PathBuf {
     data_dir.join("sandboxes").join(session_id)
 }
 
+/// Resolve the original repository root of a sandbox worktree.
+///
+/// Used for cleanup when the sandbox `Workspace` row no longer records the
+/// base path. Returns `None` for non-worktrees or unreadable git metadata.
+pub fn base_root_of(sandbox_root: &Path) -> Option<PathBuf> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(sandbox_root)
+        .args(["rev-parse", "--git-common-dir"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let common = PathBuf::from(text.trim());
+    let common = if common.is_absolute() {
+        common
+    } else {
+        sandbox_root.join(common)
+    };
+    common.parent().map(Path::to_path_buf)
+}
+
+/// Create a disposable sandbox workspace for `base` under `data_dir`.
+///
+/// The returned [`Workspace`] row points at the git worktree; the caller is
+/// responsible for persisting it and for removing it when the session ends.
+pub fn prepare_workspace(
+    base: &Workspace,
+    data_dir: &Path,
+    sandbox_id: WorkspaceId,
+) -> Result<Workspace, String> {
+    let base_root = PathBuf::from(&base.root_path);
+    let sandbox_root = default_sandbox_path(data_dir, sandbox_id.as_str());
+    prepare(&base_root, &sandbox_root)?;
+    let now = now_ms();
+    Ok(Workspace {
+        id: sandbox_id,
+        name: sandbox_workspace_name(&base.name),
+        root_path: sandbox_root.to_string_lossy().to_string(),
+        memory_files: Vec::new(),
+        created_at: now,
+        updated_at: now,
+    })
+}
+
+fn now_ms() -> i64 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
+        Err(_) => 0,
+    }
+}
+
 fn run_git(cwd: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
         .arg("-C")
@@ -211,6 +268,13 @@ mod tests {
 
         prepare(&base, &sandbox).expect("prepare");
         assert!(sandbox.join("notes.txt").is_file());
+        assert_eq!(
+            base_root_of(&sandbox)
+                .expect("base root")
+                .canonicalize()
+                .expect("canonical"),
+            base.canonicalize().expect("canonical base")
+        );
 
         fs::write(sandbox.join("notes.txt"), "changed in sandbox\n").expect("write sandbox");
         let summary = diff_summary(&sandbox).expect("summary");
@@ -242,6 +306,33 @@ mod tests {
 
         remove(&base, &sandbox).expect("remove");
         assert!(base.join("notes.txt").is_file());
+    }
+
+    #[test]
+    fn prepare_workspace_builds_named_sandbox_row() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let base_dir = temp.path().join("base");
+        fs::create_dir_all(&base_dir).expect("base");
+        init_repo(&base_dir);
+
+        let base = Workspace {
+            id: WorkspaceId::new("01J8ZQ5R0N7W9Y8X6V4T2S0K1A").expect("base id"),
+            name: "Demo".to_owned(),
+            root_path: base_dir.to_string_lossy().to_string(),
+            memory_files: Vec::new(),
+            created_at: 0,
+            updated_at: 0,
+        };
+        let sandbox_id = WorkspaceId::new("01J8ZQ5R0N7W9Y8X6V4T2S0K1B").expect("sandbox id");
+        let sandbox =
+            prepare_workspace(&base, temp.path(), sandbox_id.clone()).expect("prepare workspace");
+        assert_eq!(sandbox.id, sandbox_id);
+        assert!(is_sandbox_workspace_name(&sandbox.name));
+        assert!(Path::new(&sandbox.root_path).join("notes.txt").is_file());
+
+        remove(&base_dir, Path::new(&sandbox.root_path)).expect("remove");
+        assert!(!Path::new(&sandbox.root_path).exists());
+        assert!(base_dir.join("notes.txt").is_file());
     }
 
     #[test]
