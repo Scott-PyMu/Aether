@@ -4617,6 +4617,13 @@ button.model-menu-row:hover {
   line-height: 1.5;
 }
 
+.full-access-warning {
+  margin: 2px 8px 6px;
+  color: var(--er);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .permission-card .permission-actions {
   justify-content: flex-end;
   margin-top: 4px;

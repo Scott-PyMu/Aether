@@ -239,7 +239,7 @@
       "extra_testids": ["permission-panel", "permission-card", "permission-allow-once", "permission-deny"],
       "tests": ["scripts/test/m9-12/e2e-flows.mjs", "scripts/test/m9-06/verify-m9-06.mjs"],
       "flows": ["permission_allow", "permission_deny", "permission_timeout"],
-      "real_adapter": "all",
+      "real_adapter": "none",
       "tier": "L1",
       "status": "implemented"
     },
@@ -373,7 +373,7 @@
       "extra_testids": ["subagent-tree", "subagent-result"],
       "tests": ["scripts/test/m10-02/verify-m10-02.mjs"],
       "flows": [],
-      "real_adapter": "all",
+      "real_adapter": "spike",
       "tier": "L1",
       "status": "implemented"
     },

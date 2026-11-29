@@ -228,6 +228,7 @@
   "permission.mode.permission_mode_session_level_changes": "权限模式（会话级；变更仅影响后续工具调用决策）",
   "permission.mode.no_session": "无会话",
   "permission.mode.no_session_select_or_create": "无会话：选择或新建会话后可设置权限模式",
+  "permission.full_access.cli_bypass_warning": "全权模式：CLI 自身审批已绕过；Aether 仍审计工具调用，但工作区隔离/回滚尚未启用。",
   "permission.mode.agent_permissions": "Agent 权限",
   "permission.panel.pending_permissions": "权限待办",
   "permission.panel.no_pending_approvals": "暂无待审批",

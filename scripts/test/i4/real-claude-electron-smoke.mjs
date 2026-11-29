@@ -246,10 +246,6 @@ async function runScenario(id) {
       return runProviderModel();
     case "error_path":
       return runErrorPath();
-    case "permission_allow":
-      return runPermission("allow");
-    case "permission_deny":
-      return runPermission("deny");
     default:
       throw new Error(`unimplemented scenario: ${id}`);
   }
@@ -351,14 +347,10 @@ async function runStream() {
 }
 
 async function runTool() {
-  // Codex/OpenCode Go 的 workspace-write 审批走 `codex-auto-review` 模型，该模型
-  // 不在 OpenCode Go 套餐内，导致 exec_command 被拒；tool 场景改用 danger_full_access
-  // 验证工具事件管道。该产品缺口在 I4c 证据中单独记录，不把默认档位伪装成可用。
-  const toolPermissionMode = adapter === "codex" ? "danger_full_access" : "workspace_write";
-  const session =
-    adapter === "codex"
-      ? await createSessionViaRpc("i4 tool", toolPermissionMode)
-      : await createSessionViaUi("i4 tool");
+  // ADR-044 I4c 全权策略：官方运行时统一 danger_full_access，CLI 审批被绕过；
+  // 工具事件仍由 Aether 归一化审计。
+  const toolPermissionMode = "danger_full_access";
+  const session = await createSessionViaUi("i4 tool");
   const before = await messages(session.id);
   const beforeEvents = Array.isArray(before.events) ? before.events.length : 0;
   const toolPrompt = `STOP. Before writing any answer, you MUST execute this exact shell command with your tool: echo AETHER_I4_TOOL_OK. Do not reply until the tool has completed. Then reply with exactly: ${sentinel}`;
@@ -415,13 +407,9 @@ async function runTool() {
 }
 
 async function runCancel() {
-  // Codex workspace-write 的命令审批缺口同 tool 场景；cancel 用 danger_full_access
-  // 让长命令真正跑起来，保证有足够窗口点停止。
-  const cancelPermissionMode = adapter === "codex" ? "danger_full_access" : "workspace_write";
-  const session =
-    adapter === "codex"
-      ? await createSessionViaRpc("i4 cancel", cancelPermissionMode)
-      : await createSessionViaUi("i4 cancel");
+  // 全权运行时统一 danger_full_access；长命令用于制造稳定的取消窗口。
+  const cancelPermissionMode = "danger_full_access";
+  const session = await createSessionViaUi("i4 cancel");
   const before = await messages(session.id);
   const beforeEvents = Array.isArray(before.events) ? before.events.length : 0;
   const longPrompt =
@@ -491,11 +479,13 @@ async function runProviderModel() {
   assert.equal(created.runtime_id, runtimeId, `runtime_id=${created.runtime_id}`);
   assert.equal(created.provider_id, providerId, `provider_id=${created.provider_id}`);
   assert.equal(createdModel, model, `model=${createdModel}`);
+  assert.equal(created.permission_mode, "danger_full_access", `permission_mode=${created.permission_mode}`);
   return {
     sessionId: created.id,
     runtimeId,
     providerId,
     model: createdModel,
+    permissionMode: created.permission_mode,
     negativeCode: errorCodeOf(negative.error),
   };
 }
@@ -621,6 +611,7 @@ async function createSessionViaUi(title) {
     state: "attached",
     timeout: 10_000,
   });
+  await setPermissionModeViaUi("danger_full_access");
   await page.waitForFunction(
     (id) => {
       const select = document.querySelector("[data-testid='session-runtime-select']");
@@ -757,6 +748,20 @@ async function dumpCreateFormState() {
       submitDisabled: get("[data-testid='session-create-submit']")?.disabled ?? null,
     };
   });
+}
+
+async function setPermissionModeViaUi(mode) {
+  await page.waitForSelector("[data-testid='permission-mode-selector']", { timeout: 10_000 });
+  await page.click("[data-testid='permission-mode-toggle']");
+  await page.click(`[data-testid='permission-mode-item'][data-mode='${mode}']`);
+  await page.waitForFunction(
+    (expected) => {
+      const selector = document.querySelector("[data-testid='permission-mode-selector']");
+      return selector?.getAttribute("data-mode") === expected;
+    },
+    mode,
+    { timeout: 10_000 },
+  );
 }
 
 async function setSelectValue(testid, value) {

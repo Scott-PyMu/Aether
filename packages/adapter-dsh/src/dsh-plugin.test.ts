@@ -109,6 +109,25 @@ describe("插件落盘与 overlay（DoD2）", () => {
     });
   });
 
+  it("permissionMode 写入 sandbox-policy/approval/permission 三行", () => {
+    const full = buildPatchText({ permissionMode: "danger_full_access" });
+    expect(full).toContain("- id: sandbox-policy");
+    expect(full).toContain("mode: danger-full-access");
+    expect(full).toContain("- id: approval");
+    expect(full).toContain("policy: never");
+    expect(full).toContain("- id: permission");
+    expect(full).toContain("defaultPreset: danger-full-access");
+
+    const workspace = buildPatchText({ permissionMode: "workspace_write" });
+    expect(workspace).toContain("mode: workspace-write");
+    expect(workspace).toContain("policy: ask");
+    expect(workspace).toContain("defaultPreset: workspace-write");
+
+    const readonly = buildPatchText({ permissionMode: "read_only" });
+    expect(readonly).toContain("mode: read-only");
+    expect(readonly).toContain("defaultPreset: read-only");
+  });
+
   it("validateProviderConfig 拒绝空/畸形形状", () => {
     expect(() => validateProviderConfig(null)).toThrow("JSON 对象");
     expect(() => validateProviderConfig({})).toThrow('"providers"');
