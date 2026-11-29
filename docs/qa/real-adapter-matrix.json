@@ -32,7 +32,7 @@
       "adapters": ["claude", "codex", "dsh"],
       "anchors": ["tabs-split"],
       "features": ["session-workbench"],
-      "evidence": "提示模型执行无害 shell 工具；断言 tool.call_started + completed；Codex 用 danger_full_access（OpenCode Go 缺 codex-auto-review）"
+      "evidence": "官方运行时统一 danger_full_access（CLI 审批绕过）；提示模型执行无害 shell 工具，断言 tool.call_started + completed"
     },
     {
       "id": "cancel",
@@ -57,26 +57,6 @@
       "anchors": ["provider-select"],
       "features": ["session-workbench", "providers-models"],
       "evidence": "invalid model → invalid_value；invalid runtime → invalid_enum；session_list 数量不变"
-    },
-    {
-      "id": "permission_allow",
-      "title": "DSH 真实权限回环：允许",
-      "adapters": ["dsh"],
-      "anchors": ["permission-mode"],
-      "features": ["permissions"],
-      "status": "deferred",
-      "blocker": "真实 DSH 0.2.1-rc.2 对 workspace 外写入直接由自身 sandbox 拒绝，未发 ACP session/request_permission；Aether 审批卡不可达。需产品侧调查 DSH profile/approval 配置。",
-      "evidence": "计划：提示写 workspace 外文件；UI 审批卡 allow once；permission.resolved + tool.call_completed + 文件存在"
-    },
-    {
-      "id": "permission_deny",
-      "title": "DSH 真实权限回环：拒绝",
-      "adapters": ["dsh"],
-      "anchors": ["permission-mode"],
-      "features": ["permissions"],
-      "status": "deferred",
-      "blocker": "同 permission_allow：真实 DSH 未发 ACP 权限请求，审批卡不可达。",
-      "evidence": "计划：UI 审批卡 deny；permission.resolved + tool.call_failed + 文件不存在"
     }
   ],
   "coverage": {
@@ -90,7 +70,7 @@
       "provider-current"
     ],
     "deferred_anchors": {
-      "permission-mode": "DSH 真实权限卡不可达（blocker 见 permission_allow/deny）；Claude/Codex 权限由 CLI 自身处理，无 Aether 审批卡",
+      "permission-mode": "官方运行时统一全权（danger_full_access），CLI 审批被绕过，不存在 Aether 审批卡；权限 UI 由 PR 层 Mock/单测覆盖（D9 边界见 I4c 证据）",
       "subagent-tree": "M10-02 真实 CLI spike 已覆盖子 Agent 交付；夜间 UI 矩阵不跑（模型行为/成本波动大），待 release 层补",
       "subagent-result": "同 subagent-tree"
     },

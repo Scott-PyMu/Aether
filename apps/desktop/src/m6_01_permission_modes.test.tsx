@@ -351,6 +351,35 @@ describe("M6-01 权限模式选择器", () => {
       WAIT,
     );
   });
+
+  it("首屏草稿态可选择全权模式并显示警告（不调用 IPC）", async () => {
+    const ipc = fakeSessionIpc({ listSessions: vi.fn(async () => []) });
+    render(
+      <SessionWorkbench store={newStore()} ipc={ipc} permissionIpc={fakePermissionIpc()} />,
+    );
+    fireEvent.click(await screen.findByTestId("new-session-open", {}, WAIT));
+    await waitFor(
+      () =>
+        expect(
+          screen.getByTestId("permission-mode-selector").getAttribute("data-disabled"),
+        ).toBe("false"),
+      WAIT,
+    );
+    fireEvent.click(screen.getByTestId("permission-mode-toggle"));
+    const danger = screen
+      .getAllByTestId("permission-mode-item")
+      .find((item) => item.getAttribute("data-mode") === "danger_full_access");
+    fireEvent.click(danger as HTMLElement);
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("permission-mode-selector").getAttribute("data-mode")).toBe(
+          "danger_full_access",
+        ),
+      WAIT,
+    );
+    expect(screen.getByTestId("full-access-warning")).toBeTruthy();
+    expect(ipc.setPermissionMode).not.toHaveBeenCalled();
+  });
 });
 
 describe("M6-01 always 决议（PermissionPanel）", () => {

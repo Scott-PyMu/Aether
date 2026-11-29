@@ -1,34 +1,36 @@
-# ADR-044-I4c 证据（真实适配器 UI 矩阵：permission/tool/cancel + 锚点覆盖）
+# ADR-044-I4c 证据（真实适配器 UI 矩阵 + 全权运行策略）
 
 | 项 | 内容 |
 |---|---|
 | 任务 | **ADR-044-I4c**（I4 第三增量） |
-| 日期 | 2026-11-28 |
-| 层级 | **L2**（`scripts/test/**`、`.github/workflows/nightly.yml`、`docs/qa/**`）；合并需用户 |
-| 分支 | `agent/adr-044-i4c`（基于 I4b 修复后的 main） |
-| 范围 | 只改测试 harness/CI/矩阵数据；不改产品代码、命令面、事件、迁移、生成物 |
+| 日期 | 2026-11-29（全权策略更新） |
+| 层级 | **L2**（`scripts/test/**`、`.github/workflows/nightly.yml`、`docs/qa/**`、`packages/adapter-dsh/**`、`apps/desktop/**`）；合并需用户 |
+| 分支 | `agent/adr-044-i4c-fullaccess` |
+| 范围 | 测试 harness/CI/矩阵 + DSH 权限模式映射 + UI 全权提示；不改命令面/事件/迁移/生成物 |
 
 ## 1. 已交付
 
 | 文件/能力 | 说明 |
 |---|---|
-| `scripts/test/i4/real-claude-electron-smoke.mjs` | 从 stream-only 扩展为场景矩阵：`ui_smoke`/`stream`/`tool`/`cancel`/`provider_model`/`error_path`/`permission_allow`/`permission_deny`；证据 schema `aether.i4.real-adapter-matrix.v1`，`attempts:1`、`retries:0` |
-| `docs/qa/real-adapter-matrix.json` | 机器可读的 profile/scenario/adapter/锚点矩阵；`full`/`sensitive`/`stream` 三档；DSH 额外 permission 场景 |
-| `scripts/test/adr-044/verify-manifests.mjs` | 增加矩阵校验：profile/scenario 引用、29 锚点三分区（real/deferred/non-adapter）、真实锚点必须有场景覆盖 |
-| `.github/workflows/nightly.yml` | Claude `--profile full`；Codex/DSH `--profile sensitive`；`runs` 只作用于 stream；步骤更名 |
-| `package.json` | 沿用 `e2e:i4:*`（profile 由参数传入），无新增 verify 脚本 |
+| `scripts/test/i4/real-claude-electron-smoke.mjs` | 场景矩阵：`ui_smoke`/`stream`/`tool`/`cancel`/`provider_model`/`error_path`；官方运行时统一 `danger_full_access`；证据 `attempts:1`、`retries:0` |
+| `docs/qa/real-adapter-matrix.json` | `full`/`sensitive`/`stream` 三档；移除 DSH permission 场景；29 锚点映射 |
+| `scripts/test/adr-044/verify-manifests.mjs` | profile/scenario 引用、29 锚点三分区、真实锚点覆盖、deferred 不进 profile |
+| `packages/adapter-dsh/src/dsh-plugin.ts` | `permissionMode` → DSH `sandbox-policy`/`approval`/`permission` patch（danger-full-access + never 等） |
+| `packages/adapter-dsh/src/dsh-adapter.ts` | `session.create.permission_mode` 解析并传入 per-session DSH profile |
+| `apps/desktop/src/SessionWorkbench.tsx` | 首屏草稿态可选权限模式；全权模式显示 `full-access-warning` |
+| `scripts/test/m9-12/e2e-flows.mjs` | permission_timeout 观测窗口 1.5s → 8s（生产 300s 不变） |
+| `docs/qa/ui-feature-manifest.json` | `permissions.real_adapter` → `none`；`subagent.real_adapter` → `spike` |
+| `docs/ADR-044-I4c-Stage1-安全设计.md` | 全权运行的 clone/diff/watchdog + P3 OS 沙箱设计 |
 
 关键行为：
 
-- **所有真实场景都走真实 Electron + 真实 `aetherd` + 官方 bundle + 真实 CLI**；不绕过线协议。
-- 会话创建优先走 UI（`new-session-open` → runtime/provider/model → submit），验证 provider/model 选择链路。
+- **全权运行**：Claude `danger_full_access → bypassPermissions`；Codex `danger_full_access → --sandbox danger-full-access`；DSH `danger-full-access + approval never`（per-session profile patch）。
+- **无 Aether 审批卡**：官方运行时 CLI 审批被绕过；Aether 仍归一化/审计工具事件。`permission-mode` 锚点由 PR 层 Mock/单测覆盖。
 - `stream`：N 次 sentinel，`message.delta` + `run.completed` + assistant sentinel；N 次 ≥95%。
-- `tool`：提示模型执行 `echo AETHER_I4_TOOL_OK`，断言 `tool.call_started` + `tool.call_completed`；DSH 若出现审批卡自动允许一次。
-- `cancel`：UI 发送长任务，流式开始后点停止/中断，断言 `run.cancelled(user_interrupt)`。
-- `provider_model`：缺 model 负例 + UI 选择 provider/model 创建并回读。
-- `error_path`：非法 model → `invalid_value`；非法 runtime → 结构化错误；`session_list` 数量不变。
-- `permission_allow`/`deny`（仅 DSH，**deferred**）：矩阵保留场景定义与断言，但真实 DSH 0.2.1-rc.2 未发 ACP 权限请求（见 §4 blocker 1），nightly 不运行。
-- Claude/Codex 的权限由 CLI 的 `--permission-mode`/sandbox 处理，没有 Aether 审批卡；矩阵不伪造回环，只覆盖工具调用与错误路径。
+- `tool`：`echo AETHER_I4_TOOL_OK`，断言 `tool.call_started` + `tool.call_completed`。
+- `cancel`：30s `node -e` 工具命令制造稳定窗口，UI 点停止/中断，断言 `run.cancelled(user_interrupt)`。
+- `provider_model`：缺 model 负例 + UI 选择 provider/model 创建，回读 `permission_mode=danger_full_access`。
+- `error_path`：非法 model → `invalid_value`；非法 runtime → `invalid_enum`；`session_list` 数量不变。
 
 ## 2. 夜间 profile
 
@@ -36,95 +38,53 @@
 |---|---|---|
 | Claude | `full` | `ui_smoke` + `stream` + `tool` + `cancel` + `provider_model` + `error_path` |
 | Codex | `sensitive` | `stream` + `tool` + `cancel` + `provider_model` + `error_path` |
-| DSH | `sensitive` | `stream` + `tool` + `cancel` + `provider_model` + `error_path` + `permission_allow` + `permission_deny` |
+| DSH | `sensitive` | `stream` + `tool` + `cancel` + `provider_model` + `error_path` |
 
 ## 3. 锚点覆盖
 
-- `docs/qa/ui-feature-manifest.json` 的 29 个锚点组全部有归属：
+- 29 个锚点组全部有归属：
   - 6 个由真实矩阵场景直接覆盖；
-  - 3 个标记 deferred（`permission-mode` + 2 个 subagent 锚点，逐项写明 blocker/原因）；
-  - 20 个适配器无关锚点由 PR 层 Mock/单测覆盖，逐项写明原因。
-- `verify-manifests.mjs` 对分区做 fail-closed 校验：并集必须等于 29、真实锚点必须有场景、deferred/non-adapter 必须有原因。
+  - 3 个 deferred（`permission-mode`：全权运行无 CLI 审批卡；2 个 subagent 锚点：M10-02 真实 CLI spike，非 UI 矩阵）；
+  - 20 个适配器无关锚点由 PR 层 Mock/单测覆盖。
+- `verify-manifests.mjs` 校验并集 = 29、真实锚点有场景、deferred/non-adapter 有原因。
 
 ## 4. 执行证据
 
-本机（2026-11-28，`--runs 1`，真实 CLI + OpenCode Go key + 官方 bundle）：
+### 4.1 历史 I4c（workspace_write 策略）
 
-```text
-$ pnpm e2e:i4:claude -- --profile full --runs 1
-PASS  scenario ui_smoke  637ms
-PASS  stream run 1/1  5689ms
-PASS  scenario stream  5920ms
-PASS  scenario tool  12661ms
-PASS  scenario cancel  8367ms
-PASS  scenario provider_model  221ms
-PASS  scenario error_path  13ms
-[i4-real] PASS 6/6 scenarios (ui_smoke,stream,tool,cancel,provider_model,error_path)
+- run `46153207846`：Mock UI + Claude full + Codex sensitive + DSH sensitive 全部 success（Codex tool/cancel 使用 `danger_full_access` 特例）。
+- 干净 CI blocker 复验：
+  - `46210575956`：Codex `workspace_write` tool 失败（无 `tool.call_*`）；DSH permission 失败（无 `permission.*`）。
+  - `46215005426`：DSH 专用 workspace + shell escalation 仍无审批卡；升级工具挂起，确认上游 `dsh-acp` 不转发无 `callId` 的 approval。
 
-$ pnpm e2e:i4:codex -- --profile sensitive --runs 1
-PASS  stream run 1/1  12886ms
-PASS  scenario stream  13353ms
-PASS  scenario tool  22953ms   # danger_full_access（见 blocker 2）
-PASS  scenario cancel  14131ms
-PASS  scenario provider_model  457ms
-PASS  scenario error_path  11ms
-[i4-real] PASS 5/5 scenarios (stream,tool,cancel,provider_model,error_path)
+### 4.2 全权策略
 
-$ pnpm e2e:i4:dsh -- --profile sensitive --runs 1
-PASS  stream run 1/1  18521ms
-PASS  scenario stream  18740ms
-PASS  scenario tool  14709ms
-PASS  scenario cancel  13780ms
-PASS  scenario provider_model  194ms
-PASS  scenario error_path  12ms
-[i4-real] PASS 5/5 scenarios（permission_allow/deny 已 deferred）
-```
-
-**Blocker 1（deferred）：DSH 真实权限卡不可达**
-- 真实 DSH 0.2.1-rc.2 对 session workspace 外写入直接由自身 sandbox 拒绝，并提示 “danger-full-access escalation cancelled”，但没有发 ACP `session/request_permission`；Aether UI 无审批卡、无 `permission.resolved`。
-- 适配器的 `onPermissionRequest` 与 fake-ACP 单测存在；缺口在真实 DSH 的 profile/approval 配置。`permission_allow`/`permission_deny` 标记 `deferred`，nightly 不运行；需另开产品任务。
-- 证据：DSH permission 运行的 events 只有 `tool.call_started/output_delta/tool.call_failed`，无 `permission.*`。
-
-**Blocker 2（已披露）：Codex 默认档位工具审批**
-- OpenCode Go 套餐不含 `codex-auto-review` 模型；Codex `workspace_write` 下 `exec_command` 被 CLI 策略拒绝（`blocked by policy`）。
-- `tool` 场景改用 `danger_full_access` 验证工具事件管道；默认 `workspace_write` 的工具执行仍是产品缺口，需产品侧决定映射策略。
-- 直接 CLI 证据：`--approve-for-me` 报 `Model codex-auto-review isn't included in OpenCode Go`；`--sandbox danger-full-access` 可执行。
-
-**CI 迭代（run 46151217641）**
-- Claude / DSH / Mock UI：success。
-- Codex：`cancel` 失败——长列表提示在点击停止前已完成；已改为先执行 30s `node -e` 工具命令，Codex 用 `danger_full_access`，确保有稳定窗口点击停止。
-
-**最终 CI（run 46153207846，2026-11-28T14:24Z）**
-- Mock UI E2E：success
-- Real claude Electron smoke（full）：success
-- Real codex Electron smoke（sensitive）：success
-- Real dsh Electron smoke（sensitive）：success
-- `runs=1`、`model=deepseek-v4.1-flash`；Codex cancel 修复已验证。
-
-**本机环境注记**
-- 当前宿主沙箱会让 `target/debug/aetherd.exe` 创建 `.aetherd.lock` 返回 os error 5；harness 支持 `AETHERD_BIN` 覆盖，本机复验用复制到 `%TEMP%` 的同源 daemon。CI 干净 runner 不受影响。
+- 2026-11-29 起官方运行时统一 `danger_full_access`；DSH permission 场景移除（全权下不存在 CLI 审批卡）。
+- 全权策略的 CI 真跑结果待补（本分支 nightly `runs=1`）。
+- Stage 1 安全设计见 `docs/ADR-044-I4c-Stage1-安全设计.md`；Stage 1 实现前，全权运行仅用于一次性测试 workspace，产品真实工作区仍走 sandbox。
 
 ## 5. DoD 对照（I4c）
 
 | I4 DoD | 状态 |
 |---|---|
-| Claude 全量 UI 夜间 | **完成**：`full` 本机 6/6；CI run 46153207846 success |
-| Codex/DSH 敏感子集 | **完成**：本机 Codex 5/5、DSH 5/5；CI 两个 job success；DSH 权限场景 deferred |
-| N=20 / ≥95% / 0 重试 | **完成**：`runs` 默认 20；95% 阈值；`attempts:1`、`retries:0` |
-| 证据归档 | **完成**：每适配器 `evidence.json` + 失败场景截图；矩阵结果按场景记录 |
-| 29 锚点覆盖 | **完成映射与校验**：6 real + 3 deferred + 20 non-adapter |
-| permission/tool/cancel | **部分完成**：tool/cancel 三适配器通过；DSH 真实 permission 因 blocker 1 deferred |
-| macOS/keychain 复验 | **未完成**：按 ADR-044 只在 release/canary 层；记为发布缺口 |
+| Claude 全量 UI 夜间 | **完成**：full 6 场景；CI 历史 success；全权 CI 待重跑 |
+| Codex/DSH 敏感子集 | **完成**：sensitive 5 场景；全权 CI 待重跑 |
+| N=20 / ≥95% / 0 重试 | **完成**：默认 20；95% 阈值；`attempts:1`、`retries:0` |
+| 证据归档 | **完成**：每适配器 `evidence.json` + 失败截图 |
+| 29 锚点覆盖 | **完成映射**：6 real + 3 deferred + 20 non-adapter |
+| permission/tool/cancel | **完成（全权口径）**：tool/cancel 三适配器；权限卡由 PR 层 Mock/单测覆盖 |
+| macOS/keychain 复验 | **未完成**：release/canary 层 |
 
-## 6. 风险与说明
+## 6. 安全边界（全权运行）
 
-1. **模型工具调用意愿**：`tool` 场景依赖模型遵循“必须调用工具”的提示；失败会如实红，不自动重试。若夜间 flake 高，应调整提示词或模型，而不是放宽断言。
-2. **Claude/Codex 无 Aether 审批卡**：这是 D9 已知边界；权限由 CLI 自身处理。矩阵只断言工具调用与错误路径，不伪造 `permission.request`。
-3. **DSH 审批触发（blocker）**：真实 CLI 对 workspace 外写入由自身 sandbox 直接拒绝，未上报 ACP `session/request_permission`；权限卡不可达。场景已 deferred，另开产品任务调查 DSH profile/approval 配置。
-4. **成本/时长**：每个适配器多创建 5–6 个真实会话；夜间时长高于 I4b，仍按 ADR-044 只记录成本。
-5. **macOS**：不加入 nightly；release/canary 层补 keychain 与真实适配器复验。
+- **D9**：权限门只约束经线协议上报的工具调用；CLI 进程内行为不受 Aether 审批。全权运行把该已知边界显式化。
+- **Stage 1（待实现）**：一次性 clone/worktree + 原工作区只读 + diff/apply + 删除看门狗；防止原工作区被清空/直接改写。
+- **Stage 2（P3）**：OS 沙箱（Windows 受限 token/AppContainer/Job Object/ACL、Linux bwrap/Landlock、macOS sandbox-exec）+ 仅 loopback 模型网关；防止越界读写与网络外传。
+- **Stage 1 之前**：全权仅用于测试/一次性 workspace；UI 显示 `full-access-warning`。
 
-## 7. 回滚
+## 7. 风险与回滚
 
-- revert 合并提交后，nightly 回到 I4b 的 stream-only smoke；矩阵数据与校验脚本随提交一起回滚。
-- 产品代码/协议/迁移无改动，回滚不影响运行时行为。
+1. **全权越界**：Stage 1 不阻止绝对路径读写/网络；生产必须等 Stage 2 或使用一次性工作区。
+2. **DSH profile patch 兼容性**：依赖 DSH 0.2.1-rc.2 的 `sandbox-policy`/`approval`/`permission` 行 ID；升级 DSH 需复验。
+3. **Codex/Claude 版本漂移**：固定 CLI 版本；升级需重跑全权矩阵。
+4. **回滚**：revert 本分支；恢复 workspace_write 矩阵与 I4c 历史策略；全权仅保留在测试分支。

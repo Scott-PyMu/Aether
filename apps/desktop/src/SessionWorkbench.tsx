@@ -1453,6 +1453,8 @@ export function SessionWorkbench({
   const onChangePermissionMode = useCallback(
     async (mode: PermissionMode) => {
       if (!activeSessionId) {
+        // 首屏草稿态：选择器只更新待创建会话的权限模式（不调用 IPC）。
+        if (isNewSessionHero) setPermissionMode(mode);
         return;
       }
       clearError();
@@ -1464,7 +1466,7 @@ export function SessionWorkbench({
         reportError(failure);
       }
     },
-    [activeSessionId, clearError, ipc, refreshSessions, reportError],
+    [activeSessionId, clearError, ipc, isNewSessionHero, refreshSessions, reportError],
   );
 
   /**
@@ -3799,8 +3801,17 @@ export function SessionWorkbench({
                 sessionId={activeSessionId ?? (isNewSessionHero ? NO_SESSION : null)}
                 value={activeSessionId || isNewSessionHero ? permissionMode : null}
                 onChange={(mode) => void onChangePermissionMode(mode)}
-                disabled={writesBlocked || (!activeSessionId && isNewSessionHero)}
+                disabled={writesBlocked || (!activeSessionId && !isNewSessionHero)}
               />
+              {permissionMode === "danger_full_access" ? (
+                <p
+                  className="full-access-warning"
+                  data-testid="full-access-warning"
+                  role="status"
+                >
+                  {t("permission.full_access.cli_bypass_warning")}
+                </p>
+              ) : null}
               <button
                 type="button"
                 className="ic"

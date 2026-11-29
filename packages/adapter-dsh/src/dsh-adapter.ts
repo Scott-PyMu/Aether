@@ -56,6 +56,7 @@ import {
 import {
   checkVersionLatch,
   clearPromptDir,
+  type DshPermissionMode,
   materializePlugin,
   materializePromptPlugin,
   PLUGIN_CONTRACT,
@@ -140,6 +141,14 @@ function parseThinkingDepth(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isInteger(value)) return undefined;
   if (value < 0 || value > 4) return undefined;
   return value;
+}
+
+/** Aether 权限模式（未知值忽略，保持 DSH profile 默认）。 */
+function parsePermissionMode(value: unknown): DshPermissionMode | undefined {
+  if (value === "read_only" || value === "workspace_write" || value === "danger_full_access") {
+    return value;
+  }
+  return undefined;
 }
 
 /**
@@ -872,6 +881,7 @@ export class DshAdapter {
     model: string | undefined,
     copyState: boolean,
     workspace?: string,
+    permissionMode?: DshPermissionMode,
   ): Promise<ProviderServer> {
     const existing = this.providerByHome.get(sessionKey) ?? this.providerServers.get(sessionKey);
     if (existing !== undefined) {
@@ -967,6 +977,7 @@ export class DshAdapter {
       provider: providerKey,
       ...(model !== undefined ? { model } : {}),
       providerConfig,
+      ...(permissionMode !== undefined ? { permissionMode } : {}),
     });
     const deltaDir = join(home, "aether-bridge");
     const promptDir = join(deltaDir, "prompts");
@@ -1041,12 +1052,14 @@ export class DshAdapter {
       thinking_depth?: unknown;
       system_prompt?: unknown;
       provider_id?: unknown;
+      permission_mode?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && (typeof requested !== "string" || requested.length === 0)) {
       throw new RpcError(ERROR_CODES.INVALID_PARAMS, "native_id 必须是非空字符串（ACP sessionId）");
     }
     const model = typeof input.model === "string" && input.model.length > 0 ? input.model : undefined;
+    const permissionMode = parsePermissionMode(input.permission_mode);
     const thinkingDepth = parseThinkingDepth(input.thinking_depth);
     // 核心下发会话工作区根：ACP `session/new|resume` 的 `cwd`（否则继承适配器进程
     // cwd，即 daemon/安装目录——不是用户配置的工作区）。空值/非法形态忽略。
@@ -1087,6 +1100,7 @@ export class DshAdapter {
             model,
             typeof requested === "string",
             workspace,
+            permissionMode,
           )
         : null;
     // 旧路径（无 provider_id）：按需启动默认 profile，不在 initialize 阶段提前启动。

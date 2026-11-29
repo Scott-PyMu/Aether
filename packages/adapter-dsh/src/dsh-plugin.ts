@@ -239,12 +239,39 @@ export function clearPromptDir(promptDir: string): number {
   return removed;
 }
 
+/** Aether 会话权限模式（与 core `PermissionMode` 同名）。 */
+export type DshPermissionMode = "read_only" | "workspace_write" | "danger_full_access";
+
+/**
+ * Aether 权限模式 → DSH sandbox/approval/preset。
+ *
+ * DSH 的 preset 名使用连字符；workspace-write 默认 approval=ask，
+ * danger-full-access 固定 approval=never（与 DSH 官方 preset 一致）。
+ */
+export function dshPermissionConfig(mode: DshPermissionMode): {
+  sandbox: "read-only" | "workspace-write" | "danger-full-access";
+  approval: "ask" | "never";
+  preset: "read-only" | "workspace-write" | "danger-full-access";
+} {
+  switch (mode) {
+    case "read_only":
+      return { sandbox: "read-only", approval: "ask", preset: "read-only" };
+    case "danger_full_access":
+      return { sandbox: "danger-full-access", approval: "never", preset: "danger-full-access" };
+    case "workspace_write":
+    default:
+      return { sandbox: "workspace-write", approval: "ask", preset: "workspace-write" };
+  }
+}
+
 export interface PatchOptions {
   provider?: string;
   model?: string;
   pluginName?: string;
   /** 提示词注入插件名（缺省 `aether-dsh-prompt`；测试可覆盖）。 */
   promptPluginName?: string;
+  /** 会话权限模式；缺省不覆写 DSH profile 的 sandbox/approval。 */
+  permissionMode?: DshPermissionMode;
   /**
    * `llm-pi-ai` 行的 composition base 配置（官方分层：插件行 config 为 base，
    * `settings.yaml` 为用户覆盖层）。声明 `{providers: {...}}` 使 provider 路由在
@@ -272,6 +299,25 @@ export function buildPatchText(options: PatchOptions): string {
   if (options.providerConfig !== undefined) {
     // JSON 是合法 YAML（flow 映射），直接内联避免手写 YAML 序列化器。
     lines.push("- id: llm-pi-ai", `  config: ${JSON.stringify(options.providerConfig)}`, "");
+  }
+  if (options.permissionMode !== undefined) {
+    const permission = dshPermissionConfig(options.permissionMode);
+    lines.push(
+      "- id: sandbox-policy",
+      "  config:",
+      `    mode: ${permission.sandbox}`,
+      "- id: approval",
+      "  config:",
+      `    policy: ${permission.approval}`,
+      "- id: permission",
+      "  config:",
+      `    defaultPreset: ${permission.preset}`,
+      "    presets:",
+      `      ${permission.preset}:`,
+      `        sandbox: ${permission.sandbox}`,
+      `        approval: ${permission.approval}`,
+      "",
+    );
   }
   const streamPlugin = options.pluginName ?? PLUGIN_PACKAGE_NAME;
   const promptPlugin = options.promptPluginName ?? PROMPT_PLUGIN_PACKAGE_NAME;
