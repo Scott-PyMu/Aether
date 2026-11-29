@@ -35,7 +35,7 @@ Aether 决定采用全权运行，但**不把 CLI flag 当作安全边界**。�
 
 - 全权（`danger_full_access`）session 创建时：
   - git 工作区：`git worktree add --detach <sandbox>/<session_id> HEAD`；
-  - 非 git：robocopy（Windows）/ `cp -a`（Unix）到 `<sandbox>/<session_id>`；
+  - 非 git：Stage 1b 暂 fail-closed（robocopy/`cp -a` 复制回退待 Stage 1c，避免复制未知体量/含密钥目录）；
   - 原始工作区只读挂载/只读 ACL（至少不把原路径作为 cwd）。
 - 把 clone 路径作为 session 的 `workspace`/cwd 下发给适配器；Aether 权限基线指向 clone。
 - session 删除/归档时清理 clone；异常残留由启动清理任务回收。
