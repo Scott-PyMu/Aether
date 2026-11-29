@@ -60,15 +60,20 @@
 ### 4.2 全权策略
 
 - 2026-11-29 起官方运行时统一 `danger_full_access`；DSH permission 场景移除（全权下不存在 CLI 审批卡）。
-- 全权策略的 CI 真跑结果待补（本分支 nightly `runs=1`）。
+- **CI run `46229333930`（2026-11-29T05:45Z，`runs=1`）四个 job 全部 success**：
+  - Mock UI E2E（8s 观测窗口）
+  - Real claude（full）
+  - Real codex（sensitive）
+  - Real dsh（sensitive，full-access profile patch）
+- DSH tool/cancel 在无审批卡的情况下通过，验证 `sandbox-policy`/`approval`/`permission` patch 生效。
 - Stage 1 安全设计见 `docs/ADR-044-I4c-Stage1-安全设计.md`；Stage 1 实现前，全权运行仅用于一次性测试 workspace，产品真实工作区仍走 sandbox。
 
 ## 5. DoD 对照（I4c）
 
 | I4 DoD | 状态 |
 |---|---|
-| Claude 全量 UI 夜间 | **完成**：full 6 场景；CI 历史 success；全权 CI 待重跑 |
-| Codex/DSH 敏感子集 | **完成**：sensitive 5 场景；全权 CI 待重跑 |
+| Claude 全量 UI 夜间 | **完成**：full 6 场景；全权 CI run 46229333930 success |
+| Codex/DSH 敏感子集 | **完成**：sensitive 5 场景；全权 CI run 46229333930 success |
 | N=20 / ≥95% / 0 重试 | **完成**：默认 20；95% 阈值；`attempts:1`、`retries:0` |
 | 证据归档 | **完成**：每适配器 `evidence.json` + 失败截图 |
 | 29 锚点覆盖 | **完成映射**：6 real + 3 deferred + 20 non-adapter |
