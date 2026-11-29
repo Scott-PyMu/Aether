@@ -60,8 +60,8 @@ Aether 决定采用全权运行，但**不把 CLI flag 当作安全边界**。�
 
 ### 3.4 UI
 
-- 已加入 `full-access-warning`：全权模式提示 CLI 审批已绕过、工作区隔离/回滚尚未启用。
-- Stage 1 实现后改为“Sandbox: clone”徽标 + 变更应用入口；警告文案更新为“OS 隔离待 P3”。
+- `full-access-warning` 文案已更新：git 工作区在一次性 sandbox 副本中运行、原工作区不被直接改写；绝对路径读写与网络外传仍未隔离（P3）。
+- “Sandbox: clone”徽标 + 变更应用入口仍待实现（导航可直接看到 `[sandbox]` 工作区）。
 
 ### 3.5 验收
 
