@@ -999,34 +999,52 @@ impl IpcBackend for SessionBackend {
                         if crate::sandbox::is_sandbox_workspace_name(&workspace.name) =>
                     {
                         let sandbox_root = std::path::PathBuf::from(&workspace.root_path);
-                        let removed = match crate::sandbox::base_root_of(&sandbox_root) {
-                            Some(base_root) => match crate::sandbox::remove(&base_root, &sandbox_root)
-                            {
-                                Ok(()) => true,
-                                Err(error) => {
-                                    tracing::warn!(
-                                        workspace = %workspace.id,
-                                        error = %error,
-                                        "sandbox worktree 清理失败（保留 workspace 行供后续清理）"
-                                    );
-                                    false
+                        // 名称前缀不足以防误删：用户可自建同名工作区。仅当路径确实位于
+                        // `<data_dir>/sandboxes` 下才允许删除目录。
+                        let managed = data_dir.as_ref().is_some_and(|dir| {
+                            crate::sandbox::is_managed_sandbox_root(dir, &sandbox_root)
+                        });
+                        if !managed {
+                            tracing::warn!(
+                                workspace = %workspace.id,
+                                root = %workspace.root_path,
+                                "工作区带 sandbox 名称但不在受管目录，拒绝删除文件"
+                            );
+                        } else {
+                            let removed = if !sandbox_root.exists() {
+                                true
+                            } else {
+                                match crate::sandbox::base_root_of(&sandbox_root) {
+                                    Some(base_root) => {
+                                        match crate::sandbox::remove(&base_root, &sandbox_root) {
+                                            Ok(()) => true,
+                                            Err(error) => {
+                                                tracing::warn!(
+                                                    workspace = %workspace.id,
+                                                    error = %error,
+                                                    "sandbox worktree 清理失败（保留 workspace 行供后续清理）"
+                                                );
+                                                false
+                                            }
+                                        }
+                                    }
+                                    None => {
+                                        tracing::warn!(
+                                            workspace = %workspace.id,
+                                            "sandbox worktree 基路径不可解析（保留 workspace 行供后续清理）"
+                                        );
+                                        false
+                                    }
                                 }
-                            },
-                            None => {
-                                tracing::warn!(
-                                    workspace = %workspace.id,
-                                    "sandbox worktree 基路径不可解析（保留 workspace 行供后续清理）"
-                                );
-                                false
-                            }
-                        };
-                        if removed {
-                            if let Some(write) = write.as_ref() {
-                                let _ = write
-                                    .execute(StoreCommand::DeleteWorkspace {
-                                        id: workspace.id,
-                                    })
-                                    .await;
+                            };
+                            if removed {
+                                if let Some(write) = write.as_ref() {
+                                    let _ = write
+                                        .execute(StoreCommand::DeleteWorkspace {
+                                            id: workspace.id,
+                                        })
+                                        .await;
+                                }
                             }
                         }
                     }
@@ -1265,8 +1283,12 @@ impl IpcBackend for SessionBackend {
             // agent 直接改写/清空。非 git 工作区默认 fail-closed；显式
             // AETHER_FULL_ACCESS_ALLOW_DIRECT=1 才允许直连（Stage 1 的已知边界）。
             if permission_mode == PermissionMode::DangerFullAccess {
-                if let Some(base) = resolved_workspace.as_ref() {
-                    let base_root = std::path::PathBuf::from(&base.root_path);
+                // 未绑定工作区时 cwd 落在数据目录，全权运行可能破坏 Aether 自身数据；
+                // 因此 Stage 1 要求全权会话必须有工作区作为 sandbox 基座。
+                let base = resolved_workspace.as_ref().ok_or_else(|| {
+                    IpcError::invalid_value("全权会话需要先绑定工作区（Stage 1 sandbox 基座）")
+                })?;
+                let base_root = std::path::PathBuf::from(&base.root_path);
                     if crate::sandbox::is_git_workspace(&base_root) {
                         let data_dir = data_dir.as_ref().ok_or_else(|| {
                             IpcError::core_not_ready(
@@ -1323,7 +1345,6 @@ impl IpcBackend for SessionBackend {
                             "全权会话直连非 git 工作区（显式 opt-in）"
                         );
                     }
-                }
             }
             let (workspace_id, memory_prompt) = match &resolved_workspace {
                 Some(workspace) => {

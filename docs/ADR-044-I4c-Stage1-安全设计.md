@@ -34,6 +34,7 @@ Aether 决定采用全权运行，但**不把 CLI flag 当作安全边界**。�
 ### 3.1 会话工作区 clone
 
 - 全权（`danger_full_access`）session 创建时：
+  - 必须已绑定工作区（否则 cwd 落在数据目录，可能破坏 Aether 自身数据 → `invalid_value`）；
   - git 工作区：`git worktree add --detach <sandbox>/<session_id> HEAD`；
   - 非 git：Stage 1b 暂 fail-closed（robocopy/`cp -a` 复制回退待 Stage 1c，避免复制未知体量/含密钥目录）；
   - 原始工作区只读挂载/只读 ACL（至少不把原路径作为 cwd）。
@@ -80,13 +81,26 @@ Aether 决定采用全权运行，但**不把 CLI flag 当作安全边界**。�
   - 4 个单测：round-trip、删除隔离、非 git 拒绝、名称前缀。
 - **已 wiring（Stage 1b）**：
   - `session_create`：`danger_full_access` + git 工作区时创建 sandbox worktree，并用 `UpsertWorkspace` 建 `[sandbox] ...` 工作区行；session 指向 clone，权限基线也在 clone；
+  - 全权会话必须已绑定工作区；未绑定直接 `invalid_value`（避免 cwd 落在数据目录）；
   - 非 git 工作区默认 fail-closed；`AETHER_FULL_ACCESS_ALLOW_DIRECT=1` 显式 opt-in 才允许直连；
   - `session_delete`：从 worktree 的 `--git-common-dir` 反推 base root，删除 worktree + workspace 行；失败保留行供后续清理；
-  - 集成测试 `full_access_session_uses_git_sandbox_workspace` 覆盖创建/命名/clone/删除/原工作区保留。
+  - 清理前校验 sandbox 路径确实位于 `<data_dir>/sandboxes` 下，防止用户自建同名 `[sandbox]` 工作区被误删；
+  - 集成测试 `full_access_session_uses_git_sandbox_workspace` 覆盖创建/命名/clone/删除/原工作区保留；`full_access_session_requires_bound_workspace` 覆盖未绑定工作区的 fail-closed。
 - **剩余**：
   - UI sandbox 徽标与手动 diff/应用入口；
   - 一键 apply 的新命令需要 L2 命令面 ADR（87→NN）与生成物/基线更新，另开任务；
-  - 非 git 工作区、看门狗阈值、diff 应用冲突处理仍是后续 Stage 1c。
+  - 非 git 工作区、看门狗阈值、diff 应用冲突处理、崩溃后的启动清理仍是后续 Stage 1c。
+
+### 3.7 Stage 1b 验证
+
+| 命令 | 结果 |
+|---|---|
+| `cargo test -p aether-app --lib sandbox -j 1 -- --test-threads=1` | 6 passed |
+| `cargo test -p aether-app --test m3_02_session_backend -j 1 -- --test-threads=1` | 10 passed |
+| `cargo test -p aether-app -j 1 -- --test-threads=1` | 全 crate 通过 |
+| `cargo clippy -p aether-app --lib -- -D warnings` | 通过 |
+| `pnpm verify:adr-044` | 全子项 PASS |
+| `pnpm verify:m9-01-baseline` | PASS（命令面 87 不变） |
 
 ## 4. Stage 2（P3 OS 沙箱）
 

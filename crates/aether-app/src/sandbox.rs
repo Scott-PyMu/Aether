@@ -5,8 +5,8 @@
 //! cannot wipe the user's original workspace. See
 //! `docs/ADR-044-I4c-Stage1-安全设计.md` for the staged security design.
 //!
-//! This module is intentionally transport-agnostic and not yet wired into
-//! session creation; wiring/diff UI is the next Stage 1 increment.
+//! This module is transport-agnostic: session creation wires the clone and
+//! session deletion wires cleanup; the diff/apply UI is a later increment.
 
 use std::fs;
 use std::io::Write;
@@ -151,6 +151,19 @@ pub fn remove(base_root: &Path, sandbox_root: &Path) -> Result<(), String> {
 /// Resolve a conventional sandbox path under the Aether data directory.
 pub fn default_sandbox_path(data_dir: &Path, session_id: &str) -> PathBuf {
     data_dir.join("sandboxes").join(session_id)
+}
+
+/// Whether `root` is a sandbox path managed by Aether for this data directory.
+///
+/// Cleanup must never act on an arbitrary user workspace that merely carries
+/// the `[sandbox]` name prefix. Both sides are canonicalized when possible so
+/// `..` segments and junctions cannot smuggle in a foreign path.
+pub fn is_managed_sandbox_root(data_dir: &Path, root: &Path) -> bool {
+    let sandboxes = data_dir.join("sandboxes");
+    let normalize = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let root = normalize(root);
+    let sandboxes = normalize(&sandboxes);
+    root != sandboxes && root.starts_with(&sandboxes)
 }
 
 /// Resolve the original repository root of a sandbox worktree.
@@ -333,6 +346,28 @@ mod tests {
         remove(&base_dir, Path::new(&sandbox.root_path)).expect("remove");
         assert!(!Path::new(&sandbox.root_path).exists());
         assert!(base_dir.join("notes.txt").is_file());
+    }
+
+    #[test]
+    fn managed_sandbox_root_requires_data_dir_containment() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        let managed = default_sandbox_path(&data_dir, "01J8ZQ5R0N7W9Y8X6V4T2S0K1B");
+        assert!(is_managed_sandbox_root(&data_dir, &managed));
+        assert!(!is_managed_sandbox_root(
+            &data_dir,
+            &temp.path().join("user-repo")
+        ));
+        assert!(!is_managed_sandbox_root(
+            &data_dir,
+            &data_dir
+                .join("sandboxes-evil")
+                .join("01J8ZQ5R0N7W9Y8X6V4T2S0K1B")
+        ));
+        assert!(!is_managed_sandbox_root(
+            &data_dir,
+            &data_dir.join("sandboxes")
+        ));
     }
 
     #[test]

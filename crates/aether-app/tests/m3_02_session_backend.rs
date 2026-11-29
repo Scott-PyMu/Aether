@@ -848,6 +848,26 @@ fn git(cwd: &Path, args: &[&str]) {
 }
 
 #[test]
+fn full_access_session_requires_bound_workspace() {
+    let h = harness();
+    let error = h
+        .backend
+        .session_create(&SessionCreateRequest {
+            runtime_id: Some("mock".to_owned()),
+            title: "I4c no workspace".to_owned(),
+            workspace_id: None,
+            model: None,
+            thinking_depth: None,
+            permission_mode: Some("danger_full_access".to_owned()),
+            preset_id: None,
+            provider_id: None,
+            auto_title: None,
+        })
+        .expect_err("full access without workspace must fail closed");
+    assert_eq!(error.code.as_str(), "invalid_value");
+}
+
+#[test]
 fn full_access_session_uses_git_sandbox_workspace() {
     let h = harness();
     let base_root = h.dir.path().join("repo");
