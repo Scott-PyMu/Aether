@@ -228,7 +228,7 @@
   "permission.mode.permission_mode_session_level_changes": "权限模式（会话级；变更仅影响后续工具调用决策）",
   "permission.mode.no_session": "无会话",
   "permission.mode.no_session_select_or_create": "无会话：选择或新建会话后可设置权限模式",
-  "permission.full_access.cli_bypass_warning": "全权模式：CLI 自身审批已绕过。git 工作区将在一次性 sandbox 副本中运行，原工作区不会被直接改写；绝对路径读写与网络外传仍未隔离（P3）。",
+  "permission.full_access.cli_bypass_warning": "全权模式：CLI 自身审批已绕过。工作区将在一次性 sandbox 中运行，原工作区不会被直接改写；绝对路径读写与网络外传仍未隔离（P3）。",
   "permission.mode.agent_permissions": "Agent 权限",
   "permission.panel.pending_permissions": "权限待办",
   "permission.panel.no_pending_approvals": "暂无待审批",

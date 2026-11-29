@@ -943,3 +943,77 @@ fn full_access_session_uses_git_sandbox_workspace() {
     assert!(!sandbox_path.exists(), "sandbox worktree must be removed");
     assert!(base_root.join("notes.txt").is_file(), "base must remain");
 }
+
+#[test]
+fn full_access_session_copies_non_git_workspace() {
+    let h = harness();
+    let base_root = h.dir.path().join("plain");
+    fs::create_dir_all(base_root.join("src")).expect("plain dir");
+    fs::write(base_root.join("notes.txt"), "original\n").expect("notes");
+    fs::write(base_root.join("src").join("main.txt"), "main\n").expect("main");
+
+    let set = WorkspaceSetRequest {
+        workspace_id: None,
+        root_path: Some(base_root.to_string_lossy().to_string()),
+    };
+    let canonical = set
+        .canonical_root_path()
+        .expect("canonical")
+        .expect("root_path");
+    let bound = h
+        .backend
+        .workspace_set(&set, Some(canonical.as_path()))
+        .expect("workspace_set");
+    let base_id = bound["workspace_id"].as_str().expect("base id").to_owned();
+
+    let created = h
+        .backend
+        .session_create(&SessionCreateRequest {
+            runtime_id: Some("mock".to_owned()),
+            title: "I4c copy sandbox".to_owned(),
+            workspace_id: Some(base_id.clone()),
+            model: None,
+            thinking_depth: None,
+            permission_mode: Some("danger_full_access".to_owned()),
+            preset_id: None,
+            provider_id: None,
+            auto_title: None,
+        })
+        .expect("session_create");
+    let sandbox_id = created["workspace_id"]
+        .as_str()
+        .expect("sandbox workspace id");
+    assert_ne!(sandbox_id, base_id);
+
+    let list = h
+        .backend
+        .workspaces_list(&WorkspacesListRequest {})
+        .expect("workspaces_list");
+    let workspaces = list["workspaces"].as_array().expect("workspaces array");
+    let sandbox = workspaces
+        .iter()
+        .find(|item| item["workspace_id"].as_str() == Some(sandbox_id))
+        .expect("sandbox workspace row");
+    assert!(
+        sandbox["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("[sandbox] ")),
+        "sandbox name={}",
+        sandbox["name"]
+    );
+    let sandbox_root = Path::new(sandbox["root_path"].as_str().expect("sandbox root"));
+    let sandbox_path = sandbox_root.to_path_buf();
+    assert!(sandbox_root.join("notes.txt").is_file());
+    assert!(sandbox_root.join("src").join("main.txt").is_file());
+    assert_eq!(
+        fs::read_to_string(base_root.join("notes.txt")).expect("base notes"),
+        "original\n"
+    );
+
+    let session_id = created["id"].as_str().expect("session id").to_owned();
+    h.backend
+        .session_delete(&SessionDeleteRequest { session_id })
+        .expect("session_delete");
+    assert!(!sandbox_path.exists(), "sandbox copy must be removed");
+    assert!(base_root.join("notes.txt").is_file(), "base must remain");
+}

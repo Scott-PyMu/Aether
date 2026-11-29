@@ -228,7 +228,7 @@
   "permission.mode.permission_mode_session_level_changes": "Permission mode (session-level; changes affect only subsequent tool-call decisions)",
   "permission.mode.no_session": "No session",
   "permission.mode.no_session_select_or_create": "No session: select or create a session to set the permission mode",
-  "permission.full_access.cli_bypass_warning": "Full access: CLI approvals are bypassed. Git workspaces run in a disposable sandbox copy, so the original workspace is not edited directly. Absolute-path writes/reads and network egress are still not isolated (P3).",
+  "permission.full_access.cli_bypass_warning": "Full access: CLI approvals are bypassed. Workspaces run in a disposable sandbox, so the original workspace is not edited directly. Absolute-path writes/reads and network egress are still not isolated (P3).",
   "permission.mode.agent_permissions": "Agent permissions",
   "permission.panel.pending_permissions": "Pending permissions",
   "permission.panel.no_pending_approvals": "No pending approvals",
