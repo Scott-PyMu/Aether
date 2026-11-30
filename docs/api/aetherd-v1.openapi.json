@@ -1212,6 +1212,17 @@
           "provider_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "maxLength": 8192
           }
         },
         "required": [
@@ -1225,6 +1236,17 @@
           "provider_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "maxLength": 8192
           }
         },
         "required": [
@@ -1255,7 +1277,8 @@
           "openai",
           "deepseek",
           "google",
-          "custom"
+          "custom",
+          "opencode"
         ]
       },
       "ProviderUpdateRequest": {
@@ -1714,6 +1737,16 @@
               }
             ],
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "auto_title": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1980,16 +2013,6 @@
             ],
             "minimum": -100,
             "maximum": 100
-          },
-          "timeout_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "max_attempts": {
             "anyOf": [

@@ -5,6 +5,7 @@
     "openai",
     "deepseek",
     "google",
-    "custom"
+    "custom",
+    "opencode"
   ]
 }

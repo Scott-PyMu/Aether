@@ -1366,7 +1366,7 @@ mod tests {
         let session = SessionId::new("01J0000000000000000000000S").unwrap();
         let run = RunId::new("01J0000000000000000000000R").unwrap();
         let redactor = Redactor::new().unwrap();
-        let secret = "sk-abcdefghijklmnopqrstuvwxyz012345";
+        let secret = "sk-test-abcdefghijklmnopqrstuvwxyz";
         let mut started = envelope(
             session.as_str(),
             Some(run.as_str()),
