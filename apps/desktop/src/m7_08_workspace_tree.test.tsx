@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { t as translate } from "./i18n";
 import type { SessionSummary } from "./session";
-import type { WorkspacesIpc, WorkspacesListResult } from "./workspace";
+import type { WorkspaceSummary, WorkspacesIpc, WorkspacesListResult } from "./workspace";
 import {
   UNASSIGNED_WORKSPACE_KEY,
   WORKSPACE_BASELINE_NOTICE,
@@ -34,7 +34,12 @@ function at<T>(items: T[], index: number): T {
   return item;
 }
 
-function session(id: string, workspaceId: string | null, title = id): SessionSummary {
+function session(
+  id: string,
+  workspaceId: string | null,
+  title = id,
+  extra: Partial<SessionSummary> = {},
+): SessionSummary {
   return {
     id,
     runtime_id: "mock",
@@ -43,6 +48,7 @@ function session(id: string, workspaceId: string | null, title = id): SessionSum
     status: "idle",
     created_at: 1,
     updated_at: 1,
+    ...extra,
   };
 }
 
@@ -130,6 +136,13 @@ function renderTree(
     activeSessionId?: string | null;
     onAssigned?: () => void | Promise<void>;
     onOpenSession?: (id: string) => void;
+    onRenameSession?: (id: string, title: string) => void | Promise<void>;
+    onDeleteSession?: (id: string) => void | Promise<void>;
+    onArchiveSession?: (id: string) => void | Promise<void>;
+    onUnarchiveSession?: (id: string) => void | Promise<void>;
+    onCreateSession?: (workspaceId: string) => void | Promise<void>;
+    onWorkspaceCreated?: (workspace: WorkspaceSummary) => void | Promise<void>;
+    archivedSessionIds?: ReadonlySet<string>;
   } = {},
 ) {
   return render(
@@ -147,6 +160,13 @@ function renderTree(
       }
       onAssigned={options.onAssigned}
       onOpenSession={options.onOpenSession}
+      onRenameSession={options.onRenameSession}
+      onDeleteSession={options.onDeleteSession}
+      onArchiveSession={options.onArchiveSession}
+      onUnarchiveSession={options.onUnarchiveSession}
+      onCreateSession={options.onCreateSession}
+      onWorkspaceCreated={options.onWorkspaceCreated}
+      archivedSessionIds={options.archivedSessionIds}
     />,
   );
 }
@@ -226,6 +246,20 @@ describe("WorkspaceTree（M7-08）", () => {
       expect(screen.queryByTestId("workspace-create-form")).toBeNull();
     }, WAIT);
     expect(ipc.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("创建工作区：空名称禁用提交、取消关闭表单", async () => {
+    renderTree(fakeIpc());
+    await screen.findAllByTestId("workspace-item", {}, WAIT);
+    fireEvent.click(screen.getByTestId("workspace-create"));
+    fireEvent.change(screen.getByTestId("workspace-name-input"), {
+      target: { value: "   " },
+    });
+    expect(
+      (screen.getByTestId("workspace-create-submit") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByTestId("workspace-create-cancel"));
+    expect(screen.queryByTestId("workspace-create-form")).toBeNull();
   });
 
   it("创建失败展示结构化错误（data-code）", async () => {
@@ -337,6 +371,227 @@ describe("WorkspaceTree（M7-08）", () => {
         true,
       );
     }
+  });
+
+  it("工作区行菜单：改名/删除入口与取消", async () => {
+    const ipc = fakeIpc();
+    renderTree(ipc);
+    const itemA = at(await screen.findAllByTestId("workspace-item", {}, WAIT), 0);
+    fireEvent.click(within(itemA).getByTestId("workspace-more"));
+    expect(within(itemA).getByTestId("workspace-row-menu")).toBeTruthy();
+    fireEvent.click(within(itemA).getByTestId("workspace-menu-rename"));
+    expect(within(itemA).getByTestId("workspace-rename-input")).toBeTruthy();
+    fireEvent.click(within(itemA).getByTestId("workspace-rename-cancel"));
+    expect(within(itemA).queryByTestId("workspace-rename-input")).toBeNull();
+
+    fireEvent.click(within(itemA).getByTestId("workspace-more"));
+    fireEvent.click(within(itemA).getByTestId("workspace-menu-delete"));
+    expect(within(itemA).getByTestId("workspace-delete-confirm-box")).toBeTruthy();
+    fireEvent.click(within(itemA).getByTestId("workspace-delete-cancel"));
+    expect(within(itemA).queryByTestId("workspace-delete-confirm-box")).toBeNull();
+  });
+
+  it("工作区改名/删除失败展示错误", async () => {
+    const ipc = fakeIpc({
+      update: vi.fn().mockRejectedValue({ code: "invalid_value", message: "rename failed" }),
+      remove: vi.fn().mockRejectedValue({ code: "workspace_in_use", message: "delete failed" }),
+    });
+    renderTree(ipc);
+    const itemA = at(await screen.findAllByTestId("workspace-item", {}, WAIT), 0);
+    fireEvent.click(within(itemA).getByTestId("workspace-rename"));
+    fireEvent.change(within(itemA).getByTestId("workspace-rename-input"), {
+      target: { value: "x" },
+    });
+    fireEvent.click(within(itemA).getByTestId("workspace-rename-save"));
+    await waitFor(() => {
+      expect(screen.getByTestId("workspace-error").textContent).toContain("rename failed");
+    }, WAIT);
+    fireEvent.click(within(itemA).getByTestId("workspace-rename-cancel"));
+
+    fireEvent.click(within(itemA).getByTestId("workspace-delete"));
+    fireEvent.click(within(itemA).getByTestId("workspace-delete-confirm"));
+    await waitFor(() => {
+      expect(screen.getByTestId("workspace-error").textContent).toContain("delete failed");
+    }, WAIT);
+  });
+
+  it("会话菜单：改名 Enter/Escape、归档/取消归档、已归档不可打开", async () => {
+    const open = vi.fn();
+    const onRename = vi.fn().mockResolvedValue(undefined);
+    const onArchive = vi.fn();
+    const onUnarchive = vi.fn();
+    const archived = new Set(["01J00000000000000000000S2"]);
+    renderTree(fakeIpc(), {
+      onOpenSession: open,
+      onRenameSession: onRename,
+      onArchiveSession: onArchive,
+      onUnarchiveSession: onUnarchive,
+      archivedSessionIds: archived,
+    });
+    await screen.findByText("会话 A1");
+    expect(screen.queryByText("会话 A2")).toBeNull();
+    fireEvent.click(screen.getByTestId("workspace-show-archived"));
+    expect(await screen.findByText("会话 A2")).toBeTruthy();
+    const s2 = screen
+      .getAllByTestId("workspace-session")
+      .find((element) => element.getAttribute("data-session-id") === "01J00000000000000000000S2");
+    expect(s2?.getAttribute("data-archived")).toBe("true");
+    fireEvent.click(s2 as HTMLElement);
+    expect(open).not.toHaveBeenCalledWith("01J00000000000000000000S2");
+
+    const more = (id: string) =>
+      screen
+        .getAllByTestId("workspace-session-more")
+        .find((element) => element.getAttribute("data-session-id") === id) as HTMLElement;
+
+    fireEvent.click(more("01J00000000000000000000S2"));
+    fireEvent.click(screen.getByTestId("workspace-session-menu-unarchive"));
+    expect(onUnarchive).toHaveBeenCalledWith("01J00000000000000000000S2");
+
+    fireEvent.click(more("01J00000000000000000000S1"));
+    fireEvent.click(screen.getByTestId("workspace-session-menu-archive"));
+    expect(onArchive).toHaveBeenCalledWith("01J00000000000000000000S1");
+
+    fireEvent.click(more("01J00000000000000000000S1"));
+    fireEvent.click(screen.getByTestId("workspace-session-menu-rename"));
+    const input = screen.getByTestId("workspace-session-rename-input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "新标题" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => {
+      expect(onRename).toHaveBeenCalledWith("01J00000000000000000000S1", "新标题");
+    }, WAIT);
+
+    fireEvent.click(more("01J00000000000000000000S1"));
+    fireEvent.click(screen.getByTestId("workspace-session-menu-rename"));
+    fireEvent.keyDown(screen.getByTestId("workspace-session-rename-input"), { key: "Escape" });
+    expect(screen.queryByTestId("workspace-session-rename-form")).toBeNull();
+  });
+
+  it("会话删除：确认/取消、子会话禁用、失败提示", async () => {
+    const onDelete = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "invalid_value", message: "has children" })
+      .mockResolvedValueOnce(undefined);
+    renderTree(fakeIpc(), {
+      onDeleteSession: onDelete,
+      sessions: [
+        session("01J00000000000000000000S1", "01J0000000000000000000W01", "会话 A1"),
+        session("01J00000000000000000000S2", "01J0000000000000000000W01", "子会话", {
+          has_children: true,
+        }),
+      ],
+    });
+    await screen.findByText("会话 A1");
+    const more = (id: string) =>
+      screen
+        .getAllByTestId("workspace-session-more")
+        .find((element) => element.getAttribute("data-session-id") === id) as HTMLElement;
+
+    fireEvent.click(more("01J00000000000000000000S2"));
+    const childDelete = screen.getByTestId("workspace-session-menu-delete") as HTMLButtonElement;
+    expect(childDelete.disabled).toBe(true);
+    fireEvent.click(document.body);
+    fireEvent.click(more("01J00000000000000000000S1"));
+    fireEvent.click(screen.getByTestId("workspace-session-menu-delete"));
+    fireEvent.click(screen.getByTestId("workspace-session-delete-confirm"));
+    const error = await screen.findByTestId("workspace-session-delete-confirm-box");
+    expect(error.textContent).toContain("has children");
+    fireEvent.click(screen.getByTestId("workspace-session-delete-cancel"));
+    expect(screen.queryByTestId("workspace-session-delete-confirm-box")).toBeNull();
+
+    fireEvent.click(more("01J00000000000000000000S1"));
+    fireEvent.click(screen.getByTestId("workspace-session-menu-delete"));
+    fireEvent.click(screen.getByTestId("workspace-session-delete-confirm"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("workspace-session-delete-confirm-box")).toBeNull();
+    }, WAIT);
+    expect(onDelete).toHaveBeenCalledWith("01J00000000000000000000S1");
+  });
+
+  it("添加工作区：目录选择取消/成功 + onCreateSession/onWorkspaceCreated", async () => {
+    const pick = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("C:\\ws\\new");
+    const ipc = fakeIpc({ pickDirectory: pick });
+    const onWorkspaceCreated = vi.fn();
+    const onCreateSession = vi.fn();
+    renderTree(ipc, { onWorkspaceCreated, onCreateSession });
+    await screen.findAllByTestId("workspace-item", {}, WAIT);
+
+    fireEvent.click(screen.getByTestId("workspace-add"));
+    await waitFor(() => expect(pick).toHaveBeenCalledTimes(1), WAIT);
+    expect(ipc.create).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("workspace-add"));
+    await waitFor(
+      () =>
+        expect(ipc.create).toHaveBeenCalledWith({ name: "new", root_path: "C:\\ws\\new" }),
+      WAIT,
+    );
+    expect(onWorkspaceCreated).toHaveBeenCalled();
+
+    const itemB = at(await screen.findAllByTestId("workspace-item", {}, WAIT), 1);
+    fireEvent.click(within(itemB).getByTestId("workspace-new-session"));
+    expect(onCreateSession).toHaveBeenCalledWith("01J0000000000000000000W02");
+  });
+
+  it("列表失败展示错误", async () => {
+    renderTree(
+      fakeIpc({
+        list: vi.fn().mockRejectedValue({ code: "internal", message: "boom" }),
+      }),
+    );
+    const error = await screen.findByTestId("workspace-error", {}, WAIT);
+    expect(error.getAttribute("data-code")).toBe("internal");
+  });
+
+  it("空列表展示空态", async () => {
+    renderTree(
+      fakeIpc({
+        list: vi.fn().mockResolvedValue({
+          workspaces: [],
+          unassigned: {
+            name: "默认（数据目录）",
+            root_path: "C:\\Local\\Aether",
+            active_sessions: 0,
+            total_sessions: 0,
+          },
+        }),
+      }),
+      { sessions: [] },
+    );
+    expect(await screen.findByTestId("workspace-tree-empty", {}, WAIT)).toBeTruthy();
+  });
+
+  it("orphan 会话按工作区根兜底分组", async () => {
+    renderTree(
+      fakeIpc({
+        list: vi.fn().mockResolvedValue({
+          workspaces: [],
+          unassigned: {
+            name: "默认（数据目录）",
+            root_path: "C:\\Local\\Aether",
+            active_sessions: 0,
+            total_sessions: 0,
+          },
+        }),
+      }),
+      {
+        sessions: [
+          session("01J00000000000000000000S9", "01J0000000000000000000ORPH", "孤儿", {
+            workspace_root: "D:\\projects\\orphan",
+          }),
+        ],
+      },
+    );
+    const items = await screen.findAllByTestId("workspace-item", {}, WAIT);
+    const orphan = items.find(
+      (item) => item.getAttribute("data-workspace-id") === "01J0000000000000000000ORPH",
+    );
+    expect(orphan).toBeTruthy();
+    expect(orphan?.getAttribute("data-manageable")).toBe("false");
+    expect(orphan?.textContent).toContain("orphan");
   });
 
   it("改派失败：结构化错误 + data-result=failed", async () => {
