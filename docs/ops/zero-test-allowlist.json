@@ -2,5 +2,24 @@
   "schema": "aether.zero-test-allowlist.v1",
   "policy": "ADR-044 / docs/自动化开发流程.md",
   "note": "Empty by design: any runtime zero-test target fails. Add only with owner/reason/expiry; Doc-tests are auto-allowed.",
-  "entries": []
+  "entries": [
+    {
+      "target": "unittests src/bin/aether-adapter-fixture.rs",
+      "owner": "aether-adapters",
+      "reason": "测试夹具二进制；由适配器集成测试启动，不需要自身 #[test]",
+      "expires": "2027-03-31"
+    },
+    {
+      "target": "tests/m10_14_level1.rs",
+      "owner": "aether-app",
+      "reason": "feature-gated（startup-check-level1）；默认 feature 下 0 测试，Level 1 job 覆盖",
+      "expires": "2027-03-31"
+    },
+    {
+      "target": "unittests src/main.rs",
+      "owner": "aether-daemon",
+      "reason": "daemon 入口二进制；由 daemon 集成/E2E 测试覆盖，不承载单元测试",
+      "expires": "2027-03-31"
+    }
+  ]
 }
