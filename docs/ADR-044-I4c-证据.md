@@ -18,7 +18,7 @@
 | `packages/adapter-dsh/src/dsh-plugin.ts` | `permissionMode` → DSH `sandbox-policy`/`approval`/`permission` patch（danger-full-access + never 等） |
 | `packages/adapter-dsh/src/dsh-adapter.ts` | `session.create.permission_mode` 解析并传入 per-session DSH profile |
 | `apps/desktop/src/SessionWorkbench.tsx` | 首屏草稿态可选权限模式；全权模式显示 `full-access-warning` |
-| `scripts/test/m9-12/e2e-flows.mjs` | permission_timeout 观测窗口 1.5s → 8s（生产 300s 不变） |
+| `scripts/test/m9-12/e2e-flows.mjs` | permission_timeout 观测窗口 1.5s → 8s → 30s（macOS 冷启动；生产 300s 不变） |
 | `docs/qa/ui-feature-manifest.json` | `permissions.real_adapter` → `none`；`subagent.real_adapter` → `spike` |
 | `docs/ADR-044-I4c-Stage1-安全设计.md` | 全权运行的 clone/diff/watchdog + P3 OS 沙箱设计 |
 

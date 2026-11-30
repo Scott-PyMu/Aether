@@ -262,7 +262,7 @@ run("control 调度器集成 7/7", cargo, [
   "--",
   "--test-threads=1",
 ]);
-run("app IPC 校验 15/15", cargo, [
+run("app IPC 校验 19/19", cargo, [
   "test",
   "-p",
   "aether-app",
