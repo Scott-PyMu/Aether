@@ -66,7 +66,7 @@
   - Real codex（sensitive）
   - Real dsh（sensitive，full-access profile patch）
 - DSH tool/cancel 在无审批卡的情况下通过，验证 `sandbox-policy`/`approval`/`permission` patch 生效。
-- Stage 1 安全设计见 `docs/ADR-044-I4c-Stage1-安全设计.md`；Stage 1 实现前，全权运行仅用于一次性测试 workspace，产品真实工作区仍走 sandbox。
+- Stage 1 安全设计见 `docs/ADR-044-I4c-Stage1-安全设计.md`；Stage 1b 已在 `agent/adr-044-i4c-stage1` 分支实现（sandbox worktree + 会话接线），合并前全权运行仍建议只用于一次性测试 workspace。
 
 ## 5. DoD 对照（I4c）
 
@@ -83,9 +83,10 @@
 ## 6. 安全边界（全权运行）
 
 - **D9**：权限门只约束经线协议上报的工具调用；CLI 进程内行为不受 Aether 审批。全权运行把该已知边界显式化。
-- **Stage 1（待实现）**：一次性 clone/worktree + 原工作区只读 + diff/apply + 删除看门狗；防止原工作区被清空/直接改写。
+- **Stage 1b（已实现）**：`danger_full_access` 自动创建一次性 sandbox（git worktree / 非 git 目录副本），session 指向 `[sandbox]` 工作区；全权会话必须绑定工作区；`session_delete` 按 sidecar 清理且仅在路径位于 `<data_dir>/sandboxes` 时执行；复制跳过 symlink/junction，默认上限 1,000,000 文件 / 20 GiB。原工作区不再被 agent 直接改写/清空。
+- **Stage 1 剩余**：UI sandbox 徽标/手动 diff/应用入口、非 git 变更导出/应用、看门狗阈值、apply 冲突处理、崩溃后启动清理；一键 apply 命令需 L2 ADR（87→NN）。
 - **Stage 2（P3）**：OS 沙箱（Windows 受限 token/AppContainer/Job Object/ACL、Linux bwrap/Landlock、macOS sandbox-exec）+ 仅 loopback 模型网关；防止越界读写与网络外传。
-- **Stage 1 之前**：全权仅用于测试/一次性 workspace；UI 显示 `full-access-warning`。
+- **当前边界**：Stage 1 只保护原工作区路径，不阻止绝对路径越界读/写和网络外传；真实敏感工作区仍应等 Stage 2。
 
 ## 7. 风险与回滚
 

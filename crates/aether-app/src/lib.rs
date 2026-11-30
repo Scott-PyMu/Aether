@@ -51,6 +51,7 @@ pub mod registry_identity;
 pub mod retention;
 pub mod runtime_control;
 pub mod runtime_registry;
+pub mod sandbox;
 pub mod security_level;
 pub mod session_backend;
 pub mod shell_host;
