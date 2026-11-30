@@ -155,6 +155,44 @@ jobs:
         shell: bash
         run: cargo test -p aether-adapters --test m1_10_termination -- --nocapture
 
+  # ADR-044 I5：适配器 PR 冒烟（真实 CLI + 本地 fake upstream；无 secret；5–15 分钟）。
+  # 路径映射由脚本按 diff 计算：单适配器包 → 该适配器；adapter-sdk/host/protocol/
+  # aether-adapters/I5 harness → 三适配器。
+  adapter-smoke:
+    name: Adapter PR smoke (real CLI + fake upstream)
+    needs: changes
+    if: needs.changes.outputs.adapters == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: 安装真实 CLI（固定版本；无 provider secret）
+        run: npm install -g @anthropic-ai/claude-code@2.1.304 @openai/codex@0.163.0 @deepseek-ai/dsh@0.2.1-rc.2
+      - name: Run adapter smoke
+        env:
+          AETHER_I5_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+        run: node scripts/test/i5/adapter-smoke.mjs --changed
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: i5-adapter-smoke
+          path: dist-out/i5-adapter-smoke/**
+          if-no-files-found: warn
+          retention-days: 30
+
   # M1-08：Tauri 壳与安全基线（CSP 真实阻断、外链导航拦截、IPC 参数校验矩阵、
   # capabilities 最小 allowlist、devtools 仅 debug）——E2E 需要真实 WebView2。
   security-baseline:
@@ -1129,7 +1167,7 @@ jobs:
   # branch protection 只要求 `gate`（外部配置由 I7 快照/验证）。
   gate:
     name: gate
-    needs: ["changes", "linux-check", "adapters-platform-tests", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
+    needs: ["changes", "linux-check", "adapters-platform-tests", "adapter-smoke", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
     if: always()
     runs-on: ubuntu-22.04
     steps:
@@ -1142,10 +1180,13 @@ jobs:
           allow_skip() {
             local name="$1"
             local result="$2"
+            if [ "$name" = "adapter-smoke" ] && [ "${{ needs.changes.outputs.adapters }}" != "true" ]; then
+              return 0
+            fi
             [ "$docs_only" = "true" ] || return 1
             [ "$result" = "skipped" ] || return 1
             case "$name" in
-              adapters-platform-tests|coverage|m9-12-gates|m9-12-rust-gates|m10-03-api-cli|m10-07-scheduler|m10-09-sharding|m10-11-retention|m9-12-e2e-windows|m9-12-e2e-macos|m9-12-installer-windows|m9-12-installer-macos|m9-12-linux-build-smoke|m9-13-windows|m9-14-gate) return 0 ;;
+              adapters-platform-tests|adapter-smoke|coverage|m9-12-gates|m9-12-rust-gates|m10-03-api-cli|m10-07-scheduler|m10-09-sharding|m10-11-retention|m9-12-e2e-windows|m9-12-e2e-macos|m9-12-installer-windows|m9-12-installer-macos|m9-12-linux-build-smoke|m9-13-windows|m9-14-gate) return 0 ;;
               *) return 1 ;;
             esac
           }
@@ -1172,6 +1213,7 @@ jobs:
           check "m10-07-scheduler" "${{ needs['m10-07-scheduler'].result }}"
           # test layer
           check "adapters-platform-tests" "${{ needs['adapters-platform-tests'].result }}"
+          check "adapter-smoke" "${{ needs['adapter-smoke'].result }}"
           check "coverage" "${{ needs['coverage'].result }}"
           check "m10-09-sharding" "${{ needs['m10-09-sharding'].result }}"
           check "m10-11-retention" "${{ needs['m10-11-retention'].result }}"
