@@ -93,12 +93,14 @@ function gitFiles(from, to) {
   const zero = /^0+$/.test(from ?? "");
   const range = from && !zero ? `${from}...${to}` : `${to}^..${to}`;
   try {
-    const text = execFileSync("git", ["diff", "--name-only", range], {
+    // `-z` 输出 NUL 分隔且不做路径引用；CI 的 core.quotepath=true 会把
+    // 中文文档路径转义成 "\350\257..."，导致 docs_only 误判为 false。
+    const text = execFileSync("git", ["diff", "--name-only", "-z", range], {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    return text.split(/\r?\n/).filter(Boolean);
+    return text.split("\0").filter(Boolean);
   } catch {
     return [];
   }

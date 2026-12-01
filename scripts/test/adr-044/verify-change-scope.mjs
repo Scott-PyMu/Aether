@@ -3,6 +3,8 @@
  * ADR-044 I3b self-test for scripts/ci/change-scope.mjs.
  */
 import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -45,8 +47,62 @@ for (const [name, files, expected] of cases) {
   }
 }
 
+regressionNonAsciiDocsPath();
+
+function regressionNonAsciiDocsPath() {
+  const temp = mkdtempSync(path.join(tmpdir(), "aether-change-scope-"));
+  try {
+    const scriptDir = path.join(temp, "scripts", "ci");
+    mkdirSync(scriptDir, { recursive: true });
+    copyFileSync(script, path.join(scriptDir, "change-scope.mjs"));
+    const git = (args) => {
+      const result = spawnSync("git", args, { cwd: temp, encoding: "utf8" });
+      if (result.status !== 0) {
+        throw new Error(`git ${args.join(" ")}: ${(result.stderr ?? "").trim()}`);
+      }
+      return (result.stdout ?? "").trim();
+    };
+    git(["init", "-q"]);
+    git(["config", "user.email", "ci@example.invalid"]);
+    git(["config", "user.name", "ci"]);
+    // 模拟 CI 默认：core.quotepath=true 会把中文路径转义。
+    git(["config", "core.quotepath", "true"]);
+    mkdirSync(path.join(temp, "docs"), { recursive: true });
+    const doc = path.join(temp, "docs", "中文-证据.md");
+    writeFileSync(doc, "base\n", "utf8");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "base"]);
+    const base = git(["rev-parse", "HEAD"]);
+    writeFileSync(doc, "base\nchange\n", "utf8");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "docs change"]);
+    const head = git(["rev-parse", "HEAD"]);
+    const result = spawnSync(
+      process.execPath,
+      [path.join(scriptDir, "change-scope.mjs"), "--base", base, "--head", head],
+      { cwd: temp, encoding: "utf8" },
+    );
+    if (result.status !== 0) {
+      throw new Error(`exit ${result.status}: ${(result.stderr ?? "").trim()}`);
+    }
+    const output = JSON.parse(result.stdout);
+    if (output.docs_only !== true || output.code !== false || output.files !== 1) {
+      throw new Error(
+        `docs_only=${output.docs_only} code=${output.code} files=${output.files} expected true/false/1`,
+      );
+    }
+    console.log("PASS  non-ASCII docs path via git diff");
+  } catch (error) {
+    failures.push(`non-ASCII docs path via git diff: ${error.message}`);
+    console.error(`FAIL  non-ASCII docs path via git diff  ${error.message}`);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 if (failures.length > 0) {
   process.exitCode = 1;
 } else {
-  console.log(`\n[adr-044-scope] PASS ${cases.length}/${cases.length}`);
+  const total = cases.length + 1;
+  console.log(`\n[adr-044-scope] PASS ${total}/${total}`);
 }
