@@ -147,6 +147,7 @@
     "verify:m10-00": "node scripts/test/m10-00/verify-m10-00.mjs",
     "verify:m10-01": "node scripts/test/m10-01/verify-m10-01.mjs",
     "verify:m10-02": "node scripts/test/m10-02/verify-m10-02.mjs",
+    "verify:i5": "node scripts/test/i5/adapter-smoke.mjs",
     "generate:api-schema": "node scripts/ci/api-schema.mjs generate",
     "verify:api-schema": "node scripts/ci/api-schema.mjs check",
     "verify:m10-03": "node scripts/test/m10-03/verify-m10-03.mjs",

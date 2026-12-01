@@ -451,7 +451,7 @@ mod tests {
         let session = "01J0000000000000000000000S";
         ensure_session(&storage, session).await;
         let staging = store.staging_root().join("tool_1");
-        fs::write(&staging, "line1\nsecret sk-abcdefghijklmnopqrstuvwxyz012345\nlast").unwrap();
+        fs::write(&staging, "line1\nsecret sk-test-abcdefghijklmnopqrstuvwxyz\nlast").unwrap();
         let ingested = store
             .ingest_staging(session, ARTIFACT_KIND_TOOL_OUTPUT, "staging:tool_1")
             .await
@@ -459,7 +459,7 @@ mod tests {
         assert!(ingested.reference().starts_with(ARTIFACT_REF_PREFIX));
         assert_eq!(ingested.bytes, fs::metadata(&ingested.path).unwrap().len());
         let content = fs::read_to_string(&ingested.path).unwrap();
-        assert!(!content.contains("sk-abcdefghijklmnopqrstuvwxyz012345"), "D10：密钥不得落 artifact");
+        assert!(!content.contains("sk-test-abcdefghijklmnopqrstuvwxyz"), "D10：密钥不得落 artifact");
         assert!(content.contains("[REDACTED"), "必须替换为脱敏标记: {content}");
         assert!(ingested.preview.contains("last"));
         assert!(!staging.exists(), "ingest 后 staging 必须清理");

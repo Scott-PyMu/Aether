@@ -82,6 +82,16 @@
         }
       ],
       "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "auto_title": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

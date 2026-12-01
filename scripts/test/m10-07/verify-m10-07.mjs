@@ -43,6 +43,13 @@ function mustContain(rel, needles) {
   }
 }
 
+function mustNotContain(rel, needles) {
+  const text = read(rel);
+  for (const needle of needles) {
+    check(`${rel} 不含 ${needle}`, !text.includes(needle));
+  }
+}
+
 function tool(name) {
   const override = process.env[`AETHER_${name.toUpperCase()}`];
   if (override) return override;
@@ -128,12 +135,8 @@ mustContain("crates/aether-control/src/gate.rs", [
   "WAIT_BOOST_MAX: i32 = 60",
   "STARVATION_GUARD_MS: i64 = 300_000",
   "STARVATION_GUARD_PENALTY: i32 = 100",
-  "DEFAULT_RUN_TIMEOUT_MS: i64 = 30 * 60 * 1000",
-  "MIN_RUN_TIMEOUT_MS: i64 = 1_000",
-  "MAX_RUN_TIMEOUT_MS: i64 = 24 * 60 * 60 * 1000",
   "MAX_ATTEMPTS_LIMIT: u32 = 5",
   "RETRY_BACKOFF_MS: [i64; 7]",
-  "TIMEOUT_SETTLE_GRACE_MS: i64 = 5_000",
   "pub struct GateWaiter",
   "pub struct QueueSnapshotEntry",
   "starvation_guarded",
@@ -144,7 +147,6 @@ mustContain("crates/aether-control/src/scheduler.rs", [
   "backoff_with_jitter_ms",
   "manual_retry_blocked",
   "validate_priority",
-  "validate_timeout_ms",
   "validate_max_attempts",
 ]);
 mustContain("crates/aether-control/src/lifecycle.rs", [
@@ -155,14 +157,16 @@ mustContain("crates/aether-control/src/lifecycle.rs", [
   "pub async fn process_pending_retries_once",
   "pub async fn sweep_starvation_guard_once",
   "scheduler.starvation_guard",
-  "run.timeout",
   "RUN_TIMEOUT_CODE",
+  "IDLE_CAP_MS: i64 = 30 * 60 * 1000",
+  "RUN_NO_PROGRESS_CODE",
+  "run.no_progress_timeout",
+  "open_tool_calls",
+  "finalize_no_progress",
   "不自动重放",
   "fail-closed",
   "unfinished_runs",
   "run_interrupted",
-  "run.timeout",
-  "finalize_timeout",
   "schedule_auto_retry",
   "runtime_loads",
   "session_active_priority",
@@ -171,6 +175,16 @@ mustContain("crates/aether-control/src/routing.rs", [
   "active_runs",
   "equal_priority_prefers_lower_load_before_id",
 ]);
+// ADR-043 removed the per-run 30min/1s-24h timeout configuration in favor of
+// the single 30min no-progress cap; guard against reintroducing it.
+mustNotContain("crates/aether-control/src/gate.rs", [
+  "DEFAULT_RUN_TIMEOUT_MS",
+  "MIN_RUN_TIMEOUT_MS",
+  "MAX_RUN_TIMEOUT_MS",
+  "TIMEOUT_SETTLE_GRACE_MS",
+]);
+mustNotContain("crates/aether-control/src/scheduler.rs", ["validate_timeout_ms"]);
+mustNotContain("crates/aether-control/src/lifecycle.rs", ["finalize_timeout"]);
 
 // ---------- 4) app 命令/健康 ----------
 mustContain("crates/aether-app/src/ipc/dto.rs", [
@@ -248,7 +262,7 @@ run("control 调度器集成 7/7", cargo, [
   "--",
   "--test-threads=1",
 ]);
-run("app IPC 校验 15/15", cargo, [
+run("app IPC 校验 19/19", cargo, [
   "test",
   "-p",
   "aether-app",

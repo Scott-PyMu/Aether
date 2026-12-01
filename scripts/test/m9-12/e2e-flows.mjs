@@ -54,9 +54,10 @@ const APP_URL = "aether://app/index.html";
 const noSandbox =
   process.env.AETHER_E2E_NO_SANDBOX === "1" ||
   (process.env.AETHER_E2E_NO_SANDBOX !== "0" && process.platform === "win32");
-// 8s 仅用于 E2E 观测窗口：生产审批超时仍是 300s；1.5s 在慢 runner 上会让
-// permission_timeout 的卡片在 waitPermissionCard 开始前就超时消失。
-const permissionTimeoutMs = Number(process.env.AETHER_M9_12_PERMISSION_TIMEOUT_MS ?? 8_000);
+// Test-only approval window: production stays 300s. 8s was too short on a cold
+// macOS runner; permission_deny timed out before the card rendered. Keep a
+// wider window so the pending card cannot auto-deny before the selector sees it.
+const permissionTimeoutMs = Number(process.env.AETHER_M9_12_PERMISSION_TIMEOUT_MS ?? 30_000);
 
 /** 顺序与 DoD-2 清单一致；`fixtures/flows.json` 是 verify:m9-12 的机器可读副本。 */
 const FLOWS = [

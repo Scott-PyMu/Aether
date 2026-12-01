@@ -88,16 +88,6 @@
       "minimum": -100,
       "maximum": 100
     },
-    "timeout_ms": {
-      "anyOf": [
-        {
-          "type": "number"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "max_attempts": {
       "anyOf": [
         {

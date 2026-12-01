@@ -31,7 +31,11 @@ const flags = {
   code: normalized.some((file) => !isDoc(file)),
   desktop: normalized.some((file) => file.startsWith("apps/desktop/")),
   adapters: normalized.some(
-    (file) => file.startsWith("packages/adapter-") || file.startsWith("crates/aether-adapters/"),
+    (file) =>
+      file.startsWith("packages/adapter-") ||
+      file.startsWith("crates/aether-adapters/") ||
+      file.startsWith("packages/protocol/") ||
+      file.startsWith("scripts/test/i5/"),
   ),
   installer: normalized.some(
     (file) =>

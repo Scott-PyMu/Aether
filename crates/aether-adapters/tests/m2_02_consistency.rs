@@ -207,7 +207,13 @@ async fn tool_calls_normal_and_failure_map_to_appendix_b_events() {
         .run_event_types(&normal.run_id)
         .await
         .into_iter()
-        .filter(|kind| kind.starts_with("tool."))
+        // ADR-043 adds tool.output_delta; this assertion covers the lifecycle.
+        .filter(|kind| {
+            matches!(
+                kind.as_str(),
+                "tool.call_started" | "tool.call_completed" | "tool.call_failed"
+            )
+        })
         .collect();
     assert_eq!(tool_types, vec!["tool.call_started", "tool.call_completed"]);
 

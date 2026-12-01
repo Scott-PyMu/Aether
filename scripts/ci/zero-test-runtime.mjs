@@ -104,7 +104,9 @@ function readAllowlist(rel) {
 }
 
 function parseTargets(output) {
-  const lines = output.split(/\r?\n/);
+  // CARGO_TERM_COLOR=always on Linux CI wraps "Running ..." in ANSI escapes.
+  const plain = String(output).replace(/\x1b\[[0-9;]*m/g, "");
+  const lines = plain.split(/\r?\n/);
   const result = [];
   let lastTarget = "<unknown>";
   for (const line of lines) {

@@ -1427,7 +1427,10 @@ fn schedule_post_startup_checks(
     config: SchedulerConfig,
     hooks: SchedulerHooks,
 ) {
-    if full_check_due {
+    // 本轮启动检查已是全量覆盖时不再立刻重复周期全量检查：`full_check_due`
+    // 取自启动前的 sidecar，此时已过时；重复检查会把状态从 ok 覆盖回
+    // checking，并与启动报告读侧形成竞态。周期调度器仍会按自身节奏补检。
+    if full_check_due && !full_coverage {
         spawn_periodic_full_check(
             layout,
             cell,

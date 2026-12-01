@@ -401,6 +401,10 @@ fn fixture(label: &str) -> Fixture {
     let outside = base.join("outside");
     std::fs::create_dir_all(&root).expect("创建 root");
     std::fs::create_dir_all(&outside).expect("创建 outside");
+    // CI 的 TEMP 可能含 8.3 短名（RUNNER~1）；先展开成长路径，避免路径校验
+    // 在 malformed 样本之前返回 path_rejected 而非 invalid_value。
+    let root = PathBuf::from(long_path(&root));
+    let outside = PathBuf::from(long_path(&outside));
 
     let backend = Arc::new(RecordingBackend::default());
     let state = IpcState::new(backend.clone(), vec![root.clone()]);
@@ -2741,7 +2745,6 @@ fn backup_and_restore_maintenance_allow_only_health_and_app_exit() {
         "app_exit 不得被维护态拒绝：{exit}"
     );
 }
-
 
 /// ADR-043 D-043-13：旧客户端 `session.send.timeout_ms` 忽略（不校验、不调度）。
 #[test]
