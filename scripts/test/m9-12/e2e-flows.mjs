@@ -389,17 +389,18 @@ async function createSessionByUi() {
 }
 
 async function sendMessage(text) {
+  const bubbles = page.locator("[data-testid='message-bubble'][data-role='user']");
+  const before = await bubbles.count();
   await page.fill("[data-testid='composer-input']", text);
   await page.click("[data-testid='composer-send']");
   await waitFor(
     async () => {
-      const bubbles = page.locator("[data-testid='message-bubble'][data-role='user']");
+      // 逐节点 textContent 会在 React 重渲染摘除节点时等满 Playwright 30s，
+      // 直接击穿 15s 轮询预算；allTextContents 是即时快照，不等待节点稳定。
       const count = await bubbles.count();
-      for (let index = 0; index < count; index += 1) {
-        const value = await bubbles.nth(index).textContent();
-        if (value?.includes(text)) return true;
-      }
-      return false;
+      if (count <= before) return false;
+      const values = await bubbles.allTextContents();
+      return values.some((value) => value.includes(text));
     },
     15_000,
     `用户气泡：${text}`,
