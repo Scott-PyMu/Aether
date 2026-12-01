@@ -3802,6 +3802,8 @@ struct DetachedRun {
     priority: i32,
     max_attempts: u32,
     retry_count: u32,
+    /// 摘除后用于取消执行器的令牌（ADR-043 D-043-2：先摘活跃位，再取消）。
+    cancel: RunCancelToken,
 }
 
 /// 终态公共流程：摘除活跃位 → 等待槽提升 → 闸门调度（FIFO 推进/降级挂起）→
@@ -3854,6 +3856,7 @@ async fn detach_and_prepare_with(
                         priority: active.priority,
                         max_attempts: active.max_attempts,
                         retry_count: active.retry_count,
+                        cancel: active.cancel.clone(),
                     };
                     let promoted = if hold_waiting {
                         None
@@ -4661,21 +4664,11 @@ async fn watchdog_once_inner(inner: &Arc<ManagerInner>, idle_cap_ms: i64) -> Vec
     };
     let mut failed = Vec::new();
     for (session_id, run_id, idle_ms, open_tools) in candidates {
-        // 先发 session.interrupt（取消令牌 → 执行器 fire-and-forget 下发；ADR-043 D-043-2）。
-        {
-            let state = lock_state(inner).await;
-            if let Some(active) = state
-                .sessions
-                .get(&session_id)
-                .and_then(|session| session.active.as_ref())
-            {
-                if active.run_id == run_id {
-                    active.cancel.cancel();
-                }
-            }
-        }
+        // 先摘活跃位再取消执行器：取消引发的迟到终态只会清 busy，
+        // 不会反向把 run 写成 cancelled（ADR-043 D-043-2）。
         match finalize_no_progress(inner, &session_id, &run_id, idle_ms, &open_tools).await {
-            Ok(()) => failed.push(run_id),
+            Ok(true) => failed.push(run_id),
+            Ok(false) => {}
             Err(error) => {
                 tracing::warn!(run_id = %run_id, error = %error, "无进展收口失败（继续）");
             }
@@ -4692,11 +4685,13 @@ async fn finalize_no_progress(
     run_id: &RunId,
     idle_ms: i64,
     open_tools: &[String],
-) -> Result<(), LifecycleError> {
+) -> Result<bool, LifecycleError> {
     let Some((detached, schedule)) = detach_and_prepare_with(inner, session_id, run_id, true).await?
     else {
-        return Ok(());
+        return Ok(false);
     };
+    // 活跃位已摘除：此刻取消执行器，迟到终态不会覆盖 run.failed。
+    detached.cancel.cancel();
     let runtime_id = detached.runtime_id.clone();
     let error = ErrorInfo {
         code: RUN_NO_PROGRESS_CODE.to_owned(),
@@ -4746,7 +4741,7 @@ async fn finalize_no_progress(
     // 不 settle idle；其他会话的闸门推进照常（本会话等待槽保留）。
     apply_terminal_schedule(inner, session_id, schedule).await?;
     schedule_auto_retry(inner, &detached, RUN_NO_PROGRESS_CODE);
-    Ok(())
+    Ok(true)
 }
 
 /// 管线降级中断（D4 降级期语义 3）：在途 run 转 `cancelled`（行 + 事件）；
