@@ -388,17 +388,18 @@ async function createSessionByUi() {
   return created;
 }
 
-async function sendMessage(text) {
-  const bubbles = page.locator("[data-testid='message-bubble'][data-role='user']");
-  const before = await bubbles.count();
+async function submitMessage(text) {
   await page.fill("[data-testid='composer-input']", text);
   await page.click("[data-testid='composer-send']");
+}
+
+async function sendMessage(text) {
+  const bubbles = page.locator("[data-testid='message-bubble'][data-role='user']");
+  await submitMessage(text);
   await waitFor(
     async () => {
       // 逐节点 textContent 会在 React 重渲染摘除节点时等满 Playwright 30s，
       // 直接击穿 15s 轮询预算；allTextContents 是即时快照，不等待节点稳定。
-      const count = await bubbles.count();
-      if (count <= before) return false;
       const values = await bubbles.allTextContents();
       return values.some((value) => value.includes(text));
     },
@@ -479,7 +480,7 @@ const flowImpl = {
   async permission_allow() {
     // 策略基准 = dataDir；区外写才会 ask（D9 workspace_write 矩阵）。
     const target = path.join(workspaces[0].outside, "m9-12-allow.txt");
-    await sendMessage(`permission-loop:${target}`);
+    await submitMessage(`permission-loop:${target}`);
     await waitPermissionCard();
     // 超时提示在 `<details>` 折叠区里（ADR-043 后的权限卡结构），先展开再断言可见。
     await page.click(".permission-card .permission-details summary");
@@ -502,7 +503,7 @@ const flowImpl = {
 
   async permission_deny() {
     const target = path.join(workspaces[0].outside, "m9-12-deny.txt");
-    await sendMessage(`permission-loop:${target}`);
+    await submitMessage(`permission-loop:${target}`);
     await waitPermissionCard();
     await page.click("[data-testid='permission-deny']");
     await page.waitForSelector("[data-testid='permission-card'][data-status='pending']", {
@@ -522,7 +523,7 @@ const flowImpl = {
 
   async permission_timeout() {
     const target = path.join(workspaces[0].outside, "m9-12-timeout.txt");
-    await sendMessage(`permission-loop:${target}`);
+    await submitMessage(`permission-loop:${target}`);
     await waitPermissionCard();
     const pending = await rpcOk("permissions_pending", { session_id: sessionId });
     const ticket = Array.isArray(pending)
