@@ -165,7 +165,8 @@ try {
   );
 
   providerId = await seedProvider();
-  // 渲染进程启动时已拉过一次 providers；seed 后必须重载，否则新建会话表单
+  const workspaceId = await seedWorkspace();
+  // 渲染进程启动时已拉过一次 providers/workspaces；seed 后必须重载，否则新建会话表单
   // 的 provider 目录仍是“无可用供应商”的旧快照。
   await reloadUi();
   evidenceDir = path.join(
@@ -210,6 +211,7 @@ try {
     stream: streamRuns,
     sessionId: currentSessionId,
     providerId,
+    workspaceId,
     startedAt,
     finishedAt: new Date().toISOString(),
     attempts: 1,
@@ -893,6 +895,19 @@ async function seedProvider() {
   return id;
 }
 
+async function seedWorkspace() {
+  // ADR-044 I4c Stage 1b：danger_full_access 需要工作区作为 sandbox 基座；
+  // 先创建并绑定产品工作区，UI/RPC 新建会话无需再显式传 workspace_id。
+  const created = await rpcOk("workspace_create", {
+    name: "i4-real",
+    root_path: workspace.product,
+  });
+  const workspaceId = created?.workspace_id ?? created?.id;
+  assert(typeof workspaceId === "string", "workspace_create returned no workspace_id");
+  await rpcOk("workspace_set", { workspace_id: workspaceId });
+  return workspaceId;
+}
+
 async function sessions() {
   const value = await rpcOk("session_list", {});
   return Array.isArray(value) ? value : (value?.sessions ?? []);
@@ -931,9 +946,10 @@ function makeWorkspace() {
   const userData = path.join(dir, "user");
   const downloads = path.join(dir, "downloads");
   const outside = path.join(dir, "outside");
+  const product = path.join(dir, "workspace");
   const tmp = path.join(dir, "tmp");
-  for (const item of [dataDir, userData, downloads, outside, tmp]) mkdirSync(item, { recursive: true });
-  return { root: dir, dataDir, userData, downloads, outside, tmp };
+  for (const item of [dataDir, userData, downloads, outside, product, tmp]) mkdirSync(item, { recursive: true });
+  return { root: dir, dataDir, userData, downloads, outside, product, tmp };
 }
 
 function launchEnv(workspace) {
