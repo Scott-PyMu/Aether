@@ -1,0 +1,18 @@
+{
+  "task_id": "M13-03",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-05",
+  "spec_path": "docs/evidence/M13-03/spec.md",
+  "spec_sha256": "8e45d73343a5afccaeb497e390d04568f6a6e0c9ff428f080763fce89a25f7cc",
+  "adr": "docs/adr/ADR-042-release-data-upgrade-path.md",
+  "adr_version": "v0.7",
+  "adr_approval": "docs/evidence/ADR-042/approval.json",
+  "decisions": {
+    "cross_platform": "add CI matrix (windows/ubuntu/macos); run Windows locally; record real CI results, do not fake",
+    "electron_ui": "maintenance page/attributes, >10s no-kill, stale/grace, rollback/restore/import fatal reasons",
+    "crash_matrix": "phase-state injection plus feasible process-level kill; no release hooks",
+    "commit_strategy": "separate M13-03 commit"
+  }
+}

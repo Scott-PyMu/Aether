@@ -766,6 +766,53 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  m13-upgrade-matrix:
+    name: M13 upgrade/restore/rollback (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_BUILD_JOBS: "1"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: "1"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install workspace deps
+        run: pnpm install --frozen-lockfile
+      - name: Install Linux keyring deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Run M13 upgrade/restore/rollback matrix
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/test/m13/verify-m13.mjs 02 --matrix 2>&1 | tee m13-02.log
+          node scripts/test/m13/verify-m13.mjs 03 --matrix 2>&1 | tee m13-03.log
+      - name: Upload M13 matrix logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: m13-upgrade-${{ matrix.os }}
+          path: |
+            m13-02.log
+            m13-03.log
+          if-no-files-found: warn
+          retention-days: 30
+
   m9-12-e2e-windows:
     name: M9-12 Playwright Electron E2E (Windows)
     needs: changes
@@ -1167,7 +1214,7 @@ jobs:
   # branch protection 只要求 `gate`（外部配置由 I7 快照/验证）。
   gate:
     name: gate
-    needs: ["changes", "linux-check", "adapters-platform-tests", "adapter-smoke", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
+    needs: ["changes", "linux-check", "adapters-platform-tests", "adapter-smoke", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m13-upgrade-matrix", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
     if: always()
     runs-on: ubuntu-22.04
     steps:
@@ -1186,7 +1233,7 @@ jobs:
             [ "$docs_only" = "true" ] || return 1
             [ "$result" = "skipped" ] || return 1
             case "$name" in
-              adapters-platform-tests|adapter-smoke|coverage|m9-12-gates|m9-12-rust-gates|m10-03-api-cli|m10-07-scheduler|m10-09-sharding|m10-11-retention|m9-12-e2e-windows|m9-12-e2e-macos|m9-12-installer-windows|m9-12-installer-macos|m9-12-linux-build-smoke|m9-13-windows|m9-14-gate) return 0 ;;
+              adapters-platform-tests|adapter-smoke|coverage|m9-12-gates|m9-12-rust-gates|m10-03-api-cli|m10-07-scheduler|m10-09-sharding|m10-11-retention|m13-upgrade-matrix|m9-12-e2e-windows|m9-12-e2e-macos|m9-12-installer-windows|m9-12-installer-macos|m9-12-linux-build-smoke|m9-13-windows|m9-14-gate) return 0 ;;
               *) return 1 ;;
             esac
           }
@@ -1217,6 +1264,7 @@ jobs:
           check "coverage" "${{ needs['coverage'].result }}"
           check "m10-09-sharding" "${{ needs['m10-09-sharding'].result }}"
           check "m10-11-retention" "${{ needs['m10-11-retention'].result }}"
+          check "m13-upgrade-matrix" "${{ needs['m13-upgrade-matrix'].result }}"
           # e2e layer
           check "m9-12-e2e-windows" "${{ needs['m9-12-e2e-windows'].result }}"
           check "m9-12-e2e-macos" "${{ needs['m9-12-e2e-macos'].result }}"

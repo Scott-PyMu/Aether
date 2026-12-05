@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 const root = process.cwd();
 const task = (process.argv[2] ?? "01").padStart(2, "0");
 const staticOnly = process.argv.includes("--static");
+const matrixOnly = process.argv.includes("--matrix");
 const failures = [];
 
 function read(path) {
@@ -153,11 +154,219 @@ function task01() {
   run("pnpm", ["--filter", "@aether/protocol", "check"], "M13-01 protocol check");
 }
 
+function task02() {
+  includes("crates/aether-store/src/layout.rs", "RESTORE_JOURNAL_V2_NAME");
+  includes("crates/aether-store/src/layout.rs", "restore-journal.v2.json");
+  includes("crates/aether-store/src/restore_v2.rs", "pub struct RestoreJournalV2");
+  includes("crates/aether-store/src/restore_v2.rs", "pub fn apply_pending_restore");
+  includes("crates/aether-store/src/restore_v2.rs", "min_reader_app_version");
+  includes("crates/aether-store/src/rollback.rs", "pub struct RollbackMarker");
+  includes("crates/aether-store/src/rollback.rs", "pub fn rollback_generation");
+  includes("crates/aether-store/src/rollback.rs", "pub fn release_rollback");
+  includes("crates/aether-store/src/layout.rs", "UPGRADE_RECOVERY_NAME");
+  includes("crates/aether-store/src/preflight.rs", "preflight_generation_no_recover");
+  includes("crates/aether-store/src/import.rs", "post_preflight_import");
+  includes("crates/aether-store/src/import.rs", "rollback_import_commit");
+  includes("crates/aether-daemon/src/lib.rs", "--rollback-generation");
+  includes("crates/aether-daemon/src/lib.rs", "--release-rollback");
+  includes("crates/aether-daemon/src/maintenance.rs", "run_rollback_generation");
+  includes("apps/desktop/electron/startup.ts", '"restore_failed"');
+  includes("apps/desktop/electron/startup.ts", '"import_failed"');
+  includes("apps/desktop/electron/startup.ts", '"rollback_active"');
+  includes("apps/desktop/electron/fatal/fatal.js", "rollback_active");
+
+  run(
+    "cargo",
+    [
+      "test",
+      "-p",
+      "aether-store",
+      "--test",
+      "m13_02_restore_import",
+      "-j",
+      "1",
+      "--",
+      "--test-threads=1",
+    ],
+    "M13-02 restore v2",
+  );
+  run(
+    "cargo",
+    [
+      "test",
+      "-p",
+      "aether-store",
+      "--test",
+      "m13_02_rollback",
+      "-j",
+      "1",
+      "--",
+      "--test-threads=1",
+    ],
+    "M13-02 rollback",
+  );
+  if (!matrixOnly) {
+    run(
+      "cargo",
+      [
+        "test",
+        "-p",
+        "aether-app",
+        "--test",
+        "m5_03_encrypted_backup",
+        "-j",
+        "1",
+        "--",
+        "--test-threads=1",
+      ],
+      "M13-02 encrypted backup restore",
+    );
+    run(
+      "cargo",
+      [
+        "test",
+        "-p",
+        "aether-daemon",
+        "--test",
+        "m9_13_safe_mode_restore",
+        "-j",
+        "1",
+        "--",
+        "--test-threads=1",
+      ],
+      "M13-02 safe-mode restore",
+    );
+    run(
+      "cargo",
+      [
+        "test",
+        "-p",
+        "aether-daemon",
+        "--test",
+        "m10_04_import",
+        "-j",
+        "1",
+        "--",
+        "--test-threads=1",
+      ],
+      "M13-02 import",
+    );
+  }
+}
+
+function task03() {
+  includes("apps/desktop/electron/maintenance.ts", "readMaintenanceState");
+  includes("apps/desktop/electron/maintenance.ts", "STATUS_STALE_MS");
+  includes("apps/desktop/electron/maintenance.ts", "MAINTENANCE_HARD_TIMEOUT_MS");
+  includes("apps/desktop/electron/startup.ts", "initializeWithMaintenanceBudget");
+  includes("apps/desktop/electron/app.ts", "startMaintenancePolling");
+  includes("apps/desktop/electron/fatal/fatal.js", "dataset.reason");
+  includes("apps/desktop/electron/fatal/fatal.js", "rollback_active");
+  includes(".github/workflows/ci.yml", "m13-upgrade-matrix");
+  includes("docs/M13-02-证据.md", "M13-02");
+  includes("docs/M13-03-证据.md", "M13-03");
+  includes("docs/M13-03-发布清单.md", "ADR-042");
+
+  run(
+    "cargo",
+    [
+      "test",
+      "-p",
+      "aether-store",
+      "--test",
+      "m13_03_acceptance",
+      "-j",
+      "1",
+      "--",
+      "--test-threads=1",
+    ],
+    "M13-03 acceptance",
+  );
+  run(
+    "cargo",
+    [
+      "test",
+      "-p",
+      "aether-store",
+      "--test",
+      "m13_01_upgrade",
+      "-j",
+      "1",
+      "--",
+      "--test-threads=1",
+    ],
+    "M13-03 upgrade regression",
+  );
+  run(
+    "cargo",
+    [
+      "test",
+      "-p",
+      "aether-store",
+      "--test",
+      "m13_02_restore_import",
+      "-j",
+      "1",
+      "--",
+      "--test-threads=1",
+    ],
+    "M13-03 restore regression",
+  );
+  run(
+    "cargo",
+    [
+      "test",
+      "-p",
+      "aether-store",
+      "--test",
+      "m13_02_rollback",
+      "-j",
+      "1",
+      "--",
+      "--test-threads=1",
+    ],
+    "M13-03 rollback drill",
+  );
+  run(
+    "cargo",
+    [
+      "test",
+      "-p",
+      "aether-daemon",
+      "--test",
+      "m13_01_bootstrap",
+      "-j",
+      "1",
+      "--",
+      "--test-threads=1",
+    ],
+    "M13-03 daemon bootstrap",
+  );
+  if (!matrixOnly) {
+    run(
+      "pnpm",
+      ["--filter", "@aether/desktop", "test", "--", "startup.test.ts", "maintenance.test.ts"],
+      "M13-03 Electron maintenance/status",
+    );
+    run("node", ["scripts/test/verify-error-codes.mjs", "--business-set"], "M13-03 error codes");
+    run("pnpm", ["--filter", "@aether/protocol", "check"], "M13-03 protocol check");
+  }
+}
+
 if (task === "01" || task === "all") {
   contracts();
   task01();
-} else {
-  failures.push(`M13-${task} 验证尚未实现（M13-02/03 待办）`);
+}
+if (task === "02" || task === "all") {
+  contracts();
+  task02();
+}
+if (task === "03" || task === "all") {
+  contracts();
+  task03();
+}
+if (!["01", "02", "03", "all"].includes(task)) {
+  failures.push(`未知 M13 任务：${task}`);
 }
 
 if (failures.length > 0) {

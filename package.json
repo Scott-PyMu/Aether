@@ -215,6 +215,8 @@
     "verify:m12-07": "node scripts/test/m12/verify-m12.mjs 07",
     "verify:m12": "node scripts/test/m12/verify-m12.mjs all",
     "verify:m13-01": "node scripts/test/m13/verify-m13.mjs 01",
+    "verify:m13-02": "node scripts/test/m13/verify-m13.mjs 02",
+    "verify:m13-03": "node scripts/test/m13/verify-m13.mjs 03",
     "verify:m13": "node scripts/test/m13/verify-m13.mjs all"
   },
   "devDependencies": {

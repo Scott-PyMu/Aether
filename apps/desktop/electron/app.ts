@@ -108,6 +108,7 @@ import {
 } from "./shellLocal";
 import { guardRpcRequest } from "./rpcGuard";
 import { runStartupSequence, type StartupFailure } from "./startup";
+import { readMaintenanceState, startMaintenancePolling } from "./maintenance";
 
 /** 主 UI 命令白名单（63 条；main 第一道，daemon 最终权威）。 */
 const COMMAND_NAMES: ReadonlySet<string> = new Set(
@@ -695,17 +696,26 @@ async function startDaemonForWindow(
     restart: options.restart === true,
   });
 
-  const outcome = await runStartupSequence({
-    windowCreatedAt: runtime.windowCreatedAt,
-    context: { logPath, dataDir: runtime.dataDir },
-    initializeParams: initializeParams(app.getVersion()),
-    createClient: (attempt) => createDaemonClient(binary, attempt),
-    onAttemptEnd: (trace) => {
-      runtime.logger.log(trace.outcome === "ready" ? "info" : "error", "startup.attempt", {
-        ...trace,
+  const stopMaintenance =
+    options.restart === true ? () => {} : startMaintenancePolling(win, runtime.dataDir);
+  const outcome = await (async () => {
+    try {
+      return await runStartupSequence({
+        windowCreatedAt: runtime.windowCreatedAt,
+        context: { logPath, dataDir: runtime.dataDir },
+        initializeParams: initializeParams(app.getVersion()),
+        createClient: (attempt) => createDaemonClient(binary, attempt),
+        maintenanceProbe: () => readMaintenanceState(runtime.dataDir),
+        onAttemptEnd: (trace) => {
+          runtime.logger.log(trace.outcome === "ready" ? "info" : "error", "startup.attempt", {
+            ...trace,
+          });
+        },
       });
-    },
-  });
+    } finally {
+      stopMaintenance();
+    }
+  })();
 
   if (outcome.ok) {
     runtime.client = outcome.client as DaemonClient;
