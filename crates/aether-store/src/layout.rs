@@ -44,6 +44,18 @@ pub const STAGING_DIR_NAME: &str = "staging";
 pub const RESTORE_JOURNAL_NAME: &str = "restore-journal.json";
 /// 导入 journal 文件名（数据根）。
 pub const IMPORT_JOURNAL_NAME: &str = "import-journal.json";
+/// 升级 journal 文件名（数据根；ADR-042 §4.6）。
+pub const UPGRADE_JOURNAL_NAME: &str = "upgrade-journal.json";
+/// 升级状态文件名（数据根；ADR-042 §4.7；daemon 唯一写者）。
+pub const UPGRADE_STATUS_NAME: &str = "upgrade-status.json";
+/// 升级切换异常记录（ADR-042 §5.5；M13-02 写入，M13-01 识别/保留）。
+pub const UPGRADE_RECOVERY_NAME: &str = "upgrade-recovery.json";
+/// rollback marker 文件名（ADR-042 §5.5；M13-02 写入，M13-01 识别/保留）。
+pub const ROLLBACK_MARKER_NAME: &str = "rollback-marker.json";
+/// 旧 generation 独立回滚点前缀（ADR-042 §5.4：始终保留最新一份）。
+pub const PRE_UPGRADE_PREFIX: &str = ".pre-upgrade-";
+/// 恢复 v2 journal 文件名（ADR-042 §5.7；M13-02 写入，M13-01 识别/保留）。
+pub const RESTORE_JOURNAL_V2_NAME: &str = "restore-journal.v2.json";
 /// `CURRENT` 临时文件前缀。
 pub const CURRENT_TEMP_PREFIX: &str = "CURRENT.tmp-";
 /// 旧 generation 回滚点前缀（恢复/导入切换后保留）。
@@ -596,7 +608,13 @@ fn build_layout(data_dir: &Path, pointer: &CurrentPointer) -> Result<StorageLayo
 ///
 /// 只读检查；数据库可打开但 `quick_check` 失败由调用方决定安全模式。
 pub fn assert_invariants(layout: &StorageLayout) -> Result<(), StoreError> {
-    let main = Store::open_read_only(layout.main_db())?;
+    assert_invariants_at(layout.generation_dir())
+}
+
+/// 任意 generation 目录的启动不变量（不依赖 `CURRENT`；ADR-042 §4.2/§4.5）。
+pub fn assert_invariants_at(generation_dir: &Path) -> Result<(), StoreError> {
+    let main_db = generation_dir.join(MAIN_DB_NAME);
+    let main = Store::open_read_only(&main_db)?;
     let events: i64 = main.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))?;
     if events != 0 {
         return Err(StoreError::ShardInvariant {
@@ -1029,59 +1047,140 @@ pub fn list_generations(data_dir: &Path) -> Vec<GenerationInfo> {
     infos
 }
 
-/// 清理旧 generation（ADR-039 D-039-8 §1）：
-/// 保留当前 + 最近 1 份 `.pre-*` + 最近 1 份 `.failed-*`；journal 引用不删除。
+/// 清理旧 generation（ADR-042 §5.4，替代 ADR-039 D-039-8 §1 的保留口径）：
+/// - `.pre-upgrade-*`：始终保留最新一份；出现更新的一份后才清理旧的一份；
+/// - 其他 `.pre-*`：目录名可解析时间戳时保留最近 7 天；不可解析时保留最新一份；
+/// - `.failed-*`：不可解析时间戳（nonce）不自动删除；可解析时保留最近 7 天；
+/// - `Incomplete`：仅 upgrade journal 为 terminal 且 `abandoned=true`、非 CURRENT、
+///   未被任何 journal/marker/recovery 引用时清理；
+/// - 当前 generation/journal 引用不删除。
+///
 /// 返回实际删除的目录路径（失败仅告警，不阻断启动）。
 pub fn cleanup_old_generations(data_dir: &Path, now_ms: i64) -> Vec<PathBuf> {
+    const RETENTION_MS: i64 = 7 * 24 * 60 * 60 * 1000;
     let current = read_current(data_dir).map(|pointer| pointer.generation);
     if current.is_none() {
         return Vec::new();
     }
-    let mut pre: Vec<GenerationInfo> = Vec::new();
+    let abandoned_new = abandoned_upgrade_generations(data_dir);
+    let mut pre_upgrade: Vec<GenerationInfo> = Vec::new();
+    let mut pre_other: Vec<GenerationInfo> = Vec::new();
     let mut failed: Vec<GenerationInfo> = Vec::new();
+    let mut incomplete: Vec<GenerationInfo> = Vec::new();
     for info in list_generations(data_dir) {
         if info.journal_referenced {
             continue;
         }
         match info.status {
-            GenerationStatus::Pre => pre.push(info),
+            GenerationStatus::Pre => {
+                let name = file_name_of(&info.path);
+                if name.starts_with(PRE_UPGRADE_PREFIX) {
+                    pre_upgrade.push(info);
+                } else {
+                    pre_other.push(info);
+                }
+            }
             GenerationStatus::Failed => failed.push(info),
-            _ => {}
+            GenerationStatus::Incomplete => incomplete.push(info),
+            GenerationStatus::Current => {}
         }
     }
     // 新→旧排序（目录名含时间戳；不依赖入口顺序）。
-    pre.sort_by(|left, right| right.path.cmp(&left.path));
+    pre_upgrade.sort_by(|left, right| right.path.cmp(&left.path));
+    pre_other.sort_by(|left, right| right.path.cmp(&left.path));
     failed.sort_by(|left, right| right.path.cmp(&left.path));
+
     let mut removed = Vec::new();
-    for info in pre.into_iter().skip(1).chain(failed.into_iter().skip(1)) {
-        // 二次确认：不是 CURRENT、不被 journal 引用。
-        if current.as_deref()
-            == Some(
-                info.path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or_default(),
-            )
-        {
-            continue;
+    let delete = |info: &GenerationInfo, removed: &mut Vec<PathBuf>| {
+        let name = file_name_of(&info.path);
+        if current.as_deref() == Some(name.as_str()) {
+            return;
         }
-        if journal_generation_refs(data_dir).iter().any(|name| {
-            info.path
-                .file_name()
-                .and_then(|value| value.to_str())
-                .is_some_and(|candidate| candidate == name)
-        }) {
-            continue;
+        if journal_generation_refs(data_dir)
+            .iter()
+            .any(|ref_name| ref_name == &name)
+        {
+            return;
         }
         match fs::remove_dir_all(&info.path) {
-            Ok(()) => removed.push(info.path),
+            Ok(()) => removed.push(info.path.clone()),
             Err(error) => {
                 tracing::warn!(path = %info.path.display(), error = %error, "旧 generation 清理失败（保留，不阻断）")
             }
         }
+    };
+
+    // `.pre-upgrade-*`：保留最新一份；其余清理（出现更新的一份后旧份才可清理）。
+    for info in pre_upgrade.into_iter().skip(1) {
+        delete(&info, &mut removed);
+    }
+    // 其他 `.pre-*`：可解析时间戳 → 7 天；不可解析 → 保留最新一份（兼容旧命名）。
+    let mut untimed_kept = false;
+    for info in pre_other {
+        let name = file_name_of(&info.path);
+        match prefix_timestamp(&name, PRE_GENERATION_PREFIX) {
+            Some(timestamp) => {
+                if now_ms.saturating_sub(timestamp) > RETENTION_MS {
+                    delete(&info, &mut removed);
+                }
+            }
+            None => {
+                if untimed_kept {
+                    delete(&info, &mut removed);
+                } else {
+                    untimed_kept = true;
+                }
+            }
+        }
+    }
+    // `.failed-*`：无法解析时间戳的 nonce 目录不自动删除；可解析的保留 7 天。
+    for info in failed {
+        let name = file_name_of(&info.path);
+        match prefix_timestamp(&name, FAILED_GENERATION_PREFIX) {
+            Some(timestamp) => {
+                if now_ms.saturating_sub(timestamp) > RETENTION_MS {
+                    delete(&info, &mut removed);
+                }
+            }
+            None => {
+                tracing::warn!(
+                    path = %info.path.display(),
+                    "失败 generation 目录名不含可解析时间戳（nonce）：不自动删除，交支持/用户清理"
+                );
+            }
+        }
+    }
+    // Incomplete：仅 terminal abandoned 且被 upgrade journal 指认时清理。
+    for info in incomplete {
+        let name = file_name_of(&info.path);
+        if abandoned_new.iter().any(|candidate| candidate == &name) {
+            delete(&info, &mut removed);
+        } else {
+            tracing::warn!(
+                path = %info.path.display(),
+                "未知 Incomplete generation：保留并 fail-closed（ADR-042 §5.4）"
+            );
+        }
     }
     let _ = now_ms;
     removed
+}
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+/// 解析 `<prefix><kind>-<timestamp>-<generation>` 的时间戳（毫秒）。
+fn prefix_timestamp(name: &str, prefix: &str) -> Option<i64> {
+    let rest = name.strip_prefix(prefix)?;
+    // 跳过 kind（restore/import/upgrade）后取第一段十进制时间戳。
+    let mut parts = rest.split('-');
+    let _kind = parts.next()?;
+    let timestamp = parts.next()?.parse::<i64>().ok()?;
+    // 真实目录名使用毫秒 epoch；极小的旧测试/占位名称按不可解析处理（保留最新一份）。
+    (timestamp >= 1_000_000_000_000).then_some(timestamp)
 }
 
 /// 读取 `CURRENT`（缺失/损坏 → `None`）。
@@ -1172,14 +1271,31 @@ pub fn journal_file_name(kind: &str) -> String {
     }
 }
 
-/// 清理无 journal 引用的 staging 半成品（初始化/启动）。
+/// 清理无 journal 引用的 staging 半成品（初始化/启动；ADR-042 §5.2/§5.4）。
+///
+/// 识别 upgrade/restore(v1+v2)/import journal，任何引用一律跳过；同时清理
+/// `CURRENT.tmp-*` 与无引用的空 staging 目录。
 pub fn cleanup_unreferenced_staging(data_dir: &Path) -> Result<(), StoreError> {
+    // CURRENT 临时文件（写入中断残留）。
+    if let Ok(entries) = fs::read_dir(data_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with(CURRENT_TEMP_PREFIX) && entry.path().is_file() {
+                if let Err(error) = fs::remove_file(entry.path()) {
+                    tracing::warn!(path = %entry.path().display(), error = %error, "CURRENT 临时文件清理失败");
+                }
+            }
+        }
+    }
+
     let staging = data_dir.join(STAGING_DIR_NAME);
     if !staging.is_dir() {
         return Ok(());
     }
-    let has_restore = data_dir.join(RESTORE_JOURNAL_NAME).exists();
+    let has_restore = data_dir.join(RESTORE_JOURNAL_NAME).exists()
+        || data_dir.join(RESTORE_JOURNAL_V2_NAME).exists();
     let has_import = data_dir.join(IMPORT_JOURNAL_NAME).exists();
+    let has_upgrade = data_dir.join(UPGRADE_JOURNAL_NAME).exists();
     for entry in fs::read_dir(&staging)? {
         let entry = entry?;
         if !entry.file_type()?.is_dir() {
@@ -1187,12 +1303,15 @@ pub fn cleanup_unreferenced_staging(data_dir: &Path) -> Result<(), StoreError> {
         }
         let name = entry.file_name().to_string_lossy().to_string();
         let referenced = (name.starts_with("restore-") && has_restore)
-            || (name.starts_with("import-") && has_import);
+            || (name.starts_with("import-") && has_import)
+            || (name.starts_with("upgrade-") && has_upgrade);
         if !referenced {
             if let Err(error) = fs::remove_dir_all(entry.path()) {
                 tracing::warn!(path = %entry.path().display(), error = %error, "staging 半成品清理失败");
             }
+            continue;
         }
+        // 引用中的空父目录保留；未引用空目录已在上一个分支删除。
     }
     Ok(())
 }
@@ -1307,6 +1426,21 @@ pub fn commit_staged_generation(
             reason: format!("journal.new_generation 非法：{}", journal.new_generation),
         });
     }
+    // ADR-042 §4.1：必须校验 journal.old_generation == CURRENT，禁止按过期 journal
+    // 改名旧目录（restore/S 改变 CURRENT 后）。CURRENT 缺失（T9「数据目录丢失」恢复）
+    // 时没有可改名的旧指针，允许继续写新 CURRENT；旧 generation 改名分支自然跳过。
+    if let Some(old_generation) = journal.old_generation.as_deref() {
+        if let Some(pointer) = read_current(data_dir) {
+            if pointer.generation != old_generation {
+                return Err(StoreError::LayoutInvalid {
+                    reason: format!(
+                        "journal.old_generation={old_generation} 与 CURRENT={} 不一致；拒绝按过期 journal 切换",
+                        pointer.generation
+                    ),
+                });
+            }
+        }
+    }
     let staged = staging_generation_dir(data_dir, kind, &journal.new_generation);
     let final_new = data_dir
         .join(GENERATIONS_DIR_NAME)
@@ -1323,7 +1457,13 @@ pub fn commit_staged_generation(
             });
         }
         fs::create_dir_all(data_dir.join(GENERATIONS_DIR_NAME))?;
-        fs::rename(&staged, &final_new)?;
+        fs::rename(&staged, &final_new).map_err(|error| StoreError::Internal {
+            reason: format!(
+                "staging rename 失败（{} → {}）：{error}",
+                staged.display(),
+                final_new.display()
+            ),
+        })?;
     }
     // 失效 staging/new 的 clean sidecar（恢复/导入手册：旧 sidecar 随指针失效）。
     invalidate_sidecar_at(&final_new);
@@ -1358,7 +1498,7 @@ pub fn commit_staged_generation(
     Ok(pointer)
 }
 
-fn finalize_old_generation(
+pub(crate) fn finalize_old_generation(
     data_dir: &Path,
     kind: &str,
     old: Option<&Path>,
@@ -1379,16 +1519,18 @@ fn finalize_old_generation(
 }
 
 /// staging generation 目录（`staging/<kind>-<generation>/generation`）。
+///
+/// ADR-042 §4.3：`upgrade` 使用独立 `staging/upgrade-<gen>/generation`，不得借用 import。
 pub fn staging_generation_dir(data_dir: &Path, kind: &str, generation: &str) -> PathBuf {
-    let job = if kind == "restore" {
-        format!("restore-{generation}")
-    } else {
-        format!("import-{generation}")
+    let job = match kind {
+        "restore" => format!("restore-{generation}"),
+        "upgrade" => format!("upgrade-{generation}"),
+        _ => format!("import-{generation}"),
     };
     data_dir.join(STAGING_DIR_NAME).join(job).join("generation")
 }
 
-fn mark_failed(path: &Path) {
+pub(crate) fn mark_failed(path: &Path) {
     if !path.is_dir() {
         return;
     }
@@ -1408,7 +1550,7 @@ fn mark_failed(path: &Path) {
     }
 }
 
-fn invalidate_sidecar_at(generation_dir: &Path) {
+pub(crate) fn invalidate_sidecar_at(generation_dir: &Path) {
     let _ = fs::remove_file(generation_dir.join(CLEAN_SHUTDOWN_NAME));
 }
 
@@ -1443,7 +1585,76 @@ fn journal_generation_refs(data_dir: &Path) -> Vec<String> {
             }
         }
     }
+    // upgrade journal / restore-journal.v2 / rollback marker / upgrade recovery：
+    // 独立文件名，按 JSON 字段读取（ADR-042 §5.4；不依赖具体类型版本）。
+    for file in [
+        UPGRADE_JOURNAL_NAME,
+        RESTORE_JOURNAL_V2_NAME,
+        UPGRADE_RECOVERY_NAME,
+        ROLLBACK_MARKER_NAME,
+    ] {
+        let path = data_dir.join(file);
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            tracing::warn!(path = %path.display(), "journal/marker 无法解析：清理时按引用保留");
+            continue;
+        };
+        let abandoned_terminal = file == UPGRADE_JOURNAL_NAME
+            && value
+                .get("abandoned")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+            && matches!(
+                value.get("phase").and_then(serde_json::Value::as_str),
+                Some("failed" | "done")
+            );
+        for key in [
+            "new_generation",
+            "old_generation",
+            "from_generation",
+            "to_generation",
+        ] {
+            // terminal abandoned upgrade journal 不再引用新 generation，允许清理 Incomplete。
+            if abandoned_terminal && key == "new_generation" {
+                continue;
+            }
+            if let Some(text) = value.get(key).and_then(serde_json::Value::as_str) {
+                refs.push(text.to_owned());
+            }
+        }
+        if let Some(target) = value.get("target_path").and_then(serde_json::Value::as_str) {
+            if let Some(name) = Path::new(target).file_name() {
+                refs.push(name.to_string_lossy().to_string());
+            }
+        }
+    }
     refs
+}
+
+/// upgrade journal terminal 且 `abandoned=true` 时，可清理的新 generation 名称。
+fn abandoned_upgrade_generations(data_dir: &Path) -> Vec<String> {
+    let path = data_dir.join(UPGRADE_JOURNAL_NAME);
+    let Ok(bytes) = fs::read(&path) else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return Vec::new();
+    };
+    let phase = value.get("phase").and_then(serde_json::Value::as_str);
+    let abandoned = value
+        .get("abandoned")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if !abandoned || !matches!(phase, Some("failed" | "done")) {
+        return Vec::new();
+    }
+    value
+        .get("new_generation")
+        .and_then(serde_json::Value::as_str)
+        .map(|generation| vec![generation.to_owned()])
+        .unwrap_or_default()
 }
 
 fn list_generation_dirs(generations_dir: &Path) -> Vec<PathBuf> {
@@ -1569,7 +1780,7 @@ fn ensure_within(path: &Path, root: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     let file_name = path
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
@@ -1589,7 +1800,7 @@ fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+pub(crate) fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     let mut file = fs::File::create(path)?;
     file.write_all(bytes)?;
     file.flush()?;
@@ -1597,7 +1808,7 @@ fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn sync_directory(path: &Path) {
+pub(crate) fn sync_directory(path: &Path) {
     // POSIX 可 fsync 目录；Windows 目录 fsync 不受支持（记录平台限制）。
     #[cfg(unix)]
     {
@@ -1621,16 +1832,16 @@ pub fn replace_file_atomic(tmp: &Path, dest: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-fn sha256_file(path: &Path) -> Result<String, StoreError> {
+pub(crate) fn sha256_file(path: &Path) -> Result<String, StoreError> {
     let bytes = fs::read(path)?;
     Ok(sha256_hex(&bytes))
 }
 
-fn remove_dir_if_exists(path: &Path) {
+pub(crate) fn remove_dir_if_exists(path: &Path) {
     if path.exists() {
         if let Err(error) = fs::remove_dir_all(path) {
             tracing::warn!(path = %path.display(), error = %error, "清理目录失败");

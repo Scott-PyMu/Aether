@@ -328,11 +328,34 @@ pub fn bootstrap_failure(
     phase: DaemonPhase,
     log_path: &str,
 ) -> crate::message::ErrorObject {
+    bootstrap_failure_with_details(
+        aether_code,
+        business_code,
+        message,
+        phase,
+        log_path,
+        None,
+    )
+}
+
+/// 同上，附加可选 `details`（ADR-042 §5.3：升级/布局失败诊断）。
+#[must_use]
+pub fn bootstrap_failure_with_details(
+    aether_code: &str,
+    business_code: Option<&str>,
+    message: impl Into<String>,
+    phase: DaemonPhase,
+    log_path: &str,
+    details: Option<Value>,
+) -> crate::message::ErrorObject {
     let mut data = ErrorData::new(aether_code)
         .with_phase(phase)
         .with_log_path(log_path);
     if let Some(business_code) = business_code {
         data = data.with_business(business_code);
+    }
+    if let Some(details) = details {
+        data = data.with_details(details);
     }
     crate::message::ErrorObject::new(crate::code::BOOTSTRAP_FAILURE, data, message)
 }
@@ -341,6 +364,30 @@ pub fn bootstrap_failure(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn bootstrap_failure_details_are_optional_and_additive() {
+        let without = bootstrap_failure(
+            "internal",
+            Some("db_open_failed"),
+            "x",
+            DaemonPhase::Failed,
+            "log",
+        );
+        let value = serde_json::to_value(&without).expect("frame");
+        assert!(value["data"].get("details").is_none());
+        let with = bootstrap_failure_with_details(
+            "migration_failed",
+            None,
+            "x",
+            DaemonPhase::Failed,
+            "log",
+            Some(json!({"phase": "migrating", "reason": "quick_check"})),
+        );
+        let value = serde_json::to_value(&with).expect("frame");
+        assert_eq!(value["data"]["details"]["phase"], "migrating");
+        assert_eq!(value["data"]["details"]["reason"], "quick_check");
+    }
 
     #[test]
     fn phases_are_frozen_and_reserved_values_are_never_produced_in_m9() {

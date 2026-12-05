@@ -1,0 +1,17 @@
+{
+  "task_id": "M13-01",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-05",
+  "spec_path": "docs/evidence/M13-01/spec.md",
+  "spec_sha256": "ed79c1b441b17e256083c74b245e5d1daf7732fb827cf8b8970f0fbda0c51509",
+  "adr": "docs/adr/ADR-042-release-data-upgrade-path.md",
+  "adr_version": "v0.7",
+  "adr_approval": "docs/evidence/ADR-042/approval.json",
+  "decisions": {
+    "min_supported_schema": 14,
+    "include_retry_upgrade_cli": true,
+    "workspace": "current main workspace; commit only M13-01 task files unless otherwise requested"
+  }
+}

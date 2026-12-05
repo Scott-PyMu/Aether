@@ -1,25 +1,23 @@
-//! `aetherd` 预 `initialize` 致命启动检查（ADR-029 v0.4 §3.5-4；M9-03 DoD-5）。
-//!
-//! 顺序（与 ADR 冻结顺序一致）：
+//! 顺序（ADR-029 v0.4 §3.5-4；ADR-042 v0.7 §4.1）：
 //! 1. **解析数据目录**（`AETHER_DATA_DIR` → 指针文件 → 缺省；仍受 A4 约束）；
 //! 2. **A4 检测**（同步盘/云目录 → **致命**，无迁移入口/无覆盖开关）；
 //! 3. **OS 独占锁** `<data_dir>/.aetherd.lock`（handle-based；崩溃由 OS 释放）；
-//! 4. **DB 打开**（不含 `quick_check`）→ **已应用迁移 checksum 校验**
-//!    （不匹配 → 致命；M9 不执行迁移）。
+//! 4. **S 升级检测/执行**（FreshInstall/Ready/SchemaOlder；staging/迁移/校验/切换）；
+//! 5. **DB 严格预检**（主库 + 8 分片 schema == program + checksum）。
 //!
-//! 失败语义（ADR-029 §4.3 退出码表）：
+//! 失败语义（ADR-029 §4.3；ADR-042 §5.3）：
 //!
 //! | 失败 | `aether_code` | `business_code` | 退出码 |
 //! |---|---|---|---:|
 //! | 数据目录解析失败 | `internal` | — | 24 |
 //! | A4 同步盘 | `startup_blocked` | `sync_dir_blocked` | 21 |
 //! | 数据目录锁被占用 | `internal` | `data_dir_locked` | 20 |
-//! | DB 无法打开 / schema 高于程序 | `internal` | `db_open_failed` | 22 |
+//! | DB 无法打开 / schema 高于程序/低于 floor/混合 | `internal` | `db_open_failed` | 22 |
 //! | 已应用迁移 checksum 不符 | `internal` | `schema_checksum_mismatch` | 22 |
+//! | 升级/恢复/导入执行失败（含 attempt gate） | `migration_failed` | — | 23 |
 //!
 //! `quick_check` 失败**不属**本模块：DB 可打开但完整性失败 → 只读安全模式
 //! （`persist_degraded`/S-08），由预热阶段 `Store::open` 处理，**不退出**。
-//! 退出码 23（迁移执行失败）为保留码位，M9 不触发。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,7 +25,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use aether_app::ipc::BusinessCode;
 use aether_app::startup::{StartupGate, StartupPhase};
-use aether_store::{GenerationPreflight, StoreError};
+use aether_store::{BootUpgradeOutcome, GenerationPreflight, StoreError};
 
 use crate::lock::DataDirLock;
 
@@ -63,6 +61,21 @@ pub enum BootstrapError {
     DbOpenFailed { message: String },
     /// 已应用迁移 checksum 与内嵌文件不符（`R11`）。
     SchemaChecksumMismatch { message: String },
+    /// schema 低于 `MIN_SUPPORTED_SCHEMA`（ADR-042 §5.1）。
+    SchemaTooOld { database: i64, floor: i64 },
+    /// schema 高于程序（ADR-042 §5.3：`db_open_failed`/22）。
+    SchemaTooNew { database: i64, program: i64 },
+    /// 9 库 schema 不一致/迁移链不连续（ADR-042 §4.2）。
+    SchemaMixed { reason: String },
+    /// 布局/热 WAL/半成品等 fail-closed（`db_open_failed`/22）。
+    LayoutBlocked { message: String, reason: String },
+    /// 升级执行失败/attempt gate（`migration_failed`/exit 23；ADR-042 §5.3）。
+    MigrationFailed {
+        message: String,
+        phase: String,
+        reason: String,
+        attempt: Option<u32>,
+    },
 }
 
 impl BootstrapError {
@@ -70,31 +83,47 @@ impl BootstrapError {
     pub fn aether_code(&self) -> &'static str {
         match self {
             Self::SyncDirBlocked { .. } => "startup_blocked",
+            Self::MigrationFailed { .. } => "migration_failed",
             Self::DataDirUnavailable { .. }
             | Self::DataDirLocked { .. }
             | Self::DbOpenFailed { .. }
-            | Self::SchemaChecksumMismatch { .. } => "internal",
+            | Self::SchemaChecksumMismatch { .. }
+            | Self::SchemaTooOld { .. }
+            | Self::SchemaTooNew { .. }
+            | Self::SchemaMixed { .. }
+            | Self::LayoutBlocked { .. } => "internal",
         }
     }
 
-    /// `error.data.business_code`（只取 9 项业务码；无对应业务码时为 `None`）。
+    /// `error.data.business_code`（只取 32 枚举；无对应业务码时为 `None`）。
     pub fn business_code(&self) -> Option<BusinessCode> {
         match self {
             Self::DataDirUnavailable { .. } => None,
             Self::SyncDirBlocked { .. } => Some(BusinessCode::SyncDirBlocked),
             Self::DataDirLocked { .. } => Some(BusinessCode::DataDirLocked),
-            Self::DbOpenFailed { .. } => Some(BusinessCode::DbOpenFailed),
+            Self::DbOpenFailed { .. }
+            | Self::SchemaTooOld { .. }
+            | Self::SchemaTooNew { .. }
+            | Self::SchemaMixed { .. }
+            | Self::LayoutBlocked { .. } => Some(BusinessCode::DbOpenFailed),
             Self::SchemaChecksumMismatch { .. } => Some(BusinessCode::SchemaChecksumMismatch),
+            Self::MigrationFailed { .. } => None,
         }
     }
 
-    /// 进程退出码（ADR-029 §4.3）。
+    /// 进程退出码（ADR-029 §4.3；ADR-042 §5.3）。
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::DataDirUnavailable { .. } => EXIT_INTERNAL,
             Self::SyncDirBlocked { .. } => EXIT_SYNC_DIR_BLOCKED,
             Self::DataDirLocked { .. } => EXIT_DATA_DIR_LOCKED,
-            Self::DbOpenFailed { .. } | Self::SchemaChecksumMismatch { .. } => EXIT_DB_OPEN_FAILED,
+            Self::DbOpenFailed { .. }
+            | Self::SchemaChecksumMismatch { .. }
+            | Self::SchemaTooOld { .. }
+            | Self::SchemaTooNew { .. }
+            | Self::SchemaMixed { .. }
+            | Self::LayoutBlocked { .. } => EXIT_DB_OPEN_FAILED,
+            Self::MigrationFailed { .. } => EXIT_MIGRATION_FAILED,
         }
     }
 
@@ -104,7 +133,53 @@ impl BootstrapError {
             | Self::SyncDirBlocked { message }
             | Self::DataDirLocked { message }
             | Self::DbOpenFailed { message }
-            | Self::SchemaChecksumMismatch { message } => message,
+            | Self::SchemaChecksumMismatch { message }
+            | Self::LayoutBlocked { message, .. }
+            | Self::MigrationFailed { message, .. } => message,
+            Self::SchemaTooOld { database, floor } => {
+                // 不保存临时 String：Display 侧只给固定提示，details 带版本字段。
+                let _ = (database, floor);
+                "数据库 schema 低于当前程序支持的最低版本，拒绝启动"
+            }
+            Self::SchemaTooNew { database, program } => {
+                let _ = (database, program);
+                "数据库 schema 高于当前程序支持的版本，拒绝启动"
+            }
+            Self::SchemaMixed { reason } => reason,
+        }
+    }
+
+    /// 首帧可选 `details`（ADR-042 §5.3：schema/migration 失败诊断）。
+    pub fn details(&self) -> Option<serde_json::Value> {
+        match self {
+            Self::SchemaTooOld { database, floor } => Some(serde_json::json!({
+                "reason": "schema_too_old",
+                "database": database,
+                "floor": floor,
+            })),
+            Self::SchemaTooNew { database, program } => Some(serde_json::json!({
+                "reason": "schema_too_new",
+                "database": database,
+                "program": program,
+            })),
+            Self::SchemaMixed { reason } => Some(serde_json::json!({
+                "reason": "schema_mixed",
+                "detail": reason,
+            })),
+            Self::LayoutBlocked { reason, .. } => Some(serde_json::json!({
+                "reason": reason,
+            })),
+            Self::MigrationFailed {
+                phase,
+                reason,
+                attempt,
+                ..
+            } => Some(serde_json::json!({
+                "phase": phase,
+                "reason": reason,
+                "attempt": attempt,
+            })),
+            _ => None,
         }
     }
 }
@@ -139,16 +214,29 @@ fn now_ms() -> i64 {
 
 /// 执行预 `initialize` 致命启动检查。
 pub fn bootstrap() -> Result<Bootstrap, (BootstrapError, PathBuf)> {
+    bootstrap_with_options(false)
+}
+
+/// 以 `--retry-upgrade` 选项执行（ADR-042 §4.8）。
+pub fn bootstrap_with_options(retry_upgrade: bool) -> Result<Bootstrap, (BootstrapError, PathBuf)> {
     let gate = StartupGate::bootstrap();
-    bootstrap_with_gate(Arc::new(gate))
+    bootstrap_with_gate_options(Arc::new(gate), retry_upgrade)
 }
 
 /// 以给定启动门执行检查（单测/E2E 注入；生产入口见 [`bootstrap`]）。
 ///
-/// 顺序与 ADR-029 §3.5-4 一致：**解析数据目录 → 取 OS 独占锁 → A4 判定 → DB 打开 →
-/// checksum 校验**。锁先于 A4 判定，保证「同目录第二个核心」优先得到 `data_dir_locked`
-/// （20），而不是取决于该目录是否位于同步盘。
+/// 顺序与 ADR-029 §3.5-4 / ADR-042 §4.1 一致：**解析数据目录 → 取 OS 独占锁 →
+/// A4 判定 → S 检测/升级 → DB 预检**。锁先于 A4 判定，保证「同目录第二个核心」优先
+/// 得到 `data_dir_locked`（20），而不是取决于该目录是否位于同步盘。
 pub fn bootstrap_with_gate(gate: Arc<StartupGate>) -> Result<Bootstrap, (BootstrapError, PathBuf)> {
+    bootstrap_with_gate_options(gate, false)
+}
+
+/// 同上，显式传入 `--retry-upgrade`。
+pub fn bootstrap_with_gate_options(
+    gate: Arc<StartupGate>,
+    retry_upgrade: bool,
+) -> Result<Bootstrap, (BootstrapError, PathBuf)> {
     let snapshot = gate.snapshot();
     let raw_dir = PathBuf::from(&snapshot.data_dir);
     let log_path = if raw_dir.as_os_str().is_empty() {
@@ -189,6 +277,44 @@ pub fn bootstrap_with_gate(gate: Arc<StartupGate>) -> Result<Bootstrap, (Bootstr
         ));
     }
 
+    // 4) ADR-042 §4.1：S 检测/升级（FreshInstall/Ready/SchemaOlder）。
+    let available_bytes = match aether_app::disk::available_bytes(&data_dir) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::warn!(error = %error, "磁盘可用空间探测失败：升级前按 0 处理（不足即中止）");
+            0
+        }
+    };
+    let upgrade = aether_store::boot_prepare(
+        &data_dir,
+        env!("CARGO_PKG_VERSION"),
+        now_ms(),
+        retry_upgrade,
+        available_bytes,
+    )
+    .map_err(|error| (map_store_upgrade_error(error), log_path.clone()))?;
+    match &upgrade {
+        BootUpgradeOutcome::FreshInstall => {
+            tracing::info!("数据目录为空：走 FreshInstall 初始化路径");
+        }
+        BootUpgradeOutcome::Ready { schema } => {
+            tracing::info!(schema_version = schema, "schema 已就绪：跳过 S");
+        }
+        BootUpgradeOutcome::Upgraded(report) => {
+            tracing::info!(
+                from_schema = report.from_schema,
+                to_schema = report.to_schema,
+                old_generation = %report.old_generation,
+                new_generation = %report.new_generation,
+                attempt = report.attempt,
+                copied_bytes = report.copied_bytes,
+                duration_ms = report.duration_ms,
+                "S 升级完成（旧 generation 保留为 .pre-upgrade-*）"
+            );
+        }
+    }
+
+    // 5) 严格预检（只打开切换后的新 generation；不放宽 == program）。
     let preflight =
         aether_store::preflight_generation(&data_dir, env!("CARGO_PKG_VERSION"), now_ms())
             .map_err(|error| {
@@ -206,8 +332,7 @@ pub fn bootstrap_with_gate(gate: Arc<StartupGate>) -> Result<Bootstrap, (Bootstr
                     },
                     _ => BootstrapError::DbOpenFailed {
                         message: format!(
-                            "数据目录/数据库无法打开（{error}）；开发阶段不支持旧库迁移，\
-                     请重建数据目录或恢复整套备份"
+                            "数据目录/数据库无法打开（{error}）；请重试或从备份恢复"
                         ),
                     },
                 };
@@ -237,6 +362,96 @@ pub fn bootstrap_with_gate(gate: Arc<StartupGate>) -> Result<Bootstrap, (Bootstr
         preflight,
         lock,
     })
+}
+
+/// `StoreError`（ADR-042 S/检测）→ 启动致命错误（首帧/退出码）。
+fn map_store_upgrade_error(error: StoreError) -> BootstrapError {
+    match error {
+        StoreError::MigrationChecksumMismatch {
+            version,
+            name,
+            recorded,
+            recomputed,
+        } => BootstrapError::SchemaChecksumMismatch {
+            message: format!(
+                "已应用迁移与内嵌文件 checksum 不符（v{version} {name}）：\
+                 记录 {recorded} ≠ 重算 {recomputed}；拒绝启动（防历史被改）"
+            ),
+        },
+        StoreError::SchemaNewerThanProgram { database, program } => {
+            BootstrapError::SchemaTooNew { database, program }
+        }
+        StoreError::SchemaTooOld { database, floor } => {
+            BootstrapError::SchemaTooOld { database, floor }
+        }
+        StoreError::SchemaMixed { reason } => BootstrapError::SchemaMixed { reason },
+        StoreError::UnsupportedFlatLayout { path } => BootstrapError::LayoutBlocked {
+            message: format!(
+                "旧扁平单库布局（{}）不在 ADR-042 升级范围内（v13 及更早非目标）；\
+                 请用旧版本导出/恢复",
+                path.display()
+            ),
+            reason: "unsupported_flat".to_owned(),
+        },
+        StoreError::IncompleteGeneration { generations } => BootstrapError::LayoutBlocked {
+            message: format!(
+                "存在半成品 generation（{}）且无法自动恢复；保留现场，请删除半成品或从备份恢复",
+                generations
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            reason: "incomplete_generation".to_owned(),
+        },
+        StoreError::HotWalRecoveryFailed { path, reason } => BootstrapError::LayoutBlocked {
+            message: format!(
+                "热 WAL 恢复失败（{}）：{reason}；拒绝在未恢复的库上升级/启动",
+                path.display()
+            ),
+            reason: "wal_recovery_failed".to_owned(),
+        },
+        StoreError::UpgradeAttemptsExhausted { attempt } => BootstrapError::MigrationFailed {
+            message: format!(
+                "升级连续失败 {attempt} 次，已停止自动升级（migration_failed）；\
+                 可重试、查看日志或回退旧版本"
+            ),
+            phase: "gate".to_owned(),
+            reason: "attempts_exhausted".to_owned(),
+            attempt: Some(attempt),
+        },
+        StoreError::UpgradeSpaceInsufficient {
+            required,
+            available,
+        } => BootstrapError::MigrationFailed {
+            message: format!(
+                "升级可用空间不足：可用 {available} 字节 < 需求 {required} 字节"
+            ),
+            phase: "copying".to_owned(),
+            reason: "insufficient_space".to_owned(),
+            attempt: None,
+        },
+        StoreError::UpgradeFailed { phase, reason } => BootstrapError::MigrationFailed {
+            message: format!("升级执行失败（phase={phase}）：{reason}"),
+            phase,
+            reason,
+            attempt: None,
+        },
+        StoreError::LayoutInvalid { reason } => BootstrapError::LayoutBlocked {
+            message: format!("数据目录 generation 布局无效：{reason}"),
+            reason: "layout_invalid".to_owned(),
+        },
+        StoreError::GenerationJournalInvalid { path, reason } => BootstrapError::LayoutBlocked {
+            message: format!(
+                "维护 journal 不可用（{}）：{reason}；保留现场等待支持",
+                path.display()
+            ),
+            reason: "journal_invalid".to_owned(),
+        },
+        other => BootstrapError::DbOpenFailed {
+            message: format!("数据目录/数据库无法打开（{other}）；请重试或从备份恢复"),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -311,13 +526,83 @@ mod tests {
                 "internal",
                 Some(BusinessCode::SchemaChecksumMismatch),
             ),
+            (
+                BootstrapError::SchemaTooOld {
+                    database: 13,
+                    floor: 14,
+                },
+                EXIT_DB_OPEN_FAILED,
+                "internal",
+                Some(BusinessCode::DbOpenFailed),
+            ),
+            (
+                BootstrapError::SchemaTooNew {
+                    database: 16,
+                    program: 15,
+                },
+                EXIT_DB_OPEN_FAILED,
+                "internal",
+                Some(BusinessCode::DbOpenFailed),
+            ),
+            (
+                BootstrapError::SchemaMixed {
+                    reason: "mixed".to_owned(),
+                },
+                EXIT_DB_OPEN_FAILED,
+                "internal",
+                Some(BusinessCode::DbOpenFailed),
+            ),
+            (
+                BootstrapError::LayoutBlocked {
+                    message: "x".to_owned(),
+                    reason: "layout_invalid".to_owned(),
+                },
+                EXIT_DB_OPEN_FAILED,
+                "internal",
+                Some(BusinessCode::DbOpenFailed),
+            ),
+            (
+                BootstrapError::MigrationFailed {
+                    message: "x".to_owned(),
+                    phase: "migrating".to_owned(),
+                    reason: "quick_check".to_owned(),
+                    attempt: Some(2),
+                },
+                EXIT_MIGRATION_FAILED,
+                "migration_failed",
+                None,
+            ),
         ];
         for (error, exit, aether, business) in cases {
             assert_eq!(error.exit_code(), exit, "{error:?}");
             assert_eq!(error.aether_code(), aether, "{error:?}");
             assert_eq!(error.business_code(), business, "{error:?}");
         }
-        assert_eq!(EXIT_MIGRATION_FAILED, 23, "保留码位（M9 不触发）");
+        assert_eq!(EXIT_MIGRATION_FAILED, 23, "ADR-042 升级执行失败");
+    }
+
+    #[test]
+    fn adr042_details_carry_phase_and_schema_reasons() {
+        let migration = BootstrapError::MigrationFailed {
+            message: "x".to_owned(),
+            phase: "migrating".to_owned(),
+            reason: "quick_check".to_owned(),
+            attempt: Some(2),
+        };
+        let details = migration.details().expect("details");
+        assert_eq!(details["phase"], "migrating");
+        assert_eq!(details["reason"], "quick_check");
+        assert_eq!(details["attempt"], 2);
+        let too_old = BootstrapError::SchemaTooOld {
+            database: 13,
+            floor: 14,
+        };
+        assert_eq!(too_old.details().expect("details")["reason"], "schema_too_old");
+        let too_new = BootstrapError::SchemaTooNew {
+            database: 16,
+            program: 15,
+        };
+        assert_eq!(too_new.details().expect("details")["reason"], "schema_too_new");
     }
 
     #[test]

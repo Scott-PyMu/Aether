@@ -81,6 +81,8 @@ pub fn build_backend(
     let handle = runtime.clone();
     // ADR-039 D-039-5：备份/恢复维护态（组合根与 IpcState 共享）。
     let maintenance = std::sync::Arc::new(ipc::MaintenanceCell::new());
+    // ADR-042 M13-01：本次启动前遗留的升级终态（核心可写后补写 system.upgrade 审计）。
+    let pending_upgrade = upgrade_control::pending_upgrade_status(&data_dir);
     // ADR-040 D-040-3 §5：导入维护窗口标志（导入装饰器持有/复位；运行期检查只读）。
     let import_activity = std::sync::Arc::new(crate::storage_check::ImportActivity::new());
     // M10-14：启动检查单元与运行期调度器（退出编排取消/grace/sidecar false）。
@@ -212,6 +214,10 @@ pub fn build_backend(
                 scheduler_task = Some(task);
                 // M10-10：health.maintenance 与备份/恢复维护态共享同一 cell。
                 let core = core.with_maintenance_cell(std::sync::Arc::clone(&maintenance));
+                // ADR-042 M13-01：升级成功/失败终态补写 `system.upgrade` 并清理 status。
+                if let Some(status) = &pending_upgrade {
+                    upgrade_control::write_boot_upgrade_audit(&write, &handle, &data_dir, status);
+                }
                 // M3-04（D13 第 7 步）：恢复请求/启动处理结果写审计（无待处理恢复则跳过）。
                 if let Some(outcome) = &restore_outcome {
                     backup_control::write_boot_restore_audit(&write, &handle, outcome);

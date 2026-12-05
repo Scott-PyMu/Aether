@@ -10,6 +10,8 @@
 //! M2-06 交付：关闭序列五步（drain → 关读连接 → `wal_checkpoint(TRUNCATE)` →
 //! 关写连接 → 退出，`write_queue` 的 shadow 日志）+ WAL checkpoint 退避纪律
 //! （[`checkpoint`]：读锁失败退避重试 + 诊断；运行期 256MB 强制入口）。
+//! M13-01/ADR-042 交付：[`upgrade`] S 管线（只读 schema 检测、`VACUUM INTO` staging、
+//! 9 库迁移/校验、upgrade journal/status、attempt gate、原子切换与崩溃恢复）。
 //!
 //! 硬约束（AGENTS.md §2.2）：禁止 `unwrap()` / `expect()` / `panic!()`
 //! （经 workspace clippy lint 强制；测试代码在 crate 级显式豁免）。
@@ -29,6 +31,7 @@ pub mod pragma;
 pub mod preflight;
 pub mod store;
 pub mod subagent;
+pub mod upgrade;
 pub mod workflow;
 pub mod write_queue;
 
@@ -95,7 +98,7 @@ pub use import::{
     SESSION_IMPORT_SOURCES,
 };
 pub use layout::{
-    assert_invariants, clean_shutdown_is_strict, cleanup_old_generations,
+    assert_invariants, assert_invariants_at, clean_shutdown_is_strict, cleanup_old_generations,
     cleanup_unreferenced_staging, commit_staged_generation, database_fingerprint, file_size,
     generation_capacity, generation_live_bytes, generations_total_bytes, header_change_counter,
     initialize as initialize_layout, invalidate_clean_shutdown, is_valid_generation_id,
@@ -108,8 +111,9 @@ pub use layout::{
     ShardEntry, ShardFingerprint, ShardsManifest, StartupCheckPlan, StorageLayout,
     CLEAN_SHUTDOWN_NAME, CURRENT_FILE_NAME, EVENTS_DIR_NAME, FAILED_GENERATION_PREFIX,
     FORMAT_VERSION, GENERATIONS_DIR_NAME, IMPORT_JOURNAL_NAME, JOURNAL_VERSION, MAIN_DB_NAME,
-    PRE_GENERATION_PREFIX, RESTORE_JOURNAL_NAME, SHARDS_MANIFEST_NAME, SHARD_COUNT,
-    SIDECAR_FORMAT_VERSION, STAGING_DIR_NAME, STARTUP_CHECK_SELECTIVE_ENABLED,
+    PRE_GENERATION_PREFIX, PRE_UPGRADE_PREFIX, RESTORE_JOURNAL_NAME, RESTORE_JOURNAL_V2_NAME,
+    ROLLBACK_MARKER_NAME, SHARDS_MANIFEST_NAME, SHARD_COUNT, SIDECAR_FORMAT_VERSION, STAGING_DIR_NAME,
+    STARTUP_CHECK_SELECTIVE_ENABLED, UPGRADE_JOURNAL_NAME, UPGRADE_RECOVERY_NAME, UPGRADE_STATUS_NAME,
 };
 pub use migration::{
     checksum, migrate, migrate_with, AppliedMigration, MigrationFile, EMBEDDED_MIGRATIONS,
@@ -127,6 +131,17 @@ pub use preflight::{preflight, preflight_generation, GenerationPreflight, Prefli
 pub use store::{
     integrity_check, integrity_check_path, quick_check, quick_check_path, ExportReport,
     IntegrityReport, Store, StoreMode, TableExport,
+};
+pub use upgrade::{
+    boot_prepare, classify_boot_layout, detect_upgrade_state, detect_upgrade_state_with,
+    min_supported_schema, program_schema, read_upgrade_journal, read_upgrade_status,
+    recover_hot_wal, recover_upgrade_journal, remove_upgrade_journal, remove_upgrade_status,
+    reset_retry, run_upgrade, sanitize_status_error, upgrade_space_margin, upgrade_space_required,
+    verify_generation_dir, write_upgrade_journal, write_upgrade_status, BootLayoutClass,
+    BootUpgradeOutcome, SchemaPolicy, UpgradeDetection, UpgradeFailureRecord, UpgradeJournal,
+    UpgradeRecovery, UpgradeReport, UpgradeState, UpgradeStatus, VerifiedGeneration, MAX_UPGRADE_ATTEMPTS,
+    MIN_SUPPORTED_SCHEMA, STATUS_GRACE_MS, STATUS_HEARTBEAT_MS, STATUS_STALE_MS,
+    UPGRADE_JOURNAL_VERSION, UPGRADE_SPACE_MIN_MARGIN_BYTES, UPGRADE_STATUS_VERSION,
 };
 pub use subagent::{SubagentCommand, SubagentInjectionRecord, SubagentResultRecord};
 pub use workflow::{NodeRunRecord, TaskRecord, WorkflowCommand, WorkflowRecord, WorkflowRunRecord};

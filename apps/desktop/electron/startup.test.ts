@@ -11,6 +11,7 @@ import {
 } from "./daemonClient";
 import {
   MIN_INITIALIZE_HARD_TIMEOUT_MS,
+  detailReasonForError,
   fatalReasonForBusinessCode,
   fatalReasonForError,
   runStartupSequence,
@@ -197,6 +198,29 @@ describe("runStartupSequence", () => {
     ).toBe("a4_blocked");
     expect(fatalReasonForError(new Error("x"), "spawn")).toBe("daemon_start_failed");
     expect(fatalReasonForError(new Error("x"), "initialize")).toBe("handshake_failed");
+  });
+
+  it("ADR-042：migration_failed/details 映射升级失败与 schema too old/new", () => {
+    const migration = new AetherRpcError(-32005, "升级失败", {
+      aether_code: "migration_failed",
+      details: { phase: "migrating", reason: "quick_check_failed", attempt: 2 },
+    });
+    expect(fatalReasonForError(migration, "initialize")).toBe("upgrade_failed");
+    expect(detailReasonForError(migration)).toBe("quick_check_failed");
+
+    const tooOld = new AetherRpcError(-32005, "schema 太低", {
+      aether_code: "internal",
+      business_code: "db_open_failed",
+      details: { reason: "schema_too_old" },
+    });
+    expect(fatalReasonForError(tooOld, "initialize")).toBe("schema_too_old");
+    const tooNew = new AetherRpcError(-32005, "schema 太高", {
+      aether_code: "internal",
+      business_code: "db_open_failed",
+      details: { reason: "schema_too_new" },
+    });
+    expect(fatalReasonForError(tooNew, "initialize")).toBe("schema_too_new");
+    expect(fatalReasonForError(migration, "spawn")).toBe("upgrade_failed");
   });
 
   it("硬超时默认 10s（不得低于 ADR-029 §3.5）", () => {

@@ -2,8 +2,8 @@
 //!
 //! 职责（M9-03）：
 //! - **预 `initialize` 致命启动检查**（[`bootstrap`]）：数据目录解析 → A4 检测 →
-//!   OS 独占锁 `<data_dir>/.aetherd.lock` → DB 打开（不含 `quick_check`）→
-//!   已应用迁移 checksum 校验（不执行迁移）；
+//!   OS 独占锁 `<data_dir>/.aetherd.lock` → S 升级检测/执行（ADR-042）→
+//!   DB 严格预检（主库 + 8 分片 schema == program + checksum）；
 //! - **stdio 传输**（[`serve`]）：JSON-RPC 2.0 over JSONL；stdout 只允许 JSONL，
 //!   stderr 只放日志；`initialize` 首个请求；`shutdown` 干净退出；stdin EOF 优雅关闭；
 //! - **请求路由**：59 条 daemon 命令 → `aether-app::dispatch`（业务/校验/错误映射全部在
@@ -12,9 +12,9 @@
 //! 硬约束（AGENTS §2.1 / ADR-029 §3.3）：**不得**依赖 `aether-tauri`；不依赖
 //! Electron/Node/窗口实现；核心 crate 禁 `unwrap/expect/panic`（AGENTS §2.2）。
 //!
-//! 退出码（ADR-029 §4.3）：`0` 正常；`10` 参数/协议初始化失败；`20` `data_dir_locked`；
-//! `21` A4 同步盘（`sync_dir_blocked`）；`22` DB 无法打开 / checksum 不符；`23` 迁移执行
-//! 失败（**保留**，M9 不触发）；`24` 内部错误。
+//! 退出码（ADR-029 §4.3；ADR-042 §5.3）：`0` 正常；`10` 参数/协议初始化失败；`20`
+//! `data_dir_locked`；`21` A4 同步盘（`sync_dir_blocked`）；`22` DB 无法打开 / checksum
+//! 不符 / schema 不兼容；`23` 迁移/升级执行失败（`migration_failed`）；`24` 内部错误。
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
@@ -40,6 +40,8 @@ aetherd — Aether 核心守护进程（JSON-RPC 2.0 over JSONL stdio；M10-03 H
 
 用法：
   aetherd --stdio            以 stdin/stdout 的 JSONL 传输运行核心（Electron main 使用）
+  aetherd --stdio --retry-upgrade
+                             升级失败后重置 attempt 并重试（ADR-042 §4.8）
   aetherd --stdio --http     在 stdio 之外并行开启本地 HTTP/WS API（默认关闭）
   aetherd --stdio --no-http  显式关闭 HTTP（覆盖 AETHERD_HTTP=1）
   aetherd --http-only        仅运行 HTTP/WS API（headless/CLI/外部消费者）
@@ -63,15 +65,19 @@ HTTP/WS 环境变量：
 退出码：
   0 正常   10 参数/协议初始化失败   20 数据目录锁被占用（data_dir_locked）
   21 A4 同步盘/数据目录不可用（sync_dir_blocked）
-  22 DB 无法打开 / 已应用迁移 checksum 不符   23 迁移执行失败（保留，M9 不触发）
+  22 DB 无法打开 / 已应用迁移 checksum 不符 / schema 布局不兼容
+  23 迁移/升级执行失败（migration_failed；ADR-042）
   24 内部错误   25 HTTP listener 失败（--http-only 或 AETHERD_HTTP_REQUIRED=1）
 ";
 
 /// 命令行解析结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cli {
-    /// 运行 stdio 服务（可选并行 HTTP）。
-    Stdio { http: api::HttpMode },
+    /// 运行 stdio 服务（可选并行 HTTP；ADR-042 `--retry-upgrade`）。
+    Stdio {
+        http: api::HttpMode,
+        retry_upgrade: bool,
+    },
     /// 仅运行 HTTP/WS API（headless）。
     HttpOnly,
     /// headless CLI（后续参数原样交给 `cli::run`）。
@@ -94,6 +100,7 @@ where
     let mut stdio = false;
     let mut http_only = false;
     let mut http = api::HttpMode::Default;
+    let mut retry_upgrade = false;
     let mut version = false;
     let mut help = false;
     let mut cli_args: Option<Vec<String>> = None;
@@ -106,6 +113,7 @@ where
             "--http" => http = api::HttpMode::Enabled,
             "--no-http" => http = api::HttpMode::Disabled,
             "--http-only" => http_only = true,
+            "--retry-upgrade" => retry_upgrade = true,
             "--version" | "-V" => version = true,
             "--help" | "-h" => help = true,
             "--cli" => {
@@ -130,6 +138,9 @@ where
                 .to_owned(),
         );
     }
+    if retry_upgrade && !stdio && !http_only {
+        return Err("--retry-upgrade 只能与 --stdio/--http-only 一起使用".to_owned());
+    }
     if http_only && http == api::HttpMode::Disabled {
         return Err("--http-only 不能与 --no-http 同时使用".to_owned());
     }
@@ -148,10 +159,13 @@ where
         return Ok(Cli::Help);
     }
     if http_only {
+        if retry_upgrade {
+            return Err("--retry-upgrade 仅支持 --stdio（ADR-042 §4.8）".to_owned());
+        }
         return Ok(Cli::HttpOnly);
     }
     if stdio {
-        return Ok(Cli::Stdio { http });
+        return Ok(Cli::Stdio { http, retry_upgrade });
     }
     Err("缺少运行模式：请使用 --stdio / --http-only / --cli（或 --version/--help）".to_owned())
 }
@@ -172,7 +186,10 @@ where
             EXIT_OK
         }
         Ok(Cli::Cli(args)) => cli::run(&args),
-        Ok(Cli::Stdio { http }) => match bootstrap::bootstrap() {
+        Ok(Cli::Stdio {
+            http,
+            retry_upgrade,
+        }) => match bootstrap::bootstrap_with_options(retry_upgrade) {
             Ok(context) => serve::run_stdio(context, http),
             Err((error, log_path)) => {
                 // 致命启动失败：唯一首帧 `id:null` error + 退出码（ADR-029 §4.2/§4.3）。
@@ -214,19 +231,29 @@ mod tests {
         assert_eq!(
             parse_args(["aetherd", "--stdio"]),
             Ok(Cli::Stdio {
-                http: api::HttpMode::Default
+                http: api::HttpMode::Default,
+                retry_upgrade: false,
             })
         );
         assert_eq!(
             parse_args(["aetherd", "--stdio", "--http"]),
             Ok(Cli::Stdio {
-                http: api::HttpMode::Enabled
+                http: api::HttpMode::Enabled,
+                retry_upgrade: false,
             })
         );
         assert_eq!(
             parse_args(["aetherd", "--http", "--stdio"]),
             Ok(Cli::Stdio {
-                http: api::HttpMode::Enabled
+                http: api::HttpMode::Enabled,
+                retry_upgrade: false,
+            })
+        );
+        assert_eq!(
+            parse_args(["aetherd", "--stdio", "--retry-upgrade"]),
+            Ok(Cli::Stdio {
+                http: api::HttpMode::Default,
+                retry_upgrade: true,
             })
         );
         assert_eq!(parse_args(["aetherd", "--http-only"]), Ok(Cli::HttpOnly));
@@ -244,6 +271,8 @@ mod tests {
     fn cli_rejects_missing_unknown_and_conflicting_modes() {
         assert!(parse_args(["aetherd"]).is_err());
         assert!(parse_args(["aetherd", "--bogus"]).is_err());
+        assert!(parse_args(["aetherd", "--retry-upgrade"]).is_err());
+        assert!(parse_args(["aetherd", "--http-only", "--retry-upgrade"]).is_err());
         assert!(parse_args(["aetherd", "--stdio", "--version"]).is_err());
         assert!(parse_args(["aetherd", "--http-only", "--no-http"]).is_err());
         assert!(parse_args(["aetherd", "--http"]).is_err());
@@ -259,6 +288,7 @@ mod tests {
             "--stdio",
             "--http-only",
             "--no-http",
+            "--retry-upgrade",
             "--cli",
             "AETHER_DATA_DIR",
             "AETHER_RUNTIME_BUNDLE_DIR",

@@ -1,0 +1,306 @@
+
+> @aether/root@0.1.0 verify:m13-01 E:\Aether
+> node scripts/test/m13/verify-m13.mjs 01
+
+
+[m13] $ cargo test -p aether-store --test m13_01_upgrade -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.83s
+     Running tests\m13_01_upgrade.rs (target\debug\build\aether-store/51a51f648e0924b8\out\m13_01_upgrade-51a51f648e0924b8.exe)
+
+running 12 tests
+test attempt_gate_then_retry_upgrade_recovers ... ok
+test cleanup_skips_upgrade_refs_and_keeps_latest_pre_upgrade ... ok
+test fresh_install_uses_original_initialize_path ... ok
+test hot_wal_is_recovered_before_detect ... ok
+test mixed_and_non_contiguous_schema_fail_closed ... ok
+test pre_switch_phases_are_recovered_as_failed_without_touching_old ... ok
+test schema_newer_and_too_old_are_rejected ... ok
+test schema_policy_any_and_allow_supported_accept_v14_generation ... ok
+test staged_and_switching_recovery_commits ... ok
+test switched_and_done_recovery_is_idempotent ... ok
+test v14_upgrade_preserves_rows_and_providers ... ok
+test verify_generation_dir_checks_foreign_keys_and_invariants ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.65s
+
+
+[m13] $ cargo test -p aether-store --lib upgrade -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running unittests src\lib.rs (target\debug\build\aether-store/cc7d35b2cf234721\out\aether_store-cc7d35b2cf234721.exe)
+
+running 5 tests
+test upgrade::tests::floor_and_policy_are_explicit ... ok
+test upgrade::tests::phase_set_is_frozen ... ok
+test upgrade::tests::space_formula_is_one_point_two_live_plus_64mib ... ok
+test upgrade::tests::status_heartbeat_updates_active_phases_only ... ok
+test upgrade::tests::status_sanitizes_absolute_data_dir ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 0.27s
+
+
+[m13] $ cargo test -p aether-daemon --test m13_01_bootstrap -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.65s
+     Running tests\m13_01_bootstrap.rs (target\debug\build\aether-daemon/b6e4032bbd59c614\out\m13_01_bootstrap-b6e4032bbd59c614.exe)
+
+running 4 tests
+test attempt_gate_returns_migration_failed_and_retry_recovers ... ok
+test daemon_boot_upgrades_v14_and_keeps_lock_ordering ... ok
+test failed_upgrade_maps_to_migration_failed_23_with_phase_details ... ok
+test schema_newer_maps_to_db_open_failed_with_reason ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.69s
+
+
+[m13] $ cargo test -p aether-app --lib upgrade_control -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running unittests src\lib.rs (target\debug\build\aether-app/987c974a7238b662\out\aether_app-987c974a7238b662.exe)
+
+running 2 tests
+test upgrade_control::tests::audit_records_only_terminal_upgrade_states ... ok
+test upgrade_control::tests::failed_attempt_history_is_audited_before_success ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 107 filtered out; finished in 0.00s
+
+
+[m13] $ cargo test -p aether-app --test m13_01_upgrade_audit -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.39s
+     Running tests\m13_01_upgrade_audit.rs (target\debug\build\aether-app/fe683988fe5495fe\out\m13_01_upgrade_audit-fe683988fe5495fe.exe)
+
+running 2 tests
+test audit_records_are_pure_and_do_not_contain_secrets ... ok
+test boot_audit_writes_failed_history_and_clears_status ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+
+[m13] $ pnpm --filter @aether/desktop test -- startup.test.ts
+
+> @aether/desktop@0.1.0 test E:\Aether\apps\desktop
+> vitest run "--" "startup.test.ts"
+
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mE:/Aether/apps/desktop[39m
+
+ [32m✓[39m src/SessionWorkbench.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 1404[2mms[22m[39m
+ [32m✓[39m src/m3_11_providers.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 767[2mms[22m[39m
+ [32m✓[39m src/m3_03_permission_center.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 844[2mms[22m[39m
+ [32m✓[39m src/m7_08_workspace_tree.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[33m 568[2mms[22m[39m
+ [32m✓[39m src/m7_04_tabs_split.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 556[2mms[22m[39m
+ [32m✓[39m src/m10_05_attachments.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 971[2mms[22m[39m
+ [32m✓[39m src/m6_01_permission_modes.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 422[2mms[22m[39m
+ [32m✓[39m src/m10_01_workflows.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 1569[2mms[22m[39m
+   [33m[2m✓[22m[39m M10-01 workflow UI[2m > [22mvalidates run input, starts/cancels a running workflow and polls [33m1055[2mms[22m[39m
+ [32m✓[39m src/m7_09_presets.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 317[2mms[22m[39m
+ [32m✓[39m src/m7_10_provider_ui.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 428[2mms[22m[39m
+ [32m✓[39m src/m7_01_runtime_toggle.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[90m 288[2mms[22m[39m
+ [32m✓[39m src/m3_09_file_panel.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[90m 256[2mms[22m[39m
+ [32m✓[39m src/m6_01_rules.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[90m 204[2mms[22m[39m
+ [32m✓[39m src/m3_06_recovery.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 507[2mms[22m[39m
+ [32m✓[39m src/m3_05_diagnostics.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[90m 281[2mms[22m[39m
+ [32m✓[39m src/m7_02_queue_position.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 486[2mms[22m[39m
+ [32m✓[39m src/m3_04_backup.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 453[2mms[22m[39m
+ [32m✓[39m src/m3_10_thinking.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 490[2mms[22m[39m
+[90mstdout[2m | src/m7_04_perf.test.tsx[2m > [22m[2m工作台性能基准（M7-04 DoD2）[2m > [22m[2m10 会话 × 50 delta/s：标签+分屏下帧预算/事件延迟不劣化于 P0 基线
+[22m[39m[m7-04 DoD2] 10 会话 × 50 delta/s（10 轮）单轮 ingest+flush+提交耗时（ms）：样本=6.44,5.60,5.28,5.41,5.87,6.35,6.64,6.91,6.90,4.92 最小=4.92 P95=6.91 帧预算=16 延迟基线(P95)=150
+
+ [32m✓[39m src/m7_04_perf.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 370[2mms[22m[39m
+   [33m[2m✓[22m[39m 工作台性能基准（M7-04 DoD2）[2m > [22m10 会话 × 50 delta/s：标签+分屏下帧预算/事件延迟不劣化于 P0 基线 [33m369[2mms[22m[39m
+ [32m✓[39m src/eventStore.test.ts [2m([22m[2m10 tests[22m[2m)[22m[90m 189[2mms[22m[39m
+ [32m✓[39m src/providers.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 10[2mms[22m[39m
+ [32m✓[39m src/m5_05_archive.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[90m 219[2mms[22m[39m
+ [32m✓[39m src/m3_12_session_groups.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[90m 277[2mms[22m[39m
+ [32m✓[39m src/m10_10_storage_check.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[90m 52[2mms[22m[39m
+ [32m✓[39m src/m5_02_backup_auto.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[90m 241[2mms[22m[39m
+ [32m✓[39m electron/startup.test.ts [2m([22m[2m11 tests[22m[2m)[22m[90m 10[2mms[22m[39m
+ [32m✓[39m src/m7_06_file_reference.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 438[2mms[22m[39m
+ [32m✓[39m src/sessionProjection.test.ts [2m([22m[2m7 tests[22m[2m)[22m[90m 9[2mms[22m[39m
+ [32m✓[39m electron/dataDir.test.ts [2m([22m[2m12 tests[22m[2m)[22m[90m 23[2mms[22m[39m
+ [32m✓[39m electron/localCommands.test.ts [2m([22m[2m8 tests[22m[2m)[22m[90m 17[2mms[22m[39m
+ [32m✓[39m src/m7_03_pause_toggle.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 495[2mms[22m[39m
+ [32m✓[39m src/layout.test.ts [2m([22m[2m21 tests[22m[2m)[22m[90m 14[2mms[22m[39m
+ [32m✓[39m src/StartupGate.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[90m 136[2mms[22m[39m
+ [32m✓[39m src/m10_02_subagents.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[90m 167[2mms[22m[39m
+ [32m✓[39m src/m7_07_session_management.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 933[2mms[22m[39m
+   [33m[2m✓[22m[39m M7-07 会话检索与管理[2m > [22m搜索防抖调用 session_search，结果展示 snippet/source；Ctrl+K 聚焦 [33m393[2mms[22m[39m
+   [33m[2m✓[22m[39m M7-07 会话检索与管理[2m > [22m清除搜索后回到常规分组列表 [33m311[2mms[22m[39m
+ [32m✓[39m electron/eventBridge.test.ts [2m([22m[2m8 tests[22m[2m)[22m[90m 12[2mms[22m[39m
+ [32m✓[39m src/workbenchBackfillE2E.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 381[2mms[22m[39m
+ [32m✓[39m src/m10_04_import.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[90m 156[2mms[22m[39m
+ [32m✓[39m electron/daemonClient.test.ts [2m([22m[2m7 tests[22m[2m)[22m[90m 40[2mms[22m[39m
+ [32m✓[39m src/HealthMonitor.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[90m 56[2mms[22m[39m
+ [32m✓[39m src/m6_03_audit.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[90m 182[2mms[22m[39m
+ [32m✓[39m src/m12_05_liveness.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[90m 55[2mms[22m[39m
+ [32m✓[39m src/m10_06_appearance.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[90m 125[2mms[22m[39m
+ [32m✓[39m src/i18n.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[90m 62[2mms[22m[39m
+ [32m✓[39m electron/browserView.test.ts [2m([22m[2m10 tests[22m[2m)[22m[90m 10[2mms[22m[39m
+ [32m✓[39m electron/shellLocal.test.ts [2m([22m[2m9 tests[22m[2m)[22m[90m 15[2mms[22m[39m
+ [32m✓[39m src/workflows.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 8[2mms[22m[39m
+ [32m✓[39m src/eventStore.integration.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[90m 291[2mms[22m[39m
+ [32m✓[39m electron/security.test.ts [2m([22m[2m9 tests[22m[2m)[22m[90m 11[2mms[22m[39m
+ [32m✓[39m src/m3_08_workspace.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[90m 130[2mms[22m[39m
+ [32m✓[39m src/session.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 7[2mms[22m[39m
+[90mstdout[2m | src/workbenchScroll.test.tsx[2m > [22m[2m工作台滚动基准（M3-02 DoD4）[2m > [22m[2m10k 消息：DOM 节点数受视口约束；滚动更新在帧预算内
+[22m[39m[m3-02 DoD4] 10k 消息滚动更新耗时（ms）：样本=5.99,6.22,4.57,4.82,4.36,4.93,10.25,4.01,3.53,3.58,3.60,3.39,3.00,3.28,3.07 最小=3.00 预算=16
+
+ [32m✓[39m src/workbenchScroll.test.tsx [2m([22m[2m1 test[22m[2m)[22m[90m 193[2mms[22m[39m
+ [32m✓[39m src/useHealthPolling.test.ts [2m([22m[2m6 tests[22m[2m)[22m[90m 25[2mms[22m[39m
+ [32m✓[39m src/attachments.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 7[2mms[22m[39m
+ [32m✓[39m src/m5_04_retention.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[90m 154[2mms[22m[39m
+ [32m✓[39m src/markdown.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[90m 85[2mms[22m[39m
+ [32m✓[39m src/permissionProjection.test.ts [2m([22m[2m6 tests[22m[2m)[22m[90m 6[2mms[22m[39m
+ [32m✓[39m electron/daemonLifecycle.test.ts [2m([22m[2m8 tests[22m[2m)[22m[90m 6[2mms[22m[39m
+ [32m✓[39m src/backfillSource.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 8[2mms[22m[39m
+ [32m✓[39m electron/daemonTree.test.ts [2m([22m[2m6 tests[22m[2m)[22m[90m 8[2mms[22m[39m
+ [32m✓[39m src/eventBridge.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[90m 148[2mms[22m[39m
+ [32m✓[39m src/workspace.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 7[2mms[22m[39m
+ [32m✓[39m src/HistoryOverflowNotice.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[90m 104[2mms[22m[39m
+ [32m✓[39m src/subagents.test.ts [2m([22m[2m1 test[22m[2m)[22m[90m 8[2mms[22m[39m
+ [32m✓[39m electron/rpcGuard.test.ts [2m([22m[2m7 tests[22m[2m)[22m[90m 17[2mms[22m[39m
+ [32m✓[39m src/startup.test.ts [2m([22m[2m6 tests[22m[2m)[22m[90m 7[2mms[22m[39m
+ [32m✓[39m src/m5_03_backup_encryption.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[90m 111[2mms[22m[39m
+ [32m✓[39m src/import.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 7[2mms[22m[39m
+ [32m✓[39m src/sessionGroups.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 5[2mms[22m[39m
+ [32m✓[39m electron/daemonPaths.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 4[2mms[22m[39m
+ [32m✓[39m src/windowChrome.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 5[2mms[22m[39m
+ [32m✓[39m electron/downloadFiles.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 11[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[90m 168[2mms[22m[39m
+ [32m✓[39m src/health.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 6[2mms[22m[39m
+ [32m✓[39m src/healthBus.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 5[2mms[22m[39m
+ [32m✓[39m electron/shellPaths.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 4[2mms[22m[39m
+ [32m✓[39m src/sidebarWidth.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 5[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m77 passed[39m[22m[90m (77)[39m
+[2m      Tests [22m [1m[32m486 passed[39m[22m[90m (486)[39m
+[2m   Start at [22m 16:24:53
+[2m   Duration [22m 131.44s[2m (transform 4.43s, setup 3.40s, collect 19.26s, tests 17.06s, environment 65.88s, prepare 8.44s)[22m
+
+
+[m13] $ node scripts/test/verify-error-codes.mjs --business-set
+[error-codes] 通过：packages/protocol/src/error_codes.json 与重新生成结果一致（ipc=32）
+[error-codes] 通过：ipc=32、business=35、schema/去重/kind 合规、生成物 diff=0、Rust 业务常量一致
+AETHER_ERROR_CODES PASS
+
+[m13] $ pnpm --filter @aether/protocol check
+
+> @aether/protocol@0.1.0 check E:\Aether\packages\protocol
+> node ../../scripts/ci/protocol-types.mjs check && node ../../scripts/ci/command-manifest.mjs check && node ../../scripts/ci/path-commands.mjs check && node ../../scripts/ci/error-codes.mjs check && node ../../scripts/ci/protocol-client.mjs check
+
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests\m9_08_protocol.rs (target\debug\build\aether-app/f51a07a60565d42b\out\m9_08_protocol-f51a07a60565d42b.exe)
+
+running 1 test
+AETHER_PROTOCOL_TYPES_EXPORTED path=E:/Aether/crates/aether-app/../../packages/protocol/src/types.ts bytes=37225
+test export_protocol_types ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.03s
+
+[protocol-types] 通过：packages/protocol/src/types.ts 与重新生成结果一致
+AETHER_PROTOCOL_TYPES PASS
+[command-manifest] 通过：87/83/4；UI 85；M9 分组与 ADR §16.1 一致；diff=0
+[path-commands] 通过：路径命令 13（P1-8 必有 8）；diff=0
+[error-codes] 通过：packages/protocol/src/error_codes.json 与重新生成结果一致（ipc=32）
+[protocol-client] 通过：87 方法 / 83+4 / 32+35 / diff=0
+
+[m13] PASS（task=01）

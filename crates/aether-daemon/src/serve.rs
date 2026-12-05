@@ -1044,12 +1044,13 @@ async fn wait_for_shutdown_signal() {
 /// 预 `initialize` 致命失败：写唯一首帧 `id:null` error 后返回退出码。
 pub fn bootstrap_failure_exit(error: &BootstrapError, log_path: &Path) -> u8 {
     let message = error.message().to_owned();
-    let frame = aether_rpc::initialize::bootstrap_failure(
+    let frame = aether_rpc::initialize::bootstrap_failure_with_details(
         error.aether_code(),
         error.business_code().map(|code| code.as_str()),
         message,
         DaemonPhase::Failed,
         &log_path.to_string_lossy(),
+        error.details(),
     );
     let transport = Transport::new();
     let _ = transport.send(&aether_rpc::Response::error(Value::Null, frame).to_value());

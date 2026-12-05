@@ -2,17 +2,19 @@
 
 | 项 | 内容 |
 |---|---|
-| 编号 | ADR-039（M10-08 触发；v1.1 = v1.0 + changed-by ADR-040；v1.0 取代 v0.1–v0.5） |
-| 版本 | **v1.1（2026-11-17，仅变更记录/状态；正文保持 v1.0 不变；amended by ADR-040）**；v1.0（2026-11-14，四角色签署） |
-| 状态 | **v1.1 已发布（2026-11-17，仅变更记录/状态；随 ADR-040 v1.0 四角色签署）**；v1.0 于 2026-11-14 四角色签署；ADR-040 v1.0 修订 D-039-2 §2/§4、D-039-3 §1/§2、D-039-5 §1/附录 C、附录 B、§6.3、M10-10 DoD-3/4 |
-| 决策日期 | 2026-11-17（v1.1 amended by ADR-040）；2026-11-14（v1.0 签署）；2026-11-14（v0.5）；2026-11-14（v0.4）；2026-11-14（v0.3）；2026-11-14（v0.2）；2026-11-12（v0.1 草案） |
-| 决策载体 | 《设计文档》**v1.36（ADR-040 v1.0 已签署）**；`docs/P2-架构迁移-实施计划与验收标准.md` **v0.15**；`docs/UI-UX-设计规格.md` **v0.21**；`docs/adr/ADR-040-selective-shard-startup-check.md` v1.0；`docs/ADR-039-评审意见.md`；`docs/ADR-039-复审意见.md`；`docs/ADR-039-三审意见.md`；`docs/ADR-039-四审意见.md` |
-| 关联 | ADR-038（M10-08 方法与 30s 分库阈值）、ADR-014 §7 R16、ADR-021（保留/归档）、ADR-020（备份/加密）、ADR-029（Electron 壳 + `aetherd` 启动/生命周期）、ADR-034（维护窗口/导入导出原子性）、ADR-035（附件边界）、ADR-003/ADR-004（存储降级/写队列边界）、**ADR-040（启动选择性检查/运行期周期检查/health v2）**、《设计文档》D3/D4/D7/D13/A10/附录 B/附录 C、M10-06 启动体验补充口径、`docs/M10-08-证据.md` |
-| 取代 / 被取代 | 本 ADR **v1.0 取代 v0.1–v0.5**；**v1.1 不取代 v1.0**，仅变更记录/状态并由 **ADR-040 v1.0 amended**；**不取代 ADR-038**。分库实施落在 M10-09/M10-10/M10-11 + M10-14，本 ADR 冻结决策、规格、契约与验收；导入/备份扩展需同步修订 ADR-034/ADR-020（见 D-039-7） |
+| 编号 | ADR-039（M10-08 触发；v1.2 = v1.1 + amended by ADR-042；v1.1 = v1.0 + changed-by ADR-040；v1.0 取代 v0.1–v0.5） |
+| 版本 | **v1.2（2026-12-05，仅变更记录/状态；正文保持 v1.0 不变；amended by ADR-042 v0.7）**；v1.1（2026-11-17，amended by ADR-040）；v1.0（2026-11-14，四角色签署） |
+| 状态 | **v1.2 已批准（2026-12-05 用户人工签署，ADR-042 v0.7；仅变更记录/状态）**；v1.1（2026-11-17）；v1.0（2026-11-14）；ADR-040 v1.0 修订 D-039-2 §2/§4、D-039-3 §1/§2、D-039-5 §1/附录 C、附录 B、§6.3、M10-10 DoD-3/4；**ADR-042 v0.7 修订 D-039-5 §5、D-039-6 未来发布、D-039-8 旧 generation 保留** |
+| 决策日期 | 2026-12-05（v1.2 amended by ADR-042）；2026-11-17（v1.1 amended by ADR-040）；2026-11-14（v1.0 签署）；2026-11-14（v0.5）；2026-11-14（v0.4）；2026-11-14（v0.3）；2026-11-14（v0.2）；2026-11-12（v0.1 草案） |
+| 决策载体 | 《设计文档》**v1.39**；`docs/P2-架构迁移-实施计划与验收标准.md` **v0.18**；`docs/UI-UX-设计规格.md` **v0.23**；`docs/adr/ADR-040-selective-shard-startup-check.md` v1.0；**`docs/adr/ADR-042-release-data-upgrade-path.md` v0.7**；`docs/ADR-039-评审意见.md`；`docs/ADR-039-复审意见.md`；`docs/ADR-039-三审意见.md`；`docs/ADR-039-四审意见.md` |
+| 关联 | ADR-038（M10-08 方法与 30s 分库阈值）、ADR-014 §7 R16、ADR-021（保留/归档）、ADR-020（备份/加密）、ADR-029（Electron 壳 + `aetherd` 启动/生命周期）、ADR-034（维护窗口/导入导出原子性）、ADR-035（附件边界）、ADR-003/ADR-004（存储降级/写队列边界）、**ADR-040（启动选择性检查/运行期周期检查/health v2）**、**ADR-042（正式版升级/恢复边界）**、《设计文档》D3/D4/D7/D13/A10/附录 B/附录 C、M10-06 启动体验补充口径、`docs/M10-08-证据.md` |
+| 取代 / 被取代 | 本 ADR **v1.0 取代 v0.1–v0.5**；**v1.1 不取代 v1.0**，仅变更记录/状态并由 **ADR-040 v1.0 amended**；**v1.2 不取代 v1.0**，仅变更记录/状态并由 **ADR-042 v0.7 amended**；**不取代 ADR-038**。分库实施落在 M10-09/M10-10/M10-11 + M10-14，本 ADR 冻结决策、规格、契约与验收；导入/备份扩展需同步修订 ADR-034/ADR-020（见 D-039-7） |
 | 回退条件 | 见 §7 |
 | 实现状态 | **已解锁**（设计 v1.36 / P2 v0.15 / UI-UX v0.21 已升版；M10-09/10/11 已执行，M10-14 待执行；G13 仍需实施证据与独立验收）；**M10-08 不重开**，保持“只验证不实施”证据不变 |
 
 > **治理注记（2026-11-28，ADR-044）**：本 ADR 头部的“四角色签署”记录保留为历史事实；自 ADR-044 起，四角色不再构成**新**门禁，既有引用按历史/已满足处理。现行 L2 批准 = 用户具名批准 + **不同源**对抗性 AI 评审。正文/决策/签署记录不改。
+
+> **ADR-042 v0.7 修订注记（2026-12-05，用户人工签署）**：D-039-5 恢复版本检查改为 `floor <= backup_schema <= program`（旧备份 staging 迁移后恢复；低于 floor/高于 program 拒绝）；D-039-6 旧扁平/无 `CURRENT`/半成品仍 fail-closed，但 post-floor 升级由 ADR-042 S 承接（v13 及更早仍不迁移）；D-039-8 旧 generation 保留/清理以 ADR-042 §5.4 为准（`.pre-upgrade` 独立保留、其他 `.pre-*` 7 天、容量 >1.5× 只告警）。正文历史保留；冲突处以 ADR-042 为准。
 
 > 本稿依据四份评审意见改写，保留唯一方案 **A：事件分库 + 启动并行完整性检查**；v0.1 的“候选/首选/优先”矛盾表述已删除，“仅启动优化、不分库”仍只作为 §5 已否决备选。v0.4 四审文本通过；v0.5 落实 P2-1～P2-4；**v1.0 = v0.5 文本 + 架构/安全/QA/产品四角色签署，无内容变更；v1.1 = 仅变更记录/状态，amended by ADR-040 v1.0，正文保持 v1.0**。
 
@@ -397,9 +399,9 @@ DB 打开（PRAGMA/迁移，**不含** `quick_check`）→ `initialize` → `hea
 #### 5. 恢复步骤（`backup_restore`）
 
 1. 进入维护态；停写。
-2. 校验 `manifest.json` + `manifest.sha256` + `shard_count=8` + app/schema 版本（高于当前程序拒绝）+ 所有分片/主库 `quick_check` + 迁移版本；任一失败拒绝恢复，当前库不变。
+2. 校验 `manifest.json` + `manifest.sha256` + `shard_count=8` + app/schema 版本（高于当前程序拒绝）+ 所有分片/主库 `quick_check` + 迁移版本；任一失败拒绝恢复，当前库不变。**ADR-042 v0.7：版本检查改为 `floor <= backup_schema <= program`；旧备份在 staging 迁移后恢复，低于 floor/高于 program 拒绝。**
 3. **空间预检（P2-1）**：复制前检查 `<data_dir>/staging` 可用空间 ≥ 备份 generation（解密后）总大小 ×1.1；不足则拒绝恢复并保留当前库，不得进入复制阶段。通过后在 `<data_dir>/staging/restore-<id>/generation/`（与数据目录同卷）完整复制备份集 generation，逐文件校验/`fsync`；不得跨卷直接 rename。
-4. 写 `restore-journal.json`（old/new generation、manifest 哈希、phase）；由启动序列在无写者窗口按 D-039-8 原子切换 `CURRENT`、重新打开/`quick_check`/迁移；成功提交并清理 journal；旧 generation 保留为 `.pre-restore-<ts>`。
+4. 写 `restore-journal.json`（old/new generation、manifest 哈希、phase）；由启动序列在无写者窗口按 D-039-8 原子切换 `CURRENT`、重新打开/`quick_check`/迁移；成功提交并清理 journal；旧 generation 保留为 `.pre-restore-<ts>`。**ADR-042 v0.7：新恢复写 `restore-journal.v2.json`（含 `backup_schema`/`min_reader_app_version`），v1 仅 legacy；旧备份在 staging 迁移后 commit。**
 5. 任一步失败：`CURRENT` 回指旧 generation，旧 generation 保持完整；staging/新 generation 标记 `.failed-<ts>`；重启后可用旧 generation。
 6. 删除/失效新 generation 的 `clean_shutdown.json`；重启 daemon；写审计；退出维护态。
 7. 恢复输入为整套（目录 + manifest）；旧单文件 `.db` 不再作为恢复输入；参数/响应按 §4 冻结，不新增命令。
@@ -413,7 +415,7 @@ DB 打开（PRAGMA/迁移，**不含** `quick_check`）→ `initialize` → `hea
 
 ### D-039-6 无迁移初始化、代际指针与启动错误映射（R4 / 复审 P1-4）
 
-- **开发阶段没有线上版本，不做数据迁移**：不写一次性/惰性迁移脚本，不做双读，不保留运行时单库回退窗口。只支持新装初始化与开发库重建。
+- **开发阶段没有线上版本，不做数据迁移**：不写一次性/惰性迁移脚本，不做双读，不保留运行时单库回退窗口。只支持新装初始化与开发库重建。**（M9 历史；正式版 post-floor 升级由 ADR-042 v0.7 承接；v13 及更早仍不迁移。）**
 - **新装初始化**：创建 `<data_dir>/generations/gen-<ulid>/`，主库 + 8 分片 → 执行 0001–0014（分片库完整物理执行）→ 打开/校验 → 原子写 `events/shards.json`（`shard_count=8`、`shards[]`、`schema_version`、`app_version`、`created_at`）→ 原子写 `CURRENT` 指针（`generation` + `shards_sha256`）。初始化前清理 `<data_dir>/staging/` 中无 journal 的半成品；不得删除 `backups/`/`attachments/`/`logs/`。全部成功才生效；失败删除半成品 generation/staging，清理失败则拒绝启动并报告路径。
 - **开发库重建**：退出应用 → 删除/移动数据目录 → 重启触发新装初始化。不得尝试把旧单库“就地升级”为分片库。
 - **旧布局检测（fail-closed，P0-1）**：DB 布局工件 = `<data_dir>/aether.db`、`<data_dir>/CURRENT`、`<data_dir>/generations/` 任一存在；`logs/`、`backups/`、`attachments/`、`staging/`、`run/` **不参与**首启判定。三类均不存在 → 新装初始化；存在任一 DB 布局工件但 `CURRENT` 缺失/损坏、`<data_dir>/aether.db` 旧扁平布局存在但无 `CURRENT`、`generations/<id>` 缺失/不完整、主库 `events` 非空、`sessions.shard_id` 为空/越界、`shards.json` 缺失/无效 → **拒绝启动**；不得猜测 generation、不得静默回退单库。提示“开发阶段不支持旧库迁移，请重建数据目录”。
@@ -434,7 +436,7 @@ DB 打开（PRAGMA/迁移，**不含** `quick_check`）→ `initialize` → `hea
 | 迁移 checksum/schema 版本不符 | `internal` | `schema_checksum_mismatch` | 22 | `schema_checksum_mismatch` / “schema 校验失败” |
 | 分片 `quick_check` 失败（可打开） | 不退出 | 无 | 不退出 | `persist_degraded` / S-08 |
 
-- **未来发布**：若出现线上用户，必须另立 ADR 定义迁移/双读/回退；本 ADR 不授权任何线上迁移。resharding 同样另立 ADR；当前 N=8、单片上限 1.5 GiB。
+- **未来发布**：若出现线上用户，必须另立 ADR 定义迁移/双读/回退；本 ADR 不授权任何线上迁移。resharding 同样另立 ADR；当前 N=8、单片上限 1.5 GiB。**ADR-042 v0.7 即该“另立 ADR”：post-floor 升级走 S（staging/迁移/原子切换）；旧扁平/无 `CURRENT`/半成品仍 fail-closed；v13 及更早仍不迁移。**
 
 ### D-039-7 设计升版清单（复审通过后执行）
 
@@ -467,7 +469,7 @@ DB 打开（PRAGMA/迁移，**不含** `quick_check`）→ `initialize` → `hea
   - `CURRENT` 指向 old → 清理 staging/new；清理 journal；当前库不变。
   - journal 损坏/新旧 generation 均不可用 → 拒绝启动（`db_open_failed`），不得猜测。
 - 切换后的 generation **不得携带** staging 的 `clean_shutdown.json`；旧 sidecar 随 `CURRENT` 切换失效；下一个干净关闭才写新 sidecar。
-- **旧 generation 保留/清理（P1-2 / P2-2）**：成功后保留 **当前 generation + 最近 1 份旧 generation 回滚点**（`.pre-*`）；`.failed-*` 与 `.pre-*` 纳入同一安全清理池：`.failed-*` 至少保留到本次诊断包/证据生成后，之后保留最近 1 份或标记可删；更早的 `.pre-*`/`.failed-*` 在启动成功/备份成功/恢复提交后的安全窗口自动清理（内部常量，不新增设置键）。清理前再次确认目标不是 `CURRENT`、不被 journal 引用；删除失败仅告警并保留，不得影响当前 generation。恢复/导入进行中不清理。
+- **旧 generation 保留/清理（P1-2 / P2-2）**：成功后保留 **当前 generation + 最近 1 份旧 generation 回滚点**（`.pre-*`）；`.failed-*` 与 `.pre-*` 纳入同一安全清理池：`.failed-*` 至少保留到本次诊断包/证据生成后，之后保留最近 1 份或标记可删；更早的 `.pre-*`/`.failed-*` 在启动成功/备份成功/恢复提交后的安全窗口自动清理（内部常量，不新增设置键）。清理前再次确认目标不是 `CURRENT`、不被 journal 引用；删除失败仅告警并保留，不得影响当前 generation。恢复/导入进行中不清理。**ADR-042 v0.7：以 ADR-042 §5.4 为准——`.pre-upgrade-*` 独立保留；其他 `.pre-*` 7 天；容量 >1.5× live 只告警；unknown Incomplete 不自动删除。**
 - **容量巡检/诊断**：容量统计包含当前 generation + `.pre-*` + `.failed-*` 总量；超过 `1.5×` 当前 live（主库+分片 `db+wal`）触发告警；诊断包列出各 generation 的路径/大小/状态（`current`/`pre`/`failed`/`incomplete`）/是否被 journal 引用；清理前后记录磁盘占用。清理中断不得破坏当前 generation。
 
 #### 2. 会话删除 tombstone 协议（P0-3）

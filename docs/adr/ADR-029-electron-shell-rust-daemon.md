@@ -1,15 +1,15 @@
-# ADR-029：Electron 壳 + Rust aetherd 架构迁移（D1/D2/D7；M9）— v0.4
+# ADR-029：Electron 壳 + Rust aetherd 架构迁移（D1/D2/D7；M9）— v0.5
 
 | 项 | 内容 |
 |---|---|
 | 编号 | ADR-029 |
-| 状态 | **v0.4（2026-10-26，第三/四轮复审 R1–R17 整改；执行中）**；v0.3 = 终局裁定整改；v0.2 = 首轮整改；v0.1 = 初版 |
-| 决策日期 | 2026-10-25（v0.1）；首轮整改 2026-10-26（v0.2）；终局裁定 2026-10-26（v0.3）；第三轮复审整改 2026-10-26（v0.4） |
+| 状态 | **v0.5（2026-12-05，ADR-042 v0.7：D-029-9 post-M9 升级路径 + §3.5 pre-initialize 维护例外 + exit 23 `migration_failed` 启用；用户人工签署）**；v0.4（2026-10-26，第三/四轮复审 R1–R17 整改；执行中）；v0.3 = 终局裁定整改；v0.2 = 首轮整改；v0.1 = 初版 |
+| 决策日期 | 2026-12-05（v0.5）；2026-10-25（v0.1）；首轮整改 2026-10-26（v0.2）；终局裁定 2026-10-26（v0.3）；第三轮复审整改 2026-10-26（v0.4） |
 | 决策者 | 项目架构/产品负责人 |
 | 评审 | `docs/ADR-029-评审意见.md` 首轮（2×P0/12×P1/10×P2）+ 第二轮（R-P0-1/R-P0-2/R-P1-1…R-P1-5）+ §9 终局裁定 + §11 第三轮（R1–R9）；本版逐项整改，见 §0/§0.1/§0.2 |
 | 取代/修订 | **D1 桌面壳**（Tauri 2 → Electron + Rust aetherd）；**D2 核心承载**（Tauri 进程内嵌 → `aetherd` 独立进程）；**D7 UI-核心通道**（Tauri IPC + tauri-specta → JSON-RPC 2.0 over JSONL stdio + Electron IPC + 生成式 TS 客户端）；D1 打包实现要点；§5 P2 退出标准第 4 项 |
-| 关联 | ADR-001（identifier/MSI/DMG）、ADR-003/004/005（基线/存储/恢复）、ADR-006/007/009（命令面/启动/health/messages_page）、ADR-010/014/018/028（命令面/权限/多供应商）、ADR-016（事件监听）、ADR-017（暂停恢复）、ADR-020/023（备份/审计） |
-| 不改变 | 命令面 **63**；`IpcErrorCode` **32 枚举**；EventEnvelope **9 字段**与附录 B；设置键 **9**；DB schema/迁移 `0001–0009`；适配器线协议 **1.0**；D9 权限网关语义。**新增** `business_code` 字段（不计数，登记见 §4.3） |
+| 关联 | ADR-001（identifier/MSI/DMG）、ADR-003/004/005（基线/存储/恢复）、ADR-006/007/009（命令面/启动/health/messages_page）、ADR-010/014/018/028（命令面/权限/多供应商）、ADR-016（事件监听）、ADR-017（暂停恢复）、ADR-020/023（备份/审计）、**ADR-042（正式版升级/恢复边界；§3.5 例外）** |
+| 不改变 | v0.4 历史：命令面 **63**；`IpcErrorCode` **32 枚举**；EventEnvelope **9 字段**与附录 B；设置键 **9**；DB schema/迁移 `0001–0009`；适配器线协议 **1.0**；D9 权限网关语义。**v0.5（ADR-042）：命令 87 / 业务码 35 / 设置键 11 / 迁移 0001–0015 / UI-UX 锚点 29 不变；新增 `business_code`/维护工件/CLI 开关见 ADR-042。** |
 | 变更 | UI-UX v0.16 → **v0.17**（R6 启动门/状态图/`db_open_failed`）；设计文档 v1.27 → **v1.28**（R1 DB 可打开/`quick_check` 失败保留安全模式；R7 目录选择器）；P2 计划 v0.4 → **v0.5**（R2/R4/R5/R8/R9）；**无 Tauri 回退包**；`error_codes.json` 双集合；63 命令/32 枚举/9 字段事件/9 设置键/迁移 0001–0009 不变 |
 | 文档变更 | `设计文档.md` **v1.28**；`docs/P2-架构迁移-实施计划与验收标准.md` **v0.5**；`docs/UI-UX-设计规格.md` **v0.17**；`docs/P1-实施计划与验收标准.md` **v0.14**（无结构变更）；ADR-010 **v0.11**、ADR-018 **v0.5**、ADR-028 **v0.10**、ADR-006 **v0.10**、ADR-009 **v0.3**、ADR-023 **v0.4**；`AGENTS.md`/`README.md` 同步。需求文档不改 |
 | 证据 | `docs/M9-xx-证据.md`（逐任务）；Gate G0–G8 报告；`docs/M9-13-证据.md` 全量回归；安装包哈希/SBOM |
@@ -139,7 +139,7 @@
 - **D-029-6 权限**：D9 网关、300s 超时、审计、零直通全部留在 Rust；Electron main 只是传输代理，不做权限判定。
 - **D-029-7 浏览器**：UI-06 使用 `WebContentsView` + `BaseWindow`；独立 session partition、sandbox、无 preload/Node、权限/导航/下载/证书拦截；与主 UI 不共享存储与 IPC。**M9 的 PoC 属 P2 迁移使能，不构成 UI-06 阶段前移；完整交互仍 P4。**
 - **D-029-8 Node/MCP**：Node/MCP 服务放 **`UtilityProcess`** 或独立 Node sidecar，**不放入 Electron main**；一个 MCP 服务只设一个 owner，避免重复连接。**M9 的 `UtilityProcess` 是通用承载，不构成 MCP（P3）交付。**
-- **D-029-9 数据兼容**：数据目录、DB schema、迁移、备份/恢复、设置键、密钥引用全部不变；**M9 不做数据迁移**；daemon 对 `<data_dir>/.aetherd.lock` 取 OS 独占锁；**无 Tauri 回退包/跨壳锁**；内测旧包手工卸载。
+- **D-029-9 数据兼容**：数据目录、DB schema、迁移、备份/恢复、设置键、密钥引用全部不变；**M9 不做数据迁移**；daemon 对 `<data_dir>/.aetherd.lock` 取 OS 独占锁；**无 Tauri 回退包/跨壳锁**；内测旧包手工卸载。**ADR-042 v0.7：M9 口径保留为历史；post-M9 正式版升级由 S 承接；备份恢复范围改为 `floor..program`；命令/事件/设置键/业务码/迁移计数不变。**
 - **D-029-10 打包**：`electron-builder` 产出 MSI/DMG；M9 **macOS 采用 per-arch DMG（arm64/x64），不做 universal**；`aetherd` 与 `runtime-bundle` 作为 `extraResources`（不进 asar）；保持 appId `dev.aether.desktop`、产品名 `Aether`、签名身份连续；**不做老 Tauri MSI 升级链**（未发布过旧版本）。
 - **D-029-11 迁移顺序**：先 **M9 架构迁移**（G0–G8），再 **M10 P2 协作底座功能**；M9 Gate 未过，不启动 M10。
 - **D-029-12 失败处理**：**无回退包**；HEAD 自 M9-08 起不再构建 Tauri；任何 G4–G7 失败=停止发布并修复，可保留上一 Electron 候选构建；不以「部分迁移」发布。
@@ -253,7 +253,7 @@ pub trait AppHost: Send + Sync + 'static {
 2. main 创建 `BrowserWindow` 并加载启动页（S-00），窗口可见即计入启动指标；此时不等待 daemon。
 3. spawn `aetherd --stdio`，`stdio: ['pipe','pipe','pipe']`，`windowsHide: true`；main 持续 drain stderr（避免 pipe 满阻塞 daemon）写平台临时日志；数据目录解析后转写 `<data_dir>/logs/aetherd.log`。
 4. daemon 在读取 `initialize` 前完成**致命启动检查**：解析数据目录 → 获取 OS 文件锁（`<data_dir>/.aetherd.lock`，独占句柄）→ **A4 检测** → **DB 打开**（不含 `quick_check`）→ **已应用迁移 checksum 校验**（不匹配 → 22 + `schema_checksum_mismatch`）。失败写唯一首帧 error（`business_code` + 退出码 20/21/22/24）并退出；main 显示 S-12。`db_open_failed` **仅指无法打开**（缺失/权限/加密头损坏）；`schema_checksum_mismatch` 指已应用迁移与文件不符（R11）。**M9 不执行迁移。**
-5. `initialize` 握手：**目标 ≤2s、硬超时 ≥10s**；协议/app/daemon/core 版本、数据目录、`DaemonPhase`、capabilities；**不等待适配器预热**。超时先断开重连/重试 1 次，仍失败 → S-12；记录超时率。
+5. `initialize` 握手：**目标 ≤2s、硬超时 ≥10s**；协议/app/daemon/core 版本、数据目录、`DaemonPhase`、capabilities；**不等待适配器预热**。超时先断开重连/重试 1 次，仍失败 → S-12；记录超时率。**ADR-042 v0.7 例外：S/restore/import 在 `initialize` 前运行时，Electron 读取 `upgrade-status.json`/`rollback-marker.json`；维护态新鲜（`updated_at` ≤5min）时不应用 10s 硬超时、不杀 daemon；普通启动不变。**
 6. **`quick_check` 在 DB 打开后执行**：失败 → **只读安全模式**（`persist_degraded` + S-08；可读数据导出 + 从备份恢复；不预热适配器、不接受写/新 run），**不退出进程**；成功 → 孤儿清理 → 适配器后台预热。**维护例外（R10-A）**：安全模式允许 `backup_restore`——先停写/关闭连接、恢复后由 main 重启 daemon（复用 §3.6 关闭序列），不视为新写入。向 main 推送 `daemon.status`；renderer 用 `health` 呈现进度/降级。
 7. **A4 阻断 = 致命**：已在第 4 步退出；main 显示 **S-12**（重试/退出/离线导出诊断 + 数据目录路径/手动移动说明），**不出现 S-01/S-01a、不提供迁移按钮**；`startup_get`/`startup_migrate` 命令保留在 63 内但 M9 不暴露、不验收。
 8. daemon 无法启动/握手失败：main 显示 S-12（含日志路径、离线导出诊断、重试、退出），不加载主 UI。
@@ -361,7 +361,7 @@ pub trait AppHost: Send + Sync + 'static {
 - **`DaemonPhase` ↔ `startup_get.phase` 映射（R-P2-1）**：`starting/detecting/opening/warming` → `startup_get.phase=ready`（过渡态，`detail.phase` 给细值）；`ready` → `ready`；`degraded` → `ready`（`health.storage_state=persist_degraded`，S-08）；`failed` → `blocked_error`；未来 `blocked` → `blocked_sync_dir`。M9 的 A4 走 S-12，不产生 `blocked_sync_dir`。
 - app/daemon/core 版本由同一 workspace 版本注入；`initialize` 返回实际版本，main 记录并在诊断包中展示。
 - 重复 `initialize` → `invalid_request`。
-- **预 `initialize` 失败**（数据目录锁/A4/**DB 无法打开**/内部）：daemon 写唯一首帧 `{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"...","data":{"aether_code":"internal|startup_blocked","business_code":"data_dir_locked|sync_dir_blocked|db_open_failed|schema_checksum_mismatch","phase":"...","log_path":"..."}}}`，随后按 §4.3 退出码表退出；main 读到首帧即显示 S-12。**M9 不把迁移失败归入此桶**；**`quick_check` 失败不属此桶**（只读安全模式，见 §3.5-6）。
+- **预 `initialize` 失败**（数据目录锁/A4/**DB 无法打开**/内部）：daemon 写唯一首帧 `{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"...","data":{"aether_code":"internal|startup_blocked","business_code":"data_dir_locked|sync_dir_blocked|db_open_failed|schema_checksum_mismatch","phase":"...","log_path":"..."}}}`，随后按 §4.3 退出码表退出；main 读到首帧即显示 S-12。**M9 不把迁移失败归入此桶**；**`quick_check` 失败不属此桶**（只读安全模式，见 §3.5-6）。**ADR-042 v0.7：升级/恢复/导入执行失败启用既有 `IpcErrorCode=migration_failed`、`business_code=null`、exit 23、可选 `details.phase/reason`；exit 23 不再保留；schema/布局失败仍 `db_open_failed`/22。**
 
 ### 4.3 请求、响应与错误
 

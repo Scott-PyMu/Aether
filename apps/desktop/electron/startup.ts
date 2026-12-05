@@ -22,14 +22,17 @@ import {
   type InitializeResult,
 } from "./daemonClient";
 
-/** S-12 `data-reason`（UI-UX v0.17 冻结集合）。 */
+/** S-12 `data-reason`（UI-UX v0.23；ADR-042 v0.7 扩展）。 */
 export type ShellFatalReason =
   | "daemon_start_failed"
   | "handshake_failed"
   | "a4_blocked"
   | "db_open_failed"
   | "schema_checksum_mismatch"
-  | "data_dir_locked";
+  | "data_dir_locked"
+  | "upgrade_failed"
+  | "schema_too_old"
+  | "schema_too_new";
 
 /** S-12 状态（main → 独立最小 renderer）。 */
 export interface ShellFatalState {
@@ -142,12 +145,48 @@ export function fatalReasonForBusinessCode(
   return BUSINESS_REASON[businessCode];
 }
 
+/** `error.data.details.reason`（ADR-042：schema/升级失败诊断）。 */
+export function detailReasonForError(error: unknown): string | undefined {
+  if (!(error instanceof AetherRpcError)) {
+    return undefined;
+  }
+  const details = error.data?.details;
+  if (typeof details !== "object" || details === null) {
+    return undefined;
+  }
+  const reason = (details as Record<string, unknown>).reason;
+  return typeof reason === "string" ? reason : undefined;
+}
+
+/** `error.data.details.phase`（升级失败页展示）。 */
+function detailPhaseForError(error: unknown): string | undefined {
+  if (!(error instanceof AetherRpcError)) {
+    return undefined;
+  }
+  const details = error.data?.details;
+  if (typeof details !== "object" || details === null) {
+    return undefined;
+  }
+  const phase = (details as Record<string, unknown>).phase;
+  return typeof phase === "string" ? phase : undefined;
+}
+
 /** `initialize` 失败 → S-12 原因（阶段区分 spawn/握手）。 */
 export function fatalReasonForError(
   error: unknown,
   stage: "spawn" | "initialize",
 ): ShellFatalReason {
   if (error instanceof AetherRpcError) {
+    if (error.aetherCode === "migration_failed") {
+      return "upgrade_failed";
+    }
+    const detailReason = detailReasonForError(error);
+    if (detailReason === "schema_too_old") {
+      return "schema_too_old";
+    }
+    if (detailReason === "schema_too_new") {
+      return "schema_too_new";
+    }
     const mapped = fatalReasonForBusinessCode(error.businessCode);
     if (mapped !== undefined) {
       return mapped;
@@ -170,7 +209,10 @@ export function fatalStateForError(
   const message =
     rpc?.message ??
     (error instanceof Error ? error.message : "核心未能启动（未知错误）");
-  const phase = typeof rpc?.data?.phase === "string" ? rpc.data.phase : undefined;
+  const phase =
+    typeof rpc?.data?.phase === "string"
+      ? rpc.data.phase
+      : detailPhaseForError(error);
   return {
     reason,
     message,

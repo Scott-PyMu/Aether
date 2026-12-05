@@ -26,6 +26,19 @@ pub enum StoreError {
         /// 当前程序内嵌清单的最大版本。
         program: i64,
     },
+    /// 数据库 schema 低于生产支持 floor（ADR-042 §5.1：拒绝启动，保留现场）。
+    SchemaTooOld {
+        /// 数据库中出现的最高版本。
+        database: i64,
+        /// `MIN_SUPPORTED_SCHEMA`。
+        floor: i64,
+    },
+    /// 9 库 schema 不一致或迁移链不连续（ADR-042 §4.2：fail-closed，不部分升级）。
+    SchemaMixed { reason: String },
+    /// 旧扁平单库布局（无 CURRENT；ADR-042 §5.1：v13 及更早非目标）。
+    UnsupportedFlatLayout { path: PathBuf },
+    /// 热 WAL 恢复失败（ADR-042 §4.1 第 4 步：detect 前拒绝）。
+    HotWalRecoveryFailed { path: PathBuf, reason: String },
     /// 迁移文件不是合法 UTF-8，无法作为 SQL 执行。
     InvalidMigrationEncoding { name: &'static str },
     /// 迁移清单非法（空、版本重复或非升序）。
@@ -87,6 +100,17 @@ pub enum StoreError {
     GenerationJournalInvalid { path: PathBuf, reason: String },
     /// 跨库不变量被破坏（主库 `events` 非空、`sessions.shard_id` 越界、会话跨片等）。
     ShardInvariant { reason: String },
+    /// 升级/恢复/导入执行失败（ADR-042 §5.3：映射 `migration_failed`/exit 23）。
+    UpgradeFailed {
+        /// `preparing/copying/migrating/verifying/switching/switched/done/failed`。
+        phase: String,
+        /// 可执行提示/失败原因（已脱敏）。
+        reason: String,
+    },
+    /// 连续失败达到上限（ADR-042 §5.3 attempt gate）。
+    UpgradeAttemptsExhausted { attempt: u32 },
+    /// 升级空间不足（ADR-042 §5.2）。
+    UpgradeSpaceInsufficient { required: u64, available: u64 },
     /// 内部不变量被破坏（互斥锁中毒、后台任务异常退出等）。
     Internal { reason: String },
 }
@@ -125,6 +149,10 @@ impl StoreError {
             Self::Io(_) => "io",
             Self::MigrationChecksumMismatch { .. } => "migration_checksum_mismatch",
             Self::SchemaNewerThanProgram { .. } => "schema_newer_than_program",
+            Self::SchemaTooOld { .. } => "schema_too_old",
+            Self::SchemaMixed { .. } => "schema_mixed",
+            Self::UnsupportedFlatLayout { .. } => "unsupported_flat_layout",
+            Self::HotWalRecoveryFailed { .. } => "hot_wal_recovery_failed",
             Self::InvalidMigrationEncoding { .. } => "invalid_migration_encoding",
             Self::InvalidMigrationSet { .. } => "invalid_migration_set",
             Self::SafeModeWriteRefused { .. } => "safe_mode_write_refused",
@@ -148,6 +176,9 @@ impl StoreError {
             Self::IncompleteGeneration { .. } => "incomplete_generation",
             Self::GenerationJournalInvalid { .. } => "generation_journal_invalid",
             Self::ShardInvariant { .. } => "shard_invariant",
+            Self::UpgradeFailed { .. } => "upgrade_failed",
+            Self::UpgradeAttemptsExhausted { .. } => "upgrade_attempts_exhausted",
+            Self::UpgradeSpaceInsufficient { .. } => "upgrade_space_insufficient",
             Self::Internal { .. } => "internal",
         }
     }
@@ -171,6 +202,24 @@ impl fmt::Display for StoreError {
             Self::SchemaNewerThanProgram { database, program } => write!(
                 f,
                 "数据库 schema 版本 v{database} 高于当前程序支持的 v{program}，拒绝启动（请升级程序）"
+            ),
+            Self::SchemaTooOld { database, floor } => write!(
+                f,
+                "数据库 schema 版本 v{database} 低于当前程序支持的最低版本 v{floor}（ADR-042：请用旧版本导出/恢复或安装对应版本）"
+            ),
+            Self::SchemaMixed { reason } => write!(
+                f,
+                "9 库 schema 不一致或迁移链不连续（db_open_failed）：{reason}；拒绝部分升级/启动"
+            ),
+            Self::UnsupportedFlatLayout { path } => write!(
+                f,
+                "旧扁平单库布局（{}）不在 ADR-042 升级范围内（v13 及更早非目标）；请用旧版本导出/恢复",
+                path.display()
+            ),
+            Self::HotWalRecoveryFailed { path, reason } => write!(
+                f,
+                "热 WAL 恢复失败（{}）：{reason}；拒绝在未恢复的库上执行升级/启动",
+                path.display()
             ),
             Self::InvalidMigrationEncoding { name } => {
                 write!(f, "迁移文件不是合法 UTF-8：{name}")
@@ -266,6 +315,21 @@ impl fmt::Display for StoreError {
             Self::ShardInvariant { reason } => {
                 write!(f, "跨库不变量被破坏（db_open_failed）：{reason}")
             }
+            Self::UpgradeFailed { phase, reason } => write!(
+                f,
+                "升级执行失败（migration_failed，phase={phase}）：{reason}"
+            ),
+            Self::UpgradeAttemptsExhausted { attempt } => write!(
+                f,
+                "升级连续失败 {attempt} 次，已停止自动升级（migration_failed）；请重试/查看日志/回退旧版本"
+            ),
+            Self::UpgradeSpaceInsufficient {
+                required,
+                available,
+            } => write!(
+                f,
+                "升级可用空间不足：可用 {available} 字节 < 需求 {required} 字节（target+temp+growth，ADR-042 §5.2）"
+            ),
             Self::Internal { reason } => write!(f, "存储内部错误: {reason}"),
         }
     }

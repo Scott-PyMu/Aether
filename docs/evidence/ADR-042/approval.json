@@ -1,0 +1,55 @@
+{
+  "task_id": "ADR-042",
+  "adr": "ADR-042",
+  "version": "v0.7",
+  "status": "approved",
+  "approval_type": "manual_signature",
+  "approved_by": "用户（仓库所有者，人工签署）",
+  "approved_at": "2026-12-05",
+  "adr_path": "docs/adr/ADR-042-release-data-upgrade-path.md",
+  "adr_sha256": "ff361b77028cd18c4b48d0df177184ff2101417a8fcacbd8d44652be3409c9c0",
+  "decision": "正式版数据升级采用 S：staging 重建、9 库迁移、校验、原子切换 CURRENT；支持 floor 以上任意旧 schema；旧备份 floor..program 可恢复；rollback marker + --rollback-generation；不切换数据布局；不提供破坏性 reset。",
+  "reviews": [
+    {
+      "kind": "code-feasibility",
+      "verdict": "approve with changes",
+      "blockers": 0,
+      "final_reviewed_version": "v0.6",
+      "note": "v0.6 终评无 Blocker；4 个 Major 已在 v0.7 应用。"
+    },
+    {
+      "kind": "governance-contract",
+      "verdict": "approve with changes",
+      "blockers": 0,
+      "final_reviewed_version": "v0.6",
+      "note": "v0.6 终评无 Blocker；1 个 Major 已在 v0.7 应用。"
+    }
+  ],
+  "different_source_review": {
+    "status": "not_performed",
+    "note": "两轮终评为独立上下文评审；不同模型/供应商评审未执行。用户于 2026-12-05 以人工签署方式批准 v0.7，并接受该限制记录。"
+  },
+  "approval_package": [
+    "ADR-020 v1.2（废止“备份产物不做跨版本自动迁移”）",
+    "ADR-023 system.upgrade 审计动作台账",
+    "ADR-039 D-039-5/D-039-6/D-039-8 修订",
+    "ADR-029 D-029-9/§3.5 修订",
+    "ADR-040 首启检查注记",
+    "设计文档 v1.39",
+    "UI-UX 设计规格 v0.23",
+    "P2 计划 v0.18（M13-01/02/03）",
+    "AGENTS 基线",
+    "M11-01 证据 §5 引用更新"
+  ],
+  "implementation": {
+    "tasks": ["M13-01", "M13-02", "M13-03"],
+    "release_gate": "M13-03 证据归档前，M11-01 §5 保持打开",
+    "counts": {
+      "ipc_commands": 87,
+      "business_codes": 35,
+      "settings_keys": 11,
+      "migrations": "0001-0015",
+      "ui_ux_anchors": 29
+    }
+  }
+}

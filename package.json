@@ -213,7 +213,9 @@
     "verify:m12-05": "node scripts/test/m12/verify-m12.mjs 05",
     "verify:m12-06": "node scripts/test/m12/verify-m12.mjs 06",
     "verify:m12-07": "node scripts/test/m12/verify-m12.mjs 07",
-    "verify:m12": "node scripts/test/m12/verify-m12.mjs all"
+    "verify:m12": "node scripts/test/m12/verify-m12.mjs all",
+    "verify:m13-01": "node scripts/test/m13/verify-m13.mjs 01",
+    "verify:m13": "node scripts/test/m13/verify-m13.mjs all"
   },
   "devDependencies": {
     "electron-builder": "26.18.0",
