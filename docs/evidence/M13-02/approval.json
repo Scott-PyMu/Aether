@@ -1,0 +1,18 @@
+{
+  "task_id": "M13-02",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-05",
+  "spec_path": "docs/evidence/M13-02/spec.md",
+  "spec_sha256": "66606c79dbd79129e592961d79fe5e3a07c3d05be015bed1504978a62626abec",
+  "adr": "docs/adr/ADR-042-release-data-upgrade-path.md",
+  "adr_version": "v0.7",
+  "adr_approval": "docs/evidence/ADR-042/approval.json",
+  "decisions": {
+    "restore_journal_v2": "restore-journal.v2.json; v1 legacy; v1+v2 fail-closed",
+    "rollback_cli": ["--rollback-generation", "--release-rollback"],
+    "import_journal_until_post_preflight": true,
+    "commit_strategy": "separate M13-02 commit"
+  }
+}

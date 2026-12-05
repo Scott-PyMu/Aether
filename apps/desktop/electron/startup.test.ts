@@ -14,6 +14,7 @@ import {
   detailReasonForError,
   fatalReasonForBusinessCode,
   fatalReasonForError,
+  initializeWithMaintenanceBudget,
   runStartupSequence,
   type StartupClient,
   type StartupOptions,
@@ -221,10 +222,56 @@ describe("runStartupSequence", () => {
     });
     expect(fatalReasonForError(tooNew, "initialize")).toBe("schema_too_new");
     expect(fatalReasonForError(migration, "spawn")).toBe("upgrade_failed");
+
+    const restore = new AetherRpcError(-32005, "恢复失败", {
+      aether_code: "migration_failed",
+      details: { phase: "restore", reason: "backup_schema_too_new" },
+    });
+    expect(fatalReasonForError(restore, "initialize")).toBe("restore_failed");
+    const importFailure = new AetherRpcError(-32005, "导入失败", {
+      aether_code: "migration_failed",
+      details: { phase: "import", reason: "post_preflight" },
+    });
+    expect(fatalReasonForError(importFailure, "initialize")).toBe("import_failed");
+    const rollback = new AetherRpcError(-32005, "回退态", {
+      aether_code: "internal",
+      details: { reason: "rollback_active", phase: "committed" },
+    });
+    expect(fatalReasonForError(rollback, "initialize")).toBe("rollback_active");
   });
 
   it("硬超时默认 10s（不得低于 ADR-029 §3.5）", () => {
     expect(MIN_INITIALIZE_HARD_TIMEOUT_MS).toBe(10_000);
+  });
+
+  it("ADR-042：维护态在硬超时后延长等待，不按 10s 失败/杀进程", async () => {
+    const client = new FakeClient(async () => {
+      await delayForTest(20);
+      return RESULT;
+    });
+    const params = {
+      protocolVersion: "1.0",
+      appVersion: "0.1.0",
+      client: "electron",
+      clientCapabilities: ["events"],
+      requiredCapabilities: [],
+    };
+    const result = await initializeWithMaintenanceBudget(
+      client,
+      params,
+      5,
+      80,
+      () => true,
+    );
+    expect(result).toBe(RESULT);
+
+    const slow = new FakeClient(async () => {
+      await delayForTest(30);
+      return RESULT;
+    });
+    await expect(
+      initializeWithMaintenanceBudget(slow, params, 5, 80, () => false),
+    ).rejects.toBeInstanceOf(AetherRpcTimeoutError);
   });
 
   it("2s 目标未达成：withinTarget=false（记录超时率）", async () => {
@@ -251,3 +298,7 @@ describe("runStartupSequence", () => {
     expect(order).toEqual(["start-1", "ready"]);
   });
 });
+
+function delayForTest(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

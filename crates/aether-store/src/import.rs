@@ -2632,6 +2632,202 @@ fn current_main_db(data_dir: &Path) -> PathBuf {
         .unwrap_or_else(|| data_dir.join(MAIN_DB_NAME))
 }
 
+/// 读取 import generation journal（v1；缺失 → None）。
+fn read_import_journal(
+    data_dir: &Path,
+) -> Result<Option<layout::GenerationJournal>, ImportFailure> {
+    layout::read_generation_journal(data_dir, "import")
+        .map_err(|error| ImportFailure::internal(format!("import journal 不可用：{error}")))
+}
+
+/// 导入 commit 后 post-preflight（不触发 journal recovery）。
+fn post_preflight_import(data_dir: &Path) -> Result<(), ImportFailure> {
+    crate::preflight::preflight_generation_no_recover(data_dir)
+        .map(|_| ())
+        .map_err(|error| ImportFailure::internal(format!("导入 post-preflight 失败：{error}")))
+}
+
+/// 查找导入前的旧 generation：`.pre-import-<ts>-<old>`（优先）或 `generations/<old>`。
+fn find_import_old_generation(
+    data_dir: &Path,
+    journal: &layout::GenerationJournal,
+) -> Result<PathBuf, ImportFailure> {
+    let old = journal.old_generation.clone().ok_or_else(|| {
+        ImportFailure::internal("import journal 缺少 old_generation，无法回退 CURRENT")
+    })?;
+    let generations = data_dir.join(GENERATIONS_DIR_NAME);
+    let expected = format!(".pre-import-{}-{old}", journal.requested_at);
+    let direct = generations.join(&expected);
+    if direct.is_dir() {
+        return Ok(direct);
+    }
+    let mut matches = Vec::new();
+    if let Ok(entries) = fs::read_dir(&generations) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with(".pre-import-") && name.ends_with(&format!("-{old}")) {
+                matches.push(entry.path());
+            }
+        }
+    }
+    if matches.is_empty() {
+        let fallback = generations.join(&old);
+        if fallback.is_dir() {
+            return Ok(fallback);
+        }
+        return Err(ImportFailure::internal(format!(
+            "找不到导入前旧 generation（{old}）；CURRENT 无法回退"
+        )));
+    }
+    matches.sort();
+    if matches.len() > 1 {
+        return Err(ImportFailure::internal(format!(
+            "导入前旧 generation 不唯一（{old}）：{}",
+            matches
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )));
+    }
+    matches
+        .pop()
+        .ok_or_else(|| ImportFailure::internal("导入前旧 generation 匹配为空（内部错误）"))
+}
+
+/// post-preflight 失败：把 CURRENT 回退到导入前 generation，隔离新 generation。
+fn rollback_import_commit(
+    data_dir: &Path,
+    journal: &layout::GenerationJournal,
+    at_ms: i64,
+) -> Result<(), ImportFailure> {
+    let old_path = find_import_old_generation(data_dir, journal)?;
+    let verified = crate::upgrade::verify_generation_dir(
+        &old_path,
+        crate::upgrade::SchemaPolicy::RequireProgram,
+        program_schema_version(),
+        crate::upgrade::MIN_SUPPORTED_SCHEMA,
+    )
+    .map_err(|error| {
+        ImportFailure::internal(format!(
+            "导入前旧 generation 校验失败（{}）：{error}",
+            old_path.display()
+        ))
+    })?;
+    let old = journal
+        .old_generation
+        .clone()
+        .ok_or_else(|| ImportFailure::internal("import journal 缺少 old_generation（回退）"))?;
+    let old_final = if old_path
+        .file_name()
+        .map(|name| name.to_string_lossy().starts_with(".pre-import-"))
+        .unwrap_or(false)
+    {
+        let destination = data_dir.join(GENERATIONS_DIR_NAME).join(&old);
+        if destination.exists() {
+            return Err(ImportFailure::internal(format!(
+                "导入前旧 generation 目标已存在（{}）；拒绝覆盖",
+                destination.display()
+            )));
+        }
+        fs::rename(&old_path, &destination).map_err(|error| {
+            ImportFailure::internal(format!(
+                "导入回退 rename 失败（{} → {}）：{error}",
+                old_path.display(),
+                destination.display()
+            ))
+        })?;
+        destination
+    } else {
+        old_path
+    };
+    layout::write_current(
+        data_dir,
+        &layout::CurrentPointer {
+            format_version: layout::FORMAT_VERSION,
+            generation: old,
+            shards_sha256: verified.shards_sha256,
+            switched_at: at_ms,
+        },
+    )
+    .map_err(|error| ImportFailure::internal(format!("回退 CURRENT 失败：{error}")))?;
+    layout::invalidate_sidecar_at(&old_final);
+    let new_final = data_dir
+        .join(GENERATIONS_DIR_NAME)
+        .join(&journal.new_generation);
+    if new_final.is_dir() && new_final != old_final {
+        layout::mark_failed(&new_final);
+    }
+    layout::remove_generation_journal(data_dir, "import")
+        .map_err(|error| ImportFailure::internal(format!("清理 import journal 失败：{error}")))?;
+    Ok(())
+}
+
+/// 恢复已 commit 但未 post-preflight 的导入（崩溃窗口）。
+fn recover_import_journal(
+    data_dir: &Path,
+    journal: &layout::GenerationJournal,
+    job: &mut ImportJob,
+    at_ms: i64,
+) -> Result<bool, ImportFailure> {
+    let current = layout::read_current(data_dir);
+    let is_new = current
+        .as_ref()
+        .is_some_and(|pointer| pointer.generation == journal.new_generation);
+    if is_new {
+        if post_preflight_import(data_dir).is_ok() {
+            layout::remove_generation_journal(data_dir, "import").ok();
+            job.status = ImportJobStatus::Completed;
+            job.updated_at = at_ms;
+            write_job(data_dir, job)?;
+            remove_pending(data_dir).ok();
+            cleanup_staging(data_dir, &job.job_id).ok();
+            return Ok(true);
+        }
+        rollback_import_commit(data_dir, journal, at_ms)?;
+        return Ok(false);
+    }
+    // commit 未完成：清理 journal/staging，作业按失败收口。
+    layout::remove_generation_journal(data_dir, "import").ok();
+    cleanup_staging(data_dir, &job.job_id).ok();
+    Ok(false)
+}
+
+/// 导入维护状态（Electron 维护页 >10s 依据；不覆盖未审计的 upgrade 终态）。
+fn write_import_status(
+    data_dir: &Path,
+    phase: &str,
+    old_generation: Option<String>,
+    new_generation: Option<String>,
+    error: Option<String>,
+    at_ms: i64,
+) {
+    if let Some(existing) = crate::upgrade::read_upgrade_status(data_dir) {
+        if existing.operation == "upgrade" && matches!(existing.phase.as_str(), "done" | "failed") {
+            return;
+        }
+    }
+    let status = crate::upgrade::UpgradeStatus {
+        v: 1,
+        operation: "import".to_owned(),
+        from_schema: program_schema_version(),
+        to_schema: program_schema_version(),
+        phase: phase.to_owned(),
+        db_index: 0,
+        total_dbs: 9,
+        attempts: 1,
+        last_error: error,
+        started_at: at_ms,
+        updated_at: at_ms,
+        old_generation,
+        new_generation,
+        failures: Vec::new(),
+    };
+    if let Err(write_error) = crate::upgrade::write_upgrade_status(data_dir, &status) {
+        tracing::warn!(error = %write_error, "import status 写入失败（继续）");
+    }
+}
+
 pub fn boot_apply_pending_import<F>(
     data_dir: &Path,
     at_ms: i64,
@@ -2642,6 +2838,37 @@ where
 {
     let _ = cleanup_imports(data_dir, at_ms);
     let _ = reconcile_interrupted_imports(data_dir, at_ms);
+    // import journal 保留到 post-preflight：先处理 crash 窗口/上次 commit。
+    if let Some(journal) = read_import_journal(data_dir)? {
+        let job_id = read_pending(data_dir)
+            .ok()
+            .flatten()
+            .map(|pending| pending.job_id);
+        if let Some(job_id) = job_id {
+            if let Some(mut job) = read_job(data_dir, &job_id)? {
+                let completed = recover_import_journal(data_dir, &journal, &mut job, at_ms)?;
+                if completed {
+                    return Ok(Some(ImportBootReport {
+                        job_id,
+                        kind: job.kind,
+                        mode: job.mode,
+                        summary: job.summary.unwrap_or_default(),
+                        already_applied: true,
+                        duration_ms: 0,
+                    }));
+                }
+                let failure = ImportFailure::internal(
+                    "上次导入在 post-preflight 阶段失败；CURRENT 已回退到导入前 generation",
+                );
+                let _ = fail_job(data_dir, &mut job, &failure, at_ms);
+                let _ = remove_pending(data_dir);
+                return Err(failure);
+            }
+        }
+        return Err(ImportFailure::internal(
+            "import journal 存在但无法定位作业；保留现场，拒绝自动处理",
+        ));
+    }
     let Some(pending) = read_pending(data_dir)? else {
         return Ok(None);
     };
@@ -2652,6 +2879,14 @@ where
     };
     let started = Instant::now();
     let mut db_path = current_main_db(data_dir);
+    write_import_status(
+        data_dir,
+        "detected",
+        layout::read_current(data_dir).map(|pointer| pointer.generation),
+        None,
+        None,
+        at_ms,
+    );
 
     // kill 后幂等：切换已完成但作业状态未落盘。
     if has_marker(&db_path, &job_id) {
@@ -2659,6 +2894,7 @@ where
         job.updated_at = at_ms;
         write_job(data_dir, &job)?;
         let _ = remove_pending(data_dir);
+        let _ = layout::remove_generation_journal(data_dir, "import");
         let _ = cleanup_staging(data_dir, &job_id);
         let _ = write_audit(
             &db_path,
@@ -2740,6 +2976,14 @@ where
     job.status = ImportJobStatus::Applying;
     job.updated_at = at_ms;
     write_job(data_dir, &job)?;
+    write_import_status(
+        data_dir,
+        "copying",
+        layout::read_current(data_dir).map(|pointer| pointer.generation),
+        None,
+        None,
+        at_ms,
+    );
 
     let expected_sources: &[&str] = if job.kind == "session" {
         &SESSION_IMPORT_SOURCES
@@ -2747,6 +2991,7 @@ where
         &ARCHIVE_IMPORT_SOURCES
     };
     let work_db = work_db_path(data_dir, &job_id);
+    let mut import_journal: Option<layout::GenerationJournal> = None;
     let result = (|| -> Result<ImportApplyReport, ImportFailure> {
         create_staging_snapshot(Some(&db_path), &work_db)?;
         let report = apply_source_to_staging(
@@ -2798,10 +3043,18 @@ where
             requested_at: at_ms,
         };
         layout::write_generation_journal(data_dir, &journal)?;
+        import_journal = Some(journal.clone());
+        write_import_status(
+            data_dir,
+            "migrating",
+            journal.old_generation.clone(),
+            Some(journal.new_generation.clone()),
+            None,
+            at_ms,
+        );
         let pointer = layout::commit_staged_generation(data_dir, "import", &journal, at_ms)?;
-        // 校验新 generation 布局（失败保留 journal，下次启动按 D-039-8 回滚/重试）。
-        let layout = layout::read_existing(data_dir)?;
-        layout::assert_invariants(&layout)?;
+        // ADR-042 §5.8：post-preflight 成功后才删除 import journal；失败回退 CURRENT。
+        post_preflight_import(data_dir)?;
         let _ = layout::remove_generation_journal(data_dir, "import");
         db_path = data_dir
             .join(GENERATIONS_DIR_NAME)
@@ -2813,6 +3066,14 @@ where
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     match result {
         Ok(report) => {
+            write_import_status(
+                data_dir,
+                "done",
+                layout::read_current(data_dir).map(|pointer| pointer.generation),
+                None,
+                None,
+                at_ms,
+            );
             job.status = ImportJobStatus::Completed;
             job.summary = Some(report.summary);
             job.progress = ImportProgress {
@@ -2851,6 +3112,27 @@ where
             }))
         }
         Err(failure) => {
+            write_import_status(
+                data_dir,
+                "failed",
+                layout::read_current(data_dir).map(|pointer| pointer.generation),
+                import_journal
+                    .as_ref()
+                    .map(|journal| journal.new_generation.clone()),
+                Some(failure.message.clone()),
+                at_ms,
+            );
+            if let Some(journal) = &import_journal {
+                let current_is_new = layout::read_current(data_dir)
+                    .is_some_and(|pointer| pointer.generation == journal.new_generation);
+                if current_is_new {
+                    if let Err(rollback_error) = rollback_import_commit(data_dir, journal, at_ms) {
+                        tracing::error!(error = %rollback_error, "导入失败且 CURRENT 回退失败（保留 journal）");
+                    }
+                } else {
+                    let _ = layout::remove_generation_journal(data_dir, "import");
+                }
+            }
             let _ = fail_job(data_dir, &mut job, &failure, at_ms);
             let _ = remove_pending(data_dir);
             let _ = cleanup_staging(data_dir, &job_id);
@@ -2894,4 +3176,72 @@ pub fn current_time_ms() -> i64 {
 /// 默认可用空间探测不使用 Store 依赖（由 app 注入）；保留时长常量供调用方。
 pub fn stale_window() -> Duration {
     Duration::from_secs((IMPORT_STALE_HOURS * 3_600) as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn copy_tree(source: &Path, target: &Path) {
+        fs::create_dir_all(target).expect("mkdir");
+        for entry in fs::read_dir(source).expect("read dir") {
+            let entry = entry.expect("entry");
+            let source_path = entry.path();
+            let target_path = target.join(entry.file_name());
+            if entry.file_type().expect("type").is_dir() {
+                copy_tree(&source_path, &target_path);
+            } else {
+                fs::copy(&source_path, &target_path).expect("copy");
+            }
+        }
+    }
+
+    #[test]
+    fn post_preflight_failure_rolls_back_current_to_pre_import() {
+        let dir = tempfile::tempdir().expect("temp");
+        let layout = layout::initialize(dir.path(), "0.1.0", 1).expect("init");
+        let old_generation = layout.generation().to_owned();
+        let new_generation = "gen-01J8ZQ0000000000000000000B";
+        let staging = layout::staging_generation_dir(dir.path(), "import", new_generation);
+        copy_tree(layout.generation_dir(), &staging);
+        // 破坏 staging 分片的 schema_migrations，使 post-preflight 失败。
+        {
+            let shard = staging.join(shard_file_name(0));
+            let connection = Connection::open(&shard).expect("shard");
+            connection
+                .execute("DROP TABLE schema_migrations", [])
+                .expect("drop migrations");
+        }
+        let shards_json = staging.join(EVENTS_DIR_NAME).join(SHARDS_MANIFEST_NAME);
+        let shards_sha256 = layout::sha256_file(&shards_json).expect("hash");
+        let journal = layout::GenerationJournal {
+            v: layout::JOURNAL_VERSION,
+            kind: "import".to_owned(),
+            old_generation: Some(old_generation.clone()),
+            new_generation: new_generation.to_owned(),
+            shards_sha256,
+            backup_manifest_sha256: None,
+            phase: "staged".to_owned(),
+            requested_at: 2,
+        };
+        layout::write_generation_journal(dir.path(), &journal).expect("journal");
+        layout::commit_staged_generation(dir.path(), "import", &journal, 2).expect("commit");
+        assert_eq!(
+            layout::read_current(dir.path())
+                .expect("current")
+                .generation,
+            new_generation
+        );
+        rollback_import_commit(dir.path(), &journal, 3).expect("rollback");
+        assert_eq!(
+            layout::read_current(dir.path())
+                .expect("current")
+                .generation,
+            old_generation
+        );
+        assert!(layout::read_generation_journal(dir.path(), "import")
+            .expect("journal")
+            .is_none());
+        assert!(crate::preflight::preflight_generation_no_recover(dir.path()).is_ok());
+    }
 }

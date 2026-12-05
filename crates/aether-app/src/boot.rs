@@ -83,6 +83,7 @@ pub fn build_backend(
     let maintenance = std::sync::Arc::new(ipc::MaintenanceCell::new());
     // ADR-042 M13-01：本次启动前遗留的升级终态（核心可写后补写 system.upgrade 审计）。
     let pending_upgrade = upgrade_control::pending_upgrade_status(&data_dir);
+    let pending_restore = upgrade_control::pending_restore_status(&data_dir);
     // ADR-040 D-040-3 §5：导入维护窗口标志（导入装饰器持有/复位；运行期检查只读）。
     let import_activity = std::sync::Arc::new(crate::storage_check::ImportActivity::new());
     // M10-14：启动检查单元与运行期调度器（退出编排取消/grace/sidecar false）。
@@ -218,6 +219,11 @@ pub fn build_backend(
                 if let Some(status) = &pending_upgrade {
                     upgrade_control::write_boot_upgrade_audit(&write, &handle, &data_dir, status);
                 }
+                if let Some(status) = &pending_restore {
+                    upgrade_control::write_boot_restore_status_audit(
+                        &write, &handle, &data_dir, status,
+                    );
+                }
                 // M3-04（D13 第 7 步）：恢复请求/启动处理结果写审计（无待处理恢复则跳过）。
                 if let Some(outcome) = &restore_outcome {
                     backup_control::write_boot_restore_audit(&write, &handle, outcome);
@@ -338,8 +344,11 @@ pub fn build_backend(
                     .as_ref()
                     .map(|service| permission_loop::PermissionServiceGate::new(service.clone()));
                 // M3-02：真实 run 执行器（适配器会话客户端 + M2-10 权限回环）。
-                let artifact_store =
-                    crate::artifact_store::ArtifactStore::new(&data_dir, reads.clone(), write.clone());
+                let artifact_store = crate::artifact_store::ArtifactStore::new(
+                    &data_dir,
+                    reads.clone(),
+                    write.clone(),
+                );
                 if let Err(error) = artifact_store.prepare() {
                     tracing::warn!(error = %error, "artifact 目录初始化失败（工具输出将降级为 preview）");
                 }

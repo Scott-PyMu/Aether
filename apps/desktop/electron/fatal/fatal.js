@@ -11,6 +11,12 @@ const REASON_LABELS = {
   db_open_failed: "数据库无法打开（缺失/权限/加密头损坏）",
   schema_checksum_mismatch: "已应用迁移校验失败（数据库结构可能被改动）",
   data_dir_locked: "另一个 Aether 实例正在使用数据目录",
+  upgrade_failed: "数据升级失败",
+  restore_failed: "数据恢复失败",
+  import_failed: "数据导入失败",
+  schema_too_old: "数据 schema 版本低于当前程序支持范围",
+  schema_too_new: "数据 schema 版本高于当前程序支持范围",
+  rollback_active: "数据已回退到旧 generation（rollback marker 生效）",
 };
 
 const root = document.querySelector('[data-testid="shell-fatal"]');
@@ -47,6 +53,9 @@ async function loadState() {
     const state = await api.getState();
     if (root) {
       root.dataset.reason = state.reason;
+      if (state.reason === "rollback_active") {
+        root.dataset.status = "rollback_active";
+      }
     }
     setText(reason, REASON_LABELS[state.reason] ?? state.reason);
     const detail = typeof state.message === "string" ? state.message : "";

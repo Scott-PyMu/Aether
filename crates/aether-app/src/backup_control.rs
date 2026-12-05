@@ -538,7 +538,7 @@ impl IpcBackend for BackupControlBackend {
     /// `manifest.json`；旧 `.db`/`.aebk` 单文件由 `validate_backup_set` 拒绝）。
     ///
     /// 校验 → staging 空间预检（≥ generation ×1.1）→ 同卷 staging generation →
-    /// `restore-journal.json`；`CURRENT` 原子切换由下次启动序列执行。
+    /// `restore-journal.v2.json`；迁移/校验/`CURRENT` 原子切换由下次启动序列执行。
     fn backup_restore(
         &self,
         request: &BackupRestoreRequest,
@@ -645,7 +645,18 @@ impl IpcBackend for BackupControlBackend {
                 return Err(map_restore_error(error));
             }
         };
-        if let Err(error) = aether_store::write_generation_journal(&self.data_dir, &journal) {
+        // ADR-042 §5.7：新版本只写 restore-journal.v2.json；命令只 stage，迁移/commit
+        // 由下次启动序列执行。
+        let journal_v2 = aether_store::staged_journal_v2(
+            &self.data_dir,
+            set.manifest.schema_version,
+            &set.manifest.app_version,
+            &set.manifest_sha256,
+            &new_generation,
+            &journal.shards_sha256,
+            requested_at,
+        );
+        if let Err(error) = aether_store::write_restore_journal_v2(&self.data_dir, &journal_v2) {
             let staging =
                 aether_store::staging_generation(&self.data_dir, "restore", &new_generation);
             if let Some(job_dir) = staging.parent() {
@@ -918,56 +929,47 @@ fn map_restore_error(error: StoreError) -> IpcError {
 /// 加密解密已在 `backup_restore` 命令阶段完成（staging generation 为明文）。
 /// 返回 `None` = 无待处理 journal；`Some(outcome)` 由调用方在核心启动后写审计。
 pub fn boot_apply_pending_restore(data_dir: &Path) -> Option<RestoreStartupOutcome> {
-    let journal = match aether_store::read_generation_journal(data_dir, "restore") {
-        Ok(Some(journal)) => journal,
-        Ok(None) => return None,
-        Err(error) => {
-            tracing::error!(error = %error, "恢复 journal 不可读");
-            return Some(RestoreStartupOutcome::Failed {
-                error: format!("恢复 journal 不可用：{error}"),
-            });
-        }
-    };
     let started = std::time::Instant::now();
-    if let Err(error) =
-        aether_store::verify_staged_generation(data_dir, "restore", &journal.new_generation)
-    {
-        tracing::error!(error = %error, "恢复 staging generation 校验失败（保留当前库）");
-        return Some(RestoreStartupOutcome::Failed {
-            error: format!("恢复 staging 校验失败：{error}"),
-        });
-    }
-    let pointer =
-        match aether_store::commit_staged_generation(data_dir, "restore", &journal, now_ms()) {
-            Ok(pointer) => pointer,
-            Err(error) => {
-                tracing::error!(error = %error, "恢复 CURRENT 切换失败（整套回滚至旧 generation）");
-                return Some(RestoreStartupOutcome::Failed {
-                    error: format!("恢复切换失败：{error}"),
-                });
-            }
-        };
-    let _ = aether_store::remove_generation_journal(data_dir, "restore");
-    let schema_version = aether_store::read_layout(data_dir)
-        .ok()
-        .and_then(|layout| aether_store::preflight(layout.main_db()).ok())
-        .map(|report| report.schema_version)
-        .unwrap_or(0);
-    Some(RestoreStartupOutcome::Applied(
-        aether_store::RestoreReport {
-            candidate: aether_store::CandidateReport {
-                path: pointer.generation.clone().into(),
-                size_bytes: 0,
-                schema_version,
+    match aether_store::apply_pending_restore(
+        data_dir,
+        env!("CARGO_PKG_VERSION"),
+        aether_store::program_schema(),
+        aether_store::MIN_SUPPORTED_SCHEMA,
+        now_ms(),
+    ) {
+        Ok(None) => None,
+        Ok(Some(aether_store::RestoreApplyOutcome::Applied {
+            generation,
+            schema_version,
+        })) => Some(RestoreStartupOutcome::Applied(
+            aether_store::RestoreReport {
+                candidate: aether_store::CandidateReport {
+                    path: generation.into(),
+                    size_bytes: 0,
+                    schema_version,
+                },
+                scene: None,
+                applied: true,
+                rolled_back: false,
+                verified_schema_version: schema_version,
+                total_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                steps: Vec::new(),
             },
-            scene: None,
-            applied: true,
-            rolled_back: false,
-            verified_schema_version: schema_version,
-            total_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            steps: Vec::new(),
-        },
-    ))
+        )),
+        Ok(Some(aether_store::RestoreApplyOutcome::Failed {
+            reason,
+            quarantined,
+        })) => Some(RestoreStartupOutcome::Failed {
+            error: if quarantined {
+                format!("恢复失败（已隔离 journal/staging）：{reason}")
+            } else {
+                format!("恢复失败（保留 journal/staging）：{reason}")
+            },
+        }),
+        Err(error) => Some(RestoreStartupOutcome::Failed {
+            error: format!("恢复处理失败：{error}"),
+        }),
+    }
 }
 
 /// 核心启动完成后写入恢复结果审计（D13 第 7 步；写失败只告警不阻断启动）。

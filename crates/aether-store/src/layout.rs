@@ -1410,6 +1410,25 @@ fn recover_pending_generation(data_dir: &Path) -> Result<Option<GenerationRecove
     Ok(None)
 }
 
+/// 写入 `upgrade-recovery.json`（ADR-042 §5.5：rename 失败后的 rollback 兜底记录）。
+pub(crate) fn write_upgrade_recovery(
+    data_dir: &Path,
+    old_generation: &str,
+    reason: &str,
+    now_ms: i64,
+) -> Result<(), StoreError> {
+    let value = serde_json::json!({
+        "v": 1,
+        "old_generation": old_generation,
+        "reason": reason,
+        "timestamp": now_ms,
+    });
+    let bytes = serde_json::to_vec_pretty(&value).map_err(|error| StoreError::Internal {
+        reason: format!("upgrade-recovery 序列化失败：{error}"),
+    })?;
+    write_file_atomic(&data_dir.join(UPGRADE_RECOVERY_NAME), &bytes)
+}
+
 /// 将 staging generation 提交为当前 generation（`CURRENT` 唯一提交点）。
 ///
 /// 用于恢复启动序列/导入启动切换：调用方已校验 staging；本函数负责同卷移动到
@@ -1492,6 +1511,16 @@ pub fn commit_staged_generation(
             ));
             if let Err(error) = fs::rename(&old_path, &target) {
                 tracing::warn!(path = %old_path.display(), error = %error, "旧 generation 改名失败（保留原路径）");
+                if kind == "upgrade" {
+                    if let Err(write_error) = write_upgrade_recovery(
+                        data_dir,
+                        old_generation,
+                        &format!("旧 generation 改名失败：{error}"),
+                        now_ms,
+                    ) {
+                        tracing::warn!(error = %write_error, "upgrade-recovery 写入失败（保留原路径）");
+                    }
+                }
             }
         }
     }
@@ -1740,7 +1769,7 @@ fn normalize_data_dir(data_dir: &Path) -> Result<PathBuf, StoreError> {
 }
 
 /// canonicalize 后前缀校验（越界拒绝；Windows 大小写不敏感由 `is_within` 口径保证）。
-fn ensure_within(path: &Path, root: &Path) -> Result<(), StoreError> {
+pub(crate) fn ensure_within(path: &Path, root: &Path) -> Result<(), StoreError> {
     let canonical_root = fs::canonicalize(root)?;
     let canonical_path = match fs::canonicalize(path) {
         Ok(path) => path,

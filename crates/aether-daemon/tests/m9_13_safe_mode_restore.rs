@@ -158,19 +158,19 @@ fn safe_mode_allows_backup_restore_and_applies_it_on_next_start() {
         "安全模式必须允许 backup_restore 维护例外：{restore}"
     );
     assert_eq!(restore["result"]["restart_required"], json!(true));
-    let journal = aether_store::read_generation_journal(&dirs.data_dir(), "restore")
+    let journal = aether_store::read_restore_journal_v2(&dirs.data_dir())
         .expect("读取 journal")
         .expect("journal 必须存在");
     assert_eq!(journal.phase, "staged", "恢复请求必须登记为 staged");
     assert!(
-        dirs.data_dir().join("restore-journal.json").exists(),
-        "generation journal 文件必须落盘"
+        dirs.data_dir().join("restore-journal.v2.json").exists(),
+        "restore journal v2 文件必须落盘"
     );
 
     // 3) 关闭并重启：启动序列执行整套切换，随后正常打开（quick_check 通过）。
     assert_eq!(daemon.shutdown(), 0, "安全模式仍可干净退出");
     assert!(
-        aether_store::read_generation_journal(&dirs.data_dir(), "restore")
+        aether_store::read_restore_journal_v2(&dirs.data_dir())
             .expect("读取 journal")
             .is_some(),
         "重启前 journal 必须保留（由下次启动消费）"
@@ -185,7 +185,7 @@ fn safe_mode_allows_backup_restore_and_applies_it_on_next_start() {
         "恢复后必须回到可写正常态：{health}"
     );
     assert!(
-        aether_store::read_generation_journal(&dirs.data_dir(), "restore")
+        aether_store::read_restore_journal_v2(&dirs.data_dir())
             .expect("读取 journal")
             .is_none(),
         "恢复成功后 journal 必须收尾"

@@ -620,14 +620,14 @@ fn drill_roundtrip(passphrase: Option<&str>, evidence_name: &str) {
     assert_eq!(restored["candidate"]["source_backup_id"], backup_id);
     assert_eq!(restored["candidate"]["format"], "sharded_set");
     assert_eq!(restored["candidate"]["shard_count"], 8);
-    let journal = aether_store::read_generation_journal(fixture.temp.path(), "restore")
+    let journal = aether_store::read_restore_journal_v2(fixture.temp.path())
         .expect("读取 journal")
         .expect("journal 存在");
     assert_eq!(journal.phase, "staged");
     assert_eq!(journal.kind, "restore");
     assert_eq!(
-        journal.backup_manifest_sha256.as_deref(),
-        Some(record["manifest_sha256"].as_str().unwrap_or_default())
+        journal.backup_manifest_sha256.as_str(),
+        record["manifest_sha256"].as_str().unwrap_or_default()
     );
 
     // 清库（T9 语义：删除当前 generation 与 CURRENT，模拟数据目录丢失；恢复后必须与备份时一致）。
@@ -657,7 +657,10 @@ fn drill_roundtrip(passphrase: Option<&str>, evidence_name: &str) {
     assert!(
         aether_store::read_generation_journal(fixture.temp.path(), "restore")
             .unwrap()
-            .is_none(),
+            .is_none()
+            && aether_store::read_restore_journal_v2(fixture.temp.path())
+                .unwrap()
+                .is_none(),
         "journal 收尾"
     );
 
@@ -779,7 +782,10 @@ fn dod3_wrong_credentials_reject_without_touching_scene() {
     assert!(
         aether_store::read_generation_journal(fixture.temp.path(), "restore")
             .unwrap()
-            .is_none(),
+            .is_none()
+            && aether_store::read_restore_journal_v2(fixture.temp.path())
+                .unwrap()
+                .is_none(),
         "拒绝路径不登记 journal"
     );
 
@@ -1009,7 +1015,7 @@ fn dod4_generation_restore_rejects_corrupt_staging_without_touching_current() {
     fixture
         .restore_internal(&backup_id, Some(DRILL_PASSPHRASE))
         .expect("恢复请求");
-    let journal = aether_store::read_generation_journal(fixture.temp.path(), "restore")
+    let journal = aether_store::read_restore_journal_v2(fixture.temp.path())
         .expect("journal")
         .expect("存在");
     assert_eq!(journal.phase, "staged");
@@ -1099,7 +1105,9 @@ fn dod5_diagnostics_audit_and_response_do_not_contain_secret_material() {
     // M10-10 DoD-9：诊断包必须物理包含当前 generation 主库 + 8 分片 + shards.json。
     let bundle_json: serde_json::Value = serde_json::from_slice(&bundle_text).expect("诊断 JSON");
     let files = &bundle_json["storage_layout"]["files"];
-    let copied = files["files"].as_array().expect("storage_layout.files.files");
+    let copied = files["files"]
+        .as_array()
+        .expect("storage_layout.files.files");
     assert!(copied.len() >= 10, "主库+8 分片+shards.json 至少 10 个文件");
     let db_files = copied
         .iter()

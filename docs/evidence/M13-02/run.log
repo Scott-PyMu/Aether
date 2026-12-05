@@ -1,0 +1,170 @@
+
+> @aether/root@0.1.0 verify:m13-02 E:\Aether
+> node scripts/test/m13/verify-m13.mjs 02
+
+
+[m13] $ cargo test -p aether-store --test m13_02_restore_import -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+   Compiling aether-store v0.1.0 (E:\Aether\crates\aether-store)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.54s
+     Running tests\m13_02_restore_import.rs (target\debug\build\aether-store/924edc2160427fb7\out\m13_02_restore_import-924edc2160427fb7.exe)
+
+running 7 tests
+test boot_prepare_applies_restore_before_upgrade_detect ... ok
+test restore_status_is_written_for_terminal_outcome ... ok
+test restore_v2_migrates_floor_backup_and_commits ... ok
+test restore_v2_min_reader_is_enforced_and_journal_kept ... ok
+test restore_v2_rejects_above_program_and_below_floor_without_losing_journal ... ok
+test v1_and_v2_together_fail_closed ... ok
+test v1_restore_journal_is_processed_legacy ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.26s
+
+
+[m13] $ cargo test -p aether-store --test m13_02_rollback -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+   Compiling aether-store v0.1.0 (E:\Aether\crates\aether-store)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.41s
+     Running tests\m13_02_rollback.rs (target\debug\build\aether-store/d6ccb9eaa8990cb2\out\m13_02_rollback-d6ccb9eaa8990cb2.exe)
+
+running 6 tests
+test rollback_accepts_journal_recorded_old_generation_after_rename_failure ... ok
+test rollback_refuses_ambiguous_pre_upgrade_targets ... ok
+test rollback_rejects_unknown_generation_without_marker ... ok
+test rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade ... ok
+test stale_pending_marker_is_completed_from_pre_upgrade_target ... ok
+test v1_restore_journal_does_not_block_rollback_marker_gate ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.08s
+
+
+[m13] $ cargo test -p aether-app --test m5_03_encrypted_backup -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+   Compiling aether-store v0.1.0 (E:\Aether\crates\aether-store)
+   Compiling aether-control v0.1.0 (E:\Aether\crates\aether-control)
+   Compiling aether-app v0.1.0 (E:\Aether\crates\aether-app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 46s
+     Running tests\m5_03_encrypted_backup.rs (target\debug\build\aether-app/481a8b8e0b183bc6\out\m5_03_encrypted_backup-481a8b8e0b183bc6.exe)
+
+running 8 tests
+test dod1_artifact_format_matches_adr_and_secret_scan_is_clean ... ok
+test dod2_restore_drill_keychain_mode ... ok
+test dod2_restore_drill_passphrase_mode ... ok
+test dod3_a3_degraded_store_supports_encrypted_backup_and_restore ... ok
+test dod3_auto_backup_pauses_when_key_unavailable ... ok
+test dod3_wrong_credentials_reject_without_touching_scene ... ok
+test dod4_generation_restore_rejects_corrupt_staging_without_touching_current ... ok
+test dod5_diagnostics_audit_and_response_do_not_contain_secret_material ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.24s
+
+
+[m13] $ cargo test -p aether-daemon --test m9_13_safe_mode_restore -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+   Compiling aether-store v0.1.0 (E:\Aether\crates\aether-store)
+   Compiling aether-control v0.1.0 (E:\Aether\crates\aether-control)
+   Compiling aether-app v0.1.0 (E:\Aether\crates\aether-app)
+   Compiling aether-daemon v0.1.0 (E:\Aether\crates\aether-daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 41s
+     Running tests\m9_13_safe_mode_restore.rs (target\debug\build\aether-daemon/67996c9260fe6480\out\m9_13_safe_mode_restore-67996c9260fe6480.exe)
+
+running 1 test
+test safe_mode_allows_backup_restore_and_applies_it_on_next_start ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.73s
+
+
+[m13] $ cargo test -p aether-daemon --test m10_04_import -j 1 -- --test-threads=1
+warning: unused workspace dependency `aether-daemon`
+  --> Cargo.toml:36:1
+   |
+36 | aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `aether-daemon`
+warning: unused field `homepage` in `workspace.package`
+  --> Cargo.toml:25:1
+   |
+25 | homepage = "https://github.com/Scott-PyMu/Aether"
+   | ^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.homepage`
+warning: workspace (manifest) generated 2 warnings
+   Compiling aether-daemon v0.1.0 (E:\Aether\crates\aether-daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.64s
+     Running tests\m10_04_import.rs (target\debug\build\aether-daemon/857bb602d98f021c\out\m10_04_import-857bb602d98f021c.exe)
+
+running 2 tests
+test daemon_checksum_failure_leaves_existing_data_unchanged ... ok
+test daemon_export_import_restart_roundtrip ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.56s
+
+
+[m13] PASS（task=02）

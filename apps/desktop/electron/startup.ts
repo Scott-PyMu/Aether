@@ -21,6 +21,7 @@ import {
   type InitializeParams,
   type InitializeResult,
 } from "./daemonClient";
+import { MAINTENANCE_HARD_TIMEOUT_MS } from "./maintenance";
 
 /** S-12 `data-reason`（UI-UX v0.23；ADR-042 v0.7 扩展）。 */
 export type ShellFatalReason =
@@ -31,8 +32,11 @@ export type ShellFatalReason =
   | "schema_checksum_mismatch"
   | "data_dir_locked"
   | "upgrade_failed"
+  | "restore_failed"
+  | "import_failed"
   | "schema_too_old"
-  | "schema_too_new";
+  | "schema_too_new"
+  | "rollback_active";
 
 /** S-12 状态（main → 独立最小 renderer）。 */
 export interface ShellFatalState {
@@ -114,6 +118,10 @@ export interface StartupOptions {
   targetMs?: number;
   /** 两次尝试之间的等待（默认 0；测试可注入）。 */
   retryDelayMs?: number;
+  /** 维护态探测（ADR-042 §4.8；存在 rollback marker/活跃 status 时不按 10s 杀）。 */
+  maintenanceProbe?: () => { active: boolean; stale?: boolean } | null;
+  /** 维护态等待上限（默认约 24h；不引入升级墙钟超时）。 */
+  maintenanceMaxMs?: number;
   now?: () => number;
   /** 每次尝试开始（写日志/证据）。 */
   onAttemptStart?: (attempt: number, client: StartupClient) => void;
@@ -177,10 +185,20 @@ export function fatalReasonForError(
   stage: "spawn" | "initialize",
 ): ShellFatalReason {
   if (error instanceof AetherRpcError) {
+    const detailReason = detailReasonForError(error);
+    if (detailReason === "rollback_active") {
+      return "rollback_active";
+    }
     if (error.aetherCode === "migration_failed") {
+      const phase = detailPhaseForError(error);
+      if (phase === "restore") {
+        return "restore_failed";
+      }
+      if (phase === "import") {
+        return "import_failed";
+      }
       return "upgrade_failed";
     }
-    const detailReason = detailReasonForError(error);
     if (detailReason === "schema_too_old") {
       return "schema_too_old";
     }
@@ -235,6 +253,8 @@ export async function runStartupSequence(
   );
   const targetMs = options.targetMs ?? 2_000;
   const retryDelayMs = options.retryDelayMs ?? 0;
+  const maintenanceMaxMs = options.maintenanceMaxMs ?? MAINTENANCE_HARD_TIMEOUT_MS;
+  const maintenanceActive = (): boolean => options.maintenanceProbe?.()?.active === true;
   const attempts: StartupAttemptTrace[] = [];
   let retried = false;
   const fail = (
@@ -286,7 +306,13 @@ export async function runStartupSequence(
 
     const initializeStartedAt = now();
     try {
-      const result = await client.initialize(options.initializeParams, hardTimeoutMs);
+      const result = await initializeWithMaintenanceBudget(
+        client,
+        options.initializeParams,
+        hardTimeoutMs,
+        maintenanceMaxMs,
+        maintenanceActive,
+      );
       const finishedAt = now();
       const elapsedMs = finishedAt - initializeStartedAt;
       const trace: StartupAttemptTrace = {
@@ -330,7 +356,7 @@ export async function runStartupSequence(
       attempts.push(trace);
       options.onAttemptEnd?.(trace);
 
-      if (timeout && attempt === 1) {
+      if (timeout && attempt === 1 && !maintenanceActive()) {
         retried = true;
         client.kill("SIGTERM");
         await client.waitForExit(2_000);
@@ -371,6 +397,47 @@ export async function runStartupSequence(
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * 维护态感知的 initialize 等待：普通启动 10s；10s 时若探测到维护态则延长到上限，
+ * 不杀 daemon（ADR-042 §4.8）。
+ */
+export async function initializeWithMaintenanceBudget(
+  client: StartupClient,
+  params: InitializeParams,
+  hardTimeoutMs: number,
+  maintenanceMaxMs: number,
+  maintenanceActive: () => boolean,
+): Promise<InitializeResult> {
+  const request = client.initialize(params, Math.max(hardTimeoutMs, maintenanceMaxMs));
+  try {
+    return await raceWithTimeout(request, hardTimeoutMs, "initialize");
+  } catch (error) {
+    if (error instanceof AetherRpcTimeoutError && maintenanceActive()) {
+      return raceWithTimeout(request, maintenanceMaxMs, "initialize");
+    }
+    throw error;
+  }
+}
+
+function raceWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  method: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new AetherRpcTimeoutError(method, timeoutMs)),
+      timeoutMs,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  });
 }
 
 function delay(ms: number): Promise<void> {

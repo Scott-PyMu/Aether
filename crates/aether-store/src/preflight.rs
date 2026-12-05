@@ -109,6 +109,21 @@ pub fn preflight_generation(
     now_ms: i64,
 ) -> Result<GenerationPreflight, StoreError> {
     let layout = layout::open_or_initialize(data_dir.as_ref(), app_version, now_ms)?;
+    preflight_layout(layout)
+}
+
+/// 已存在 generation 的严格预检（**不**初始化、**不**处理 restore/import journal）。
+///
+/// ADR-042 §5.8：import post-preflight 不能触发 journal recovery，否则会提前删除
+/// import journal，导致失败时无法回退 `CURRENT`。
+pub fn preflight_generation_no_recover(
+    data_dir: impl AsRef<Path>,
+) -> Result<GenerationPreflight, StoreError> {
+    let layout = layout::read_existing(data_dir.as_ref())?;
+    preflight_layout(layout)
+}
+
+fn preflight_layout(layout: StorageLayout) -> Result<GenerationPreflight, StoreError> {
     let main = preflight(layout.main_db())?;
     if main.schema_version != PreflightReport::program_version() {
         return Err(StoreError::LayoutInvalid {

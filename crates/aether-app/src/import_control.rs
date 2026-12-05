@@ -226,6 +226,10 @@ impl ImportControlBackend {
             .ok()
             .flatten()
             .is_some()
+            || aether_store::read_restore_journal_v2(&self.data_dir)
+                .ok()
+                .flatten()
+                .is_some()
         {
             return Err(IpcError::invalid_value(
                 "恢复进行中：导入与 backup_restore 互斥；请等待恢复完成或重启后再试",

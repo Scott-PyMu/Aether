@@ -19,6 +19,59 @@ pub fn pending_upgrade_status(data_dir: &Path) -> Option<UpgradeStatus> {
     read_upgrade_status(data_dir).filter(|status| status.operation == "upgrade")
 }
 
+/// 读取本次启动前遗留的恢复终态（启动序列已应用后补写 backup.restore 审计）。
+pub fn pending_restore_status(data_dir: &Path) -> Option<UpgradeStatus> {
+    read_upgrade_status(data_dir).filter(|status| {
+        status.operation == "restore" && matches!(status.phase.as_str(), "done" | "failed")
+    })
+}
+
+/// 核心/写队列就绪后补写恢复审计并清理 restore status；失败只告警。
+pub fn write_boot_restore_status_audit(
+    write: &WriteQueue,
+    handle: &tokio::runtime::Handle,
+    data_dir: &Path,
+    status: &UpgradeStatus,
+) {
+    if status.operation != "restore" || !matches!(status.phase.as_str(), "done" | "failed") {
+        return;
+    }
+    let result = if status.phase == "done" {
+        "completed"
+    } else {
+        "failed"
+    };
+    let detail = serde_json::json!({
+        "generation": status.new_generation,
+        "old_generation": status.old_generation,
+        "from_schema": status.from_schema,
+        "to_schema": status.to_schema,
+        "phase": status.phase,
+        "reason": status.last_error,
+    });
+    let record = AuditLogRecord {
+        id: ulid::Ulid::new().to_string(),
+        session_id: None,
+        runtime_id: None,
+        actor: "user".to_owned(),
+        action: crate::backup_control::AUDIT_ACTION_RESTORE.to_owned(),
+        resource: None,
+        detail: Some(detail.to_string()),
+        result: Some(result.to_owned()),
+        ts: current_time_ms(),
+    };
+    match handle.block_on(write.execute(StoreCommand::InsertAudit { record })) {
+        Ok(_) => {
+            if let Err(error) = remove_upgrade_status(data_dir) {
+                tracing::warn!(error = %error, "恢复审计已写但 status 清理失败（下次启动重试）");
+            }
+        }
+        Err(error) => {
+            tracing::warn!(error = %error, "恢复审计写入失败（保留 status，下次启动重试）");
+        }
+    }
+}
+
 /// 构造 `system.upgrade` 审计行（纯函数；失败历史 + 终态）。
 ///
 /// 失败尝试由 `UpgradeStatus.failures` 保留；成功/失败终态各一条。写成功后

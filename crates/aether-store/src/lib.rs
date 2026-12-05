@@ -29,6 +29,8 @@ pub mod migration;
 pub mod ops;
 pub mod pragma;
 pub mod preflight;
+pub mod restore_v2;
+pub mod rollback;
 pub mod store;
 pub mod subagent;
 pub mod upgrade;
@@ -112,8 +114,9 @@ pub use layout::{
     CLEAN_SHUTDOWN_NAME, CURRENT_FILE_NAME, EVENTS_DIR_NAME, FAILED_GENERATION_PREFIX,
     FORMAT_VERSION, GENERATIONS_DIR_NAME, IMPORT_JOURNAL_NAME, JOURNAL_VERSION, MAIN_DB_NAME,
     PRE_GENERATION_PREFIX, PRE_UPGRADE_PREFIX, RESTORE_JOURNAL_NAME, RESTORE_JOURNAL_V2_NAME,
-    ROLLBACK_MARKER_NAME, SHARDS_MANIFEST_NAME, SHARD_COUNT, SIDECAR_FORMAT_VERSION, STAGING_DIR_NAME,
-    STARTUP_CHECK_SELECTIVE_ENABLED, UPGRADE_JOURNAL_NAME, UPGRADE_RECOVERY_NAME, UPGRADE_STATUS_NAME,
+    ROLLBACK_MARKER_NAME, SHARDS_MANIFEST_NAME, SHARD_COUNT, SIDECAR_FORMAT_VERSION,
+    STAGING_DIR_NAME, STARTUP_CHECK_SELECTIVE_ENABLED, UPGRADE_JOURNAL_NAME, UPGRADE_RECOVERY_NAME,
+    UPGRADE_STATUS_NAME,
 };
 pub use migration::{
     checksum, migrate, migrate_with, AppliedMigration, MigrationFile, EMBEDDED_MIGRATIONS,
@@ -127,11 +130,25 @@ pub use ops::{
     WorkspaceSessionCounts, AUDIT_QUERY_DEFAULT_LIMIT, AUDIT_QUERY_MAX_LIMIT, SUMMARY_TABLES,
 };
 pub use pragma::PragmaSnapshot;
-pub use preflight::{preflight, preflight_generation, GenerationPreflight, PreflightReport};
+pub use preflight::{
+    preflight, preflight_generation, preflight_generation_no_recover, GenerationPreflight,
+    PreflightReport,
+};
+pub use restore_v2::{
+    apply_pending_restore, read_restore_journal_v2, remove_restore_journal_v2,
+    restore_journal_v2_path, staged_journal_v2, write_restore_journal_v2, RestoreApplyOutcome,
+    RestoreJournalV2, RESTORE_V2_VERSION,
+};
+pub use rollback::{
+    apply_pending_rollback_marker, read_rollback_marker, release_rollback, remove_rollback_marker,
+    rollback_generation, rollback_marker_path, write_rollback_marker, RollbackMarker,
+    RollbackReport, ROLLBACK_MARKER_VERSION,
+};
 pub use store::{
     integrity_check, integrity_check_path, quick_check, quick_check_path, ExportReport,
     IntegrityReport, Store, StoreMode, TableExport,
 };
+pub use subagent::{SubagentCommand, SubagentInjectionRecord, SubagentResultRecord};
 pub use upgrade::{
     boot_prepare, classify_boot_layout, detect_upgrade_state, detect_upgrade_state_with,
     min_supported_schema, program_schema, read_upgrade_journal, read_upgrade_status,
@@ -139,11 +156,11 @@ pub use upgrade::{
     reset_retry, run_upgrade, sanitize_status_error, upgrade_space_margin, upgrade_space_required,
     verify_generation_dir, write_upgrade_journal, write_upgrade_status, BootLayoutClass,
     BootUpgradeOutcome, SchemaPolicy, UpgradeDetection, UpgradeFailureRecord, UpgradeJournal,
-    UpgradeRecovery, UpgradeReport, UpgradeState, UpgradeStatus, VerifiedGeneration, MAX_UPGRADE_ATTEMPTS,
-    MIN_SUPPORTED_SCHEMA, STATUS_GRACE_MS, STATUS_HEARTBEAT_MS, STATUS_STALE_MS,
-    UPGRADE_JOURNAL_VERSION, UPGRADE_SPACE_MIN_MARGIN_BYTES, UPGRADE_STATUS_VERSION,
+    UpgradeRecovery, UpgradeReport, UpgradeState, UpgradeStatus, VerifiedGeneration,
+    MAX_UPGRADE_ATTEMPTS, MIN_SUPPORTED_SCHEMA, STATUS_GRACE_MS, STATUS_HEARTBEAT_MS,
+    STATUS_STALE_MS, UPGRADE_JOURNAL_VERSION, UPGRADE_SPACE_MIN_MARGIN_BYTES,
+    UPGRADE_STATUS_VERSION,
 };
-pub use subagent::{SubagentCommand, SubagentInjectionRecord, SubagentResultRecord};
 pub use workflow::{NodeRunRecord, TaskRecord, WorkflowCommand, WorkflowRecord, WorkflowRunRecord};
 pub use write_queue::{
     BatchTrigger, CommitReceipt, MaintenanceWriteGuard, QueueMetrics, QueuePressureLevel,

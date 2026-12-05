@@ -100,6 +100,12 @@ pub enum StoreError {
     GenerationJournalInvalid { path: PathBuf, reason: String },
     /// 跨库不变量被破坏（主库 `events` 非空、`sessions.shard_id` 越界、会话跨片等）。
     ShardInvariant { reason: String },
+    /// rollback marker 存在：启动进入维护/回退态，不自动升级（ADR-042 §5.5）。
+    RollbackActive {
+        phase: String,
+        generation: String,
+        message: String,
+    },
     /// 升级/恢复/导入执行失败（ADR-042 §5.3：映射 `migration_failed`/exit 23）。
     UpgradeFailed {
         /// `preparing/copying/migrating/verifying/switching/switched/done/failed`。
@@ -176,6 +182,7 @@ impl StoreError {
             Self::IncompleteGeneration { .. } => "incomplete_generation",
             Self::GenerationJournalInvalid { .. } => "generation_journal_invalid",
             Self::ShardInvariant { .. } => "shard_invariant",
+            Self::RollbackActive { .. } => "rollback_active",
             Self::UpgradeFailed { .. } => "upgrade_failed",
             Self::UpgradeAttemptsExhausted { .. } => "upgrade_attempts_exhausted",
             Self::UpgradeSpaceInsufficient { .. } => "upgrade_space_insufficient",
@@ -315,6 +322,12 @@ impl fmt::Display for StoreError {
             Self::ShardInvariant { reason } => {
                 write!(f, "跨库不变量被破坏（db_open_failed）：{reason}")
             }
+            Self::RollbackActive {
+                phase, generation, ..
+            } => write!(
+                f,
+                "rollback marker 存在（phase={phase}, generation={generation}）；启动保持在回退态，需 --release-rollback 后恢复自动升级"
+            ),
             Self::UpgradeFailed { phase, reason } => write!(
                 f,
                 "升级执行失败（migration_failed，phase={phase}）：{reason}"

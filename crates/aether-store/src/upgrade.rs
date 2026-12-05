@@ -401,6 +401,87 @@ pub fn verify_generation_dir(
     })
 }
 
+/// 当前 generation 的 9 库实际 schema（缺失 CURRENT → `None`；不一致 fail-closed）。
+pub(crate) fn current_schema_version(data_dir: &Path) -> Result<Option<i64>, StoreError> {
+    if layout::read_current(data_dir).is_none() {
+        return Ok(None);
+    }
+    let layout = layout::read_existing(data_dir)?;
+    let mut versions = Vec::new();
+    for path in layout.all_db_paths() {
+        let applied = read_schema_snapshot(&path)?;
+        versions.push(applied.last().map_or(0, |record| record.version));
+    }
+    versions.sort_unstable();
+    versions.dedup();
+    if versions.len() != 1 {
+        return Err(StoreError::SchemaMixed {
+            reason: format!(
+                "当前 9 库 schema 不一致：{}",
+                versions
+                    .iter()
+                    .map(i64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+        });
+    }
+    Ok(versions.first().copied())
+}
+
+/// 任意 generation 目录的 9 库路径（主库 + 8 分片）。
+pub(crate) fn generation_db_paths(generation_dir: &Path) -> Vec<PathBuf> {
+    let mut paths = vec![generation_dir.join(layout::MAIN_DB_NAME)];
+    for index in 0..layout::SHARD_COUNT {
+        let id = u8::try_from(index).unwrap_or(0);
+        paths.push(generation_dir.join(layout::shard_file_name(id)));
+    }
+    paths
+}
+
+/// 对任意 generation 目录做热 WAL 恢复（rollback/marker 目标）。
+pub(crate) fn recover_hot_wal_generation(generation_dir: &Path) -> Result<(), StoreError> {
+    recover_hot_wal(&generation_db_paths(generation_dir))
+}
+
+/// 迁移/校验一个已存在的 staging generation（restore v2 / 旧备份恢复复用）。
+///
+/// 9 库 `open_deferred_check` → `quick_check` → checkpoint → 重写 `shards.json` →
+/// `verify_generation_dir(RequireProgram)`。返回最新清单哈希。
+pub(crate) fn migrate_staged_generation(
+    staging: &Path,
+    app_version: &str,
+    program: i64,
+    floor: i64,
+    now_ms: i64,
+) -> Result<VerifiedGeneration, StoreError> {
+    if !staging.is_dir() {
+        return Err(StoreError::LayoutInvalid {
+            reason: format!("staging generation 不存在：{}", staging.display()),
+        });
+    }
+    for database in staged_db_paths(staging)? {
+        let store = Store::open_deferred_check(&database)?;
+        let report = store.quick_check();
+        if !report.ok {
+            return Err(StoreError::UpgradeFailed {
+                phase: "migrating".to_owned(),
+                reason: format!(
+                    "{} quick_check 失败：{}",
+                    database.display(),
+                    report.summary()
+                ),
+            });
+        }
+        store
+            .connection()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        drop(store);
+    }
+    rewrite_shards_manifest(staging, app_version, program, now_ms)?;
+    verify_generation_dir(staging, SchemaPolicy::RequireProgram, program, floor)
+}
+
 fn verify_db(
     path: &Path,
     policy: SchemaPolicy,
@@ -803,6 +884,26 @@ pub fn boot_prepare(
 ) -> Result<BootUpgradeOutcome, StoreError> {
     let program = program_schema();
     let floor = MIN_SUPPORTED_SCHEMA;
+    // rollback marker gate 在 restore/detect/S 之前（ADR-042 §4.1 第 3–5 步）。
+    if data_dir.join(layout::ROLLBACK_MARKER_NAME).exists() {
+        let marker = crate::rollback::apply_pending_rollback_marker(data_dir, program, floor)
+            .map_err(|error| StoreError::UpgradeFailed {
+                phase: "rollback".to_owned(),
+                reason: error.to_string(),
+            })?
+            .ok_or_else(|| StoreError::UpgradeFailed {
+                phase: "rollback".to_owned(),
+                reason: "rollback marker 存在但无法读取".to_owned(),
+            })?;
+        return Err(StoreError::RollbackActive {
+            phase: marker.phase.clone(),
+            generation: marker.to_generation.clone(),
+            message: format!(
+                "rollback marker 存在（phase={}）；请安装旧版本或使用 --release-rollback",
+                marker.phase
+            ),
+        });
+    }
     match classify_boot_layout(data_dir) {
         BootLayoutClass::FreshInstall => return Ok(BootUpgradeOutcome::FreshInstall),
         BootLayoutClass::UnsupportedFlat { path } => {
@@ -814,21 +915,6 @@ pub fn boot_prepare(
         BootLayoutClass::Existing => {}
     }
     reject_multiple_journals(data_dir)?;
-    // M13-02 维护工件（v2 restore/rollback marker/upgrade-recovery）在 M13-01 尚未实现
-    // 状态机时 fail-closed，禁止静默忽略/自动升级；M13-02 接入后在此处执行对应 gate。
-    for (name, reason) in [
-        (layout::RESTORE_JOURNAL_V2_NAME, "restore_journal_v2"),
-        (layout::ROLLBACK_MARKER_NAME, "rollback_active"),
-        (layout::UPGRADE_RECOVERY_NAME, "upgrade_recovery"),
-    ] {
-        if data_dir.join(name).exists() {
-            return Err(StoreError::LayoutInvalid {
-                reason: format!(
-                    "检测到 {name}（{reason}）：M13-02 状态机尚未接入，拒绝自动升级/服务启动"
-                ),
-            });
-        }
-    }
     if retry_upgrade {
         reset_retry(data_dir, now_ms).map_err(|error| StoreError::UpgradeFailed {
             phase: "retry".to_owned(),
@@ -845,13 +931,46 @@ pub fn boot_prepare(
     if let Some(outcome) = &recovery {
         tracing::warn!(?outcome, "启动序列已处理 upgrade journal");
     }
-    // 既有 restore/import v1 恢复保持原路径（M13-02 改为 v2 状态机）。
-    let layout = layout::open_or_initialize(data_dir, app_version, now_ms)?;
+    // 待处理 restore（v2 优先；v1 legacy）早于 detect/S（ADR-042 §4.1 第 8 步）。
+    match crate::restore_v2::apply_pending_restore(data_dir, app_version, program, floor, now_ms)
+        .map_err(|error| StoreError::UpgradeFailed {
+            phase: "restore".to_owned(),
+            reason: error.to_string(),
+        })? {
+        Some(crate::restore_v2::RestoreApplyOutcome::Applied {
+            generation,
+            schema_version,
+        }) => {
+            tracing::info!(
+                generation = %generation,
+                schema_version,
+                "启动序列已应用 pending restore"
+            );
+        }
+        Some(crate::restore_v2::RestoreApplyOutcome::Failed {
+            reason,
+            quarantined,
+        }) => {
+            tracing::error!(
+                reason = %reason,
+                quarantined,
+                "restore 未应用（journal/staging 按策略隔离或保留）"
+            );
+        }
+        None => {}
+    }
+    // CURRENT 必须真实存在；FreshInstall 已在上面返回，其余半成品 fail-closed。
+    if layout::read_current(data_dir).is_none() {
+        return Err(StoreError::IncompleteGeneration {
+            generations: list_generation_dirs(&data_dir.join(layout::GENERATIONS_DIR_NAME)),
+        });
+    }
+    let layout = layout::read_existing(data_dir)?;
     // 清理 CURRENT.tmp-* 与无引用 staging（upgrade/restore v2/import journal 引用跳过）。
     layout::cleanup_unreferenced_staging(data_dir)?;
     recover_hot_wal(&layout.all_db_paths())?;
     let detection = detect_upgrade_state_with(data_dir, program, floor)?;
-    match detection.state {
+    let outcome = match detection.state {
         UpgradeState::FreshInstall => Ok(BootUpgradeOutcome::FreshInstall),
         UpgradeState::Ready { schema } => {
             // Ready 时忽略/清理旧 upgrade journal（ADR-042 §4.1 第 10 步）。
@@ -893,7 +1012,15 @@ pub fn boot_prepare(
         UpgradeState::Incomplete { generations } => {
             Err(StoreError::IncompleteGeneration { generations })
         }
-    }
+    }?;
+    // 待处理 import 在 S 之后、服务启动/严格 preflight 之前（ADR-042 §4.1 第 13 步）。
+    crate::import::boot_apply_pending_import(data_dir, now_ms, |_| Ok(available_bytes)).map_err(
+        |error| StoreError::UpgradeFailed {
+            phase: "import".to_owned(),
+            reason: error.message,
+        },
+    )?;
+    Ok(outcome)
 }
 
 /// attempt gate（ADR-042 §4.1 第 10 步/§5.3）：仅 `SchemaOlder` + journal failed +
@@ -1689,7 +1816,7 @@ fn is_valid_phase(phase: &str) -> bool {
     )
 }
 
-fn staged_db_paths(staging: &Path) -> Result<Vec<PathBuf>, StoreError> {
+pub(crate) fn staged_db_paths(staging: &Path) -> Result<Vec<PathBuf>, StoreError> {
     let mut paths = vec![staging.join(layout::MAIN_DB_NAME)];
     for index in 0..layout::SHARD_COUNT {
         let id = u8::try_from(index).unwrap_or(0);
@@ -1732,7 +1859,7 @@ fn vacuum_into(source: &Path, target: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn rewrite_shards_manifest(
+pub(crate) fn rewrite_shards_manifest(
     staging: &Path,
     app_version: &str,
     program: i64,

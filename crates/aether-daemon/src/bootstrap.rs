@@ -76,6 +76,12 @@ pub enum BootstrapError {
         reason: String,
         attempt: Option<u32>,
     },
+    /// rollback marker 存在：维护/回退态（S-12 `rollback_active`）。
+    RollbackActive {
+        message: String,
+        phase: String,
+        generation: String,
+    },
 }
 
 impl BootstrapError {
@@ -84,6 +90,7 @@ impl BootstrapError {
         match self {
             Self::SyncDirBlocked { .. } => "startup_blocked",
             Self::MigrationFailed { .. } => "migration_failed",
+            Self::RollbackActive { .. } => "internal",
             Self::DataDirUnavailable { .. }
             | Self::DataDirLocked { .. }
             | Self::DbOpenFailed { .. }
@@ -107,7 +114,7 @@ impl BootstrapError {
             | Self::SchemaMixed { .. }
             | Self::LayoutBlocked { .. } => Some(BusinessCode::DbOpenFailed),
             Self::SchemaChecksumMismatch { .. } => Some(BusinessCode::SchemaChecksumMismatch),
-            Self::MigrationFailed { .. } => None,
+            Self::MigrationFailed { .. } | Self::RollbackActive { .. } => None,
         }
     }
 
@@ -123,7 +130,7 @@ impl BootstrapError {
             | Self::SchemaTooNew { .. }
             | Self::SchemaMixed { .. }
             | Self::LayoutBlocked { .. } => EXIT_DB_OPEN_FAILED,
-            Self::MigrationFailed { .. } => EXIT_MIGRATION_FAILED,
+            Self::MigrationFailed { .. } | Self::RollbackActive { .. } => EXIT_MIGRATION_FAILED,
         }
     }
 
@@ -135,7 +142,8 @@ impl BootstrapError {
             | Self::DbOpenFailed { message }
             | Self::SchemaChecksumMismatch { message }
             | Self::LayoutBlocked { message, .. }
-            | Self::MigrationFailed { message, .. } => message,
+            | Self::MigrationFailed { message, .. }
+            | Self::RollbackActive { message, .. } => message,
             Self::SchemaTooOld { database, floor } => {
                 // 不保存临时 String：Display 侧只给固定提示，details 带版本字段。
                 let _ = (database, floor);
@@ -178,6 +186,13 @@ impl BootstrapError {
                 "phase": phase,
                 "reason": reason,
                 "attempt": attempt,
+            })),
+            Self::RollbackActive {
+                phase, generation, ..
+            } => Some(serde_json::json!({
+                "phase": phase,
+                "reason": "rollback_active",
+                "generation": generation,
             })),
             _ => None,
         }
@@ -331,9 +346,7 @@ pub fn bootstrap_with_gate_options(
                         ),
                     },
                     _ => BootstrapError::DbOpenFailed {
-                        message: format!(
-                            "数据目录/数据库无法打开（{error}）；请重试或从备份恢复"
-                        ),
+                        message: format!("数据目录/数据库无法打开（{error}）；请重试或从备份恢复"),
                     },
                 };
                 (mapped, log_path.clone())
@@ -424,9 +437,7 @@ fn map_store_upgrade_error(error: StoreError) -> BootstrapError {
             required,
             available,
         } => BootstrapError::MigrationFailed {
-            message: format!(
-                "升级可用空间不足：可用 {available} 字节 < 需求 {required} 字节"
-            ),
+            message: format!("升级可用空间不足：可用 {available} 字节 < 需求 {required} 字节"),
             phase: "copying".to_owned(),
             reason: "insufficient_space".to_owned(),
             attempt: None,
@@ -436,6 +447,15 @@ fn map_store_upgrade_error(error: StoreError) -> BootstrapError {
             phase,
             reason,
             attempt: None,
+        },
+        StoreError::RollbackActive {
+            phase,
+            generation,
+            message,
+        } => BootstrapError::RollbackActive {
+            message,
+            phase,
+            generation,
         },
         StoreError::LayoutInvalid { reason } => BootstrapError::LayoutBlocked {
             message: format!("数据目录 generation 布局无效：{reason}"),
@@ -572,6 +592,16 @@ mod tests {
                 "migration_failed",
                 None,
             ),
+            (
+                BootstrapError::RollbackActive {
+                    message: "x".to_owned(),
+                    phase: "committed".to_owned(),
+                    generation: "gen-01J8ZQ00000000000000000001".to_owned(),
+                },
+                EXIT_MIGRATION_FAILED,
+                "internal",
+                None,
+            ),
         ];
         for (error, exit, aether, business) in cases {
             assert_eq!(error.exit_code(), exit, "{error:?}");
@@ -597,12 +627,26 @@ mod tests {
             database: 13,
             floor: 14,
         };
-        assert_eq!(too_old.details().expect("details")["reason"], "schema_too_old");
+        assert_eq!(
+            too_old.details().expect("details")["reason"],
+            "schema_too_old"
+        );
         let too_new = BootstrapError::SchemaTooNew {
             database: 16,
             program: 15,
         };
-        assert_eq!(too_new.details().expect("details")["reason"], "schema_too_new");
+        assert_eq!(
+            too_new.details().expect("details")["reason"],
+            "schema_too_new"
+        );
+        let rollback = BootstrapError::RollbackActive {
+            message: "x".to_owned(),
+            phase: "committed".to_owned(),
+            generation: "gen-01J8ZQ00000000000000000001".to_owned(),
+        };
+        let details = rollback.details().expect("details");
+        assert_eq!(details["reason"], "rollback_active");
+        assert_eq!(details["phase"], "committed");
     }
 
     #[test]

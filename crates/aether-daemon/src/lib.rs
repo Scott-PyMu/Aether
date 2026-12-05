@@ -22,6 +22,7 @@ pub mod api;
 pub mod bootstrap;
 pub mod cli;
 pub mod lock;
+pub mod maintenance;
 pub mod serve;
 
 use aether_app::{core_version, version};
@@ -46,6 +47,9 @@ aetherd — Aether 核心守护进程（JSON-RPC 2.0 over JSONL stdio；M10-03 H
   aetherd --stdio --no-http  显式关闭 HTTP（覆盖 AETHERD_HTTP=1）
   aetherd --http-only        仅运行 HTTP/WS API（headless/CLI/外部消费者）
   aetherd --cli <subcommand> 以 headless CLI 调用同一业务核心
+  aetherd --rollback-generation <id>
+                             数据回退到旧 generation（维护模式；ADR-042 §5.5）
+  aetherd --release-rollback 清除 rollback marker（维护模式）
   aetherd --version          打印版本并退出
   aetherd --help             打印本帮助并退出
 
@@ -80,6 +84,10 @@ pub enum Cli {
     },
     /// 仅运行 HTTP/WS API（headless）。
     HttpOnly,
+    /// 数据回退到指定旧 generation（ADR-042 §5.5）。
+    RollbackGeneration(String),
+    /// 清除 rollback marker（ADR-042 §5.5）。
+    ReleaseRollback,
     /// headless CLI（后续参数原样交给 `cli::run`）。
     Cli(Vec<String>),
     /// 打印版本后退出。
@@ -101,6 +109,8 @@ where
     let mut http_only = false;
     let mut http = api::HttpMode::Default;
     let mut retry_upgrade = false;
+    let mut rollback_generation: Option<String> = None;
+    let mut release_rollback = false;
     let mut version = false;
     let mut help = false;
     let mut cli_args: Option<Vec<String>> = None;
@@ -114,6 +124,20 @@ where
             "--no-http" => http = api::HttpMode::Disabled,
             "--http-only" => http_only = true,
             "--retry-upgrade" => retry_upgrade = true,
+            "--rollback-generation" => {
+                if rollback_generation.is_some() {
+                    return Err("--rollback-generation 只能出现一次".to_owned());
+                }
+                let value = args
+                    .next()
+                    .map(|value| value.as_ref().to_string_lossy().into_owned())
+                    .ok_or_else(|| "--rollback-generation 缺少 generation id".to_owned())?;
+                if value.is_empty() || value.starts_with("--") {
+                    return Err("--rollback-generation 缺少合法 generation id".to_owned());
+                }
+                rollback_generation = Some(value);
+            }
+            "--release-rollback" => release_rollback = true,
             "--version" | "-V" => version = true,
             "--help" | "-h" => help = true,
             "--cli" => {
@@ -128,18 +152,34 @@ where
         }
     }
 
-    let modes = [stdio, http_only, version, help, cli_args.is_some()]
-        .into_iter()
-        .filter(|value| *value)
-        .count();
+    let modes = [
+        stdio,
+        http_only,
+        version,
+        help,
+        cli_args.is_some(),
+        rollback_generation.is_some(),
+        release_rollback,
+    ]
+    .into_iter()
+    .filter(|value| *value)
+    .count();
     if modes > 1 {
         return Err(
-            "模式参数冲突：--stdio / --http-only / --cli / --version / --help 不能同时使用"
+            "模式参数冲突：--stdio / --http-only / --cli / --rollback-generation / --release-rollback / --version / --help 不能同时使用"
                 .to_owned(),
         );
     }
     if retry_upgrade && !stdio && !http_only {
         return Err("--retry-upgrade 只能与 --stdio/--http-only 一起使用".to_owned());
+    }
+    if rollback_generation.is_some() && release_rollback {
+        return Err("--rollback-generation 与 --release-rollback 不能同时使用".to_owned());
+    }
+    if (rollback_generation.is_some() || release_rollback)
+        && (http != api::HttpMode::Default || retry_upgrade)
+    {
+        return Err("维护开关不能与 --http/--no-http/--retry-upgrade 同时使用".to_owned());
     }
     if http_only && http == api::HttpMode::Disabled {
         return Err("--http-only 不能与 --no-http 同时使用".to_owned());
@@ -151,6 +191,12 @@ where
     }
     if let Some(rest) = cli_args {
         return Ok(Cli::Cli(rest));
+    }
+    if let Some(generation) = rollback_generation {
+        return Ok(Cli::RollbackGeneration(generation));
+    }
+    if release_rollback {
+        return Ok(Cli::ReleaseRollback);
     }
     if version {
         return Ok(Cli::Version);
@@ -165,7 +211,10 @@ where
         return Ok(Cli::HttpOnly);
     }
     if stdio {
-        return Ok(Cli::Stdio { http, retry_upgrade });
+        return Ok(Cli::Stdio {
+            http,
+            retry_upgrade,
+        });
     }
     Err("缺少运行模式：请使用 --stdio / --http-only / --cli（或 --version/--help）".to_owned())
 }
@@ -186,6 +235,10 @@ where
             EXIT_OK
         }
         Ok(Cli::Cli(args)) => cli::run(&args),
+        Ok(Cli::RollbackGeneration(generation)) => {
+            maintenance::run_rollback_generation(&generation)
+        }
+        Ok(Cli::ReleaseRollback) => maintenance::run_release_rollback(),
         Ok(Cli::Stdio {
             http,
             retry_upgrade,
@@ -256,6 +309,20 @@ mod tests {
                 retry_upgrade: true,
             })
         );
+        assert_eq!(
+            parse_args([
+                "aetherd",
+                "--rollback-generation",
+                "gen-01J8ZQ00000000000000000001"
+            ]),
+            Ok(Cli::RollbackGeneration(
+                "gen-01J8ZQ00000000000000000001".to_owned()
+            ))
+        );
+        assert_eq!(
+            parse_args(["aetherd", "--release-rollback"]),
+            Ok(Cli::ReleaseRollback)
+        );
         assert_eq!(parse_args(["aetherd", "--http-only"]), Ok(Cli::HttpOnly));
         assert_eq!(
             parse_args(["aetherd", "--cli", "health"]),
@@ -273,6 +340,15 @@ mod tests {
         assert!(parse_args(["aetherd", "--bogus"]).is_err());
         assert!(parse_args(["aetherd", "--retry-upgrade"]).is_err());
         assert!(parse_args(["aetherd", "--http-only", "--retry-upgrade"]).is_err());
+        assert!(parse_args(["aetherd", "--rollback-generation"]).is_err());
+        assert!(parse_args(["aetherd", "--rollback-generation", "--stdio"]).is_err());
+        assert!(parse_args([
+            "aetherd",
+            "--rollback-generation",
+            "a",
+            "--release-rollback"
+        ])
+        .is_err());
         assert!(parse_args(["aetherd", "--stdio", "--version"]).is_err());
         assert!(parse_args(["aetherd", "--http-only", "--no-http"]).is_err());
         assert!(parse_args(["aetherd", "--http"]).is_err());
@@ -289,6 +365,8 @@ mod tests {
             "--http-only",
             "--no-http",
             "--retry-upgrade",
+            "--rollback-generation",
+            "--release-rollback",
             "--cli",
             "AETHER_DATA_DIR",
             "AETHER_RUNTIME_BUNDLE_DIR",
