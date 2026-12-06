@@ -1,0 +1,5 @@
+{
+  "schema": "aether.quarantine.v1",
+  "policy": "ADR-044 I8a; every entry needs owner + expiry + reason; expired entries fail",
+  "entries": []
+}

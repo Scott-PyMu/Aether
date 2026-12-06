@@ -1,0 +1,16 @@
+{
+  "schema": "aether.cost-ledger.v1",
+  "policy": "ADR-044 I8a; record only, no hard cap during pilot",
+  "currency": "USD",
+  "fields": {
+    "date": "YYYY-MM-DD",
+    "channel": "nightly|beta|stable|pr|manual",
+    "provider": "provider/runtime name or mixed",
+    "provider_usd": "number or null",
+    "ci_minutes": "number or null",
+    "ci_usd_estimate": "number or null",
+    "task_id": "optional task/PR",
+    "notes": "free text"
+  },
+  "entries": []
+}

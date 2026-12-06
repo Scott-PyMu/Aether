@@ -1,0 +1,98 @@
+name: beta
+
+# ADR-044 I8a: weekly beta channel.
+# Reuses the daily nightly workflow (Mock UI + real adapters) and adds
+# installer smoke. No human gate on the cron path; stable publish remains a
+# separate workflow_dispatch + environment:release manual gate.
+
+on:
+  schedule:
+    # Weekly Wednesday 16:00 UTC = UTC+8 Thursday 00:00.
+    - cron: "0 16 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beta-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    uses: ./.github/workflows/nightly.yml
+    secrets: inherit
+    with:
+      runs: "20"
+      model: "deepseek-v4.1-flash"
+
+  installer-windows:
+    name: Beta Windows MSI smoke
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Package test MSI (Mock included; installer mechanics only)
+        run: pnpm package:desktop:test
+      - name: MSI silent install/first-run/session/send/interrupt/uninstall
+        run: pnpm smoke:installer --variant test
+      - name: Upload beta installer evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: beta-installer-windows
+          path: |
+            dist-out/*.msi
+            dist-out/*.txt
+            scripts/test/.tmp/m9-11/installer-smoke-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  installer-macos:
+    name: Beta macOS DMG smoke
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Package per-arch DMG (unsigned smoke; signing remains a release gate)
+        run: pnpm package:desktop --mac
+      - name: DMG mount/copy/launch smoke
+        run: pnpm smoke:installer:macos
+      - name: Upload beta installer evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: beta-installer-macos
+          path: |
+            dist-out/*.dmg
+            dist-out/*.json
+          if-no-files-found: warn
+          retention-days: 30
