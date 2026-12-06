@@ -152,11 +152,21 @@ expectMatch(lock, /FileExt::try_lock/, "必须 OS 独占锁（handle-based）");
 expect(!/busy_timeout/.test(lock), "禁止用 busy_timeout 替代互斥");
 
 const bootstrap = read("crates/aether-daemon/src/bootstrap.rs");
-expectMatch(
-  bootstrap,
-  /DataDirLock::acquire\(&data_dir\)[\s\S]{0,900}snapshot\.phase == StartupPhase::BlockedSyncDir[\s\S]{0,900}aether_store::preflight/,
-  "锁生命周期顺序必须是：取锁 → A4 → DB",
-);
+{
+  // ADR-042/M13-01 在 A4 与 preflight 之间插入 boot_prepare（S 升级/恢复），
+  // 顺序仍必须是：取锁 → A4 → 升级准备 → DB，不能用固定距离正则绑定实现行数。
+  const lockIndex = bootstrap.indexOf("DataDirLock::acquire(&data_dir)");
+  const a4Index = bootstrap.indexOf("snapshot.phase == StartupPhase::BlockedSyncDir");
+  const upgradeIndex = bootstrap.indexOf("aether_store::boot_prepare");
+  const preflightIndex = bootstrap.indexOf("aether_store::preflight_generation");
+  expect(
+    lockIndex >= 0 &&
+      a4Index > lockIndex &&
+      upgradeIndex > a4Index &&
+      preflightIndex > upgradeIndex,
+    "锁生命周期顺序必须是：取锁 → A4 → 升级准备 → DB",
+  );
+}
 expectMatch(bootstrap, /lock_is_acquired_before_a4_check/, "缺少锁先于 A4 的回归测试");
 expect(!/migrate\(/.test(bootstrap), "M9 daemon 启动不得执行迁移");
 
