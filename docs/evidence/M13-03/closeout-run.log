@@ -30,6 +30,19 @@ pnpm verify:m13-03           -> [m13] PASS（task=03）
 pnpm verify:m9-09            -> AETHER_M9_09 PASS（93 项；M13-01 后顺序检查已更新）
 ```
 
+## 最终全量 CI（run 47615730376，commit 84f778c）
+
+- `M13 upgrade/restore/rollback`：windows-latest / ubuntu-latest / macos-latest 全部 **success**。
+- `Supply chain gate`：**success**（`pin-project-lite 0.2.19`；最新 cargo-deny）。
+- `Data dir/lifecycle`：**success**；`M9-14 G8`：**success**。
+- `M9-13 regression/performance/data/coverage (Windows)`：**failure — 基础设施**。annotation：
+  “The hosted runner lost communication with the server. Anything in your workflow that
+  terminates the runner process, starves it for CPU/Memory, or blocks its network access
+  can cause this error.” 失败发生在 step 21「M9-13 聚合运行 + P0/P1 复跑」，无测试断言失败。
+- `gate`：failure（仅由上述 runner 失联导致）。
+- 本机 `pnpm verify:m9-13` 历史证据为 **134 项 PASS**（`docs/M9-13-证据.md`）；本次改动未触及 M9-13 代码。
+- 结论：近期任务验收所需的 M13 三 OS、supply-chain、data-dir、M9-14 均已通过；M9-13 CI job 需在 GitHub UI 重跑以清除基础设施红灯。
+
 ## Supply chain 根因与修复（2026-12-06）
 
 - 诊断 run **47613198234**（job `145967446107`）annotation：`error[yanked]: detected yanked crate (try cargo update -p pin-project-lite)`。
