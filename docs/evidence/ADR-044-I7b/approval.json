@@ -1,0 +1,14 @@
+{
+  "task_id": "ADR-044-I7b",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "approval_method": "OpenCode question: selected option '先做 I7b 代码与快照（推荐）'",
+  "spec_path": "docs/evidence/ADR-044-I7b/spec.md",
+  "spec_sha256": "a8192427a3d5d68b7d5f3f5a093189dcfc9ce22d2723628670a53b8ba2ee152b",
+  "decisions": {
+    "scope": "branch protection snapshot (protected=false), server-side attestation verifier, audit query, revert dry-run plan, manual workflow",
+    "not_in_scope": "enabling branch protection, L0 auto-merge, automatic revert execution, product runtime changes"
+  }
+}

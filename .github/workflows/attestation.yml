@@ -1,0 +1,78 @@
+name: attestation
+
+# ADR-044 I7b: manual server-side attestation / audit query / revert plan.
+# This workflow is intentionally workflow_dispatch-only; it is not a PR gate.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "verify | audit | revert-plan"
+        required: true
+        default: "verify"
+        type: choice
+        options: [verify, audit, revert-plan]
+      pr:
+        description: "Pull request number"
+        required: true
+        type: string
+      task_id:
+        description: "Task id (docs/evidence/<task_id>/)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
+concurrency:
+  group: attestation-${{ github.ref }}-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: ${{ inputs.mode }} PR #${{ inputs.pr }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run I7b tool
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          MODE: ${{ inputs.mode }}
+          PR: ${{ inputs.pr }}
+          TASK_ID: ${{ inputs.task_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            verify)
+              node scripts/ci/verify-attestation.mjs --pr "$PR" --task-id "$TASK_ID"
+              ;;
+            audit)
+              node scripts/ci/audit-query.mjs --pr "$PR" --task-id "$TASK_ID" --out "attestation-audit-${PR}.json"
+              cat "attestation-audit-${PR}.json"
+              ;;
+            revert-plan)
+              node scripts/ci/revert-plan.mjs --pr "$PR" --task-id "$TASK_ID" | tee "revert-plan-${PR}.json"
+              ;;
+            *)
+              echo "::error::unknown mode: $MODE"
+              exit 2
+              ;;
+          esac
+      - name: Upload tool output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: attestation-${{ inputs.mode }}-pr-${{ inputs.pr }}
+          path: |
+            attestation-audit-*.json
+            revert-plan-*.json
+          if-no-files-found: warn
+          retention-days: 30
