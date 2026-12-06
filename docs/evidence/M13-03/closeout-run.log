@@ -35,7 +35,7 @@ pnpm verify:m9-09            -> AETHER_M9_09 PASS（93 项；M13-01 后顺序检
 - 诊断 run **47613198234**（job `145967446107`）annotation：`error[yanked]: detected yanked crate (try cargo update -p pin-project-lite)`。
 - `Cargo.lock` 原为 `pin-project-lite 0.2.17`（yanked）；执行 `cargo update -p pin-project-lite` 更新为 **0.2.19**（仅该包版本/checksum 变化）。
 - 本机 `cargo deny check` PASS（advisories/bans/licenses/sources）；`cargo check --workspace` PASS；`m13_01_bootstrap` 4/4 PASS。
-- 不再依赖固定 cargo-deny 版本来规避；固定 0.20.2 仍保留为 CI 稳定性措施。
+- 根因是 yanked 依赖，不是 cargo-deny 版本；不固定工具版本，继续使用最新版（仅保留失败诊断与日志上传）。
 
 ## 全量 run 47606352884 的其他失败（2026-12-06）
 
