@@ -1,0 +1,328 @@
+{
+  "schema": "aether.pilot-ledger.v1",
+  "policy": "ADR-044 I6 / docs/自动化开发流程.md §10",
+  "target_tasks": 20,
+  "completed_task_records": 20,
+  "metrics_status": "incomplete",
+  "baseline": {
+    "human_minutes": {
+      "status": "not_measured",
+      "samples": 0,
+      "note": "Spec confirmation + merge + escalation minutes require session/PR timestamps; not backfilled."
+    },
+    "escape_regressions": {
+      "status": "not_measured",
+      "count": null,
+      "note": "No known nightly/release escapes attributed to these tasks; full attribution not collected."
+    },
+    "revert_rate": {
+      "status": "partial",
+      "known_reverts": 0,
+      "records": 20,
+      "note": "No known reverts in this ledger; not yet a statistically meaningful rate."
+    },
+    "nightly_green": {
+      "status": "partial",
+      "known_runs": [
+        "47629566442 macOS canary success (Claude 5/5 + Keychain PASS)"
+      ],
+      "note": "Full nightly history and infra/provider classification not aggregated yet."
+    },
+    "cost": {
+      "status": "not_measured",
+      "entries": 0,
+      "note": "docs/ops/cost-ledger.json is empty; provider/CI minutes not recorded."
+    }
+  },
+  "review": {
+    "after_task_20": {
+      "status": "pending",
+      "note": "Retrospective not executed yet."
+    },
+    "after_task_50": {
+      "status": "not_started"
+    }
+  },
+  "entries": [
+    {
+      "task_id": "ADR-044-I1",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "d081b02",
+      "pr": null,
+      "evidence": "docs/adr/ADR-044-development-workflow-automation.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "Bootstrap governance ADR v1.0; approval/review record in ADR."
+    },
+    {
+      "task_id": "ADR-044-I2",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "79f1a11",
+      "pr": null,
+      "evidence": "docs/ADR-044-I2-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "fail-closed tier, UI manifest, ignore register."
+    },
+    {
+      "task_id": "ADR-044-I3a",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "343d51f",
+      "pr": null,
+      "evidence": "docs/ADR-044-I3-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "gate aggregator, verify registry, PR metadata."
+    },
+    {
+      "task_id": "ADR-044-I3b",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "44c349b",
+      "pr": null,
+      "evidence": "docs/ADR-044-I3b-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "docs-only path filters, gate layer/skipped semantics."
+    },
+    {
+      "task_id": "ADR-044-I3c",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "fc412a6",
+      "pr": null,
+      "evidence": "docs/ADR-044-I3c-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "runtime zero-test detection."
+    },
+    {
+      "task_id": "ADR-044-I3d",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "9ff2a6e",
+      "pr": null,
+      "evidence": "docs/ADR-044-I3d-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "per-crate Rust coverage delta."
+    },
+    {
+      "task_id": "ADR-044-I4a",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "7188c25",
+      "pr": null,
+      "evidence": "docs/ADR-044-I4-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "real Claude Electron smoke + nightly skeleton."
+    },
+    {
+      "task_id": "ADR-044-I4b",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "6cb1785",
+      "pr": null,
+      "evidence": "docs/ADR-044-I4b-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "Codex/DSH real-adapter smoke + nightly matrix."
+    },
+    {
+      "task_id": "ADR-044-I4c",
+      "date": "2026-11-28",
+      "tier": "L2",
+      "merge_commit": "89eface",
+      "pr": null,
+      "evidence": "docs/ADR-044-I4c-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "real-adapter UI matrix + profiles."
+    },
+    {
+      "task_id": "ADR-044-I4c-Stage1",
+      "date": "2026-11-30",
+      "tier": "L2",
+      "merge_commit": "8a60d0f",
+      "pr": null,
+      "evidence": "docs/ADR-044-I4c-Stage1-安全设计.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "full-access sandbox workspace base; Stage 2/P3 remains."
+    },
+    {
+      "task_id": "ADR-044-I5",
+      "date": "2026-12-01",
+      "tier": "L2",
+      "merge_commit": "02dcdbb",
+      "pr": 1,
+      "evidence": "docs/ADR-044-I5-证据.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "adapter PR smoke with real CLI + fake upstream."
+    },
+    {
+      "task_id": "ADR-044-I4d",
+      "date": "2026-12-06",
+      "tier": "L2",
+      "merge_commit": "1b0d61a",
+      "pr": 2,
+      "evidence": "docs/ADR-044-I4d-证据.md",
+      "checks": "32/35 green; 3 exception (pre-existing supply chain, stale PR metadata, gate)",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "Exception merge approved by user; macOS canary later closed I4."
+    },
+    {
+      "task_id": "ADR-044-I4e",
+      "date": "2026-12-06",
+      "tier": "L1",
+      "merge_commit": "ea604eb",
+      "pr": 4,
+      "evidence": "docs/ADR-044-I4e-证据.md",
+      "checks": "34/34 green at merge",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "macOS credential broker short socket path; keychain/real Claude canary green."
+    },
+    {
+      "task_id": "ADR-044-I4-closeout",
+      "date": "2026-12-06",
+      "tier": "L2",
+      "merge_commit": "8d7634f",
+      "pr": 5,
+      "evidence": "docs/ADR-044-I4e-证据.md",
+      "checks": "25/25 green",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "I4 macOS/keychain DoD closeout; Claude 5/5 + Keychain PASS."
+    },
+    {
+      "task_id": "ADR-044-I7a",
+      "date": "2026-12-06",
+      "tier": "L2",
+      "merge_commit": "f028bbf",
+      "pr": 3,
+      "evidence": "docs/ADR-044-I7a-证据.md",
+      "checks": "32/35 green; 3 exception (pre-existing supply chain, stale PR metadata, gate)",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "M10 freeze baseline + verify:m10-00 CI wiring."
+    },
+    {
+      "task_id": "ADR-044-I7b",
+      "date": "2026-12-06",
+      "tier": "L2",
+      "merge_commit": "bcc8ab5",
+      "pr": 6,
+      "evidence": "docs/ADR-044-I7b-证据.md",
+      "checks": "35/35 green",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "branch protection snapshot, attestation verifier, audit query, revert dry-run."
+    },
+    {
+      "task_id": "ADR-044-I8a",
+      "date": "2026-12-06",
+      "tier": "L2",
+      "merge_commit": "2611eb7",
+      "pr": 7,
+      "evidence": "docs/ADR-044-I8a-证据.md",
+      "checks": "35/35 green after MSI infra rerun",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "beta channel, release runbook/skill, cost/quarantine ledgers."
+    },
+    {
+      "task_id": "M13-01",
+      "date": "2026-12-05",
+      "tier": "L2",
+      "merge_commit": "a175d04",
+      "pr": null,
+      "evidence": "docs/evidence/M13-01/spec.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "ADR-042 S upgrade pipeline; product task with spec/approval/evidence."
+    },
+    {
+      "task_id": "M13-02",
+      "date": "2026-12-05",
+      "tier": "L2",
+      "merge_commit": "434ba2c",
+      "pr": null,
+      "evidence": "docs/evidence/M13-02/spec.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "restore v2, rollback, import preflight boundaries."
+    },
+    {
+      "task_id": "M13-03",
+      "date": "2026-12-06",
+      "tier": "L2",
+      "merge_commit": "c70102e",
+      "pr": null,
+      "evidence": "docs/evidence/M13-03/spec.md",
+      "checks": "not_recorded",
+      "revert": false,
+      "escape": null,
+      "human_minutes": null,
+      "cost_usd": null,
+      "notes": "upgrade path verification + Electron maintenance UI + closeout."
+    }
+  ]
+}
