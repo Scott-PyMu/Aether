@@ -74,6 +74,14 @@ $env:AETHER_SECRETS_PASSPHRASE="dev-pass"
 
 - 仅 UI 调试（浏览器打开 `http://localhost:5173`，无 Rust/IPC）：`pnpm --filter @aether/desktop dev`。
 
+## 硬件与数据规模边界
+
+- **最低性能支持为 SSD**：NVMe 8 并发为参考基线；SATA SSD 4 并发**有条件支持 dirty 1–4**，dirty 8 冷启动可能超过 30s；HDD 仅功能可用，不承诺启动时限。
+- 数据目录必须位于本地磁盘（不得使用 OneDrive/iCloud/网络盘）；大规模数据首次启动检查可能需要数十秒，维护页会显示进度且不会在 10s 时杀 daemon。
+- 升级/恢复/导入失败时按失败页重试/导出日志；旧 generation 与 `.pre-upgrade` 保留，**不要按旧程序的“重建数据目录”提示操作**。
+- 详细数据与裁定：`docs/M10-G13-硬件与数据规模边界.md`、`docs/M10-Gate-G13-报告.md` §5/§10。
+- macOS/Linux 跨平台结果见 `docs/M13-03-证据.md` §3（未归档前不得声称跨平台验收完成）。
+
 ## 验证与门禁
 
 | 目的 | 命令 |
