@@ -18,6 +18,18 @@ on:
         required: false
         default: "deepseek-v4.1-flash"
         type: string
+  workflow_call:
+    inputs:
+      runs:
+        description: "Stream runs per real adapter (>=95% must pass)"
+        required: false
+        default: "20"
+        type: string
+      model:
+        description: "OpenCode Go model id"
+        required: false
+        default: "deepseek-v4.1-flash"
+        type: string
 
 permissions:
   contents: read

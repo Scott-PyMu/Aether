@@ -1,0 +1,14 @@
+{
+  "task_id": "ADR-044-I8a",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "approval_method": "OpenCode question: selected option '先做 I8a 本地部分（推荐）'",
+  "spec_path": "docs/evidence/ADR-044-I8a/spec.md",
+  "spec_sha256": "3466d8ead914281d84b1f95f646bfa71fc0a8348fcc220fe8c8f3aab63461bec",
+  "decisions": {
+    "scope": "beta workflow, release runbook + skill, cost ledger, quarantine registry + check, release blockers",
+    "not_in_scope": "environment:release reviewers, second person, stable publish drill, macOS signing"
+  }
+}

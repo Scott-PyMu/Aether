@@ -3,15 +3,15 @@
   "policy": "ADR-044 / docs/自动化开发流程.md",
   "generated_at": "2026-11-28",
   "counts": {
-    "gate": 25,
-    "nightly": 96,
+    "gate": 26,
+    "nightly": 101,
     "release": 4,
     "retire": 0
   },
   "entries": [
     {
       "script": "verify:adr-044",
-      "command": "pnpm verify:adr-044-tier && pnpm verify:adr-044-manifests && pnpm verify:adr-044-ignores && pnpm verify:adr-044-registry && pnpm verify:adr-044-ratchets && pnpm verify:adr-044-metadata && pnpm verify:adr-044-scope && pnpm verify:adr-044-gate-needs && pnpm verify:adr-044-zero-test && pnpm verify:adr-044-coverage",
+      "command": "pnpm verify:adr-044-tier && pnpm verify:adr-044-manifests && pnpm verify:adr-044-ignores && pnpm verify:adr-044-registry && pnpm verify:adr-044-ratchets && pnpm verify:adr-044-metadata && pnpm verify:adr-044-scope && pnpm verify:adr-044-gate-needs && pnpm verify:adr-044-zero-test && pnpm verify:adr-044-coverage && pnpm verify:adr-044-quarantine",
       "tier": "gate",
       "owner": "user",
       "reason": "PR gate candidate (verify:adr-044); not necessarily wired yet"
@@ -50,6 +50,13 @@
       "tier": "gate",
       "owner": "user",
       "reason": "PR gate candidate (verify:adr-044-metadata); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-quarantine",
+      "command": "node scripts/ci/quarantine.mjs --check",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "I8a: static quarantine registry check (owner/expiry/reason); no token needed"
     },
     {
       "script": "verify:adr-044-ratchets",
@@ -117,6 +124,13 @@
     {
       "script": "verify:i18n",
       "command": "node scripts/test/m10-06/verify-m10-06.mjs",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:i5",
+      "command": "node scripts/test/i5/adapter-smoke.mjs",
       "tier": "nightly",
       "owner": "user",
       "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
@@ -376,6 +390,34 @@
     {
       "script": "verify:m12-07",
       "command": "node scripts/test/m12/verify-m12.mjs 07",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m13",
+      "command": "node scripts/test/m13/verify-m13.mjs all",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m13-01",
+      "command": "node scripts/test/m13/verify-m13.mjs 01",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m13-02",
+      "command": "node scripts/test/m13/verify-m13.mjs 02",
+      "tier": "nightly",
+      "owner": "user",
+      "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
+    },
+    {
+      "script": "verify:m13-03",
+      "command": "node scripts/test/m13/verify-m13.mjs 03",
       "tier": "nightly",
       "owner": "user",
       "reason": "Nightly/on-demand or historical task evidence; not a PR gate"
