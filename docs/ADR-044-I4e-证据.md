@@ -54,11 +54,21 @@ $ rustfmt --edition 2021 --check crates/aether-app/src/credential_broker.rs
 > 因本机缺少 libdbus/pkg-config 交叉环境失败，未作为证据。Unix 编译/测试由 CI
 > `m9-12-rust-gates`（ubuntu-22.04）覆盖。
 
-## 4. 待完成验证
+## 4. 复跑验证（已完成）
 
-1. 推送分支 + 开 PR；CI `m9-12-rust-gates` 应编译并运行 Unix 测试。
-2. 合并后重新 dispatch `macos-canary`（Claude/sensitive/runs=1）。
-3. 要求真实 Claude smoke 5/5 通过，Keychain 探针仍 PASS；在此之前 I4 `macOS/keychain` DoD 仍 open。
+1. PR #4 全部 34 checks success，合并 commit `ea604eb172cf5c86d87be13fddfb6f74122f6288`；`M9-12 Rust build/test/clippy/deny` 编译并运行 Unix 测试。
+2. macOS canary run `47629566442` **success**（2026-12-06）：
+   - Claude 真实 smoke **5/5 PASS**：`stream` / `tool` / `cancel` / `provider_model` / `error_path`；
+   - `attempts=1`、`retries=0`；
+   - `stream` 1/1，`message.delta` + `run.completed` + assistant sentinel；
+   - `tool` 1 started / 1 completed，`run.completed`；
+   - `cancel` `run.cancelled(user_interrupt)`；
+   - `provider_model` 回读 `permission_mode=danger_full_access`，缺 model 负例 `invalid_value`；
+   - `error_path` `invalid_value` / `invalid_enum`。
+3. M9-09 Keychain 探针 **PASS**：`legacy_keyring_entry_is_readable_and_preserved ... ok`，`test result: ok. 1 passed`。
+4. 证据 artifact：`macos-canary-claude`（artifact id `15979561961`），包含 `i4-macos-claude.log`、`m9-09-keychain-macos.log`、`evidence.json`、`final-workbench.png`。
+
+**I4 `macOS/keychain` DoD 闭合。**
 
 ## 5. 风险
 
@@ -70,3 +80,16 @@ $ rustfmt --edition 2021 --check crates/aether-app/src/credential_broker.rs
 ## 6. 回滚
 
 恢复 `credential_broker.rs` 的 Unix endpoint 逻辑并重新 dispatch canary；Windows/命令面/迁移/生成物不受影响。
+
+## 7. I4 DoD 结论
+
+| I4 DoD | 状态 |
+|---|---|
+| Claude 全量 UI 夜间 | Windows nightly 已由 I4c 覆盖；macOS canary `sensitive` 5/5 PASS |
+| Codex/DSH 敏感子集 | Windows nightly 已由 I4c 覆盖；macOS canary 支持手动选择 |
+| N=20 / ≥95% / 0 重试 | Windows nightly 由 I4c 覆盖；macOS canary `runs=1`、`attempts=1`、`retries=0` |
+| 证据归档 | **完成**：artifact `macos-canary-claude`（id `15979561961`） |
+| macOS/keychain 复验 | **完成**：run `47629566442`；Claude 5/5 + M9-09 Keychain PASS |
+| 不声称未验证项 | 本证据只声明上述 run 的结果；签名产物 Keychain ACL 仍属 M9-11/release |
+
+**I4 的 macOS/keychain 复验已完成；I4 DoD 可标记为通过。**
