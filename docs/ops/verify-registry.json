@@ -3,7 +3,7 @@
   "policy": "ADR-044 / docs/自动化开发流程.md",
   "generated_at": "2026-11-28",
   "counts": {
-    "gate": 26,
+    "gate": 27,
     "nightly": 101,
     "release": 4,
     "retire": 0
@@ -11,7 +11,7 @@
   "entries": [
     {
       "script": "verify:adr-044",
-      "command": "pnpm verify:adr-044-tier && pnpm verify:adr-044-manifests && pnpm verify:adr-044-ignores && pnpm verify:adr-044-registry && pnpm verify:adr-044-ratchets && pnpm verify:adr-044-metadata && pnpm verify:adr-044-scope && pnpm verify:adr-044-gate-needs && pnpm verify:adr-044-zero-test && pnpm verify:adr-044-coverage && pnpm verify:adr-044-quarantine",
+      "command": "pnpm verify:adr-044-tier && pnpm verify:adr-044-manifests && pnpm verify:adr-044-ignores && pnpm verify:adr-044-registry && pnpm verify:adr-044-ratchets && pnpm verify:adr-044-metadata && pnpm verify:adr-044-scope && pnpm verify:adr-044-gate-needs && pnpm verify:adr-044-zero-test && pnpm verify:adr-044-coverage && pnpm verify:adr-044-quarantine && pnpm verify:adr-044-pilot",
       "tier": "gate",
       "owner": "user",
       "reason": "PR gate candidate (verify:adr-044); not necessarily wired yet"
@@ -50,6 +50,13 @@
       "tier": "gate",
       "owner": "user",
       "reason": "PR gate candidate (verify:adr-044-metadata); not necessarily wired yet"
+    },
+    {
+      "script": "verify:adr-044-pilot",
+      "command": "node scripts/ci/pilot-ledger.mjs --check",
+      "tier": "gate",
+      "owner": "user",
+      "reason": "I6a: static 20-task pilot ledger schema/count check; no token needed"
     },
     {
       "script": "verify:adr-044-quarantine",

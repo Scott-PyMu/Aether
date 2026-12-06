@@ -1,0 +1,14 @@
+{
+  "task_id": "ADR-044-I6a",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "approval_method": "OpenCode question: selected option '开始 I6 试点台账（推荐）'",
+  "spec_path": "docs/evidence/ADR-044-I6a/spec.md",
+  "spec_sha256": "65c73d682a18788ac90535b6fd4a7caf41233879e9eddf4a53c44b36e7f1989e",
+  "decisions": {
+    "scope": "20-task pilot ledger + static checker; record metrics gaps explicitly",
+    "not_in_scope": "fabricated metrics, 20-task retrospective, I6 completion claim"
+  }
+}
