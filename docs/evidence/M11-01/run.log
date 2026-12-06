@@ -36,6 +36,13 @@ $ pnpm verify:m10-00
 526/526 PASS（P2 计划哈希已随 M11-01 状态重录）
 ```
 
+## CI
+
+- 代码提交 `2db3423`：run `47631755524` attempt 1 因既有
+  `aether-store::checkpoint::tests::backoff_retries_until_reader_releases`
+  Ubuntu 时序 flake 失败（本机通过）；attempt 2 **M9-12 Rust=success、gate=success、失败 job 无**。
+- 该 flake 与 M11-01 改动无关，未修改测试断言。
+
 ## 覆盖口径
 
 - 九类：`auth` / `rate_limit` / `quota` / `context_window_exceeded` /
