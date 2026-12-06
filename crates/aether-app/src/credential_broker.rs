@@ -92,29 +92,56 @@ fn endpoint_path(data_dir: &Path) -> std::io::Result<String> {
     }
     #[cfg(unix)]
     {
-        std::fs::create_dir_all(data_dir)?;
-        // best-effort：清理超过 1 小时的旧 socket（随机名；避免崩溃残留持续堆积）。
-        if let Ok(entries) = std::fs::read_dir(data_dir) {
-            let now = std::time::SystemTime::now();
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                if !name.starts_with("credential-") || !name.ends_with(".sock") {
-                    continue;
-                }
-                let stale = entry
-                    .metadata()
-                    .and_then(|metadata| metadata.modified())
-                    .ok()
-                    .and_then(|modified| now.duration_since(modified).ok())
-                    .is_some_and(|age| age.as_secs() > 3600);
-                if stale {
-                    let _ = std::fs::remove_file(entry.path());
-                }
+        // macOS `sun_path` is 104 bytes including NUL. A CI/workspace data_dir
+        // such as `/Users/runner/work/.../dist-out/i4-e2e/work/run-*/data`
+        // makes `data_dir/credential-<ULID>.sock` exceed that limit, so the
+        // broker silently failed to start and multi_provider preflight failed.
+        // Keep the socket in a short, per-user `/tmp` path instead.
+        let socket_dir = Path::new("/tmp");
+        cleanup_stale_sockets(data_dir);
+        cleanup_stale_sockets(socket_dir);
+        let path = socket_dir.join(format!("aether-credential-{}.sock", ulid::Ulid::new()));
+        if path.as_os_str().len() > UNIX_SOCKET_PATH_MAX {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "credential broker socket path too long ({} bytes): {}",
+                    path.as_os_str().len(),
+                    path.display()
+                ),
+            ));
+        }
+        Ok(path.to_string_lossy().into_owned())
+    }
+}
+
+#[cfg(unix)]
+const UNIX_SOCKET_PATH_MAX: usize = 100;
+
+#[cfg(unix)]
+fn cleanup_stale_sockets(dir: &Path) {
+    // best-effort：清理超过 1 小时的旧 socket（随机名；避免崩溃残留持续堆积）。
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        let now = std::time::SystemTime::now();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !name.starts_with("aether-credential-") && !name.starts_with("credential-") {
+                continue;
+            }
+            if !name.ends_with(".sock") {
+                continue;
+            }
+            let stale = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|modified| now.duration_since(modified).ok())
+                .is_some_and(|age| age.as_secs() > 3600);
+            if stale {
+                let _ = std::fs::remove_file(entry.path());
             }
         }
-        let path = data_dir.join(format!("credential-{}.sock", ulid::Ulid::new()));
-        Ok(path.to_string_lossy().into_owned())
     }
 }
 
@@ -257,5 +284,32 @@ impl BrokerResponse {
             provider_type: None,
             error: Some(message.into()),
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::{endpoint_path, UNIX_SOCKET_PATH_MAX};
+    use std::path::Path;
+
+    #[test]
+    fn unix_endpoint_uses_short_tmp_socket() {
+        // Reproduce the CI data_dir that exceeded macOS sun_path (104 bytes).
+        let data_dir =
+            Path::new("/Users/runner/work/Aether/Aether/dist-out/i4-e2e/work/run-abcdef/data");
+        let endpoint = endpoint_path(data_dir).expect("endpoint");
+        assert!(
+            endpoint.starts_with("/tmp/aether-credential-"),
+            "unexpected endpoint: {endpoint}"
+        );
+        assert!(
+            endpoint.ends_with(".sock"),
+            "unexpected endpoint: {endpoint}"
+        );
+        assert!(
+            endpoint.len() <= UNIX_SOCKET_PATH_MAX,
+            "{} bytes: {endpoint}",
+            endpoint.len()
+        );
     }
 }

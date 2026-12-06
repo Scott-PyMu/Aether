@@ -1,0 +1,14 @@
+{
+  "task_id": "ADR-044-I4e",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "approval_method": "OpenCode question: selected option '修 broker 短路径并重跑（推荐）'",
+  "spec_path": "docs/evidence/ADR-044-I4e/spec.md",
+  "spec_sha256": "33b79fd060545d7c4ae5984866b3319c173ad7d31de9897c0dbc4e289e8d8e18",
+  "decisions": {
+    "scope": "Unix credential broker socket uses short /tmp path; add Unix path-length test; rerun macOS canary",
+    "not_in_scope": "Windows named pipe, keychain ACL signing, protocol/command/event/migration/generated changes"
+  }
+}
