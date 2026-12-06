@@ -453,12 +453,25 @@ jobs:
         shell: bash
         run: |
           if [ -f cargo-deny.log ]; then
-            tail -40 cargo-deny.log \
+            {
+              grep -nE "error|failed|advisory|license|banned|yanked|panic" cargo-deny.log | head -20 || true
+              head -20 cargo-deny.log
+              tail -10 cargo-deny.log
+            } \
               | sed 's/%/%25/g; s/\r$//' \
               | while IFS= read -r line; do
                   echo "::error title=cargo-deny::$line"
                 done
           fi
+
+      - name: 上传 cargo-deny 日志
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cargo-deny-log
+          path: cargo-deny.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: 相似度 / 净室合规扫描
         if: ${{ !cancelled() }}
