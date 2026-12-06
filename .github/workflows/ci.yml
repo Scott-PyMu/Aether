@@ -524,6 +524,7 @@ jobs:
             pnpm --filter @aether/protocol check
             pnpm verify:error-codes
             pnpm verify:m9-01-baseline
+            pnpm verify:m10-00
           } 2>&1 | tee m9-12-protocol.log
       - name: 前端测试 / 类型检查 / 构建
         run: |

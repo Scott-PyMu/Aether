@@ -1,0 +1,14 @@
+{
+  "task_id": "ADR-044-I7a",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "approval_method": "OpenCode question: selected option '直接开始 I7a（推荐）'",
+  "spec_path": "docs/evidence/ADR-044-I7a/spec.md",
+  "spec_sha256": "5d6c28b2f1c60ae0302b38a11d0e8f4b68c104b6157320bf876788dfd63a8d5a",
+  "decisions": {
+    "scope": "I7a only: re-record M10 freeze baseline, UTF-8+LF hash canonicalization, version-header checks, wire verify:m10-00 into PR CI",
+    "not_in_scope": "branch protection snapshot, server-side attestation, auto-revert/audit query, L0 auto-merge"
+  }
+}
