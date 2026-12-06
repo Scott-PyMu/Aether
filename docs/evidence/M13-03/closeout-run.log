@@ -30,6 +30,13 @@ pnpm verify:m13-03           -> [m13] PASS（task=03）
 pnpm verify:m9-09            -> AETHER_M9_09 PASS（93 项；M13-01 后顺序检查已更新）
 ```
 
+## 全量 run 47606352884 的其他失败（2026-12-06）
+
+- `Data dir/lifecycle`：M9-09 静态顺序正则未计入 M13-01 的 `boot_prepare`；修复见 `00be332`，`pnpm verify:m9-09` PASS（93 项）。
+- `M9-14 G8`：README/AGENTS 的版本标记仍为 v1.36/v0.15，当前基线 v1.39/v0.18；已同步 `verify-m9-14.mjs` 的文档版本标记，`pnpm verify:m9-14` PASS（50 项）。
+- `Supply chain gate`：cargo-deny 0.22.3 advisory DB lock；CI 固定 0.20.2，待新 run 验证。
+- `M13 upgrade/restore/rollback` 三 OS：success（归档见 §3.1）。
+
 ## 推送后 docs-only CI（run 47607310613）
 
 - 结果：**failure**；失败 job：`Data dir/lifecycle`、`Supply chain gate`、`gate`。

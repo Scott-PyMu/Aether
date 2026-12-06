@@ -237,10 +237,11 @@ for (const icon of ["icon.ico", "icon.icns", "icon.png"]) {
 }
 
 // ===== 6. 文档/发布说明/G8 报告 =====
+// 基线版本随 ADR/文档升版同步；此处校验“G8 标记 + 当前基线版本”存在，不绑定历史版本。
 const requiredDocs = {
-  "README.md": ["已退役", "aether-tauri", "pnpm dev:desktop", "pnpm package:desktop", "v1.36"],
+  "README.md": ["已退役", "aether-tauri", "pnpm dev:desktop", "pnpm package:desktop", "v1.39"],
   "docs/P2-架构迁移-实施计划与验收标准.md": [
-    "v0.14",
+    "v0.18",
     "M9-14",
     "docs/M9-14-证据.md",
     "ADR-030 v0.2",
@@ -260,8 +261,8 @@ const requiredDocs = {
 // AGENTS.md / 设计文档.md 在本仓库为本地受控文档（.gitignore 排除，不入 CI checkout）；
 // 本机存在时强制校验，CI 缺失时显式 NOTE（不静默跳过）。
 const localDocs = {
-  "AGENTS.md": ["已退役", "v1.36", "v0.15", "M10-00"],
-  "设计文档.md": ["v1.36", "已退役", "不阻塞 M9/M10"],
+  "AGENTS.md": ["已退役", "v1.39", "v0.18", "M10-00"],
+  "设计文档.md": ["v1.39", "已退役", "不阻塞 M9/M10"],
 };
 for (const [rel, tokens] of Object.entries(requiredDocs)) {
   if (!exists(rel)) {
