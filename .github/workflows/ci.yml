@@ -443,7 +443,22 @@ jobs:
         with:
           tool: cargo-deny@0.20.2
       - name: cargo-deny（许可证 / 禁令 / 来源；含 advisories）
-        run: cargo deny check
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo deny check 2>&1 | tee cargo-deny.log
+
+      - name: cargo-deny 失败诊断（公开 annotation）
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f cargo-deny.log ]; then
+            tail -40 cargo-deny.log \
+              | sed 's/%/%25/g; s/\r$//' \
+              | while IFS= read -r line; do
+                  echo "::error title=cargo-deny::$line"
+                done
+          fi
 
       - name: 相似度 / 净室合规扫描
         if: ${{ !cancelled() }}
