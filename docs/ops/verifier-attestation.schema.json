@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "aether.verifier-attestation.v1",
+  "title": "Aether verifier attestation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "task_id",
+    "pr_number",
+    "pr_url",
+    "pr_author",
+    "head_commit",
+    "spec_path",
+    "spec_sha256",
+    "test_commit",
+    "test_commit_url",
+    "verifier"
+  ],
+  "properties": {
+    "schema": { "const": "aether.verifier-attestation.v1" },
+    "task_id": { "type": "string", "minLength": 1 },
+    "pr_number": { "type": "integer", "minimum": 1 },
+    "pr_url": { "type": "string", "format": "uri" },
+    "pr_author": { "type": "string", "minLength": 1 },
+    "head_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "spec_path": { "type": "string", "pattern": "^docs/evidence/.+/spec\\.md$" },
+    "spec_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "test_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "test_commit_url": { "type": "string", "format": "uri" },
+    "verifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "model", "provider", "created_at"],
+      "properties": {
+        "session_id": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "provider": { "type": "string", "minLength": 1 },
+        "created_at": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}
