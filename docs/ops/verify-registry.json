@@ -189,7 +189,7 @@
       "command": "node scripts/test/m10-00/verify-m10-00.mjs",
       "tier": "gate",
       "owner": "user",
-      "reason": "PR gate candidate (verify:m10-00); not necessarily wired yet"
+      "reason": "I7a: wired into m9-12-gates (PR gate); validates frozen versions/hashes"
     },
     {
       "script": "verify:m10-01",

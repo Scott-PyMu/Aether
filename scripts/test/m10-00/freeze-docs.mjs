@@ -4,6 +4,9 @@
  *
  * 读取冻结文档列表，按字节计算 SHA256，写出 `docs/M10-文档冻结清单.json`。
  * `pnpm verify:m10-00` 会重新计算并比对，防止冻结后被静默修改。
+ *
+ * 历史生成器：M10-00 首次冻结时使用。I7a 后 live 清单已重录到
+ * v1.39/v0.18/v0.23 并采用 `utf8-lf` 哈希口径；请勿直接运行本脚本覆盖 live 清单。
  */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";

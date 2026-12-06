@@ -4,10 +4,10 @@
  *
  * 检查面（对应 M10-00 DoD-1～DoD-8 + M10 决策记录 v0.5 + ADR-032 v1.2）：
  *  1. ADR-031～ADR-038 文件存在、v1.0/v1.1/v1.2 已接受；
- *  2. 《设计文档》v1.33 含 ADR-031～038、命令 63→87、业务码 9→35、设置键 9→11、
+ *  2. 《设计文档》v1.39 含 ADR-031～038、命令 63→87、业务码 9→35、设置键 9→11、
  *     UI-UX 锚点 29、迁移 0010+ 22 规划位、全部新命令/事件/设置键、子 Agent 交付模式；
- *  3. P2 计划 v0.11 标注 M10-00 已执行、ADR-032 v1.2 与 M10 解锁；
- *  4. UI-UX v0.19 含 P2 锚点 7 组/18 个 testid；
+ *  3. P2 计划 v0.18 标注 M10-00 已执行、ADR-032 v1.2 与 M10 解锁；
+ *  4. UI-UX v0.23 含 P2 锚点 7 组/18 个 testid；
  *  5. 数据契约：0001 内 `sessions.parent_session_id`、`tasks`、`workflows`、
  *     `workflow_runs`、`node_runs` 存在；
  *  6. 0001–0009 迁移与 `packages/protocol` 生成物未被本任务修改；
@@ -44,6 +44,16 @@ function read(rel) {
 
 function mustExist(rel) {
   check(`存在 ${rel}`, existsSync(path.join(root, rel)));
+}
+
+function hashArtifact(rel) {
+  const bytes = readFileSync(path.join(root, rel));
+  // Freeze hashes are canonical UTF-8/LF. Normalize CRLF so a Windows
+  // working tree and a CI checkout produce the same hash for text docs.
+  if (/\.(?:md|json|ya?ml|txt)$/i.test(rel)) {
+    return createHash("sha256").update(bytes.toString("utf8").replace(/\r\n/g, "\n")).digest("hex");
+  }
+  return createHash("sha256").update(bytes).digest("hex");
 }
 
 function git(args) {
@@ -145,9 +155,10 @@ if (existsSync(path.join(root, freezePath))) {
 if (freeze) {
   check("冻结清单 schema", freeze.schema === "aether.m10.doc-freeze.v1");
   check("冻结清单任务 M10-00", freeze.task === "M10-00");
-  check("冻结清单设计 v1.36", freeze.design_version === "v1.36");
-  check("冻结清单 P2 v0.15", freeze.p2_plan_version === "v0.15");
-  check("冻结清单 UI-UX v0.21", freeze.uiux_version === "v0.21");
+  check("冻结清单哈希口径 utf8-lf", freeze.hash_encoding === "utf8-lf");
+  check("冻结清单设计版本格式", /^v1\.\d+$/.test(freeze.design_version ?? ""), freeze.design_version);
+  check("冻结清单 P2 版本格式", /^v0\.\d+$/.test(freeze.p2_plan_version ?? ""), freeze.p2_plan_version);
+  check("冻结清单 UI-UX 版本格式", /^v0\.\d+$/.test(freeze.uiux_version ?? ""), freeze.uiux_version);
   check(
     "冻结清单条目 = 20",
     (freeze.artifacts ?? []).length === 20,
@@ -163,7 +174,7 @@ if (freeze) {
       check(`冻结文件存在：${artifact.path}`, false);
       continue;
     }
-    const actual = createHash("sha256").update(readFileSync(absolute)).digest("hex");
+    const actual = hashArtifact(artifact.path);
     check(
       `冻结哈希：${artifact.path}`,
       actual === artifact.sha256,
@@ -222,7 +233,10 @@ function checkDesign(name, condition, detail = "") {
   if (!designAvailable) return;
   check(name, condition, detail);
 }
-checkDesign("设计文档版本 v1.36", design.includes("v1.36"));
+checkDesign(
+  `设计文档版本头 ${freeze?.design_version ?? "<missing>"}`,
+  Boolean(freeze?.design_version) && design.includes(freeze.design_version),
+);
 for (const id of ["ADR-031", "ADR-032", "ADR-033", "ADR-034", "ADR-035", "ADR-036", "ADR-037", "ADR-038"]) {
   checkDesign(`设计文档引用 ${id}`, design.includes(id));
 }
@@ -247,7 +261,10 @@ if (registry) {
 
 // ---------- 4. P2 计划 ----------
 const plan = read("docs/P2-架构迁移-实施计划与验收标准.md");
-check("P2 计划版本 v0.15", plan.includes("v0.15") && plan.includes("计划版本"));
+check(
+  `P2 计划版本头 ${freeze?.p2_plan_version ?? "<missing>"}`,
+  Boolean(freeze?.p2_plan_version) && plan.includes(freeze.p2_plan_version) && plan.includes("计划版本"),
+);
 check("P2 计划 M10-00 已执行", plan.includes("M10-00～M10-14 已执行"));
 check("P2 计划 M10 解锁", plan.includes("M10-01～M10-08 解锁"));
 check("P2 计划含 verify:m10-00", plan.includes("verify:m10-00"));
@@ -257,7 +274,10 @@ for (const id of ["ADR-031", "ADR-032", "ADR-033", "ADR-034", "ADR-035", "ADR-03
 
 // ---------- 5. UI-UX ----------
 const uiux = read("docs/UI-UX-设计规格.md");
-check("UI-UX 版本 v0.21", uiux.includes("v0.21"));
+check(
+  `UI-UX 版本头 ${freeze?.uiux_version ?? "<missing>"}`,
+  Boolean(freeze?.uiux_version) && uiux.includes(freeze.uiux_version),
+);
 check("UI-UX 锚点 29", uiux.includes("29"));
 check("UI-UX 含 C11 i18n/主题", uiux.includes("C11"));
 for (const anchor of registry?.uiux_anchors ?? []) {

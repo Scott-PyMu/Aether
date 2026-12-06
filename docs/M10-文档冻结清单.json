@@ -2,7 +2,7 @@
   "schema": "aether.m10.doc-freeze.v1",
   "task": "M10-00",
   "frozen_at": "2026-11-05",
-  "amended_at": "2026-11-28",
+  "amended_at": "2026-12-06",
   "amendments": [
     {
       "task": "M10-01",
@@ -83,31 +83,39 @@
       "status": "approved",
       "approved_at": "2026-11-28",
       "reason": "ADR-044 治理修订（staged，待用户批准）：未来四角色门禁退休/自动化流程；仅加治理注记与 AGENTS 规则，不改 M10 决策/计数；同步重录 AGENTS/ADR-039/040 哈希；ADR-043 不在冻结清单 artifacts 内。"
+    },
+    {
+      "task": "ADR-044-I7",
+      "adr": "ADR-044",
+      "field": "设计文档.md / AGENTS.md / README.md / docs/P2-架构迁移-实施计划与验收标准.md / docs/UI-UX-设计规格.md / docs/adr/ADR-039-m10-event-sharding-and-startup-optimization.md",
+      "status": "approved",
+      "approved_at": "2026-12-06",
+      "reason": "M10 冻结基线重录（I7）：设计 v1.39、P2 v0.18、UI-UX v0.23；README/AGENTS/设计/P2/UI-UX/ADR-039 哈希按 UTF-8 + LF 规范化重录（M13-01/ADR-042 触及 ADR-039）；不改决策/命令/事件/业务码/设置键/迁移/生成物。"
     }
   ],
-  "design_version": "v1.36",
-  "p2_plan_version": "v0.15",
-  "uiux_version": "v0.21",
+  "design_version": "v1.39",
+  "p2_plan_version": "v0.18",
+  "uiux_version": "v0.23",
   "artifacts": [
     {
       "path": "设计文档.md",
-      "sha256": "eae07266def71fbfc56cd52b845d6983e28ee4e141aa5fc69efb6d97d233fb0e"
+      "sha256": "083d3049946c8a69b76f511a2ddede4f8922fecfdbce3aca9ac538879f17b885"
     },
     {
       "path": "AGENTS.md",
-      "sha256": "90cdcefc84d4e48db7a7f4e04b0994c3ecf41a98018dfa82c3a68e905498aea7"
+      "sha256": "7c5b704acc7bfac6d82129c259b7226d7d053e308aeec564e734fe4de5b248ec"
     },
     {
       "path": "README.md",
-      "sha256": "c01bb773de8b0b65a0f9ef02f1ec44eaaeb421084503d47e077c4f47cfcbd00f"
+      "sha256": "e0394d553aea1b7bd1dbb2fda75dffcb63774ca8626f4277ca3cc71e6e1f0e98"
     },
     {
       "path": "docs/P2-架构迁移-实施计划与验收标准.md",
-      "sha256": "2e96a1f7c6c1fa494b7e34caf2289d7f694a70f7696a9c7c7cf6bea84066855f"
+      "sha256": "cadb4ec2b04544c859098ba3e105338a0a2f34a7eb5098b38d2c98604005a36b"
     },
     {
       "path": "docs/UI-UX-设计规格.md",
-      "sha256": "5e795aa77ca396288e22b37fbee7389be1ac4b087cffe7c39d22af5457a48e8f"
+      "sha256": "7d61f16ec032477ca181e445dd9d7e1ae66533074e66ef34ab465fbd628053cd"
     },
     {
       "path": "docs/adr/ADR-031-m10-orchestration-dsl-state-machine.md",
@@ -143,7 +151,7 @@
     },
     {
       "path": "docs/adr/ADR-039-m10-event-sharding-and-startup-optimization.md",
-      "sha256": "862f9ff21fa600858685b96403ff258de55d84f600b85c24a0a6662cb1aa2e52"
+      "sha256": "4a05ab58d3d33d9e01ed6b0780eb0caea036a30faf4fadbce63832b3ae743b24"
     },
     {
       "path": "docs/adr/ADR-040-selective-shard-startup-check.md",
@@ -169,5 +177,6 @@
       "path": "docs/M10-实现方案-评审稿.md",
       "sha256": "dfbd8d7d917154527a3e5d2096fc23c5510fc5f5c9f92dafeeacb5510155fe3e"
     }
-  ]
+  ],
+  "hash_encoding": "utf8-lf"
 }

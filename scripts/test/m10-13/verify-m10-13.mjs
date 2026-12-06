@@ -131,12 +131,13 @@ check("M10-08 并行 quick_check 产物", exists("docs/M10-08-quick-check-parall
 check("M10-13 G13 报告存在", exists("docs/M10-Gate-G13-报告.md"));
 
 // ── 2. 版本 / ADR / 基线（DoD-4） ──────────────────────────────────────────
+const freezeVersions = json("docs/M10-文档冻结清单.json");
 const designHead = read("设计文档.md").split(/\r?\n/).slice(0, 40).join("\n");
 const planHead = plan.split(/\r?\n/).slice(0, 12).join("\n");
 const uiuxHead = read("docs/UI-UX-设计规格.md").split(/\r?\n/).slice(0, 12).join("\n");
-check("设计文档 v1.36", designHead.includes("v1.36"));
-check("P2 计划 v0.15", planHead.includes("v0.15"));
-check("UI-UX v0.21", uiuxHead.includes("v0.21"));
+check(`设计文档 ${freezeVersions.design_version}`, designHead.includes(freezeVersions.design_version));
+check(`P2 计划 ${freezeVersions.p2_plan_version}`, planHead.includes(freezeVersions.p2_plan_version));
+check(`UI-UX ${freezeVersions.uiux_version}`, uiuxHead.includes(freezeVersions.uiux_version));
 const adr039 = read("docs/adr/ADR-039-m10-event-sharding-and-startup-optimization.md");
 const adr040 = read("docs/adr/ADR-040-selective-shard-startup-check.md");
 check("ADR-039 v1.1", adr039.includes("v1.1"));
@@ -198,10 +199,12 @@ const t15 = entries.find((entry) => entry.id === "T15");
 check("T15 使用 CI Coverage gate", t15?.status === "ci-pass" && t15?.ci_run === "44332199127");
 
 // ── 5. 文档冻结清单漂移处理（DoD-8） ───────────────────────────────────────
-const freeze = json("docs/M10-文档冻结清单.json");
-check("冻结清单设计 v1.36", freeze.design_version === "v1.36", freeze.design_version);
-check("冻结清单 P2 v0.15", freeze.p2_plan_version === "v0.15", freeze.p2_plan_version);
-check("冻结清单 UI-UX v0.21", freeze.uiux_version === "v0.21", freeze.uiux_version);
+const freeze = freezeVersions;
+// 冻结清单是持续演进的 live 清单；M10-13 的历史版本由归档清单固定。
+// I7 重录后这里只校验版本字段格式，避免每次升版都让 M10-13 历史门禁误报。
+check("冻结清单设计版本格式", /^v1\.\d+$/.test(freeze.design_version ?? ""), freeze.design_version);
+check("冻结清单 P2 版本格式", /^v0\.\d+$/.test(freeze.p2_plan_version ?? ""), freeze.p2_plan_version);
+check("冻结清单 UI-UX 版本格式", /^v0\.\d+$/.test(freeze.uiux_version ?? ""), freeze.uiux_version);
 check("冻结清单含 ADR-039/040", (freeze.artifacts ?? []).some((entry) => entry.path.includes("ADR-039")) && (freeze.artifacts ?? []).some((entry) => entry.path.includes("ADR-040")));
 check("冻结清单修正记录 M10-13", (freeze.amendments ?? []).some((entry) => entry.task === "M10-13"));
 
