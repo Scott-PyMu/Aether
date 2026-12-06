@@ -27,7 +27,15 @@ pnpm verify:m13-03           -> [m13] PASS（task=03）
   cargo: m13_03_acceptance 1/1；m13_01_upgrade 12/12；m13_02_restore_import 7/7；
          m13_02_rollback 6/6；m13_01_bootstrap 4/4
   desktop: 78 files / 492 tests passed（含 startup 12、maintenance 5）
+pnpm verify:m9-09            -> AETHER_M9_09 PASS（93 项；M13-01 后顺序检查已更新）
 ```
+
+## 推送后 docs-only CI（run 47607310613）
+
+- 结果：**failure**；失败 job：`Data dir/lifecycle`、`Supply chain gate`、`gate`。
+- `Data dir/lifecycle`：M9-09 静态顺序正则仍假设“取锁 → A4 → DB”，未计入 M13-01 在 A4 与 DB 之间插入的 `boot_prepare`。已改为按源码索引校验“取锁 → A4 → 升级准备 → DB”，`pnpm verify:m9-09` PASS（提交 `00be332`）。
+- `Supply chain gate`：`cargo-deny` 0.22.3（2026-12-03 发布）在本仓库 CI 的 advisory DB 锁阶段 exit 1；本地 0.20.2（重新拉取 advisory DB）通过。CI 已固定 `cargo-deny@0.20.2`，待新 run 验证。
+- 该 run 为 docs-only，M13 matrix 未重跑；M13 三 OS 结论仍取 run **47606352884**。
 
 ## 供应链 job 说明
 
