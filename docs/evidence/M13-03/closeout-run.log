@@ -1,0 +1,36 @@
+# M13-03 收尾运行记录（2026-12-06）
+
+## 推送
+
+```text
+git push origin main
+e7ae376..de6c16b  main -> main
+```
+
+## GitHub Actions
+
+- workflow: `ci` run **47606352884**，head `de6c16b`，event `push`，2026-12-06T04:04:09Z。
+- `m13-upgrade-matrix`（2026-12-06，UTC）：
+  - windows-latest：**success**（04:07:17 → 04:13:27）
+  - ubuntu-latest：**success**（04:04:45 → 04:08:16）
+  - macos-latest：**success**（04:04:23 → 04:08:46）
+- artifact：`m13-upgrade-windows-latest`、`m13-upgrade-ubuntu-latest`、`m13-upgrade-macos-latest`。
+- 同 run 的 `Supply chain gate` 在 `cargo-deny` 步骤失败（exit 1）；本机 `cargo deny check`（2026-12-06 重新拉取 advisory DB）通过 `advisories/bans/licenses/sources`。该 job 与 M13 矩阵相互独立，另行重跑；不得据此宣称 M13 矩阵失败或通过。
+
+## 本机校验
+
+```text
+pnpm verify:m9-01-baseline   -> AETHER_M901_BASELINE PASS
+pnpm verify:error-codes      -> AETHER_ERROR_CODES PASS（ipc=32 / business=35）
+pnpm --filter @aether/protocol check -> 87/83/4；32+35；diff=0
+pnpm verify:m13-03           -> [m13] PASS（task=03）
+  cargo: m13_03_acceptance 1/1；m13_01_upgrade 12/12；m13_02_restore_import 7/7；
+         m13_02_rollback 6/6；m13_01_bootstrap 4/4
+  desktop: 78 files / 492 tests passed（含 startup 12、maintenance 5）
+```
+
+## 供应链 job 说明
+
+- `e7ae376..de6c16b` 未修改 `Cargo.toml`/`Cargo.lock`/`deny.toml`（`git diff --stat` 为空）。
+- 本机删除 advisory 缓存后重新拉取并执行 `cargo deny check`：`advisories ok, bans ok, licenses ok, sources ok`。
+- 因此该 job 的 `cargo-deny` exit 1 与 M13 依赖变更无关；按外部/瞬时故障另行重跑，不据此宣称 M13 矩阵失败。

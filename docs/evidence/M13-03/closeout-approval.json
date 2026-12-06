@@ -1,0 +1,15 @@
+{
+  "task_id": "M13-03",
+  "status": "approved",
+  "approval_type": "user_scope_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "spec_path": "docs/evidence/M13-03/closeout-spec.md",
+  "decisions": {
+    "scope": "M13-03 CI 推送归档 + M11-01 状态同步 + G13 C2/C3 硬件边界文档",
+    "push": "yes",
+    "m11_01": "保持打开，待提供 OpenCode Go 账户状态与 DeepSeek 密钥；不伪造真实失败路径",
+    "m10_00_i7": "不在本次范围；冻结哈希重录留给 ADR-044-I7",
+    "crash_matrix": "按既有 approval.json：phase-state injection plus feasible process-level kill; no release hooks"
+  }
+}
