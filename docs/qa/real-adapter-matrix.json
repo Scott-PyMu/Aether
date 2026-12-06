@@ -89,7 +89,7 @@
       "archive": "归档 UI 与运行时无关，PR 层单测覆盖",
       "session-export": "会话导出与运行时无关，PR 层 Mock E2E 覆盖",
       "shell-fatal": "壳级致命页与适配器无关，M9-07 单测覆盖",
-      "keychain-reauth": "Keychain 重授权与适配器无关，M9-09 单测覆盖；macOS 待 release 层",
+      "keychain-reauth": "Keychain 重授权与适配器无关，M9-09 单测覆盖；macOS canary 探针见 ADR-044-I4d，签名 ACL 仍待 M9-11/release",
       "workflow-list": "工作流 UI 与运行时无关，M10-01 单测覆盖",
       "workflow-editor": "工作流编辑与运行时无关，M10-01 单测覆盖",
       "workflow-run": "工作流运行视图与运行时无关，M10-01 单测覆盖",

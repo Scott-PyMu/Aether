@@ -1,0 +1,14 @@
+{
+  "task_id": "ADR-044-I4d",
+  "status": "approved",
+  "approval_type": "user_spec_confirmation",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "approval_method": "OpenCode question: selected option '先加 I4 macOS canary job'",
+  "spec_path": "docs/evidence/ADR-044-I4d/spec.md",
+  "spec_sha256": "dae4cfa9b5f4408c1880bbb71bb57279fb28f157a2bbe1f26bf02414f3c16d29",
+  "decisions": {
+    "scope": "add a weekly/manual macOS real-adapter canary and M9-09 Keychain probe; do not claim I4 complete before a green macOS run",
+    "external_blocker": "macOS runner / OPENCODE_GO_KEY secret / GitHub Actions dispatch"
+  }
+}

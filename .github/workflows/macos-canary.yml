@@ -1,0 +1,152 @@
+name: macos-canary
+
+# ADR-044 I4d: macOS real-adapter + Keychain canary.
+# Weekly + manual only; this is a canary, not a PR required check.
+# The real-adapter job uses the same OpenCode Go key as nightly; the M9-09
+# Keychain probe is report-only because non-signed CI binaries cannot replace
+# the signed-product Keychain verification (M9-11 release gate).
+
+on:
+  schedule:
+    # UTC+8 Tuesday 01:00 = Monday 17:00 UTC. Weekly, not daily.
+    - cron: "0 17 * * 1"
+  workflow_dispatch:
+    inputs:
+      adapter:
+        description: "Real adapter to smoke"
+        required: false
+        default: "claude"
+        type: choice
+        options: [claude, codex, dsh]
+      profile:
+        description: "Matrix profile (full is Claude-only)"
+        required: false
+        default: "sensitive"
+        type: choice
+        options: [stream, sensitive, full]
+      runs:
+        description: "Stream runs (>=95% must pass)"
+        required: false
+        default: "1"
+        type: string
+      model:
+        description: "OpenCode Go model id"
+        required: false
+        default: "deepseek-v4.1-flash"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-canary-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos-real-adapter:
+    name: macOS real ${{ github.event.inputs.adapter || 'claude' }} + Keychain canary
+    runs-on: macos-latest
+    timeout-minutes: 180
+    env:
+      ADAPTER: ${{ github.event.inputs.adapter || 'claude' }}
+      PROFILE: ${{ github.event.inputs.profile || 'sensitive' }}
+      RUNS: ${{ github.event.inputs.runs || '1' }}
+      AETHER_I4_MODEL: ${{ github.event.inputs.model || 'deepseek-v4.1-flash' }}
+      AETHER_OPENCODE_KEY: ${{ secrets.OPENCODE_GO_KEY }}
+      AETHER_SECRETS_PASSPHRASE: ${{ secrets.AETHER_SECRETS_PASSPHRASE || 'i4-macos-canary-passphrase' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+
+      - name: Check OpenCode Go secret
+        shell: bash
+        run: |
+          if [ -z "${AETHER_OPENCODE_KEY:-}" ]; then
+            echo "::error::OPENCODE_GO_KEY secret is not configured; cannot run the real-adapter canary"
+            exit 2
+          fi
+
+      - name: Install adapter CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$ADAPTER" in
+            claude) npm install -g "@anthropic-ai/claude-code@2.1.304" ;;
+            codex) npm install -g "@openai/codex@0.163.0" ;;
+            dsh) npm install -g "@deepseek-ai/dsh@0.2.1-rc.2" ;;
+            *)
+              echo "::error::unsupported adapter: $ADAPTER"
+              exit 1
+              ;;
+          esac
+          "$ADAPTER" --version
+
+      - name: Validate profile/adapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$ADAPTER" != "claude" ] && [ "$PROFILE" = "full" ]; then
+            echo "::error::profile=full is only available for claude (ui_smoke is claude-only)"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare official bundle + daemon + desktop
+        run: pnpm "prepare:i4:${ADAPTER}"
+
+      - name: Run real adapter Electron smoke
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm "e2e:i4:${ADAPTER}" -- --profile "$PROFILE" --runs "$RUNS" \
+            2>&1 | tee "i4-macos-${ADAPTER}.log"
+
+      # The M9-09 test intentionally skips when the OS keychain is unavailable;
+      # a real failure must fail the canary. The signed-product ACL still
+      # belongs to M9-11/release.
+      - name: macOS Keychain probe (M9-09)
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test -p aether-app --test m9_09_keychain -j 1 \
+            -- --test-threads=1 --nocapture 2>&1 | tee m9-09-keychain-macos.log
+
+      - name: Keychain result summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### macOS Keychain probe"
+            if [ -f m9-09-keychain-macos.log ] && grep -q "SKIP" m9-09-keychain-macos.log; then
+              echo "SKIP: OS Keychain unavailable in this runner; I4d Keychain evidence remains open."
+            elif [ -f m9-09-keychain-macos.log ] && grep -q "test result: ok" m9-09-keychain-macos.log; then
+              echo "PASS: M9-09 Keychain test completed; review the artifact for detail."
+            else
+              echo "NOT RUN or failed; see the uploaded artifact."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-canary-${{ github.event.inputs.adapter || 'claude' }}
+          path: |
+            i4-macos-*.log
+            m9-09-keychain-macos.log
+            dist-out/i4-e2e/**
+            dist-out/i4-*/prepare.json
+          if-no-files-found: warn
+          retention-days: 30
