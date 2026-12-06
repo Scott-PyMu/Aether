@@ -43,6 +43,12 @@ pnpm verify:m9-09            -> AETHER_M9_09 PASS（93 项；M13-01 后顺序检
 - 本机 `pnpm verify:m9-13` 历史证据为 **134 项 PASS**（`docs/M9-13-证据.md`）；本次改动未触及 M9-13 代码。
 - 结论：近期任务验收所需的 M13 三 OS、supply-chain、data-dir、M9-14 均已通过；M9-13 CI job 需在 GitHub UI 重跑以清除基础设施红灯。
 
+## M9-13 rerun（run 47615730376 attempt 2）
+
+- 触发：2026-12-06T07:44:38Z（rerun failed jobs）。
+- 结果：`M9-13 regression/performance/data/coverage (Windows)` **success**；`gate` **success**；失败 job：无。
+- 前次 attempt 1 的 “hosted runner lost communication” 已由重跑清除；M9-13 本机 134 项 PASS 与 CI 结果一致。
+
 ## Supply chain 根因与修复（2026-12-06）
 
 - 诊断 run **47613198234**（job `145967446107`）annotation：`error[yanked]: detected yanked crate (try cargo update -p pin-project-lite)`。
