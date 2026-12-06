@@ -6,6 +6,9 @@
 //! - 五路径错误映射：成功 / `provider_auth_failed`（401/403）/
 //!   `provider_unreachable`（网络不可达 / DNS 失败 / 超时）/ `provider_error`（其余
 //!   4xx/5xx，message 含状态码）/ 请求未发出（无密钥，由命令层先行 `invalid_value`）；
+//! - ADR-041 D-041-7：4xx/5xx 响应体分类（Auth/RateLimit/Quota/Context/Deprecated/
+//!   ModelUnavailable/Region/Entitlement/EndpointUnavailable）写入
+//!   `error.data.details.provider_error_kind`，不新增错误码；
 //! - 响应与日志不含密钥本体（D10：本模块不把任何头部/密钥写入日志或错误文本）。
 //!
 //! 端点口径（ADR-024 §2.1-2/实现要点 2）：`GET {base_url}/models`；无 `base_url` 时
@@ -107,6 +110,9 @@ pub fn test_connection_with_timeouts(
     let config = ureq::Agent::config_builder()
         .timeout_connect(Some(connect_timeout))
         .timeout_global(Some(total_timeout))
+        // ADR-041 D-041-7：4xx/5xx 需要读取响应体才能区分 Entitlement/Region/
+        // Endpoint unavailable 等 OpenCode 错误；状态码仍由本模块映射为既有错误码。
+        .http_status_as_error(false)
         .tls_config(tls)
         .build();
     let agent = ureq::Agent::new_with_config(config);
@@ -122,18 +128,13 @@ pub fn test_connection_with_timeouts(
     };
 
     let started = Instant::now();
-    let response = request.call();
-    let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-
-    let response = match response {
+    let response = match request.call() {
         Ok(response) => response,
-        Err(ureq::Error::StatusCode(status)) => {
-            return Err(map_status_error(status));
-        }
         Err(error) => {
             return Err(IpcError::provider_unreachable(&classify_transport_error(&error)));
         }
     };
+    let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
     let status = response.status().as_u16();
     let body = match response.into_body().read_to_string() {
@@ -144,6 +145,9 @@ pub fn test_connection_with_timeouts(
             )));
         }
     };
+    if !(200..300).contains(&status) {
+        return Err(map_status_error(status, &body));
+    }
     Ok(ConnectivityOutcome {
         status,
         latency_ms,
@@ -151,16 +155,79 @@ pub fn test_connection_with_timeouts(
     })
 }
 
-/// 状态码 → 错误映射（401/403 → `provider_auth_failed`；其余 → `provider_error`）。
+/// 状态码/响应体 → 错误映射（ADR-024 五路径 + ADR-041 D-041-7 分类）。
 ///
-/// 4xx/5xx 默认由 ureq `http_status_as_error` 走 `Error::StatusCode`；本函数保证
-/// 语义与 ADR-024 五路径表一致。
-fn map_status_error(status: u16) -> IpcError {
-    if status == 401 || status == 403 {
+/// 401 与未识别的 403 保持 `provider_auth_failed`（ADR-024 兼容）；其余状态返回
+/// `provider_error`。识别出的 OpenCode 错误类别写入 `error.data.details.provider_error_kind`，
+/// 前端据此展示七类文案；**不新增错误码**。
+fn map_status_error(status: u16, body: &str) -> IpcError {
+    let kind = classify_provider_error(status, body);
+    let error = if status == 401 || (status == 403 && kind.is_none()) {
         IpcError::provider_auth_failed(&format!("服务端返回 {status}"))
     } else {
         IpcError::provider_error(Some(status), "供应商端点拒绝或异常（可稍后重试）")
+    };
+    with_provider_details(error, status, body, kind)
+}
+
+/// OpenCode Go / 供应商错误类别（ADR-041 D-041-7；稳定字符串，供前端本地化）。
+fn classify_provider_error(status: u16, body: &str) -> Option<&'static str> {
+    let lower = body.to_ascii_lowercase();
+    if status == 401 || lower.contains("invalid credential") || lower.contains("authentication_error")
+    {
+        return Some("auth");
     }
+    if status == 429
+        || lower.contains("rate_limit")
+        || lower.contains("rate limit")
+        || lower.contains("too many requests")
+    {
+        return Some("rate_limit");
+    }
+    if lower.contains("quota") {
+        return Some("quota");
+    }
+    if lower.contains("context_window_exceeded") || lower.contains("context window") {
+        return Some("context_window_exceeded");
+    }
+    if lower.contains("model_deprecated") || lower.contains("deprecated") {
+        return Some("model_deprecated");
+    }
+    if lower.contains("model_unavailable")
+        || lower.contains("isn't included in opencode go")
+        || lower.contains("is not included in opencode go")
+    {
+        return Some("model_unavailable");
+    }
+    if lower.contains("regionerror") || lower.contains("not available in your country") {
+        return Some("region");
+    }
+    if lower.contains("entitlementerror") || lower.contains("subscription") {
+        return Some("entitlement");
+    }
+    if lower.contains("endpoint is unavailable") {
+        return Some("endpoint_unavailable");
+    }
+    None
+}
+
+/// 附加结构化的上游状态/截断响应体/类别；响应体上限 512 字符，避免错误诊断过大。
+fn with_provider_details(
+    error: IpcError,
+    status: u16,
+    body: &str,
+    kind: Option<&'static str>,
+) -> IpcError {
+    let mut details = serde_json::Map::new();
+    details.insert("upstream_status".to_owned(), serde_json::json!(status));
+    if !body.trim().is_empty() {
+        let truncated: String = body.trim().chars().take(512).collect();
+        details.insert("upstream_message".to_owned(), serde_json::json!(truncated));
+    }
+    if let Some(kind) = kind {
+        details.insert("provider_error_kind".to_owned(), serde_json::json!(kind));
+    }
+    error.with_details(serde_json::Value::Object(details))
 }
 
 /// 传输层错误分类（不回显可能含凭据的细节；只保留类别）。
@@ -399,6 +466,87 @@ mod tests {
         assert_eq!(error.code.as_str(), "provider_error");
         assert!(error.message.contains("500"), "{}", error.message);
         server.join().unwrap();
+    }
+
+    #[test]
+    fn opencode_error_kinds_are_classified_in_details() {
+        let cases: &[(u16, &str, &str, &str)] = &[
+            (
+                401,
+                r#"{"error":{"type":"authentication_error","message":"Invalid credential"}}"#,
+                "provider_auth_failed",
+                "auth",
+            ),
+            (
+                403,
+                r#"{"type":"error","error":{"type":"EntitlementError","message":"No Go subscription"}}"#,
+                "provider_error",
+                "entitlement",
+            ),
+            (
+                403,
+                r#"{"type":"error","error":{"type":"RegionError","message":"This model is not available in your country"}}"#,
+                "provider_error",
+                "region",
+            ),
+            (
+                403,
+                r#"{"error":{"message":"Endpoint is unavailable"}}"#,
+                "provider_error",
+                "endpoint_unavailable",
+            ),
+            (
+                429,
+                r#"{"error":{"type":"RATE_LIMIT","message":"Too many requests"}}"#,
+                "provider_error",
+                "rate_limit",
+            ),
+            (
+                400,
+                r#"{"error":{"type":"QUOTA","message":"Quota exhausted"}}"#,
+                "provider_error",
+                "quota",
+            ),
+            (
+                400,
+                r#"{"error":{"type":"CONTEXT_WINDOW_EXCEEDED","message":"context window exceeded"}}"#,
+                "provider_error",
+                "context_window_exceeded",
+            ),
+            (
+                400,
+                r#"{"error":{"type":"MODEL_DEPRECATED","message":"model deprecated"}}"#,
+                "provider_error",
+                "model_deprecated",
+            ),
+            (
+                400,
+                r#"{"error":{"type":"server_error","message":"Model gpt-5.4 isn't included in OpenCode Go."}}"#,
+                "provider_error",
+                "model_unavailable",
+            ),
+        ];
+
+        for &(status, body, expected_code, expected_kind) in cases {
+            let (base, server) = spawn_stub_server(move |_| http_response(status, body));
+            let error = test_connection_with_timeouts(
+                "openai",
+                Some(&base),
+                "unit-key",
+                Duration::from_secs(5),
+                Duration::from_secs(10),
+            )
+            .expect_err("非 2xx 必须返回错误");
+            assert_eq!(error.code.as_str(), expected_code, "{status} {body}");
+            let details = error.details().expect("必须携带 details");
+            assert_eq!(
+                details["provider_error_kind"].as_str(),
+                Some(expected_kind),
+                "{status} {body}"
+            );
+            assert_eq!(details["upstream_status"].as_u64(), Some(u64::from(status)));
+            server.join().unwrap();
+        }
     }
 
     #[test]

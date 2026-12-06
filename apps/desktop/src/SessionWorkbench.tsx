@@ -31,6 +31,7 @@ import {
   type AttachmentIpc,
   type AttachmentSummary,
 } from "./attachments";
+import { classifyProviderError } from "./providerErrors";
 import { describeIpcError, ipcBusinessCode, ipcErrorCode } from "./startup";
 import {
   defaultAetherEventListener,
@@ -3219,9 +3220,17 @@ export function SessionWorkbench({
                   runView.cancelReason === "persist_degraded";
                 // 失败原因（适配器 run.failed.message；如 Claude `api_error` 的
                 // api_error_status / 服务端返回详情）。展示截断文本，完整内容见 title。
+                const providerErrorKind = classifyProviderError({
+                  code: runView?.errorCode,
+                  message: runView?.errorMessage,
+                });
+                const providerErrorText = providerErrorKind
+                  ? t(`error.provider_kind.${providerErrorKind}.message`)
+                  : "";
                 const errorDetail = runView?.errorMessage?.replace(/\s+/g, " ").trim() ?? "";
                 const errorDetailShort =
-                  errorDetail.length > 160 ? `${errorDetail.slice(0, 160)}…` : errorDetail;
+                  providerErrorText ||
+                  (errorDetail.length > 160 ? `${errorDetail.slice(0, 160)}…` : errorDetail);
                 return (
                   <article
                     className={`message-bubble message-${bubble.role}`}
@@ -3297,6 +3306,7 @@ export function SessionWorkbench({
                           data-testid="run-outcome"
                           data-status={runView?.status}
                           data-code={runView?.errorCode ?? ""}
+                          data-provider-kind={providerErrorKind ?? ""}
                           title={errorDetail.length > 0 ? errorDetail : undefined}
                         >
                           {runView?.status === "failed"

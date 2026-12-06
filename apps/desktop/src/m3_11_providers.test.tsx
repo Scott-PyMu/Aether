@@ -13,6 +13,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EventStore } from "./eventStore";
+import { t } from "./i18n";
 import { ModelSelector } from "./ModelSelector";
 import type { PermissionIpc } from "./permission";
 import {
@@ -347,6 +348,38 @@ describe("ProvidersPage（M3-11 DoD3/4/5）", () => {
     const error = await screen.findByTestId("provider-error", {}, WAIT);
     expect(error.getAttribute("data-code")).toBe("provider_error");
     expect(screen.queryByTestId("provider-test-result")).toBeNull();
+  });
+
+  it("M11-01：provider_error details.kind=region 显示区域文案", async () => {
+    const providers = fakeProvidersIpc([providerEntry()]);
+    providers.test.mockRejectedValueOnce({
+      code: "provider_error",
+      message: "RegionError: This model is not available in your country",
+      details: { provider_error_kind: "region" },
+    });
+    render(<ProvidersPage ipc={providers.ipc} />);
+    await screen.findAllByTestId("provider-card", {}, WAIT);
+    fireEvent.click(screen.getByTestId("provider-edit"));
+    fireEvent.click(await screen.findByTestId("provider-test", {}, WAIT));
+    const error = await screen.findByTestId("provider-error", {}, WAIT);
+    expect(error.getAttribute("data-code")).toBe("provider_error");
+    expect(error.textContent).toContain(t("error.provider_kind.region.message"));
+  });
+
+  it("M11-01：403 EntitlementError 显示订阅文案", async () => {
+    const providers = fakeProvidersIpc([providerEntry()]);
+    providers.test.mockRejectedValueOnce({
+      code: "provider_auth_failed",
+      message: "服务端返回 403",
+      details: { provider_error_kind: "entitlement" },
+    });
+    render(<ProvidersPage ipc={providers.ipc} />);
+    await screen.findAllByTestId("provider-card", {}, WAIT);
+    fireEvent.click(screen.getByTestId("provider-edit"));
+    fireEvent.click(await screen.findByTestId("provider-test", {}, WAIT));
+    const result = await screen.findByTestId("provider-test-result", {}, WAIT);
+    expect(result.getAttribute("data-status")).toBe("auth_failed");
+    expect(result.textContent).toContain(t("error.provider_kind.entitlement.message"));
   });
 
   it("M7-06：从供应商获取模型 → provider_models_fetch + 回执 + 表单模型刷新", async () => {

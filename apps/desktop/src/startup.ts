@@ -98,10 +98,15 @@ export async function exitApp(): Promise<void> {
 export function describeIpcError(error: unknown): string {
   const structured = tryAetherError(error);
   const localized = localizeError(error);
+  const details =
+    typeof structured?.details === "object" && structured.details !== null
+      ? (structured.details as Record<string, unknown>)
+      : null;
+  const hasProviderKind = typeof details?.provider_error_kind === "string";
   if (
-    structured?.business_code &&
-    structured.business_code !== "session_busy" &&
-    localized.known
+    localized.known &&
+    ((structured?.business_code && structured.business_code !== "session_busy") ||
+      hasProviderKind)
   ) {
     return localized.message;
   }

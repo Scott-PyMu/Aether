@@ -14,6 +14,7 @@
 import { tryAetherError } from "@aether/protocol";
 import { useSyncExternalStore } from "react";
 
+import { classifyProviderError, providerErrorI18nKey } from "../providerErrors";
 import enUS from "./locales/en-US.json";
 import zhCN from "./locales/zh-CN.json";
 
@@ -184,12 +185,22 @@ interface StructuredErrorLike {
   aether_code?: string | null;
   business_code?: string | null;
   message?: string | null;
+  details?: unknown;
 }
 
 function errorKeyCandidates(error: StructuredErrorLike): string[] {
   const candidates: string[] = [];
   if (error.business_code) {
     candidates.push(`error.business.${error.business_code}`);
+  }
+  const details =
+    typeof error.details === "object" && error.details !== null
+      ? (error.details as Record<string, unknown>)
+      : null;
+  const hasProviderDetails = typeof details?.provider_error_kind === "string";
+  if (error.aether_code?.startsWith("provider_") || hasProviderDetails) {
+    const kind = classifyProviderError(error);
+    if (kind) candidates.push(providerErrorI18nKey(kind));
   }
   if (error.aether_code) {
     candidates.push(`error.${error.aether_code}`);

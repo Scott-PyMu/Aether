@@ -1,0 +1,16 @@
+{
+  "task_id": "M11-01",
+  "scope": "DoD-8 provider error categories and fault-injection tests",
+  "status": "approved",
+  "approval_type": "user_instruction",
+  "approved_by": "用户（仓库所有者）",
+  "approved_at": "2026-12-06",
+  "user_message": "按顺序执行，但是真实账户验证没有。只能进行故障注入测试",
+  "spec_path": "docs/evidence/M11-01/dod8-spec.md",
+  "decisions": {
+    "real_account_verification": "not available; fault injection only",
+    "contract": "no new business_code / command / event / setting / migration / UI-UX anchor",
+    "scope": "nine categories incl. EntitlementError and Endpoint is unavailable",
+    "tier": "L1"
+  }
+}

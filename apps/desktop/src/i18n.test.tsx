@@ -136,6 +136,19 @@ describe("错误码本地化（business_code → aether_code → 通用）", () 
     expect(localized.title).toBe("供应商不可达");
   });
 
+  it("provider_error_kind details 优先于 aether_code", () => {
+    setActiveLocale("zh-CN");
+    const localized = localizeError({
+      aether_code: "provider_error",
+      message: "raw upstream",
+      details: { provider_error_kind: "region" },
+    });
+    expect(localized.code).toBe("provider_error");
+    expect(localized.title).toBe("区域未开放");
+    expect(localized.message).toContain("区域");
+    expect(localized.known).toBe(true);
+  });
+
   it("未知 code 回退通用文案并保留 code/诊断 message", () => {
     setActiveLocale("zh-CN");
     const localized = localizeError({ aether_code: "made_up_code", message: "diagnostic detail" });

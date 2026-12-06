@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EventStore } from "./eventStore";
 import { publishHealthState, resetHealthBusForTests } from "./healthBus";
+import { t } from "./i18n";
 import { SessionWorkbench } from "./SessionWorkbench";
 import type {
   MessagesPageResult,
@@ -137,7 +138,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function renderWithFailedRun(ipc: SessionIpc) {
+async function renderWithFailedRun(
+  ipc: SessionIpc,
+  failure: { code: string; message: string } = {
+    code: "run_interrupted",
+    message: "核心重启中断",
+  },
+) {
   const store = newStore();
   render(<SessionWorkbench store={store} ipc={ipc} />);
   fireEvent.click(await screen.findByTestId("session-item"));
@@ -150,7 +157,7 @@ async function renderWithFailedRun(ipc: SessionIpc) {
         "run.failed",
         {
           run_id: RUN_FAILED,
-          error: { code: "run_interrupted", message: "核心重启中断", recoverable: true },
+          error: { ...failure, recoverable: true },
         },
         RUN_FAILED,
       ),
@@ -161,6 +168,17 @@ async function renderWithFailedRun(ipc: SessionIpc) {
 }
 
 describe("M3-06 崩溃恢复体验（前端）", () => {
+  it("M11-01：run.failed 的 RegionError 显示区域文案", async () => {
+    await renderWithFailedRun(fakeIpc(), {
+      code: "api_error",
+      message:
+        '{"type":"error","error":{"type":"RegionError","message":"This model is not available in your country"}}',
+    });
+    const outcome = await screen.findByTestId("run-outcome");
+    expect(outcome.getAttribute("data-provider-kind")).toBe("region");
+    expect(outcome.textContent).toContain(t("error.provider_kind.region.message"));
+  });
+
   it("DoD2：失败 run 的气泡展示错误码与重试按钮；点击调用 run_retry", async () => {
     const retryRun = vi.fn(async () => ({
       session_id: SESSION,

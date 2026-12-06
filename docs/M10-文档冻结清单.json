@@ -98,7 +98,7 @@
       "field": "docs/P2-架构迁移-实施计划与验收标准.md",
       "status": "approved",
       "approved_at": "2026-12-06",
-      "reason": "M11-01 执行状态（OpenCode Go 真实冒烟 16/16；DoD-9 PASS 12/12；DoD-8 部分覆盖、保持打开）写入 P2 计划；仅任务进度，不改结构/契约。"
+      "reason": "M11-01 执行状态（OpenCode Go 真实冒烟 16/16；DoD-9 PASS 12/12；DoD-8 按用户裁定以故障注入九类收口）写入 P2 计划；仅任务进度，不改结构/契约。"
     }
   ],
   "design_version": "v1.39",
@@ -119,7 +119,7 @@
     },
     {
       "path": "docs/P2-架构迁移-实施计划与验收标准.md",
-      "sha256": "59caf3eae72dfc4ee867edf91e57187d65da3dc2e5714a5068ab455ee7f2a7a4"
+      "sha256": "7089647d57399fa57346adeb7642db6ca35fde3261f3c0197120dba9d106d729"
     },
     {
       "path": "docs/UI-UX-设计规格.md",

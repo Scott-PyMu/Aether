@@ -1,0 +1,48 @@
+# M11-01 DoD-8 故障注入实现运行记录（2026-12-06）
+
+```text
+$ cargo test -p aether-app provider_connectivity -j 1 -- --test-threads=1
+10 passed; 0 failed（含 opencode_error_kinds_are_classified_in_details 九类）
+
+$ cargo test -p aether-app --lib -j 1 -- --test-threads=1
+110 passed; 0 failed
+
+$ cargo clippy -p aether-app -- -D warnings
+PASS
+
+$ pnpm --filter @aether/desktop test
+79 files / 510 tests passed
+（含 providerErrors 14、i18n 12、m3_11_providers 18、m3_06_recovery 7）
+
+$ pnpm verify:i18n
+M10-06 verify: 48/48 checks passed
+
+$ pnpm verify:error-codes
+AETHER_ERROR_CODES PASS（ipc=32 / business=35）
+
+$ pnpm --filter @aether/protocol check
+87/83/4；32+35；diff=0
+
+$ pnpm --filter @aether/desktop typecheck
+PASS
+
+$ pnpm --filter @aether/desktop build
+PASS
+
+$ pnpm verify:m9-01-baseline
+AETHER_M901_BASELINE PASS
+
+$ pnpm verify:m10-00
+526/526 PASS（P2 计划哈希已随 M11-01 状态重录）
+```
+
+## 覆盖口径
+
+- 九类：`auth` / `rate_limit` / `quota` / `context_window_exceeded` /
+  `model_deprecated` / `model_unavailable` / `region` / `entitlement` /
+  `endpoint_unavailable`。
+- 后端：4xx/5xx 响应体分类并写入 `error.data.details.provider_error_kind`。
+- 前端：`providerErrors.ts` 优先读取 details，兼容 run.failed 文本；
+  `ProvidersPage` 与 `SessionWorkbench` 展示对应文案。
+- 真实账户状态（RateLimit/Quota/Entitlement/Endpoint）不验证；用户 2026-12-06
+  明确仅做故障注入。
