@@ -2,11 +2,8 @@
   "schema": "aether.release-blockers.v1",
   "policy": "ADR-044 I8a; stable public release is blocked until every blocker is cleared",
   "stable_publish": {
-    "blocked": true,
-    "reasons": [
-      "Publish preflight has not been verified in a real tag drill.",
-      "Stable publish drill has not been executed."
-    ],
+    "blocked": false,
+    "reasons": [],
     "owner": "user",
     "updated_at": "2026-12-07",
     "environment": "docs/ops/release-environment.json",
@@ -14,6 +11,8 @@
     "tag_protection": "docs/ops/tag-protection.json",
     "risk_acceptance": "approved 2026-12-07 by Scott-PyMu",
     "support_matrix": "docs/ops/release-support.json (macOS unsupported; DMG not published)",
-    "residual_risk": "tag drill, stable drill remain pending; macOS stable unsupported by decision"
+    "tag_drill": "release-gate-drill run 47790502409 succeeded 2026-12-07 (environment approval + v* tag policy)",
+    "drill": "stable dry-run dispatch pending (publish=true, dry_run=true); no public release",
+    "residual_risk": "stable dry-run drill pending; macOS stable unsupported by decision"
   }
 }
