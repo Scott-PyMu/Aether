@@ -1,5 +1,7 @@
 # ADR-044-I7b 证据（branch protection 快照 + server-side attestation + audit/revert plan）
 
+> **历史注记（2026-12-07）**：ADR-044 v1.1 已将“第二人”从 stable 硬阻断降为推荐；本文件保留 I7b 当时（v1.0）状态。
+
 | 项 | 内容 |
 |---|---|
 | 任务 | **ADR-044-I7b**（I7 第二增量） |

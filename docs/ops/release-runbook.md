@@ -2,14 +2,14 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | **v0.1（2026-12-06，I8a 本地部分）** |
+| 版本 | **v0.2（2026-12-07，ADR-044 v1.1 单人 stable 发布）** |
 | 适用 | beta / stable 发布人、发布评审、值班 |
-| 上位 | ADR-044 §D-044-6、`docs/自动化开发流程.md` §8、ADR-030 v0.2、ADR-042 v0.7 |
-| 状态 | beta 通道 + runbook + 成本/隔离区台账已落地；**GitHub `environment: release` required reviewers、第二人、stable 演练仍待 I8b** |
+| 上位 | ADR-044 v1.1 §D-044-6/§0.6、`docs/自动化开发流程.md` §8、ADR-030 v0.2、ADR-042 v0.7 |
+| 状态 | beta 通道 + runbook + 成本/隔离区台账已落地；**environment self-review 配置、风险接受、stable 演练仍待 I8b** |
 
 ## 0. 一句话
 
-nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；stable 只能 `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release` 审批 + 用户发布清单；**没有第二人时 stable 公开发布阻断**。
+nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；stable 只能 `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release` 审批 + 用户发布清单；**单人维护者可自审（风险接受 + 补偿控制），第二人推荐但不再是硬阻断**。
 
 ## 1. 通道
 
@@ -17,7 +17,7 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
 |---|---|---|---|
 | nightly | Mock 全量 + 真实 adapter 夜间 | 每日 16:00 UTC（UTC+8 0 点） | 无 |
 | beta | 复用 nightly + Windows MSI / macOS DMG 冒烟 | 每周三 16:00 UTC（UTC+8 周四 0 点） | 无；失败阻断发布 |
-| stable | 安装器 + macOS 签名/公证 + 干净机 + 大数据 | `workflow_dispatch` + `inputs.publish=true` | **`environment: release` required reviewers + 用户发布清单** |
+| stable | 安装器 + macOS 签名/公证 + 干净机 + 大数据 | `workflow_dispatch` + `inputs.publish=true` | **`environment: release` required reviewers（单人可自审；第二人推荐）+ 用户发布清单 + 风险接受** |
 
 - tag push 只构建/冒烟，不发布。
 - 重测试永不进 PR；release PR 先合并再打 tag。
@@ -37,8 +37,8 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
 
 - [ ] beta 至少一次 green，且无未归因回归。
 - [ ] macOS 签名/公证按 `docs/M9-14-macOS-签名授权方案.md` 人工授权完成；未完成则**不得发布 DMG**。
-- [ ] GitHub `environment: release` 已配置 required reviewers，并做过一次演练（I8b）。
-- [ ] 第二人已明确（stable 公开发布阻断项；单人风险见 ADR-044 D-044-7）。
+- [ ] GitHub `environment: release` 已配置 required reviewers（单人维护者 = owner 自审），并做过一次演练（I8b）。
+- [ ] `docs/evidence/ADR-044/single-maintainer-stable-release.json` 风险接受已签署；第二人若存在则优先安排复核（推荐，不是硬阻断）。
 - [ ] 用户发布清单已签署。
 - [ ] 成本台账已记录本次 release 估算/账单。
 - [ ] quarantine 无过期项；有则先处理或登记 owner/到期日。
@@ -47,23 +47,25 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
 
 1. 合并 release PR；确认 `main` green。
 2. 创建 `v*` tag（tag push 只构建/冒烟，不发布）。
-3. 在 GitHub Actions 手动运行 `release-desktop-installers.yml`：
+3. **由用户本人**在 GitHub Actions 手动运行 `release-desktop-installers.yml`：
    - `inputs.publish=true`；
    - ref 必须为 `v*` tag；
-   - `environment: release` required reviewers 审批。
-4. 发布 job 校验 `GITHUB_REF_NAME` 为 `v*`；只上传合并 `SHA256SUMS.txt`。
+   - `environment: release` required reviewers 审批（单人 owner 自审；wait timer ≥60 分钟）。
+4. 发布 job preflight 必须全部通过：`ref_type == tag`、`v*`、tag 祖先在 `main`、`release-blockers.json blocked=false`、风险接受已签署且评审 verdict ≠ fail；只上传合并 `SHA256SUMS.txt`。
 5. 发布后核对：
    - MSI/DMG/deb/AppImage 与 `SHA256SUMS.txt`；
    - 安装器首启/会话/发送/中断；
    - 干净机（无 WebView2）与 5.22GiB 大数据按发布清单；
    - macOS 签名/公证结果。
-6. 记录发布人、时间、审批人、证据链接到发布清单。
+6. **发布后 reconciliation**：对照 deployment activity log 与 GitHub Releases，确认没有绕过 workflow 的直接 `gh release create`/手工 Release；把 activity log URL 作为证据。
+7. 记录发布人、时间、审批人、activity log URL、证据链接到发布清单。
 
 ## 5. 回退
 
 - stable 发布失败：阻断 publish，不自动回退 tag；由用户裁定是否撤回 release。
 - 已发布 stable 出现 P0：停止发布、保留现场、按 ADR-044 §8 / 事故流程处理；不删除证据。
 - `main` 变红：按 `docs/自动化开发流程.md` §6.2 自动 revert/冻结 + incident。
+- 单人 stable 治理/安全事件：立即禁用 `environment: release` 自审、恢复 v1.0 第二人阻断、冻结 publish；撤回已发布 Release 由用户裁定；保留 activity log。
 - revert 只由人工确认；`scripts/ci/revert-plan.mjs` 只输出计划。
 
 ## 6. 人工残差
@@ -72,7 +74,7 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
 - 干净机/无 WebView2 安装；
 - 真实硬件边界；
 - 大数据（5.22GiB）release；
-- 第二人复核。
+- 第二人复核（推荐；单人 stable 用风险接受 + self-review 替代）。
 
 AI 生成清单，人签；不得把人工 gate 放到 cron/beta 路径。
 
@@ -83,11 +85,16 @@ AI 生成清单，人签；不得把人工 gate 放到 cron/beta 路径。
 - `docs/ops/cost-ledger.json`；
 - `docs/ops/quarantine.json`；
 - `docs/ops/release-blockers.json`；
+- `docs/ops/release-environment.json`（environment GET 快照）；
+- `docs/ops/branch-protection.json` / `docs/ops/tag-protection.json`；
+- deployment activity log URL（environment 审批的唯一服务端记录）；
 - 发布评审记录 `docs/发布评审-<版本>.md`（按需）。
 
 ## 8. 仍未完成（I8b）
 
-1. GitHub `environment: release` required reviewers 配置与演练；
-2. 第二人/公开发布阻断项落人；
+1. GitHub `environment: release` required reviewers（单人 owner 自审）配置与演练；
+2. `single-maintainer-stable-release.json` 风险接受签署；
 3. stable 发布演练（beta → tag → dispatch → environment 审批）；
-4. macOS 签名/公证实际执行。
+4. 回退演练：撤回已发布 Release、禁用 self-review、恢复 v1.0 第二人阻断；owner=user，日期待定；
+5. macOS 签名/公证实际执行；
+6. 第二人若存在，恢复双人复核（推荐）。

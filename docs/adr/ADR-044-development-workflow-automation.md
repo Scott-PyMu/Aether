@@ -2,15 +2,15 @@
 
 | 项 | 内容 |
 |---|---|
-| 编号 | ADR-044（v1.0） |
-| 版本 | **v1.0（2026-11-28 用户具名批准；已吸收同源/不同源两轮对抗性评审；L0 自动合并在 I7 前关闭）** |
-| 状态 | **已接受；不修改《设计文档》v1.38 技术基线；I1 通过；I2–I8 未过 DoD 前不声称落地** |
+| 编号 | ADR-044（v1.1） |
+| 版本 | **v1.1（2026-12-07 用户批准“单人维护者 stable 发布”；不同源评审见 §0.6/§10；L0 仍在 I7 前关闭）** |
+| 状态 | **v1.1 暂定接受（provisional）；待不同源评审条件修复、environment/branch/tag protection 配置验证、用户签署风险接受；不修改《设计文档》v1.39 技术基线；I1/I4/I5 完成；I2/I3/I7a/I7b/I8a/I6a 已落地；I6/I8 未完全收口** |
 | 决策类型 | 治理/开发流程（非产品架构；不改命令面/事件/错误码/设置键/迁移/UI-UX） |
-| 修订关系 | 修订 `AGENTS.md` §1/§2/§3/§4/§5/§6/§8/§10；修订 `评审要求.md`；新增 `docs/自动化开发流程.md`、`docs/agent-operating-contract.en.md`；ADR-039/040/043 头部加治理注记（不改正文/签署记录）；更新 `docs/M10-文档冻结清单.json`/`docs/M10-文档冻结记录.md`；修订 `.github/workflows/release-desktop-installers.yml` 的 stable publish 人工门 |
+| 修订关系 | v1.0 修订 `AGENTS.md` §1/§2/§3/§4/§5/§6/§8/§10、`评审要求.md`、新增 `docs/自动化开发流程.md`/`docs/agent-operating-contract.en.md`、ADR-039/040/043 注记、`docs/M10-文档冻结清单.json`/记录、release workflow 人工门。**v1.1 修订 D-044-6/D-044-7/§7 I8/§8/§9/§10/§11：单人维护者 stable 发布改为 self-review environment + 补偿控制；第二人从阻断项降为推荐；更新 release runbook/blockers/英文契约。** |
 | 关联 | ADR-029/039/040/041/043；`设计文档.md:827`、`docs/P2-架构迁移-实施计划与验收标准.md:679`、`docs/UI-UX-设计规格.md:10`（既有四角色引用）；`.github/workflows/ci.yml`；`scripts/test/**`；`package.json` 的 114 个 `verify:*`（CI 实际引用 13 个，跨 workflows 14 个） |
 | 实施项 | **ADR-044-I1～I8**（见 §7；本 ADR 不写业务代码） |
 | 回退 | 见 §8；纯文档/流程回退，无 DB 迁移、无命令/事件/生成物回退 |
-| 产品确认 | 2026-11-28 用户确认共识 v2、批准 v0.2，并确认 v0.3/v1.0；L0 自动合并在 I7 前关闭 |
+| 产品确认 | 2026-11-28 用户确认共识 v2、批准 v0.2，并确认 v0.3/v1.0；L0 自动合并在 I7 前关闭。**2026-12-07 用户批准 v1.1：单人维护者可正式 stable 发布（self-review environment + 补偿控制）；第二人改为推荐，不再是硬阻断。** |
 
 ---
 
@@ -100,6 +100,38 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 | P1-6 | dispatch 可从 main 发布；同名 `SHA256SUMS.txt` 冲突；workflow 级 write 权限过大 | publish 校验 `^v`；只上传合并 `SHA256SUMS.txt`；top permissions=read，publish=write；`environment: release` required reviewers 为发布前置（I8 验证） |
 | P1-7 | AGENTS.md 在 `.gitignore`，不可 git revert | 本地文档回退走 pre-edit 快照；I1 提交前建立 `docs/ops/local-docs-backup-2026-11-28/` 或明确不纳入提交 |
 | P2-1..5 | ratchet 细节/owner/范围/记录状态 | I3/I7 补 DoD；owner/target；`scripts/test` 收窄；M10 记录标提案态 |
+
+### 0.6 v1.1 单人维护者 stable 发布（2026-12-07）
+
+**触发**：用户要求“单人可正式发布”。当前仓库只有 `Scott-PyMu` 一个 collaborator；v1.0 的“stable 前无第二人 = 阻断项”使 stable 公开发布永久不可达。
+
+**决策**：
+
+- **stable publish 仍必须** `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release`；tag push 只构建/冒烟，不发布。
+- **required reviewer 可为仓库 owner**；允许 `prevent_self_review=false` 的自审确认；必须设置 `can_admins_bypass=false`，否则 admin 可绕过 reviewer，门禁即失效。
+- **environment 必须配置** `wait_timer >= 60` 分钟 + deployment branch policy 仅允许 `v*` tag；发布 job 必须以服务端 deployment activity log 作为批准证据。
+- **第二人从硬阻断降为推荐控制**；若有第二人，优先恢复双人复核。
+- 单人 stable 必须同时满足补偿控制：
+  1. `docs/evidence/ADR-044/single-maintainer-stable-release.json` 风险接受（用户具名、日期、范围、补偿控制、残留风险、评审结论）；
+  2. `environment: release` self-review 配置已验证（`docs/ops/release-environment.json` GET 快照/演练记录）；
+  3. branch protection（`gate` required）+ tag protection（`v*` deletion/non-fast-forward）+ 只允许 `v*` 发布 ref；快照见 `docs/ops/branch-protection.json`、`docs/ops/tag-protection.json`；
+  4. 安装包 SHA256/签名（macOS 签名/公证按 ADR-030/M9-14，仍是公开发布门禁）；
+  5. 发布清单 + wait timer + 发布后审计/回退演练；
+  6. 2FA、凭据轮换、离线备份/恢复路径。
+- **publish job 必须 preflight**：`ref_type == tag`、`^v`、tag 祖先在 `main`、`release-blockers.json blocked=false`、风险接受已签署且评审 verdict ≠ fail；任一失败不发布。
+- **agent 禁止**：不得 `workflow_dispatch` release workflow、不得调用 `pending_deployments` 审批、不得 `gh release create`/手工创建 Release；这些动作只能由用户本人执行。
+- **不修改技术基线**：命令面/事件/错误码/设置键/迁移/UI-UX/生成物不变。
+- **回退**：若单人 stable 发生治理/安全事件，恢复 v1.0 第二人阻断（见 §8）。
+
+**风险与限制**：
+
+- **token 就是门禁**：本仓库的常态是 AI agent 持有用户 git/GitHub 凭据；environment 审批可通过 `pending_deployments` API 脚本化完成，自审只能证明“持有凭据的人点了批准”，不是独立复核。
+- 自审不是独立复核；账号被攻破时无法提供第二道人工闸门；
+- bus factor 仍为单人；发布人不可用时无法发布；
+- 补偿控制只能降低、不能消除风险；真正的独立性需要 agent 拿不到的第二凭据/硬件密钥，本修订不具备；
+- 本修订不改变 “不同源对抗性评审” 要求：v1.1 仍需不同模型/供应商评审（见 §10）。
+
+**评审**：v1.1 由 **GLM-5.3-Flash（opencode-go，不同模型/供应商）** 做对抗性评审；评审结论与修复记录见 `docs/evidence/ADR-044/adversarial-review-v1.1.md` 和 §10。
 
 ---
 
@@ -257,7 +289,8 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 ### D-044-6 发布通道与人工残差
 
 - `main` nightly（Mock 全量 + 真实 adapter 夜间）→ 每周 beta（真实 adapter 全量 + 安装器冒烟）→ stable（macOS 签名/公证、干净机、5.22GiB 大数据）。
-- **stable publish 必须是 `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release`（required reviewers）**；tag push 只构建/冒烟，不发布。发布人记录在 release checklist。
+- **stable publish 必须是 `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release`**；单人维护者下 required reviewer 可为仓库 owner，允许自审（`prevent_self_review=false`），并尽量设置 `can_admins_bypass=false`；tag push 只构建/冒烟，不发布。发布人记录在 release checklist。
+- 第二人从阻断项降为推荐控制；若具备第二人，优先启用双人复核。单人 stable 必须满足 §0.6 的风险接受 + 补偿控制。
 - 重测试永不进 PR；release PR 先合并再打 tag。
 - 人工残差：macOS 签名/公证、干净机/无 WebView2、真实硬件边界、大数据 release；AI 生成清单，人签。
 - gate 证据报告从机器证据生成，人只写裁定。
@@ -270,9 +303,9 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 - **四角色范围**：自 ADR-044 起，**未来 ADR/发布不再新增四角色门禁**；既有 `设计文档.md:827`、P2 `:679`、UI-UX `:10` 与 ADR-039/040/043 的引用按"历史/已满足"处理，不追溯修改冻结文档。已排期的 M12/P2 退出条款若仍引用四角色，按既有 ADR-043 签署记录视为已满足；不得要求新的四角色签核。若要追溯删除，另立版本升版 ADR（设计/P2/UI-UX 升版 + 基线重录）。
 - ADR-039/040/043 只加"未来门禁不再使用四角色"的注记，不改正文/签署记录。
 - L2 ADR：用户具名批准 + **不同模型/供应商的对抗性评审**；同源评审只算 preliminary（记录限制）。
-- 发布：用户具名批准 + 不同模型对抗性评审 + 发布清单。
+- 发布：用户具名批准 + 不同模型对抗性评审 + 发布清单；单人 stable 额外需 `docs/evidence/ADR-044/single-maintainer-stable-release.json` 风险接受（见 §0.6）。
 - 英文：中文唯一事实源；`docs/agent-operating-contract.en.md` 是 agent 短契约；机器可读 manifest 优先；不回译冻结文档。
-- Bus factor：接受单人风险，写进本 ADR；stable 发布前仍无第二人 = 公开发布阻断项；release runbook 做成 repo skill，凭据有恢复路径。
+- Bus factor：接受单人维护者风险；stable 发布不再以“第二人”为硬阻断，改为 **单人 stable 风险接受 + environment self-review + 补偿控制**；第二人推荐，若有第二人优先恢复双人复核。release runbook 做成 repo skill，凭据有恢复路径。
 - 本地受控文档（AGENTS/设计文档/评审要求）在 `.gitignore` 中；其变更按治理级处理：用户批准 + 冻结哈希 + 本地复核。CI checkout 缺失是已知边界，I7 决定是否追踪/失败关闭；不得静默当作已校验。
 - 本 ADR 为治理 ADR，不映射产品 D 编号/M-ID；实施项用 `ADR-044-I*` 跟踪。后续产品任务仍用 `M<里程碑>-<序号>`。
 - AGENTS.md 本次修订由 ADR-044 授权；**后续 AGENTS 变更需新的治理 ADR 或 ADR-044 修订**，不设永久空白授权。
@@ -302,9 +335,11 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 
 | 文件 | 变更 | 是否冻结 | 状态 |
 |---|---|---|---|
-| `docs/adr/ADR-044-development-workflow-automation.md` | 新增本 ADR | 否 | **已接受 v1.0** |
-| `docs/自动化开发流程.md` | 新增操作手册 | 否 | **v1.0（随 ADR-044 生效）** |
-| `docs/agent-operating-contract.en.md` | 新增英文 agent 契约 | 否 | **v1.0（随 ADR-044 生效）** |
+| `docs/adr/ADR-044-development-workflow-automation.md` | 新增本 ADR；v1.1 单人 stable 修订 | 否 | **已接受 v1.1** |
+| `docs/自动化开发流程.md` | 新增操作手册；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
+| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **待不同源评审后签署** |
+| `docs/ops/release-runbook.md`、`docs/ops/release-blockers.json` | 单人 stable / 第二人推荐 | 否 | **v1.1 同步** |
+| `docs/agent-operating-contract.en.md` | 新增英文 agent 契约；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
 | `AGENTS.md` | §1/§2/§3/§4/§5/§6/§8/§10 | **本地受控（gitignored）** | 本地已更新 |
 | `评审要求.md` | AI 评审边界 + §八之二 | **本地受控（gitignored）** | 本地已更新 |
 | `docs/adr/ADR-039/040/043` | 头部治理注记 | 历史记录 | **已批准，随 v1.0 提交** |
@@ -312,13 +347,13 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 | `docs/M10-文档冻结记录.md` | 追加"已批准"记录 | 否 | **已批准** |
 | `.github/workflows/release-desktop-installers.yml` | stable publish 人工门 | 发布配置（L2） | **已批准** |
 
-**不修改**：《设计文档》v1.38、需求文档 v0.18、实施计划 v1.24、P2 计划 v0.17、UI-UX v0.22、命令面/事件/错误码/设置键/迁移/生成物。既有四角色引用不追溯删除。
+**不修改**：《设计文档》v1.39、需求文档 v0.18、实施计划 v1.24、P2 计划 v0.18、UI-UX v0.23、命令面/事件/错误码/设置键/迁移/生成物。既有四角色引用不追溯删除。
 
 ---
 
 ## 5. 兼容性与迁移
 
-1. **设计基线不变**：本 ADR 不改技术决策、命令面、事件、schema、UI-UX；设计文档 v1.38 继续有效。
+1. **设计基线不变**：本 ADR 不改技术决策、命令面、事件、schema、UI-UX；设计文档 v1.39 继续有效。
 2. **四角色边界**：未来门禁退休；既有设计/P2/UI-UX/ADR-039/040/043 引用保留为历史/已满足；追溯删除需另立版本升版 ADR。
 3. **M10 冻结清单**：I1 重录 AGENTS/ADR-039/040 哈希（已批准）；4 项 post-M10 漂移由 I7 重录；I1 不声称 `verify:m10-00` 全绿。
 4. **本地受控文档**：AGENTS/设计文档/评审要求不在 CI checkout；治理变更需用户批准 + 本地哈希 + 本地复核；CI 缺失是已知边界。
@@ -357,7 +392,7 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 | I5 | 适配器 PR 冒烟（真实 CLI + fake upstream） | I3/I4 | 路径映射；5–15 分钟；无 secret；失败分类 |
 | I6 | 20 任务试点 + 指标基线 + 复盘 | I1–I5 | 20 个任务记录；人工时间/逃逸/revert/成本基线；复盘结论 |
 | I7 | M10 冻结基线重录 + merge trust/audit + **server-side attestation** | I1/I3 | 4 项漂移重录；修改 `verify-m10-00.mjs` 版本头校验/接线；branch protection 快照；GitHub 服务端 attestation（PR author/commit/event timestamp）；**L0 自动合开门（I7 前关闭）**；auto-revert/audit query |
-| I8 | 发布运营/bus factor | I1/I7 | beta 通道；release runbook skill；**GitHub `environment: release` required reviewers 配置并验证**；第二人/阻断项；成本台账；quarantine registry |
+| I8 | 发布运营/bus factor | I1/I7 | beta 通道；release runbook skill；**GitHub `environment: release` required reviewers 配置并验证（单人维护者可自审；第二人推荐）**；`single-maintainer-stable-release.json` 风险接受；成本台账；quarantine registry |
 
 Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间前；I7 在自动合并前；I8 在 stable 前。I1 是 bootstrap，允许主工作区；I2 起按 worktree。I1 的冻结哈希/注记已随 v1.0 提交。
 
@@ -370,7 +405,8 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 1. 新流程导致 PR 合并被阻塞超过 2 个工作日，且 `gate`/branch protection 配置无法修复；
 2. 自动合并/四角色边界引发治理争议，用户要求回退；
 3. `verify:m9-01-baseline`/I7 基线无法通过，且不能在不变更技术基线的前提下修复；
-4. 对抗性评审发现 P0 级安全/审计缺陷。
+4. 对抗性评审发现 P0 级安全/审计缺陷；
+5. 单人 stable 发布发生治理/安全事件（误发布、账号被攻破、未审批发布）。
 
 回退动作：
 
@@ -378,9 +414,10 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 2. 从 `docs/ops/branch-protection.json` 快照恢复 branch protection；
 3. 恢复 `docs/M10-文档冻结清单.json`/ADR-039/040 哈希到 ADR-044 前；revert 已提交的 ADR 注记/哈希 commit；
 4. AGENTS.md/评审要求.md 为 gitignored，不能 git revert；从 `docs/ops/local-docs-backup-2026-11-28/`（pre-edit 快照）恢复，或由用户本地回退；I1 提交前必须建立该快照或明确不纳入提交；
-5. release workflow 恢复 tag-push 发布或按用户裁定保留人工门；
-6. 将本 ADR 标"已回退"，政策手册标 superseded；保留历史记录；
-7. 不删除测试、不修改迁移/生成物。
+5. release workflow 保持 `workflow_dispatch + environment 审批`；**不得恢复 tag-push 自动发布**；单人 stable 事件时恢复 v1.0 第二人阻断（见下条）；
+6. 单人 stable 治理/安全事件：立即禁用 `environment: release` 自审、恢复 v1.0 第二人阻断，并冻结 publish 直到用户裁定；
+7. 将本 ADR 标"已回退"，政策手册标 superseded；保留历史记录；
+8. 不删除测试、不修改迁移/生成物。
 
 ---
 
@@ -388,7 +425,7 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 
 1. 精确 wall-clock/token 上限（试点后）。
 2. 告警渠道与值班方式。
-3. 第二人类评审的身份/付费方式；stable 前必须明确。
+3. 第二人类评审的身份/付费方式；v1.1 起为**推荐控制**，不再是 stable 硬阻断；若恢复双人门禁需另立 ADR。
 4. worktree 布局、branch 命名、spec 模板文件路径。
 5. `ui-feature-manifest`/冻结面路径规则的最终位置与 schema 版本。
 6. P0 路径清单最终集合。
@@ -399,7 +436,7 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 11. 本地受控文档（AGENTS/设计文档/评审要求）是否纳入 tracked/CI；I7 决定；回退依赖 pre-edit 快照。
 12. N=20、300s harness 超时、截图路径等常量的最终值（I4 复验）。
 13. L0 自动合并的 server-side attestation 实现与复审（I7；I7 前关闭）。
-14. GitHub `environment: release` required reviewers 配置与发布演练（I8）。
+14. GitHub `environment: release` required reviewers 配置与发布演练（I8）；v1.1 允许 owner 自审，`can_admins_bypass` 以 API/计划支持为准。
 
 ---
 
@@ -411,6 +448,9 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 | 同源对抗性 AI 评审（v0.1） | **FAIL**：P0-1～P0-6、P1-1～P1-12 | 2026-11-28 | DeepSeek V4.1 Flash（opencode-go），与作者同源；只算 preliminary |
 | 不同源对抗性 AI 评审（v0.2） | **conditional**：P0-A + P1-1～P1-7；L0 自动合并不得随 v0.2 批准 | 2026-11-28 | GLM-5.3-Flash（opencode-go），不同模型/供应商；共享 repo 先验限制 |
 | v0.3 条件落实 | L0 自动合并关闭；P1-1～P1-7 修正；tier/记录/回退补齐 | 2026-11-28 | 见 §0.5；L0 需 I7 服务端 attestation 后再审 |
+| 用户（产品/最终批准） | **批准 v1.1 原则：单人维护者 stable（self-review environment + 补偿控制）** | 2026-12-07 | 待评审条件修复 + 风险接受签署；L0 仍关闭 |
+| 不同源对抗性 AI 评审（v1.1） | **conditional**：P0-1～P0-3、P1-4～P1-10/P1-13；条件未修复前不得签署 | 2026-12-07 | GLM-5.3-Flash（opencode-go）；见 `docs/evidence/ADR-044/adversarial-review-v1.1.md` |
+| 单人 stable 风险接受 | **pending**（`docs/evidence/ADR-044/single-maintainer-stable-release.json`） | 2026-12-07 | 仅在评审条件满足后用户签署 |
 | 架构/安全/QA/产品四角色 | **不再作为新门禁** | — | 历史记录保留；既有引用按历史/已满足处理 |
 
 > 本 ADR 按自身 D-044-7 属于治理级（GOV），适用 L2 签核：用户具名批准 + 不同源对抗性 AI 评审。同源评审不满足批准条件。
@@ -425,6 +465,7 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 - **PR 层 Mock 全量、夜间真实适配器分层、发布层重测试**（I4/I5）；
 - **I7 前关闭 L0 自动合并；I7 后需 GitHub 服务端 attestation + 人工抽查 + 信任阈值；L1 人合并、L2 ADR + 人批准、L3 全人工**；
 - **四角色未来门禁退休；L2 = 用户具名批准 + 不同源对抗性评审**；
+- **stable 发布：workflow_dispatch + publish=true + environment:release；单人维护者可自审 + 风险接受 + 补偿控制，第二人推荐**；
 - **ADR 只强制冻结面，其余走轻量变更记录**。
 
-**本 ADR 只做治理收口与授权，不写业务代码；I1 已批准 v1.0，I2–I8 未过 DoD 前不得声称目标流程已落地。**
+**本 ADR 只做治理收口与授权，不写业务代码；v1.0 已批准；v1.1 单人 stable 修订已由用户批准原则、不同源评审为 conditional，条件修复 + 风险接受签署前不得声称 v1.1 生效；I2–I8 未过 DoD 前不得声称目标流程已全部落地。**

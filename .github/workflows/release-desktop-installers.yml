@@ -231,12 +231,25 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
-      - name: 校验发布 ref 为 v* tag
+        with:
+          fetch-depth: 0
+      - name: 校验发布 ref 为 v* tag 且祖先在 main
         run: |
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "::error::stable publish 必须在 tag 上 dispatch；当前 ref_type=${GITHUB_REF_TYPE}"
+            exit 1
+          fi
           if [[ ! "${GITHUB_REF_NAME}" =~ ^v ]]; then
             echo "::error::stable publish 必须在 v* tag 上 dispatch；当前 ${GITHUB_REF_NAME}"
             exit 1
           fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::tag commit 不是 origin/main 的祖先；release PR 必须先合并"
+            exit 1
+          fi
+      - name: 发布 preflight（blockers + 风险接受）
+        run: node scripts/ci/verify-release-blockers.mjs --require-clear --require-signed
       - name: 校验发布矩阵（macOS 签名/公证强制，G6）
         run: |
           if [ "${{ needs.windows.result }}" != "success" ] || [ "${{ needs.linux.result }}" != "success" ]; then

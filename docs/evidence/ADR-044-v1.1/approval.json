@@ -1,0 +1,24 @@
+{
+  "task_id": "ADR-044-v1.1",
+  "status": "approved_in_principle",
+  "approval_type": "user_governance_approval",
+  "approved_by": "Scott-PyMu (GitHub handle; repo owner)",
+  "approved_at": "2026-12-07",
+  "approval_method": "OpenCode questions: '需要改为单人可正式发布'; selected 'self-review environment + 补偿控制' and '用不同模型/供应商评审'",
+  "session_pointer": "OpenCode session 2026-12-07 (ADR-044 v1.1 questions)",
+  "spec_path": "docs/evidence/ADR-044-v1.1/spec.md",
+  "spec_sha256": "b090edd18a2375aeb312caa4c03dd85cf293526996f556ec7352a5792e104e3e",
+  "conditions": [
+    "Different-source adversarial review must complete and blockers must be fixed.",
+    "single-maintainer-stable-release.json must be signed by the user.",
+    "environment:release self-review must be configured and verified.",
+    "No L0 auto-merge / no technical baseline changes."
+  ],
+  "review": {
+    "model": "GLM-5.3-Flash",
+    "provider": "opencode-go",
+    "verdict": "conditional",
+    "artifact": "docs/evidence/ADR-044/adversarial-review-v1.1.md",
+    "blocking_findings": ["P0-1 branch protection", "P0-2 environment/preflight", "P0-3 token-as-gate", "P1-4 ref_type/tag ancestor", "P1-5 can_admins_bypass", "P1-6 direct release reconciliation", "P1-9 machine-readable blockers", "P1-10 tag-push rollback"]
+  }
+}

@@ -2,8 +2,8 @@
 
 | Item | Content |
 |---|---|
-| Version | **v1.0 (2026-11-28, approved with ADR-044 v1.0; L0 auto-merge off until I7)** |
-| Status | Approved operating contract; I1 is complete, L0 auto-merge is off until I7, I2–I8 are not implemented until their DoD is met |
+| Version | **v1.1 (2026-12-07, aligned with ADR-044 v1.1 single-maintainer stable; L0 auto-merge off until I7)** |
+| Status | Approved operating contract; I1/I4/I5 complete; I2/I3/I7a/I7b/I8a/I6a landed; I6/I8 not fully closed |
 | Canonical source | `docs/自动化开发流程.md` (Chinese) and `docs/adr/ADR-044-development-workflow-automation.md` |
 | Scope | All AI coding/review agents and human contributors in this repository |
 
@@ -12,7 +12,7 @@
 ## 1. Roles
 
 - **Implementer**: writes code and unit tests; opens the PR; responds to verification failures. Does not write acceptance/integration tests, does not decide its own tier, does not modify frozen surfaces.
-- **Verifier**: writes acceptance/integration tests from the spec/DoD/diff only; must not read the implementer's tests before writing; may reject. Different session and context from the implementer. Produces `docs/evidence/<task_id>/verifier-attestation.json` (session ID, model/provider, timestamp, spec hash, test commit hash). The test commit must predate the implementation commit.
+- **Verifier**: writes acceptance/integration tests from the spec/DoD/diff only; must not read the implementer's tests before writing; may reject. Different session and context from the implementer. Produces `docs/evidence/<task_id>/verifier-attestation.json` (session ID, model/provider, timestamp, spec hash, test PR/commit URL). The attestation must reference GitHub server-side author + event timestamp; squash-safe; local dates and self-written model fields are not trusted.
 - **Adversarial reviewer**: reviews L2 ADRs and releases for counterexamples, security, rollback, and governance gaps. Advisory only; the user approves. Same-model review is preliminary only; L2 approval needs a different model/provider or a human adversarial review.
 - **User**: confirms the spec once; merges L1/L2; approves L2 ADRs; publishes stable; resolves escalations.
 
@@ -120,8 +120,10 @@ Auto-revert applies only to auto-merged L0 PRs. L1/L2 revert authority stays wit
 ## 7. Release
 
 - Channels: `main` nightly (Mock full + real adapter nightly) → weekly beta (real adapters full + installer smoke) → stable (macOS signing/notarization, clean VM, 5.22GiB data).
-- **Stable publish requires `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release` with required reviewers.** Tag pushes build/smoke only and must not publish. The publish job must validate `GITHUB_REF_NAME` is `v*` and upload only the merged `SHA256SUMS.txt` (not per-platform same-named checksums). The environment reviewers are an external GitHub setting; I8 verifies them.
+- **Stable publish requires `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release` with required reviewers.** A single maintainer may self-review (`prevent_self_review=false`) with the risk acceptance `docs/evidence/ADR-044/single-maintainer-stable-release.json` and compensating controls; a second reviewer is recommended, not a hard blocker. Tag pushes build/smoke only and must not publish. The publish job must validate `GITHUB_REF_NAME` is `v*` and upload only the merged `SHA256SUMS.txt` (not per-platform same-named checksums). The environment reviewers are an external GitHub setting; I8 verifies them.
 - Heavy tests never run on PRs. Release PR merges first, then tag.
+- **Agents must never dispatch the release workflow, approve pending deployments, or create a GitHub Release.** Only the user performs those actions.
+- The publish job must preflight: `ref_type == tag`, `v*` prefix, tag ancestor of `main`, `release-blockers.json blocked=false`, and a signed single-maintainer risk acceptance with review verdict != fail.
 - Residual manual work: macOS signing/notarization, clean VM/no WebView2, real hardware boundaries, multi-GB data. AI generates the checklist; the user signs.
 - Gate evidence reports are generated from machine evidence; the human writes the verdict.
 - Human gates only on publish, never on cron.
@@ -135,7 +137,7 @@ Auto-revert applies only to auto-merged L0 PRs. L1/L2 revert authority stays wit
 - L2 ADR: user's named approval + a different-source adversarial AI review. Same-source review is preliminary only.
 - Release: user's named approval + different-source adversarial review + release checklist.
 - Chinese remains the single source of truth. This English contract is a summary; machine-readable manifests take precedence over prose. Do not retro-translate frozen documents.
-- Bus factor: single-maintainer risk is accepted and recorded in ADR-044. Stable release without a second human is a public-release blocker. Release runbook is a repo skill; credentials have a recovery path.
+- Bus factor: single-maintainer risk is accepted and recorded in ADR-044. Stable release no longer requires a second human as a hard blocker; it requires the single-maintainer risk acceptance + self-review environment + compensating controls. A second reviewer is recommended and should be restored when available. Release runbook is a repo skill; credentials have a recovery path.
 - Local gitignored docs (AGENTS/design/review requirements) are governance-level: user approval + freeze hash + local verification. CI absence is a known boundary; I7 decides whether to track/fail closed. Local docs cannot be git-reverted; rollback uses a pre-edit snapshot (`docs/ops/local-docs-backup-2026-11-28/`).
 - Governance changes use ADRs and `ADR-044-I*` items. Product tasks continue to use `M<milestone>-<seq>`. AGENTS changes after this one need a new governance ADR or an ADR-044 amendment.
 
