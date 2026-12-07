@@ -5,13 +5,14 @@
     "blocked": true,
     "reasons": [
       "Single-maintainer stable risk acceptance (docs/evidence/ADR-044/single-maintainer-stable-release.json) is not signed yet.",
-      "GitHub environment:release required reviewers (owner self-review) are not configured/verified yet (I8b).",
-      "Branch protection and v* tag protection are not configured yet (branch-protection.json shows protected=false).",
       "Publish preflight has not been verified in a real tag drill.",
       "macOS signing/notarization is not configured; DMG public release remains blocked (ADR-030 v0.2 / M9-14).",
       "Stable publish drill has not been executed."
     ],
     "owner": "user",
-    "updated_at": "2026-12-07"
+    "updated_at": "2026-12-07",
+    "environment": "docs/ops/release-environment.json",
+    "branch_protection": "docs/ops/branch-protection.json",
+    "tag_protection": "docs/ops/tag-protection.json"
   }
 }

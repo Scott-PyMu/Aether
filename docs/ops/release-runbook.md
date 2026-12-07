@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | **v0.2（2026-12-07，ADR-044 v1.1 单人 stable 发布）** |
+| 版本 | **v0.3（2026-12-07，ADR-044 v1.1；environment/branch/tag protection 已配置；tag drill/签名待做）** |
 | 适用 | beta / stable 发布人、发布评审、值班 |
 | 上位 | ADR-044 v1.1 §D-044-6/§0.6、`docs/自动化开发流程.md` §8、ADR-030 v0.2、ADR-042 v0.7 |
 | 状态 | beta 通道 + runbook + 成本/隔离区台账已落地；**environment self-review 配置、风险接受、stable 演练仍待 I8b** |
@@ -92,9 +92,9 @@ AI 生成清单，人签；不得把人工 gate 放到 cron/beta 路径。
 
 ## 8. 仍未完成（I8b）
 
-1. GitHub `environment: release` required reviewers（单人 owner 自审）配置与演练；
+1. **[done]** GitHub `environment: release` required reviewers（单人 owner 自审）+ wait timer + v* branch policy 配置；branch protection + tag protection 配置；
 2. `single-maintainer-stable-release.json` 风险接受签署；
-3. stable 发布演练（beta → tag → dispatch → environment 审批）；
+3. stable 发布演练（beta → tag → dispatch → environment 审批 + publish preflight）；
 4. 回退演练：撤回已发布 Release、禁用 self-review、恢复 v1.0 第二人阻断；owner=user，日期待定；
 5. macOS 签名/公证实际执行；
 6. 第二人若存在，恢复双人复核（推荐）。

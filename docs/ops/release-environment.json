@@ -1,0 +1,28 @@
+{
+  "schema": "aether.release-environment.v1",
+  "repo": "Scott-PyMu/Aether",
+  "environment": "release",
+  "captured_at": "2026-12-07T06:44:30.570Z",
+  "source": "GitHub REST /repos/Scott-PyMu/Aether/environments/release",
+  "can_admins_bypass": false,
+  "prevent_self_review": false,
+  "reviewers": [
+    {
+      "type": "User",
+      "login": "Scott-PyMu",
+      "id": 291204463
+    }
+  ],
+  "wait_timer_minutes": 60,
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  },
+  "branch_policies": [
+    {
+      "id": 69839306,
+      "name": "v*",
+      "type": "tag"
+    }
+  ]
+}

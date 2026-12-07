@@ -337,7 +337,7 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 |---|---|---|---|
 | `docs/adr/ADR-044-development-workflow-automation.md` | 新增本 ADR；v1.1 单人 stable 修订 | 否 | **已接受 v1.1** |
 | `docs/自动化开发流程.md` | 新增操作手册；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
-| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **待不同源评审后签署** |
+| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **environment/protection 已配置；待用户签署 + tag drill** |
 | `docs/ops/release-runbook.md`、`docs/ops/release-blockers.json` | 单人 stable / 第二人推荐 | 否 | **v1.1 同步** |
 | `docs/agent-operating-contract.en.md` | 新增英文 agent 契约；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
 | `AGENTS.md` | §1/§2/§3/§4/§5/§6/§8/§10 | **本地受控（gitignored）** | 本地已更新 |
@@ -450,7 +450,7 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 | v0.3 条件落实 | L0 自动合并关闭；P1-1～P1-7 修正；tier/记录/回退补齐 | 2026-11-28 | 见 §0.5；L0 需 I7 服务端 attestation 后再审 |
 | 用户（产品/最终批准） | **批准 v1.1 原则：单人维护者 stable（self-review environment + 补偿控制）** | 2026-12-07 | 待评审条件修复 + 风险接受签署；L0 仍关闭 |
 | 不同源对抗性 AI 评审（v1.1） | **conditional**：P0-1～P0-3、P1-4～P1-10/P1-13；条件未修复前不得签署 | 2026-12-07 | GLM-5.3-Flash（opencode-go）；见 `docs/evidence/ADR-044/adversarial-review-v1.1.md` |
-| 单人 stable 风险接受 | **pending**（`docs/evidence/ADR-044/single-maintainer-stable-release.json`） | 2026-12-07 | 仅在评审条件满足后用户签署 |
+| 单人 stable 风险接受 | **pending signature**（`docs/evidence/ADR-044/single-maintainer-stable-release.json`） | 2026-12-07 | environment/protection 已配置；待 tag drill + 用户签署 |
 | 架构/安全/QA/产品四角色 | **不再作为新门禁** | — | 历史记录保留；既有引用按历史/已满足处理 |
 
 > 本 ADR 按自身 D-044-7 属于治理级（GOV），适用 L2 签核：用户具名批准 + 不同源对抗性 AI 评审。同源评审不满足批准条件。

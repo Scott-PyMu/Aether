@@ -1,0 +1,28 @@
+{
+  "schema": "aether.tag-protection.v1",
+  "repo": "Scott-PyMu/Aether",
+  "ruleset_id": 28913019,
+  "name": "protect v* tags",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/tags/v*"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    }
+  ],
+  "bypass_actors": [],
+  "current_user_can_bypass": "never",
+  "captured_at": "2026-12-07T06:44:31.050Z",
+  "source": "GitHub REST /repos/Scott-PyMu/Aether/rulesets/28913019"
+}
