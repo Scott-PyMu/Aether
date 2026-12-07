@@ -93,7 +93,7 @@ AI 生成清单，人签；不得把人工 gate 放到 cron/beta 路径。
 ## 8. 仍未完成（I8b）
 
 1. **[done]** GitHub `environment: release` required reviewers（单人 owner 自审）+ wait timer + v* branch policy 配置；branch protection + tag protection 配置；
-2. `single-maintainer-stable-release.json` 风险接受签署；
+2. **[done]** `single-maintainer-stable-release.json` 风险接受于 2026-12-07 签署；tag drill/macOS/stable 演练仍待；
 3. stable 发布演练（beta → tag → dispatch → environment 审批 + publish preflight）；
 4. 回退演练：撤回已发布 Release、禁用 self-review、恢复 v1.0 第二人阻断；owner=user，日期待定；
 5. macOS 签名/公证实际执行；

@@ -1,11 +1,11 @@
 {
   "schema": "aether.single-maintainer-stable-release.v1",
-  "status": "pending_signature",
+  "status": "approved",
   "scope": "stable public release",
   "decision": "A single maintainer may approve a stable publish under environment self-review plus the compensating controls below.",
   "supersedes": "ADR-044 v1.0 D-044-7: stable release without a second human is a public-release blocker",
-  "approved_by": null,
-  "approved_at": null,
+  "approved_by": "Scott-PyMu (GitHub handle; repo owner)",
+  "approved_at": "2026-12-07",
   "risks": [
     "The GitHub token is the gate: every server-side control is mutable by the same admin credential that agents routinely use.",
     "Self-review is not independent review; a compromised account can publish.",
@@ -33,7 +33,7 @@
     "[done] environment:release self-review configured and verified (release-environment.json snapshot)",
     "[done] branch protection + tag protection created and snapshotted",
     "[pending] publish preflight passes in a real tag drill; non-v*/branch/unsigned cases fail",
-    "[pending] user final signature (approved_by/approved_at)"
+    "[done] user final signature (2026-12-07)"
   ],
   "environment": {
     "name": "release",
@@ -54,7 +54,11 @@
   },
   "preflight": {
     "workflow_step": "node scripts/ci/verify-release-blockers.mjs --require-clear --require-signed",
-    "ref_checks": ["ref_type=tag", "v* prefix", "tag ancestor of origin/main"],
+    "ref_checks": [
+      "ref_type=tag",
+      "v* prefix",
+      "tag ancestor of origin/main"
+    ],
     "status": "implemented_not_drilled"
   },
   "review": {
@@ -64,9 +68,23 @@
     "artifact": "docs/evidence/ADR-044/adversarial-review-v1.1.md"
   },
   "user_approval": {
-    "status": "approved_in_principle",
-    "approved_by": "Scott-PyMu (GitHub)",
+    "status": "approved",
+    "approved_by": "Scott-PyMu (GitHub handle)",
     "session_pointer": "OpenCode questions 2026-12-07: single-maintainer stable / self-review + compensating controls / different-model review",
-    "final_signature_required": true
+    "final_signature_required": false,
+    "approved_at": "2026-12-07",
+    "residual_risk_accepted": "tag drill, macOS signing/notarization, stable drill pending"
+  },
+  "residual_risk_acceptance": {
+    "accepted_by": "Scott-PyMu",
+    "accepted_at": "2026-12-07",
+    "accepted": [
+      "token-is-the-gate",
+      "self-review not independent",
+      "bus factor",
+      "tag drill pending",
+      "macOS signing pending",
+      "stable drill pending"
+    ]
   }
 }
