@@ -13,11 +13,11 @@
 
 | # | 严重度 | 问题 | 修复要求 | 状态 |
 |---|---|---|---|---|
-| 1 | P0 | `branch-protection.json` 仍是 `protected:false`；branch protection 不存在，补偿控制 #3 是空话；§8 回退“从快照恢复”恢复不了任何东西 | 实际创建 branch protection + tag protection，重录快照；§8 描述恢复目标配置 | **pending external config** |
-| 2 | P0 | `environment: release` 未配置 required reviewers；发布 job 当前可在无审批下 publish；blockers JSON 没有机器执行 | 配置 environment；publish job 增加 preflight（blockers + 风险接受 + ref） | **preflight implemented; environment pending** |
-| 3 | P0 | 自审 + owner 唯一 reviewer 可被 `pending_deployments` API 脚本化；agent 持有 token 是常态 | §0.6 明说“token 就是门禁”；强制 wait_timer ≥60；runbook/SKILL 禁止 agent dispatch/approve/release；post-release audit | **docs fixed; environment/wait timer pending** |
-| 4 | P1 | `^v` 只校验 ref 名，branch 名 `v*` 也可 dispatch；`gh release create` 可自动建 tag | 校验 `github.ref_type == tag` + tag 祖先在 main；environment deployment branch policy `v*` | **workflow fixed; environment policy pending** |
-| 5 | P1 | `can_admins_bypass` 默认 true；原文“尽量设置”是 hedge | 强制 `can_admins_bypass=false`；GET 快照验证 | **docs fixed; environment pending** |
+| 1 | P0 | `branch-protection.json` 仍是 `protected:false`；branch protection 不存在，补偿控制 #3 是空话；§8 回退“从快照恢复”恢复不了任何东西 | 实际创建 branch protection + tag protection，重录快照；§8 描述恢复目标配置 | **fixed**: branch protection `gate`/strict/enforce_admins=true; tag ruleset `v*` deletion+non-fast-forward; snapshots updated |
+| 2 | P0 | `environment: release` 未配置 required reviewers；发布 job 当前可在无审批下 publish；blockers JSON 没有机器执行 | 配置 environment；publish job 增加 preflight（blockers + 风险接受 + ref） | **preflight implemented; environment configured** (`release-environment.json`); tag drill pending |
+| 3 | P0 | 自审 + owner 唯一 reviewer 可被 `pending_deployments` API 脚本化；agent 持有 token 是常态 | §0.6 明说“token 就是门禁”；强制 wait_timer ≥60；runbook/SKILL 禁止 agent dispatch/approve/release；post-release audit | **docs fixed; environment wait_timer=60/can_admins_bypass=false**; post-release drill pending |
+| 4 | P1 | `^v` 只校验 ref 名，branch 名 `v*` 也可 dispatch；`gh release create` 可自动建 tag | 校验 `github.ref_type == tag` + tag 祖先在 main；environment deployment branch policy `v*` | **fixed**: workflow `ref_type=tag`+ancestor; environment policy `v*` tag |
+| 5 | P1 | `can_admins_bypass` 默认 true；原文“尽量设置”是 hedge | 强制 `can_admins_bypass=false`；GET 快照验证 | **fixed**: GET snapshot `can_admins_bypass=false` |
 | 6 | P1 | 直接 `gh release create` / GitHub UI Release 绕过 workflow 与 environment | post-release reconciliation：Releases vs approved dispatch/activity log | **runbook fixed; drill pending** |
 | 7 | P1 | ADR 头部写“已接受 v1.1/用户批准”但评审仍 pending，违反自身 D-044-7 | 头部/§10 改为 provisional，评审回填后才可 accepted | **fixed** |
 | 8 | P1 | 手册仍保留“测试 commit 必须早于实现 commit”，与 ADR §0.5 P1-2 冲突 | 改为 server-side PR/commit URL + author + event timestamp，squash-safe | **fixed** |
@@ -40,12 +40,12 @@
 
 ## 3. 签核前必须完成
 
-1. 配置 `environment: release`：reviewer=`Scott-PyMu`、`prevent_self_review=false`、`can_admins_bypass=false`、wait_timer≥60、deployment branch policy `v*`；保存 `docs/ops/release-environment.json` GET 快照。
-2. 创建 branch protection（`gate` required）+ tag protection（`v*` deletion/non-fast-forward）；重录 `docs/ops/branch-protection.json` 与 `docs/ops/tag-protection.json`。
-3. publish job preflight（已实现）在真实 tag 演练中通过；非 `v*`/branch/未签风险接受必须失败。
-4. 风险接受 `single-maintainer-stable-release.json` 由用户具名签署；review verdict 回填 conditional/approve。
-5. 回填本评审文件 + ADR §10；ADR 状态从 provisional 改为 accepted。
-6. 记录 AGENTS.md 本地 v1.1 同步哈希。
+1. **[done]** 配置 `environment: release`：reviewer=`Scott-PyMu`、`prevent_self_review=false`、`can_admins_bypass=false`、wait_timer=60、deployment branch policy `v*`；快照 `docs/ops/release-environment.json`。
+2. **[done]** 创建 branch protection（`gate` required, strict, enforce_admins=true）+ tag protection（`v*` deletion/non-fast-forward）；快照 `docs/ops/branch-protection.json` 与 `docs/ops/tag-protection.json`。
+3. **[pending]** publish job preflight（已实现）在真实 tag 演练中通过；非 `v*`/branch/未签风险接受必须失败。
+4. **[pending]** 风险接受 `single-maintainer-stable-release.json` 由用户具名签署；review verdict 回填 conditional/approve。
+5. **[pending]** 回填本评审文件 + ADR §10；ADR 状态从 provisional 改为 accepted。
+6. **[pending]** 记录 AGENTS.md 本地 v1.1 同步哈希。
 
 ## 4. 残余风险（必须写入风险接受）
 
