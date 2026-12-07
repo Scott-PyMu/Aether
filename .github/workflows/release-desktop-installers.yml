@@ -6,6 +6,8 @@ name: release-desktop-installers
 # 依据：ADR-029 v0.4 §8.1、ADR-030（Windows 无证书可 unsigned；macOS 强制签名/公证）。
 # ADR-044：stable publish 只允许 workflow_dispatch + inputs.publish=true + environment:release
 # （required reviewers）；tag push 只构建/冒烟，不发布。
+# 2026-12-07 支持矩阵：stable 暂支持 Windows/Linux；macOS 暂不支持（DMG 不发布）。
+# macOS 构建/签名 job 仍由 M9_11_MAC_SIGNING_READY 控制；未就绪时 publish 跳过 macOS。
 
 on:
   push:
@@ -14,6 +16,10 @@ on:
     inputs:
       publish:
         description: "Publish the release (requires environment:release approval)"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Run publish preflight/hash checks but do not create or upload a GitHub Release"
         type: boolean
         default: false
 
@@ -250,29 +256,31 @@ jobs:
           fi
       - name: 发布 preflight（blockers + 风险接受）
         run: node scripts/ci/verify-release-blockers.mjs --require-clear --require-signed
-      - name: 校验发布矩阵（macOS 签名/公证强制，G6）
+      - name: 校验发布矩阵（Windows/Linux；macOS 暂不支持）
         run: |
           if [ "${{ needs.windows.result }}" != "success" ] || [ "${{ needs.linux.result }}" != "success" ]; then
             echo "::error::Windows/Linux 构建或冒烟失败；停止发布。"
             exit 1
           fi
-          if [ "${{ vars.M9_11_MAC_SIGNING_READY }}" != "true" ]; then
-            echo "::error::macOS 签名/公证未就绪（M9_11_MAC_SIGNING_READY != true）；拒绝发布。"
-            exit 1
-          fi
-          if [ "${{ needs.macos_arm64.result }}" != "success" ] || [ "${{ needs.macos_x64.result }}" != "success" ]; then
-            echo "::error::macOS arm64/x64 DMG 构建、签名或冒烟失败；停止发布。"
-            exit 1
+          if [ "${{ vars.M9_11_MAC_SIGNING_READY }}" = "true" ]; then
+            if [ "${{ needs.macos_arm64.result }}" != "success" ] || [ "${{ needs.macos_x64.result }}" != "success" ]; then
+              echo "::error::macOS arm64/x64 DMG 构建、签名或冒烟失败；停止发布。"
+              exit 1
+            fi
+          else
+            echo "macOS 暂不支持 stable 发布（M9_11_MAC_SIGNING_READY != true）；跳过 DMG。"
           fi
       - uses: actions/download-artifact@v8
         with:
           name: release-windows
           path: release/windows
       - uses: actions/download-artifact@v8
+        if: vars.M9_11_MAC_SIGNING_READY == 'true'
         with:
           name: release-macos_arm64
           path: release/macos_arm64
       - uses: actions/download-artifact@v8
+        if: vars.M9_11_MAC_SIGNING_READY == 'true'
         with:
           name: release-macos_x64
           path: release/macos_x64
@@ -284,9 +292,11 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$(find release -name '*.msi' -print -quit)"
-          test -n "$(find release -name '*.dmg' -print -quit)"
           test -n "$(find release -name '*.deb' -print -quit)"
           test -n "$(find release -name '*.AppImage' -print -quit)"
+          if [ "${{ vars.M9_11_MAC_SIGNING_READY }}" = "true" ]; then
+            test -n "$(find release -name '*.dmg' -print -quit)"
+          fi
           find release -type f -printf '%p\n' | sort
       - name: 生成合并哈希
         run: |
@@ -299,6 +309,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "DRY RUN: publish preflight/hash checks passed; skipping gh release create/upload."
+            cat release/SHA256SUMS.txt
+            exit 0
+          fi
           tag="${GITHUB_REF_NAME:-manual-$(date +%Y%m%d%H%M%S)}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" \

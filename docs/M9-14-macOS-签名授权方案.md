@@ -8,6 +8,8 @@
 | 发布门禁 | `release-desktop-installers.yml` 的 macOS publish 失败关闭；Windows/Linux 可发布 |
 | 证据 | `docs/M9-Gate-G8-报告.md`、`docs/M9-13-macOS-密钥登记.md`、本文件 |
 
+> **2026-12-07 更新**：stable **暂不支持 macOS**，DMG 不进入公开 Release（`docs/ops/release-support.json`）。本方案保留为未来 macOS stable 启用的签名/公证前提；未启用前不要求 `M9_11_MAC_SIGNING_READY`，publish 跳过 macOS。Beta/dev 仍可构建/冒烟 DMG。
+
 ## 1. 范围与原则
 
 - 本方案只处理 **macOS 公开发布**（DMG 对外分发）的签名/公证授权；不改变 M9/M10 的开发、CI、

@@ -23,6 +23,7 @@ Hard rules:
 7. Never hide a failed beta/stable run; report infra/provider/adapter/regression classification.
 8. Revert is manual; `scripts/ci/revert-plan.mjs` only prints a plan.
 9. **Agents must never dispatch the release workflow, approve pending deployments, or create a GitHub Release.** Only the user does.
-10. Publish preflight must pass: `ref_type == tag`, `v*`, tag ancestor of `main`, `release-blockers.json` clear, signed risk acceptance with review verdict != fail.
+10. Stable scope is Windows/Linux only; **macOS is temporarily unsupported and DMG must not be published**. Future enablement needs signing/notarization + a new approval/ADR and `release-support.json` update.
+11. Publish preflight must pass: `ref_type == tag`, `v*`, tag ancestor of `main`, `release-blockers.json` clear, signed risk acceptance with review verdict != fail.
 
 If a required secret/environment/risk acceptance is missing, stop and report — do not simulate a release. A second person is recommended; if absent, single-maintainer stable is allowed only after v1.1 risk acceptance.

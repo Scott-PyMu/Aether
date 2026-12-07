@@ -119,12 +119,12 @@ Auto-revert applies only to auto-merged L0 PRs. L1/L2 revert authority stays wit
 
 ## 7. Release
 
-- Channels: `main` nightly (Mock full + real adapter nightly) → weekly beta (real adapters full + installer smoke) → stable (macOS signing/notarization, clean VM, 5.22GiB data).
+- Channels: `main` nightly (Mock full + real adapter nightly) → weekly beta (real adapters full + installer smoke) → stable (Windows/Linux only; macOS temporarily unsupported and DMG not published; clean VM, 5.22GiB data).
 - **Stable publish requires `workflow_dispatch` + `inputs.publish=true` + GitHub `environment: release` with required reviewers.** A single maintainer may self-review (`prevent_self_review=false`) with the risk acceptance `docs/evidence/ADR-044/single-maintainer-stable-release.json` and compensating controls; a second reviewer is recommended, not a hard blocker. Tag pushes build/smoke only and must not publish. The publish job must validate `GITHUB_REF_NAME` is `v*` and upload only the merged `SHA256SUMS.txt` (not per-platform same-named checksums). The environment reviewers are an external GitHub setting; I8 verifies them.
 - Heavy tests never run on PRs. Release PR merges first, then tag.
 - **Agents must never dispatch the release workflow, approve pending deployments, or create a GitHub Release.** Only the user performs those actions.
 - The publish job must preflight: `ref_type == tag`, `v*` prefix, tag ancestor of `main`, `release-blockers.json blocked=false`, and a signed single-maintainer risk acceptance with review verdict != fail.
-- Residual manual work: macOS signing/notarization, clean VM/no WebView2, real hardware boundaries, multi-GB data. AI generates the checklist; the user signs.
+- Residual manual work: macOS stable is temporarily unsupported (DMG not published; signing/notarization required before future enablement), clean VM/no WebView2, real hardware boundaries, multi-GB data. AI generates the checklist; the user signs.
 - Gate evidence reports are generated from machine evidence; the human writes the verdict.
 - Human gates only on publish, never on cron.
 

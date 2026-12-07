@@ -105,10 +105,15 @@ Electron/daemon 等价验证承接。
 - 安装器：`pnpm package:desktop`（Windows MSI / macOS per-arch DMG / Linux deb+AppImage）。
   安装产物内置三官方运行时注册包（ADR-015 schema，构建期由
   `scripts/ci/build-runtime-bundles.mjs` 生成）；Mock 适配器仅测试构建。
+- **Stable 支持矩阵（2026-12-07）**：
+  - Windows MSI：**支持**（可按 ADR-030 unsigned 发布并记录）；
+  - Linux deb + AppImage：**支持**；
+  - **macOS：暂不支持 stable 发布；DMG 不进入公开 Release**。签名/公证就绪并另行批准后再启用；beta/dev 仍可构建/冒烟 DMG。
+  - 机器可读：`docs/ops/release-support.json`。
 - 安装冒烟：`pnpm smoke:installer`（Windows）、`pnpm smoke:installer:macos`、`pnpm smoke:installer:linux`。
 - 哈希：`dist-out/SHA256SUMS.txt`；签名/公证策略见 `docs/打包与发布说明.md` 与
   `.github/workflows/release-desktop-installers.yml`（Windows 可按 ADR-030 unsigned 发布并记录；
-  macOS **公开发布**必须 Developer ID 签名 + 公证；未取得授权时仅阻塞 macOS 发布，不阻塞 M9/M10）。
+  macOS 公开发布必须 Developer ID 签名 + 公证；当前 stable 暂不支持 macOS）。
 - **无 Tauri 回退包**：旧内测包需手工卸载；发布失败=停止发布并修复（`docs/M9-14-失败处理演练报告.md`）。
 
 ## 文档
