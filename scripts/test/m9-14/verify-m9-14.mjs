@@ -220,11 +220,17 @@ check(
   releaseWorkflow.includes("pnpm package:desktop") && releaseWorkflow.includes("gh release"),
   "msi/dmg/deb/AppImage",
 );
+const releaseSupport = readJson("docs/ops/release-support.json");
 check(
-  "macOS 公开发布仍失败关闭（人工授权未就绪不发布 DMG）",
+  "macOS stable 暂不支持（support matrix）",
+  releaseSupport.stable?.macos?.supported === false,
+  "docs/ops/release-support.json",
+);
+check(
+  "release workflow 跳过 macOS stable（DMG 不发布）",
   releaseWorkflow.includes("M9_11_MAC_SIGNING_READY") &&
-    releaseWorkflow.includes("macOS 签名/公证未就绪") &&
-    releaseWorkflow.includes("exit 1"),
+    releaseWorkflow.includes("macOS 暂不支持 stable 发布") &&
+    releaseWorkflow.includes("跳过 DMG"),
   "release-desktop-installers.yml",
 );
 check(
