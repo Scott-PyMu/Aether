@@ -4,7 +4,7 @@
 |---|---|
 | 编号 | ADR-044（v1.1） |
 | 版本 | **v1.1（2026-12-07 用户批准“单人维护者 stable 发布”；不同源评审见 §0.6/§10；L0 仍在 I7 前关闭）** |
-| 状态 | **v1.1 暂定接受（provisional）；待不同源评审条件修复、environment/branch/tag protection 配置验证、用户签署风险接受；不修改《设计文档》v1.39 技术基线；I1/I4/I5 完成；I2/I3/I7a/I7b/I8a/I6a 已落地；I6/I8 未完全收口** |
+| 状态 | **v1.1 已接受（2026-12-07 用户签署风险接受；environment/branch/tag protection 已验证）；tag drill/macOS 签名/stable 演练仍为发布阻断项；不修改《设计文档》v1.39 技术基线；I1/I4/I5 完成；I2/I3/I7a/I7b/I8a/I6a 已落地；I6/I8 未完全收口** |
 | 决策类型 | 治理/开发流程（非产品架构；不改命令面/事件/错误码/设置键/迁移/UI-UX） |
 | 修订关系 | v1.0 修订 `AGENTS.md` §1/§2/§3/§4/§5/§6/§8/§10、`评审要求.md`、新增 `docs/自动化开发流程.md`/`docs/agent-operating-contract.en.md`、ADR-039/040/043 注记、`docs/M10-文档冻结清单.json`/记录、release workflow 人工门。**v1.1 修订 D-044-6/D-044-7/§7 I8/§8/§9/§10/§11：单人维护者 stable 发布改为 self-review environment + 补偿控制；第二人从阻断项降为推荐；更新 release runbook/blockers/英文契约。** |
 | 关联 | ADR-029/039/040/041/043；`设计文档.md:827`、`docs/P2-架构迁移-实施计划与验收标准.md:679`、`docs/UI-UX-设计规格.md:10`（既有四角色引用）；`.github/workflows/ci.yml`；`scripts/test/**`；`package.json` 的 114 个 `verify:*`（CI 实际引用 13 个，跨 workflows 14 个） |
@@ -337,7 +337,7 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 |---|---|---|---|
 | `docs/adr/ADR-044-development-workflow-automation.md` | 新增本 ADR；v1.1 单人 stable 修订 | 否 | **已接受 v1.1** |
 | `docs/自动化开发流程.md` | 新增操作手册；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
-| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **environment/protection 已配置；待用户签署 + tag drill** |
+| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **approved 2026-12-07；tag drill/macOS 签名仍阻断发布** |
 | `docs/ops/release-runbook.md`、`docs/ops/release-blockers.json` | 单人 stable / 第二人推荐 | 否 | **v1.1 同步** |
 | `docs/agent-operating-contract.en.md` | 新增英文 agent 契约；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
 | `AGENTS.md` | §1/§2/§3/§4/§5/§6/§8/§10 | **本地受控（gitignored）** | 本地已更新 |
@@ -448,9 +448,9 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 | 同源对抗性 AI 评审（v0.1） | **FAIL**：P0-1～P0-6、P1-1～P1-12 | 2026-11-28 | DeepSeek V4.1 Flash（opencode-go），与作者同源；只算 preliminary |
 | 不同源对抗性 AI 评审（v0.2） | **conditional**：P0-A + P1-1～P1-7；L0 自动合并不得随 v0.2 批准 | 2026-11-28 | GLM-5.3-Flash（opencode-go），不同模型/供应商；共享 repo 先验限制 |
 | v0.3 条件落实 | L0 自动合并关闭；P1-1～P1-7 修正；tier/记录/回退补齐 | 2026-11-28 | 见 §0.5；L0 需 I7 服务端 attestation 后再审 |
-| 用户（产品/最终批准） | **批准 v1.1 原则：单人维护者 stable（self-review environment + 补偿控制）** | 2026-12-07 | 待评审条件修复 + 风险接受签署；L0 仍关闭 |
+| 用户（产品/最终批准） | **批准 v1.1 并签署单人 stable 风险接受** | 2026-12-07 | tag drill/macOS/stable 演练仍阻断发布；L0 仍关闭 |
 | 不同源对抗性 AI 评审（v1.1） | **conditional**：P0-1～P0-3、P1-4～P1-10/P1-13；条件未修复前不得签署 | 2026-12-07 | GLM-5.3-Flash（opencode-go）；见 `docs/evidence/ADR-044/adversarial-review-v1.1.md` |
-| 单人 stable 风险接受 | **pending signature**（`docs/evidence/ADR-044/single-maintainer-stable-release.json`） | 2026-12-07 | environment/protection 已配置；待 tag drill + 用户签署 |
+| 单人 stable 风险接受 | **approved**（`docs/evidence/ADR-044/single-maintainer-stable-release.json`） | 2026-12-07 | 用户签署；tag drill/macOS/stable 演练仍阻断发布 |
 | 架构/安全/QA/产品四角色 | **不再作为新门禁** | — | 历史记录保留；既有引用按历史/已满足处理 |
 
 > 本 ADR 按自身 D-044-7 属于治理级（GOV），适用 L2 签核：用户具名批准 + 不同源对抗性 AI 评审。同源评审不满足批准条件。
@@ -468,4 +468,4 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 - **stable 发布：workflow_dispatch + publish=true + environment:release；单人维护者可自审 + 风险接受 + 补偿控制，第二人推荐**；
 - **ADR 只强制冻结面，其余走轻量变更记录**。
 
-**本 ADR 只做治理收口与授权，不写业务代码；v1.0 已批准；v1.1 单人 stable 修订已由用户批准原则、不同源评审为 conditional，条件修复 + 风险接受签署前不得声称 v1.1 生效；I2–I8 未过 DoD 前不得声称目标流程已全部落地。**
+**本 ADR 只做治理收口与授权，不写业务代码；v1.0 已批准；v1.1 单人 stable 修订已由用户批准并签署风险接受；不同源评审 conditional 条件已修复（tag drill 仍待）；tag drill/macOS 签名/stable 演练完成前不得发布 stable；I2–I8 未过 DoD 前不得声称目标流程已全部落地。**

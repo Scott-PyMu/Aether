@@ -5,7 +5,7 @@
 | Reviewer | **GLM-5.3-Flash**（opencode-go；不同模型/供应商） |
 | 日期 | 2026-12-07 |
 | 范围 | ADR-044 v1.1 单人 stable 修订、流程手册、release runbook、release workflow、branch protection 快照、风险接受 |
-| 结论 | **conditional**（条件未修复前不得签署风险接受 / 不得声称 v1.1 生效） |
+| 结论 | **conditional → conditions 1/2/4/5 fixed; risk acceptance signed 2026-12-07; tag drill/macOS/stable drill remain release blockers** |
 
 > 评审为只读；评审者未编辑文件，也不代表用户批准。原始评审输出由 subagent session `ses_db0f9e808ffebhu3WRa8etwqY3` 产出。
 
@@ -43,8 +43,8 @@
 1. **[done]** 配置 `environment: release`：reviewer=`Scott-PyMu`、`prevent_self_review=false`、`can_admins_bypass=false`、wait_timer=60、deployment branch policy `v*`；快照 `docs/ops/release-environment.json`。
 2. **[done]** 创建 branch protection（`gate` required, strict, enforce_admins=true）+ tag protection（`v*` deletion/non-fast-forward）；快照 `docs/ops/branch-protection.json` 与 `docs/ops/tag-protection.json`。
 3. **[pending]** publish job preflight（已实现）在真实 tag 演练中通过；非 `v*`/branch/未签风险接受必须失败。
-4. **[pending]** 风险接受 `single-maintainer-stable-release.json` 由用户具名签署；review verdict 回填 conditional/approve。
-5. **[pending]** 回填本评审文件 + ADR §10；ADR 状态从 provisional 改为 accepted。
+4. **[done]** 风险接受 `single-maintainer-stable-release.json` 由用户 `Scott-PyMu` 于 2026-12-07 签署；review verdict 回填 conditional。
+5. **[done]** 回填本评审文件 + ADR §10；ADR 状态改为 accepted（tag drill/macOS 仍阻断发布）。
 6. **[pending]** 记录 AGENTS.md 本地 v1.1 同步哈希。
 
 ## 4. 残余风险（必须写入风险接受）
@@ -53,3 +53,6 @@
 2. environment 配置可能在演练与实际发布之间漂移；preflight + 每次发布前 GET 快照是唯一检测。
 3. 账号被攻破可通过任意路径发布；reconciliation 是 detective，不是 preventive。
 4. self-review 仍是一个人检查自己的发布决定；本修订不应被解读为“stable 低风险”。
+
+
+> 用户于 2026-12-07 签署风险接受，明确接受 tag drill、macOS 签名/公证、stable 演练仍未完成的残留风险；这些仍是 release blockers。
