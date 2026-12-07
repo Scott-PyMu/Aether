@@ -4,12 +4,14 @@
   "stable_publish": {
     "blocked": true,
     "reasons": [
-      "No second human reviewer identified; stable public release is blocked per ADR-044 D-044-7.",
-      "GitHub environment:release required reviewers are not configured/verified yet (I8b).",
+      "Single-maintainer stable risk acceptance (docs/evidence/ADR-044/single-maintainer-stable-release.json) is not signed yet.",
+      "GitHub environment:release required reviewers (owner self-review) are not configured/verified yet (I8b).",
+      "Branch protection and v* tag protection are not configured yet (branch-protection.json shows protected=false).",
+      "Publish preflight has not been verified in a real tag drill.",
       "macOS signing/notarization is not configured; DMG public release remains blocked (ADR-030 v0.2 / M9-14).",
       "Stable publish drill has not been executed."
     ],
     "owner": "user",
-    "updated_at": "2026-12-06"
+    "updated_at": "2026-12-07"
   }
 }

@@ -1,0 +1,64 @@
+{
+  "schema": "aether.single-maintainer-stable-release.v1",
+  "status": "pending_signature",
+  "scope": "stable public release",
+  "decision": "A single maintainer may approve a stable publish under environment self-review plus the compensating controls below.",
+  "supersedes": "ADR-044 v1.0 D-044-7: stable release without a second human is a public-release blocker",
+  "approved_by": null,
+  "approved_at": null,
+  "risks": [
+    "The GitHub token is the gate: every server-side control is mutable by the same admin credential that agents routinely use.",
+    "Self-review is not independent review; a compromised account can publish.",
+    "Bus factor: if the maintainer is unavailable, stable release is blocked.",
+    "No second human can catch a mistaken release decision.",
+    "Compensating controls are procedural, not structural; true independence requires a second credential outside agent reach."
+  ],
+  "compensating_controls": [
+    "workflow_dispatch + inputs.publish=true + ref_type=tag + ref must be a v* tag",
+    "tag ancestor of origin/main",
+    "environment: release required reviewer (owner) with self-review allowed",
+    "can_admins_bypass=false",
+    "wait_timer >= 60 minutes",
+    "deployment branch policy only allows v* tags",
+    "tag protection (deletion / non-fast-forward) and branch protection (gate required)",
+    "installer SHA256SUMS and macOS signing/notarization gate",
+    "publish preflight reads release-blockers.json and this risk acceptance",
+    "release checklist signed by the user",
+    "post-release reconciliation against deployment activity log / GitHub Releases",
+    "release runbook + stable drill + rollback drill",
+    "2FA, credential rotation, offline backup/recovery"
+  ],
+  "conditions": [
+    "adversarial-review-v1.1.md verdict conditional findings fixed or explicitly accepted",
+    "environment:release self-review configured and verified (release-environment.json snapshot)",
+    "branch protection + tag protection created and snapshotted",
+    "publish preflight passes in a real tag drill; non-v*/branch/unsigned cases fail",
+    "user final signature (approved_by/approved_at)"
+  ],
+  "environment": {
+    "name": "release",
+    "required_reviewer": "Scott-PyMu",
+    "prevent_self_review": false,
+    "can_admins_bypass": false,
+    "wait_timer_minutes": 60,
+    "deployment_branch_policy": "v* tags only",
+    "status": "not_configured"
+  },
+  "protection": {
+    "branch_protection": "not_configured (snapshot shows protected=false)",
+    "tag_protection": "not_configured",
+    "status": "not_configured"
+  },
+  "review": {
+    "model": "GLM-5.3-Flash",
+    "provider": "opencode-go",
+    "verdict": "conditional",
+    "artifact": "docs/evidence/ADR-044/adversarial-review-v1.1.md"
+  },
+  "user_approval": {
+    "status": "approved_in_principle",
+    "approved_by": "Scott-PyMu (GitHub)",
+    "session_pointer": "OpenCode questions 2026-12-07: single-maintainer stable / self-review + compensating controls / different-model review",
+    "final_signature_required": true
+  }
+}

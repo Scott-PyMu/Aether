@@ -1,5 +1,7 @@
 # ADR-044-I8a spec：beta 通道 + release runbook + 成本/隔离区台账
 
+> **历史注记（2026-12-07）**：ADR-044 v1.1 已将“第二人”从 stable 硬阻断降为推荐；本 spec 保留 I8a 当时（v1.0）状态。
+
 | 项 | 内容 |
 |---|---|
 | task_id | `ADR-044-I8a` |
