@@ -1,0 +1,22 @@
+{
+  "schema": "aether.release-support.v1",
+  "policy": "ADR-044 v1.1 / docs/ops/release-runbook.md",
+  "updated_at": "2026-12-07",
+  "stable": {
+    "windows": {
+      "supported": true,
+      "artifact": "MSI",
+      "notes": "Unsigned allowed and recorded per ADR-030; SmartScreen guidance applies."
+    },
+    "linux": {
+      "supported": true,
+      "artifact": "deb + AppImage",
+      "notes": "Build/smoke in CI; signature gate not required for current stable scope."
+    },
+    "macos": {
+      "supported": false,
+      "artifact": "DMG (not published)",
+      "notes": "macOS is temporarily unsupported for stable. DMG must not be uploaded to a public Release until Developer ID signing/notarization is ready and a new approval/ADR enables it. Beta/dev smoke may still build DMG for testing."
+    }
+  }
+}

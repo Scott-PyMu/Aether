@@ -2,7 +2,7 @@
   "schema": "aether.m10.doc-freeze.v1",
   "task": "M10-00",
   "frozen_at": "2026-11-05",
-  "amended_at": "2026-12-06",
+  "amended_at": "2026-12-07",
   "amendments": [
     {
       "task": "M10-01",
@@ -99,6 +99,14 @@
       "status": "approved",
       "approved_at": "2026-12-06",
       "reason": "M11-01 执行状态（OpenCode Go 真实冒烟 16/16；DoD-9 PASS 12/12；DoD-8 按用户裁定以故障注入九类收口）写入 P2 计划；仅任务进度，不改结构/契约。"
+    },
+    {
+      "task": "ADR-044-v1.1",
+      "adr": "ADR-044",
+      "field": "README.md",
+      "status": "approved",
+      "approved_at": "2026-12-07",
+      "reason": "macOS stable 暂不支持（Windows/Linux only；DMG 不发布）；README 支持矩阵更新，按 UTF-8+LF 重录 README 哈希。"
     }
   ],
   "design_version": "v1.39",
@@ -115,7 +123,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e0394d553aea1b7bd1dbb2fda75dffcb63774ca8626f4277ca3cc71e6e1f0e98"
+      "sha256": "92ae70d269ffb681e36c748ced951230af076d86a3ccfb4d97c1ce6dd6c3deb8"
     },
     {
       "path": "docs/P2-架构迁移-实施计划与验收标准.md",

@@ -5,7 +5,6 @@
     "blocked": true,
     "reasons": [
       "Publish preflight has not been verified in a real tag drill.",
-      "macOS signing/notarization is not configured; DMG public release remains blocked (ADR-030 v0.2 / M9-14).",
       "Stable publish drill has not been executed."
     ],
     "owner": "user",
@@ -14,6 +13,7 @@
     "branch_protection": "docs/ops/branch-protection.json",
     "tag_protection": "docs/ops/tag-protection.json",
     "risk_acceptance": "approved 2026-12-07 by Scott-PyMu",
-    "residual_risk": "tag drill, macOS signing/notarization, stable drill remain pending"
+    "support_matrix": "docs/ops/release-support.json (macOS unsupported; DMG not published)",
+    "residual_risk": "tag drill, stable drill remain pending; macOS stable unsupported by decision"
   }
 }

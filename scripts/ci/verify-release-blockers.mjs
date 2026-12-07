@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const blockersPath = path.join(root, "docs", "ops", "release-blockers.json");
 const riskPath = path.join(root, "docs", "evidence", "ADR-044", "single-maintainer-stable-release.json");
+const supportPath = path.join(root, "docs", "ops", "release-support.json");
 const requireClear = process.argv.includes("--require-clear");
 const requireSigned = process.argv.includes("--require-signed");
 if (!process.argv.includes("--check")) {
@@ -28,6 +29,7 @@ if (!process.argv.includes("--check")) {
 const failures = [];
 const blockers = readJson(blockersPath, "release-blockers");
 const risk = readJson(riskPath, "single-maintainer risk acceptance");
+const support = readJson(supportPath, "release-support");
 
 if (blockers) {
   if (blockers.schema !== "aether.release-blockers.v1") failures.push("release-blockers schema invalid");
@@ -59,13 +61,22 @@ if (risk) {
   }
 }
 
+if (support) {
+  if (support.schema !== "aether.release-support.v1") failures.push("release-support schema invalid");
+  for (const platform of ["windows", "linux", "macos"]) {
+    if (typeof support.stable?.[platform]?.supported !== "boolean") {
+      failures.push(`release-support stable.${platform}.supported must be boolean`);
+    }
+  }
+}
+
 if (failures.length > 0) {
   console.error(`[release-blockers] FAIL ${failures.length}:`);
   for (const failure of failures) console.error(` - ${failure}`);
   process.exit(1);
 }
 console.log(
-  `[release-blockers] PASS blocked=${blockers?.stable_publish?.blocked} risk=${risk?.status} review=${risk?.review?.verdict}`,
+  `[release-blockers] PASS blocked=${blockers?.stable_publish?.blocked} risk=${risk?.status} review=${risk?.review?.verdict} macos_supported=${support?.stable?.macos?.supported}`,
 );
 
 function readJson(file, label) {

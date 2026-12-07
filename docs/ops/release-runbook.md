@@ -2,10 +2,10 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | **v0.3（2026-12-07，ADR-044 v1.1；environment/branch/tag protection 已配置；tag drill/签名待做）** |
+| 版本 | **v0.4（2026-12-07，ADR-044 v1.1；stable 仅 Windows/Linux；macOS 暂不支持；tag drill/演练待做）** |
 | 适用 | beta / stable 发布人、发布评审、值班 |
 | 上位 | ADR-044 v1.1 §D-044-6/§0.6、`docs/自动化开发流程.md` §8、ADR-030 v0.2、ADR-042 v0.7 |
-| 状态 | beta 通道 + runbook + 成本/隔离区台账已落地；**environment self-review 配置、风险接受、stable 演练仍待 I8b** |
+| 状态 | beta 通道 + runbook + 成本/隔离区台账已落地；environment/protection 已配置；**tag drill/stable 演练待 I8b；macOS stable 暂不支持** |
 
 ## 0. 一句话
 
@@ -17,7 +17,7 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
 |---|---|---|---|
 | nightly | Mock 全量 + 真实 adapter 夜间 | 每日 16:00 UTC（UTC+8 0 点） | 无 |
 | beta | 复用 nightly + Windows MSI / macOS DMG 冒烟 | 每周三 16:00 UTC（UTC+8 周四 0 点） | 无；失败阻断发布 |
-| stable | 安装器 + macOS 签名/公证 + 干净机 + 大数据 | `workflow_dispatch` + `inputs.publish=true` | **`environment: release` required reviewers（单人可自审；第二人推荐）+ 用户发布清单 + 风险接受** |
+| stable | Windows MSI + Linux deb/AppImage + 干净机/大数据；**macOS 暂不支持，DMG 不发布** | `workflow_dispatch` + `inputs.publish=true` | **`environment: release` required reviewers（单人可自审；第二人推荐）+ 用户发布清单 + 风险接受 + 支持矩阵** |
 
 - tag push 只构建/冒烟，不发布。
 - 重测试永不进 PR；release PR 先合并再打 tag。
@@ -36,7 +36,8 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
 ## 3. Stable 发布前检查
 
 - [ ] beta 至少一次 green，且无未归因回归。
-- [ ] macOS 签名/公证按 `docs/M9-14-macOS-签名授权方案.md` 人工授权完成；未完成则**不得发布 DMG**。
+- [ ] 核对 `docs/ops/release-support.json`：Windows/Linux `supported=true`；**macOS `supported=false`，DMG 不得上传公开 Release**。
+- [ ] macOS 签名/公证仍不执行（stable 暂不支持 macOS）；未来启用需另立 ADR/批准并更新支持矩阵。
 - [ ] GitHub `environment: release` 已配置 required reviewers（单人维护者 = owner 自审），并做过一次演练（I8b）。
 - [ ] `docs/evidence/ADR-044/single-maintainer-stable-release.json` 风险接受已签署；第二人若存在则优先安排复核（推荐，不是硬阻断）。
 - [ ] 用户发布清单已签署。
@@ -53,10 +54,10 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
    - `environment: release` required reviewers 审批（单人 owner 自审；wait timer ≥60 分钟）。
 4. 发布 job preflight 必须全部通过：`ref_type == tag`、`v*`、tag 祖先在 `main`、`release-blockers.json blocked=false`、风险接受已签署且评审 verdict ≠ fail；只上传合并 `SHA256SUMS.txt`。
 5. 发布后核对：
-   - MSI/DMG/deb/AppImage 与 `SHA256SUMS.txt`；
+   - MSI/deb/AppImage 与 `SHA256SUMS.txt`；**不应出现 DMG**；
    - 安装器首启/会话/发送/中断；
    - 干净机（无 WebView2）与 5.22GiB 大数据按发布清单；
-   - macOS 签名/公证结果。
+   - 支持矩阵与 `release-support.json` 一致（macOS 不在公开 Release）。
 6. **发布后 reconciliation**：对照 deployment activity log 与 GitHub Releases，确认没有绕过 workflow 的直接 `gh release create`/手工 Release；把 activity log URL 作为证据。
 7. 记录发布人、时间、审批人、activity log URL、证据链接到发布清单。
 
@@ -70,7 +71,7 @@ nightly 每天跑；beta 每周跑（无人工 gate，失败阻断发布）；st
 
 ## 6. 人工残差
 
-- macOS 签名/公证；
+- macOS stable **暂不支持**；未来启用需签名/公证 + 新 ADR/批准；
 - 干净机/无 WebView2 安装；
 - 真实硬件边界；
 - 大数据（5.22GiB）release；
@@ -96,5 +97,5 @@ AI 生成清单，人签；不得把人工 gate 放到 cron/beta 路径。
 2. **[done]** `single-maintainer-stable-release.json` 风险接受于 2026-12-07 签署；tag drill/macOS/stable 演练仍待；
 3. stable 发布演练（beta → tag → dispatch → environment 审批 + publish preflight）；
 4. 回退演练：撤回已发布 Release、禁用 self-review、恢复 v1.0 第二人阻断；owner=user，日期待定；
-5. macOS 签名/公证实际执行；
+5. macOS stable 暂不支持；未来启用需签名/公证 + 新 ADR/批准；
 6. 第二人若存在，恢复双人复核（推荐）。

@@ -1,0 +1,36 @@
+name: release-gate-drill
+
+# ADR-044 v1.1: lightweight tag drill for environment:release and support matrix.
+# This workflow does not build or publish installers.
+# It must be dispatched on a v* tag; environment:release approval is required.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: release gate drill
+    environment: release
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify tag ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ref_type=${GITHUB_REF_TYPE} ref=${GITHUB_REF_NAME}"
+          test "${GITHUB_REF_TYPE}" = "tag"
+          [[ "${GITHUB_REF_NAME}" =~ ^v ]]
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Verify support matrix and blockers schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/ci/verify-release-blockers.mjs --check
+          node -e "const s=require('./docs/ops/release-support.json'); if (s.stable.macos.supported !== false) { console.error('macOS must be unsupported in this drill'); process.exit(1); }"
+          echo "DRY-RUN GATE OK: environment approval + tag policy + support matrix + blockers schema"

@@ -115,7 +115,7 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
   1. `docs/evidence/ADR-044/single-maintainer-stable-release.json` 风险接受（用户具名、日期、范围、补偿控制、残留风险、评审结论）；
   2. `environment: release` self-review 配置已验证（`docs/ops/release-environment.json` GET 快照/演练记录）；
   3. branch protection（`gate` required）+ tag protection（`v*` deletion/non-fast-forward）+ 只允许 `v*` 发布 ref；快照见 `docs/ops/branch-protection.json`、`docs/ops/tag-protection.json`；
-  4. 安装包 SHA256/签名（macOS 签名/公证按 ADR-030/M9-14，仍是公开发布门禁）；
+  4. 安装包 SHA256；**stable 当前仅 Windows/Linux，macOS 暂不支持（DMG 不发布；`docs/ops/release-support.json`）**；未来启用 macOS 时按 ADR-030/M9-14 签名/公证并更新支持矩阵；
   5. 发布清单 + wait timer + 发布后审计/回退演练；
   6. 2FA、凭据轮换、离线备份/恢复路径。
 - **publish job 必须 preflight**：`ref_type == tag`、`^v`、tag 祖先在 `main`、`release-blockers.json blocked=false`、风险接受已签署且评审 verdict ≠ fail；任一失败不发布。
@@ -337,8 +337,9 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 |---|---|---|---|
 | `docs/adr/ADR-044-development-workflow-automation.md` | 新增本 ADR；v1.1 单人 stable 修订 | 否 | **已接受 v1.1** |
 | `docs/自动化开发流程.md` | 新增操作手册；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
-| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **approved 2026-12-07；tag drill/macOS 签名仍阻断发布** |
-| `docs/ops/release-runbook.md`、`docs/ops/release-blockers.json` | 单人 stable / 第二人推荐 | 否 | **v1.1 同步** |
+| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **approved 2026-12-07；tag drill/stable drill 仍阻断发布** |
+| `docs/ops/release-support.json` | stable 支持矩阵：Windows/Linux ✅，macOS ❌（暂不发布 DMG） | 否 | **v1.0（2026-12-07）** |
+| `docs/ops/release-runbook.md`、`docs/ops/release-blockers.json` | 单人 stable / 第二人推荐 / macOS 不支持 | 否 | **v1.1 同步** |
 | `docs/agent-operating-contract.en.md` | 新增英文 agent 契约；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
 | `AGENTS.md` | §1/§2/§3/§4/§5/§6/§8/§10 | **本地受控（gitignored）** | 本地已更新 |
 | `评审要求.md` | AI 评审边界 + §八之二 | **本地受控（gitignored）** | 本地已更新 |

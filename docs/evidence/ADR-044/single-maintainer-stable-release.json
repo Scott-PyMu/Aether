@@ -21,7 +21,7 @@
     "wait_timer >= 60 minutes",
     "deployment branch policy only allows v* tags",
     "tag protection (deletion / non-fast-forward) and branch protection (gate required)",
-    "installer SHA256SUMS and macOS signing/notarization gate",
+    "installer SHA256SUMS; stable scope is Windows/Linux only; macOS DMG is not published",
     "publish preflight reads release-blockers.json and this risk acceptance",
     "release checklist signed by the user",
     "post-release reconciliation against deployment activity log / GitHub Releases",
@@ -73,7 +73,7 @@
     "session_pointer": "OpenCode questions 2026-12-07: single-maintainer stable / self-review + compensating controls / different-model review",
     "final_signature_required": false,
     "approved_at": "2026-12-07",
-    "residual_risk_accepted": "tag drill, macOS signing/notarization, stable drill pending"
+    "residual_risk_accepted": "tag drill, stable drill pending; macOS stable unsupported by decision (DMG not published)"
   },
   "residual_risk_acceptance": {
     "accepted_by": "Scott-PyMu",
@@ -83,7 +83,7 @@
       "self-review not independent",
       "bus factor",
       "tag drill pending",
-      "macOS signing pending",
+      "macOS stable unsupported by decision (DMG not published)",
       "stable drill pending"
     ]
   }
