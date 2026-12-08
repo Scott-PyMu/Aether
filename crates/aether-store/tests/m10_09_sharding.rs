@@ -89,7 +89,7 @@ fn runtime_for(layout: StorageLayout) -> (StoreRuntime, tokio::runtime::Runtime)
 #[test]
 fn generation_initialize_eight_shards_and_current_pointer() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1_700_000_000_000).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1_700_000_000_000).expect("init");
     assert_eq!(layout.shard_paths().len(), SHARD_COUNT);
     assert!(layout.main_db().is_file());
     let pointer = read_current(dir.path()).expect("CURRENT");
@@ -140,7 +140,7 @@ fn stable_routing_vectors_are_fixed() {
 #[test]
 fn event_writes_route_to_shard_and_reads_route_back() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     seed_session(&layout, SESSION_B);
     let main_path = layout.main_db().to_path_buf();
@@ -183,7 +183,7 @@ fn event_writes_route_to_shard_and_reads_route_back() {
 #[test]
 fn session_delete_tombstone_removes_shard_events_and_is_idempotent() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     let main_path = layout.main_db().to_path_buf();
     let shard_path = layout
@@ -236,7 +236,7 @@ fn session_delete_tombstone_removes_shard_events_and_is_idempotent() {
 #[test]
 fn startup_recovers_pending_deletion_tombstone() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     let shard_path = layout
         .shard_path(shard_for(SESSION_A))
@@ -284,12 +284,12 @@ fn startup_invariants_fail_closed() {
     let dir = tempfile::tempdir().expect("temp");
     std::fs::write(dir.path().join("aether.db"), b"legacy-flat").expect("flat");
     assert!(
-        open_layout(dir.path(), "0.1.0", 1).is_err(),
+        open_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).is_err(),
         "旧扁平布局拒绝"
     );
 
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     let connection = Connection::open(layout.main_db()).expect("main");
     connection
         .execute_batch(
@@ -341,7 +341,7 @@ fn startup_invariants_fail_closed() {
 #[test]
 fn current_and_shards_integrity_are_fail_closed() {
     let dir = tempfile::tempdir().expect("temp");
-    initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     // shards.json 哈希不匹配。
     let mut pointer = read_current(dir.path()).expect("CURRENT");
     pointer.shards_sha256 = "deadbeef".to_owned();
@@ -350,7 +350,7 @@ fn current_and_shards_integrity_are_fail_closed() {
 
     // format_version 不支持。
     let dir3 = tempfile::tempdir().expect("temp3");
-    initialize_layout(dir3.path(), "0.1.0", 1).expect("init3");
+    initialize_layout(dir3.path(), env!("CARGO_PKG_VERSION"), 1).expect("init3");
     let mut pointer = read_current(dir3.path()).expect("CURRENT3");
     pointer.format_version = 2;
     write_current(dir3.path(), &pointer).expect("write3");
@@ -361,7 +361,7 @@ fn current_and_shards_integrity_are_fail_closed() {
 
     // 删除一个分片 → 拒绝打开。
     let dir2 = tempfile::tempdir().expect("temp2");
-    let layout2 = initialize_layout(dir2.path(), "0.1.0", 1).expect("init2");
+    let layout2 = initialize_layout(dir2.path(), env!("CARGO_PKG_VERSION"), 1).expect("init2");
     let pointer = read_current(dir2.path()).expect("CURRENT2");
     std::fs::remove_file(layout2.shard_path(0).expect("shard0")).expect("remove shard");
     assert!(read_layout(dir2.path()).is_err(), "分片缺失拒绝");
@@ -374,7 +374,7 @@ fn write_p95_and_events_page_p95_are_within_target() {
     // 标准 600s、5.22GiB 性能证据由 `m10_09_bench`/docs metrics 负责。
     let strict_perf = std::env::var_os("CI").is_none();
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     let mut session_ids = Vec::new();
     for index in 0..10 {
         let id = format!("01J8ZQ0000000000000000W{index:02}");
@@ -440,7 +440,7 @@ fn write_p95_and_events_page_p95_are_within_target() {
 #[test]
 fn old_generations_keep_latest_and_skip_current() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     let generations = dir.path().join("generations");
     for name in [".pre-restore-1", ".pre-restore-2", ".failed-1"] {
         let path = generations.join(name);
@@ -475,7 +475,7 @@ fn old_generations_keep_latest_and_skip_current() {
 #[test]
 fn maintenance_pause_blocks_writes_until_resume() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     let (storage, runtime) = runtime_for(layout.clone());
     let queue = storage.queue().clone();
@@ -539,7 +539,7 @@ fn current_replacement_failure_keeps_old_pointer() {
 #[test]
 fn mismatch_check_plan_is_selective_for_changed_shard() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     let (storage, runtime) = runtime_for(layout.clone());
     runtime.block_on(async {
@@ -551,7 +551,7 @@ fn mismatch_check_plan_is_selective_for_changed_shard() {
         storage.mark_background_check_completed();
         storage.shutdown().await.expect("shutdown");
     });
-    let strict = plan_startup_checks(&layout, "0.1.0");
+    let strict = plan_startup_checks(&layout, env!("CARGO_PKG_VERSION"));
     assert!(strict.strict_ok, "正常关闭后应严格跳过");
 
     let shard_id = shard_for(SESSION_A);
@@ -565,7 +565,7 @@ fn mismatch_check_plan_is_selective_for_changed_shard() {
         )
         .expect("dirty shard");
     connection.close().expect("close");
-    let plan = plan_startup_checks(&layout, "0.1.0");
+    let plan = plan_startup_checks(&layout, env!("CARGO_PKG_VERSION"));
     assert!(!plan.strict_ok);
     // ADR-040 D-040-1：任一指纹变化 → 主库必查；分片仅检查指纹变化项。
     assert!(plan.main, "出现脏分片时必须检查主库");
@@ -582,7 +582,7 @@ fn mismatch_check_plan_is_selective_for_changed_shard() {
 #[test]
 fn periodic_full_check_due_after_20_starts_and_resets() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     let (storage, runtime) = runtime_for(layout.clone());
     storage.mark_background_check_completed();
     runtime.block_on(async { storage.shutdown().await.expect("shutdown") });
@@ -605,7 +605,7 @@ fn periodic_full_check_due_after_20_starts_and_resets() {
 #[test]
 fn backup_under_write_pressure_drains_and_preserves_events() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     let (storage, runtime) = runtime_for(layout.clone());
     let queue = storage.queue().clone();
@@ -629,7 +629,7 @@ fn backup_under_write_pressure_drains_and_preserves_events() {
             "01J8ZQ0000000000000000BK01",
             "manual",
             1_794_800_000_000,
-            "0.1.0",
+            env!("CARGO_PKG_VERSION"),
             false,
             "none",
         )
@@ -650,7 +650,7 @@ fn backup_under_write_pressure_drains_and_preserves_events() {
 #[test]
 fn backup_set_roundtrip_and_external_path_rules() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     let (storage, runtime) = runtime_for(layout.clone());
     let queue = storage.queue().clone();
@@ -668,7 +668,7 @@ fn backup_set_roundtrip_and_external_path_rules() {
         "01J8ZQ0000000000000000BK01",
         "manual",
         1,
-        "0.1.0",
+        env!("CARGO_PKG_VERSION"),
         false,
         "none",
     )
@@ -689,7 +689,7 @@ fn backup_set_roundtrip_and_external_path_rules() {
 #[test]
 fn restore_staging_generation_switches_atomically() {
     let dir = tempfile::tempdir().expect("temp");
-    let layout = initialize_layout(dir.path(), "0.1.0", 1).expect("init");
+    let layout = initialize_layout(dir.path(), env!("CARGO_PKG_VERSION"), 1).expect("init");
     seed_session(&layout, SESSION_A);
     let (storage, runtime) = runtime_for(layout.clone());
     let queue = storage.queue().clone();
@@ -707,7 +707,7 @@ fn restore_staging_generation_switches_atomically() {
         "01J8ZQ0000000000000000BK02",
         "manual",
         1,
-        "0.1.0",
+        env!("CARGO_PKG_VERSION"),
         false,
         "none",
     )
