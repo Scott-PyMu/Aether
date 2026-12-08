@@ -265,7 +265,7 @@ jobs:
             exit 1
           fi
       - name: 发布 preflight（blockers + 风险接受）
-        run: node scripts/ci/verify-release-blockers.mjs --require-clear --require-signed
+        run: node scripts/ci/verify-release-blockers.mjs --check --require-clear --require-signed
       - name: 校验发布矩阵（Windows/Linux；macOS 暂不支持）
         run: |
           if [ "${{ needs.windows.result }}" != "success" ] || [ "${{ needs.linux.result }}" != "success" ]; then
