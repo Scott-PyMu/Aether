@@ -17,7 +17,7 @@ members = [
 [workspace.package]
 # 单一版本来源：所有 crate / package.json / 安装器版本均由该值派生。
 # 一致性由 `pnpm version:check`（scripts/ci/version.mjs）在 CI 强制。
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.85"
 authors = ["Aether Contributors"]
@@ -26,14 +26,14 @@ homepage = "https://github.com/Scott-PyMu/Aether"
 repository = "https://github.com/Scott-PyMu/Aether"
 
 [workspace.dependencies]
-aether-core = { path = "crates/aether-core", version = "0.1.0" }
-aether-store = { path = "crates/aether-store", version = "0.1.0" }
-aether-adapters = { path = "crates/aether-adapters", version = "0.1.0" }
-aether-control = { path = "crates/aether-control", version = "0.1.0" }
-aether-security = { path = "crates/aether-security", version = "0.1.0" }
-aether-rpc = { path = "crates/aether-rpc", version = "0.1.0" }
-aether-app = { path = "crates/aether-app", version = "0.1.0" }
-aether-daemon = { path = "crates/aether-daemon", version = "0.1.0" }
+aether-core = { path = "crates/aether-core", version = "0.1.1" }
+aether-store = { path = "crates/aether-store", version = "0.1.1" }
+aether-adapters = { path = "crates/aether-adapters", version = "0.1.1" }
+aether-control = { path = "crates/aether-control", version = "0.1.1" }
+aether-security = { path = "crates/aether-security", version = "0.1.1" }
+aether-rpc = { path = "crates/aether-rpc", version = "0.1.1" }
+aether-app = { path = "crates/aether-app", version = "0.1.1" }
+aether-daemon = { path = "crates/aether-daemon", version = "0.1.1" }
 
 # AGENTS §2.2：核心 crate 禁止 unwrap/expect/panic（测试代码显式豁免，见各 crate 顶部 cfg_attr）。
 [workspace.lints.rust]
