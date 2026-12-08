@@ -5,14 +5,15 @@
     "blocked": false,
     "reasons": [],
     "owner": "user",
-    "updated_at": "2026-12-07",
+    "updated_at": "2026-12-08",
     "environment": "docs/ops/release-environment.json",
     "branch_protection": "docs/ops/branch-protection.json",
     "tag_protection": "docs/ops/tag-protection.json",
     "risk_acceptance": "approved 2026-12-07 by Scott-PyMu",
     "support_matrix": "docs/ops/release-support.json (macOS unsupported; DMG not published)",
     "tag_drill": "release-gate-drill run 47790502409 succeeded 2026-12-07 (environment approval + v* tag policy)",
-    "drill": "stable dry-run dispatch pending (publish=true, dry_run=true); no public release",
-    "residual_risk": "stable dry-run drill pending; macOS stable unsupported by decision"
+    "drill": "stable dry-run drill succeeded 2026-12-08: run 48018968734, tag v0.0.0-stable-drill-20261208c; preflight + hashes passed; no Release created",
+    "drill_evidence": "docs/evidence/ADR-044/stable-dry-run-drill.md",
+    "residual_risk": "none known; macOS stable unsupported by decision"
   }
 }

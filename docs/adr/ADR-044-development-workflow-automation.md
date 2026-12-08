@@ -337,9 +337,10 @@ v0.2 由 **GLM-5.3-Flash**（不同模型/供应商）评审，结论 **conditio
 |---|---|---|---|
 | `docs/adr/ADR-044-development-workflow-automation.md` | 新增本 ADR；v1.1 单人 stable 修订 | 否 | **已接受 v1.1** |
 | `docs/自动化开发流程.md` | 新增操作手册；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
-| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **approved 2026-12-07；tag drill/stable drill 仍阻断发布** |
+| `docs/evidence/ADR-044/single-maintainer-stable-release.json` | 单人 stable 风险接受 | 否 | **approved 2026-12-07；stable dry-run passed 2026-12-08** |
+| `docs/evidence/ADR-044/stable-dry-run-drill.md` | stable dry-run 演练证据（run 48018968734；无 Release） | 否 | **2026-12-08 PASS** |
 | `docs/ops/release-support.json` | stable 支持矩阵：Windows/Linux ✅，macOS ❌（暂不发布 DMG） | 否 | **v1.0（2026-12-07）** |
-| `docs/ops/release-runbook.md`、`docs/ops/release-blockers.json` | 单人 stable / 第二人推荐 / macOS 不支持 | 否 | **v1.1 同步** |
+| `docs/ops/release-runbook.md`、`docs/ops/release-blockers.json` | 单人 stable / 第二人推荐 / macOS 不支持 | 否 | **v1.2 同步（stable dry-run passed）** |
 | `docs/agent-operating-contract.en.md` | 新增英文 agent 契约；v1.1 同步单人 stable | 否 | **v1.1（随 ADR-044 v1.1 生效）** |
 | `AGENTS.md` | §1/§2/§3/§4/§5/§6/§8/§10 | **本地受控（gitignored）** | 本地已更新 |
 | `评审要求.md` | AI 评审边界 + §八之二 | **本地受控（gitignored）** | 本地已更新 |
