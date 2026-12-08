@@ -2,10 +2,10 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | **v0.4（2026-12-07，ADR-044 v1.1；stable 仅 Windows/Linux；macOS 暂不支持；tag drill/演练待做）** |
+| 版本 | **v0.5（2026-12-08，ADR-044 v1.1；tag drill + stable dry-run 已通过；macOS 暂不支持；rollback drill 待做）** |
 | 适用 | beta / stable 发布人、发布评审、值班 |
 | 上位 | ADR-044 v1.1 §D-044-6/§0.6、`docs/自动化开发流程.md` §8、ADR-030 v0.2、ADR-042 v0.7 |
-| 状态 | beta 通道 + runbook + 成本/隔离区台账已落地；environment/protection 已配置；**tag drill/stable 演练待 I8b；macOS stable 暂不支持** |
+| 状态 | beta 通道 + runbook + 成本/隔离区台账已落地；environment/protection 已配置；**tag drill + stable dry-run 演练通过 2026-12-08；macOS stable 暂不支持；rollback drill 待做** |
 
 ## 0. 一句话
 
@@ -94,8 +94,8 @@ AI 生成清单，人签；不得把人工 gate 放到 cron/beta 路径。
 ## 8. 仍未完成（I8b）
 
 1. **[done]** GitHub `environment: release` required reviewers（单人 owner 自审）+ wait timer + v* branch policy 配置；branch protection + tag protection 配置；
-2. **[done]** `single-maintainer-stable-release.json` 风险接受于 2026-12-07 签署；tag drill/macOS/stable 演练仍待；
-3. stable 发布演练（beta → tag → dispatch → environment 审批 + publish preflight）；
+2. **[done]** `single-maintainer-stable-release.json` 风险接受于 2026-12-07 签署；tag drill + stable dry-run 已完成 2026-12-08；macOS 签名仍未启用；
+3. **[done]** stable 发布演练（tag → dispatch → environment 审批 + publish preflight + `dry_run=true`）2026-12-08；run 48018968734，未创建 Release；
 4. 回退演练：撤回已发布 Release、禁用 self-review、恢复 v1.0 第二人阻断；owner=user，日期待定；
 5. macOS stable 暂不支持；未来启用需签名/公证 + 新 ADR/批准；
 6. 第二人若存在，恢复双人复核（推荐）。
