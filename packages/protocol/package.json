@@ -1,7 +1,7 @@
 {
   "name": "@aether/protocol",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Aether 协议类型定义与生成物宿主（D6/D7）：types.ts/client.ts 由 aether-app 生成；禁止手改",
   "exports": {
