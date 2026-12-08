@@ -230,7 +230,17 @@ jobs:
   publish:
     name: Publish Electron installers
     needs: [windows, macos_arm64, macos_x64, linux]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    # ADR-044: macOS jobs are skipped when signing is not ready. `always()` keeps this
+    # job evaluable; the explicit needs checks only allow publish when the supported
+    # Windows/Linux builds succeeded (plus macOS when signing is ready).
+    if: >-
+      ${{ always() &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.publish == true &&
+      needs.windows.result == 'success' &&
+      needs.linux.result == 'success' &&
+      (vars.M9_11_MAC_SIGNING_READY != 'true' ||
+       (needs.macos_arm64.result == 'success' && needs.macos_x64.result == 'success')) }}
     environment: release
     permissions:
       contents: write
