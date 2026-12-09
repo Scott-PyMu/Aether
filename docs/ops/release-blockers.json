@@ -5,7 +5,7 @@
     "blocked": false,
     "reasons": [],
     "owner": "user",
-    "updated_at": "2026-12-08",
+    "updated_at": "2026-12-09",
     "environment": "docs/ops/release-environment.json",
     "branch_protection": "docs/ops/branch-protection.json",
     "tag_protection": "docs/ops/tag-protection.json",
@@ -14,6 +14,10 @@
     "tag_drill": "release-gate-drill run 47790502409 succeeded 2026-12-07 (environment approval + v* tag policy)",
     "drill": "stable dry-run drill succeeded 2026-12-08: run 48018968734, tag v0.0.0-stable-drill-20261208c; preflight + hashes passed; no Release created",
     "drill_evidence": "docs/evidence/ADR-044/stable-dry-run-drill.md",
+    "stable_release": "v0.1.1 published 2026-12-08: https://github.com/Scott-PyMu/Aether/releases/tag/v0.1.1; MSI/deb/AppImage + SHA256SUMS; no DMG",
+    "release_evidence": "docs/evidence/ADR-044/stable-release-v0.1.1.md",
+    "rollback_drill": "passed 2026-12-09: one-off prerelease deleted; prevent_self_review true->false; tag retained; v0.1.1 unaffected",
+    "rollback_evidence": "docs/evidence/ADR-044/rollback-drill.md",
     "residual_risk": "none known; macOS stable unsupported by decision"
   }
 }
