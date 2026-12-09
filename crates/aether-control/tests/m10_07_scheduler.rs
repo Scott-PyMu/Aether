@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use aether_control::{FixedFreeRam, LifecycleConfig, RunScheduleOptions, STARVATION_GUARD_MS};
-use aether_core::{ErrorInfo, RunStatus};
+use aether_core::{ErrorInfo, EventPayload, RunStatus};
 use aether_store::AuditQuery;
 use m2_support::{
     build_manager, create_session, manual_clock, system_clock, wait_for, wait_run_status,
@@ -251,8 +251,15 @@ async fn no_progress_marks_failed_and_auto_retries() {
 
     // ADR-043：30min 空闲（测试注入 1s）→ run.failed + run_no_progress（无 5s settle）。
     clock.advance(1_000);
-    let failed = manager.watchdog_once().await;
+    let (first_pass, second_pass) = tokio::join!(manager.watchdog_once(), manager.watchdog_once());
+    let failed: Vec<_> = first_pass.into_iter().chain(second_pass).collect();
     assert_eq!(failed, vec![ack.run_id.clone()]);
+    assert!(manager.watchdog_once().await.is_empty());
+    assert_eq!(
+        executor.cancelled_count(),
+        1,
+        "watchdog must cancel the executor"
+    );
     assert!(
         wait_run_status(&manager, &ack.run_id, RunStatus::Failed).await,
         "无进展 run 必须收口为 failed"
@@ -294,6 +301,24 @@ async fn no_progress_marks_failed_and_auto_retries() {
     );
 
     core.pipeline.shutdown().await.unwrap();
+    let old = manager.run(&ack.run_id).await.unwrap().unwrap();
+    assert_eq!(old.status, RunStatus::Failed);
+    let events = core
+        .reads()
+        .events_page(&session.id, None, 100)
+        .await
+        .unwrap();
+    let terminal_events: Vec<_> = events
+        .iter()
+        .filter(|event| event.run_id.as_ref() == Some(&ack.run_id))
+        .filter_map(|event| match &event.payload {
+            EventPayload::RunFailed(payload) => Some(payload.error.code.as_str()),
+            EventPayload::RunCompleted(_) => Some("completed"),
+            EventPayload::RunCancelled(_) => Some("cancelled"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(terminal_events, ["run_no_progress"]);
     core.storage.shutdown().await.unwrap();
 }
 
