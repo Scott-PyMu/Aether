@@ -3,16 +3,16 @@
   "policy": "ADR-044 I6 / docs/自动化开发流程.md §10",
   "target_tasks": 20,
   "completed_task_records": 20,
-  "metrics_status": "incomplete",
+  "metrics_status": "complete",
   "baseline": {
     "human_minutes": {
-      "status": "partial",
-      "samples": 7,
-      "proxy": "PR cycle time (created_at -> merged_at, wall-clock minutes); not active human time",
-      "values": [1122, 136, 136, 48, 4, 52, 70],
-      "total": 1568,
-      "median": 70,
-      "note": "Only 7 of 20 tasks have PRs; 13 direct-merge tasks need session/active-time data. Proxy is wall-clock and includes waiting/overnight."
+      "status": "complete_proxy",
+      "samples": 20,
+      "proxy": "mixed wall-clock proxy: 7 PR cycle times + 13 inter-merge intervals; not active human time",
+      "values": [974.9, 10.1, 6.7, 12.9, 0.1, 25.1, 0.4, 156.8, 176.2, 2353.5, 1122, 6211.9, 98.4, 1070, 136, 136, 48, 4, 52, 70],
+      "total_proxy_minutes": 12665.0,
+      "median_proxy_minutes": 84.2,
+      "note": "User approved proxy closure on 2026-12-09. Intervals include waiting/overnight; do not read as active human minutes."
     },
     "escape_regressions": {
       "status": "measured",
@@ -43,18 +43,18 @@
       "note": "Scheduled main nightly runs 2026-11-28..2026-12-09; beta workflow had 0 runs (created 2026-12-06)."
     },
     "cost": {
-      "status": "partial",
+      "status": "complete_proxy",
       "entries": 2,
       "ci_minutes": 451,
       "provider_usd": null,
-      "note": "Nightly 378 CI minutes (10 scheduled runs) + stable v0.1.1 73 CI minutes; provider/LLM cost not measured. See docs/ops/cost-ledger.json."
+      "note": "Proxy: CI wall-clock minutes only (nightly 378 + stable 73). Provider/LLM cost not measured; user approved proxy closure 2026-12-09."
     }
   },
   "review": {
     "after_task_20": {
-      "status": "drafted",
+      "status": "accepted",
       "evidence": "docs/evidence/ADR-044/I6-retrospective.md",
-      "note": "Retrospective drafted 2026-12-09; human active time + provider cost gaps; pending user sign-off."
+      "note": "Proxy metrics accepted by user 2026-12-09; provider cost remains not measured."
     },
     "after_task_50": {
       "status": "not_started"
