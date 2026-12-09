@@ -2,6 +2,7 @@
   "schema": "aether.cost-ledger.v1",
   "policy": "ADR-044 I8a; record only, no hard cap during pilot",
   "currency": "USD",
+  "notes": "Proxy closure approved by user 2026-12-09; provider cost not measured.",
   "fields": {
     "date": "YYYY-MM-DD",
     "channel": "nightly|beta|stable|pr|manual",
