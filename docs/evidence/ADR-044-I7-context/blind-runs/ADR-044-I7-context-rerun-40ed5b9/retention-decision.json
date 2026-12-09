@@ -1,0 +1,51 @@
+{
+  "initial_candidate": "C",
+  "status": "decided",
+  "retained_condition": "C",
+  "comparisons": [
+    {
+      "candidate": "B",
+      "compared_with": "C",
+      "current_n": 6,
+      "candidate_n": 6,
+      "current_all_measurements_valid": true,
+      "candidate_all_measurements_valid": true,
+      "combined_median_gain": 0.0,
+      "task_medians": {
+        "ci": {
+          "current": 0,
+          "candidate": 0
+        },
+        "watchdog": {
+          "current": 10,
+          "candidate": 10
+        }
+      },
+      "task_medians_do_not_decrease": true,
+      "candidate_has_hard_failure": true,
+      "retained": false
+    },
+    {
+      "candidate": "A",
+      "compared_with": "C",
+      "current_n": 6,
+      "candidate_n": 6,
+      "current_all_measurements_valid": true,
+      "candidate_all_measurements_valid": true,
+      "combined_median_gain": 4.0,
+      "task_medians": {
+        "ci": {
+          "current": 0,
+          "candidate": 0
+        },
+        "watchdog": {
+          "current": 10,
+          "candidate": 10
+        }
+      },
+      "task_medians_do_not_decrease": true,
+      "candidate_has_hard_failure": true,
+      "retained": false
+    }
+  ]
+}

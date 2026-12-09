@@ -264,10 +264,9 @@ const requiredDocs = {
   "docs/M9-Gate-G8-报告.md": ["G8", "签核", "conditional_pass", "M10 可启动"],
   "docs/adr/ADR-030-M9-11-打包基线与无证书发布.md": ["v0.2", "M9/M10"],
 };
-// AGENTS.md / 设计文档.md 在本仓库为本地受控文档（.gitignore 排除，不入 CI checkout）；
-// 本机存在时强制校验，CI 缺失时显式 NOTE（不静默跳过）。
+// 设计文档.md 为本地受控冻结文档（.gitignore 排除，不入 CI checkout）；
+// 本机存在时校验冻结设计决策。Electron/Tauri 退役事实由上面的构建产物和进程检查证明。
 const localDocs = {
-  "AGENTS.md": ["已退役", "v1.39", "v0.18", "M10-00"],
   "设计文档.md": ["v1.39", "已退役", "不阻塞 M9/M10"],
 };
 for (const [rel, tokens] of Object.entries(requiredDocs)) {

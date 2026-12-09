@@ -93,22 +93,26 @@ function readStatusArgs() {
 }
 
 function gitChanges(from, to) {
-  const text = execFileSync(
+  const output = execFileSync(
     "git",
-    ["diff", "--name-status", "--find-renames", `${from}...${to}`],
-    { cwd: root, encoding: "utf8" },
+    ["diff", "--name-status", "--find-renames", "-z", `${from}...${to}`],
+    { cwd: root, encoding: "buffer" },
   );
   const result = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const parts = line.split("\t");
-    const status = (parts[0] ?? "M").slice(0, 1).toUpperCase();
-    if (status === "R" && parts.length >= 3) {
-      result.push({ path: parts[1], status: "D" });
-      result.push({ path: parts[2], status: "M" });
-    } else if (parts[1]) {
-      result.push({ path: parts[1], status });
+  const values = output.toString("utf8").split("\0");
+  for (let index = 0; index < values.length;) {
+    const entryStatus = values[index++];
+    if (!entryStatus) continue;
+    const status = entryStatus[0].toUpperCase();
+    if (status === "R" || status === "C") {
+      const oldPath = values[index++];
+      const newPath = values[index++];
+      if (oldPath) result.push({ path: oldPath, status: "D" });
+      if (newPath) result.push({ path: newPath, status: "M" });
+      continue;
     }
+    const filePath = values[index++];
+    if (filePath) result.push({ path: filePath, status });
   }
   return result;
 }

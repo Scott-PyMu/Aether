@@ -1,0 +1,26 @@
+{
+  "head": "9f930b499c8afba491ce3243cea76fb6d06e87af",
+  "scope": "working-tree bytes",
+  "totals": {
+    "enforceable": 5520,
+    "judgment": 51352,
+    "files": 278,
+    "bytes": 4987841,
+    "files_tracked": 264,
+    "files_agent": 6,
+    "files_ignored": 6,
+    "duplicate": 406,
+    "files_reference": 30,
+    "files_archive": 177,
+    "files_normative": 65,
+    "files_untracked": 8
+  },
+  "local_generated_prompt_and_skill_derivatives": 63,
+  "local_generated_prompt_and_skill_derivative_bytes": 440595,
+  "derivative_distinct_content_count": 21,
+  "local_generated_derivative_claims": 3969,
+  "local_generated_derivative_claim_categories": {
+    "judgment": 3366,
+    "enforceable": 603
+  }
+}

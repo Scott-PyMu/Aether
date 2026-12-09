@@ -38,6 +38,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/ci/change-scope.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --github-output
+      - name: Verify change scope
+        run: node scripts/test/adr-044/verify-change-scope.mjs
 
   # DoD1：Linux cargo check + vite build
   linux-check:
@@ -506,6 +508,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -518,8 +522,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libdbus-1-dev pkg-config
       - name: 生成物/错误码/基线（diff=0）
+        env:
+          AETHER_MIGRATION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -o pipefail
+          if [[ -z "$AETHER_MIGRATION_BASE_REF" || "$AETHER_MIGRATION_BASE_REF" =~ ^0{40}$ ]]; then
+            AETHER_MIGRATION_BASE_REF="$(git rev-parse --verify 'origin/main^{commit}')"
+            export AETHER_MIGRATION_BASE_REF
+          fi
           {
             pnpm --filter @aether/protocol check
             pnpm verify:error-codes

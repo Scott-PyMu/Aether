@@ -1,0 +1,13 @@
+{
+  "original_completed_trials": 4,
+  "resumed_unstarted_trials": 14,
+  "replaced_samples": 0,
+  "scored_cases": 18,
+  "solver_model": "gpt-6.2-sol",
+  "scorer_model": "gpt-6.2-astra",
+  "scorer_input_metadata_check": "passed",
+  "first_evaluator_response_cases": 17,
+  "supplemental_evaluator_response_cases": 1,
+  "rechecked_automated_evidence_equal_to_original_blind_input": true,
+  "clean_solver_commits": 10
+}

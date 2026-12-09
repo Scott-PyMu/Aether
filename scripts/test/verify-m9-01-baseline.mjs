@@ -31,6 +31,7 @@ import {
   EXPECTED_COMMANDS,
   computeContractDigest,
 } from "../ci/m9-01-baseline.mjs";
+import { validatePublishedMigrations } from "../ci/published-migrations.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const failures = [];
@@ -241,6 +242,31 @@ for (const artifact of artifacts) {
     fail(`辅助产物哈希不匹配：${artifact.path}`);
   }
   checked.artifacts += 1;
+}
+
+const migrations = readJsonOrNull(`${BASELINE_DIR}/contract/migrations.json`);
+if (!migrations) {
+  fail("contract/migrations.json 缺失或不可解析");
+} else {
+  let migrationBase = process.env.AETHER_MIGRATION_BASE_REF;
+  if (!migrationBase) {
+    try {
+      migrationBase = execFileSync("git", ["rev-parse", "--verify", "origin/main^{commit}"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    } catch {
+      fail("AETHER_MIGRATION_BASE_REF or refs/remotes/origin/main must identify a protected upstream commit");
+    }
+  }
+  if (migrationBase && !/^[0-9a-f]{40}$/.test(migrationBase)) {
+    fail(`AETHER_MIGRATION_BASE_REF must be a full Git commit SHA, actual ${migrationBase}`);
+    migrationBase = null;
+  }
+  for (const error of validatePublishedMigrations(root, migrations, migrationBase)) {
+    fail(error);
+  }
 }
 
 // ---- 响应侧契约 / 事件 payload 形状 ----

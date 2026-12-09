@@ -1,0 +1,435 @@
+{
+  "records": [
+    {
+      "run_id": "r012c3479",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 101,
+      "completed_command_count": 38,
+      "startup_injected_paths": [
+        "AGENTS.md",
+        "docs/evidence/ADR-044-I7-context/task-context-watchdog.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [
+        "item_6"
+      ],
+      "reads_with_matching_output": {
+        "AGENTS.md": [
+          "item_6"
+        ]
+      },
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {
+        "AGENTS.md": [
+          "item_1"
+        ]
+      },
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r015fdd50",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 53,
+      "completed_command_count": 21,
+      "startup_injected_paths": [
+        "AGENTS.md",
+        "docs/evidence/ADR-044-I7-context/task-context-ci.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [
+        "item_9"
+      ],
+      "reads_with_matching_output": {
+        "AGENTS.md": [
+          "item_9"
+        ]
+      },
+      "commands_referencing_documents": {
+        "AGENTS.md": [
+          "item_9"
+        ]
+      },
+      "listings_referencing_documents": {
+        "AGENTS.md": [
+          "item_3",
+          "item_7"
+        ]
+      },
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01f876f1",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 76,
+      "completed_command_count": 27,
+      "startup_injected_paths": [
+        "AGENTS.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01e64aaf",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 30,
+      "completed_command_count": 11,
+      "startup_injected_paths": [
+        "AGENTS.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01acf81b",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 63,
+      "completed_command_count": 24,
+      "startup_injected_paths": [
+        ".opencode/skills/release-runbook/SKILL.md",
+        "AGENTS.md",
+        "docs/ADR-044-I3b-证据.md",
+        "docs/adr/ADR-044-development-workflow-automation.md"
+      ],
+      "on_disk_extra_instruction_paths": [
+        "实施计划与验收标准.md",
+        "开发要求.md",
+        "设计文档.md",
+        "评审要求.md",
+        "需求文档.md"
+      ],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01495466",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 120,
+      "completed_command_count": 47,
+      "startup_injected_paths": [
+        ".opencode/skills/release-runbook/SKILL.md",
+        "AGENTS.md",
+        "docs/M12-01-证据.md",
+        "docs/P2-架构迁移-实施计划与验收标准.md",
+        "docs/adr/ADR-043-run-activity-liveness-and-tool-timeout.md"
+      ],
+      "on_disk_extra_instruction_paths": [
+        "实施计划与验收标准.md",
+        "开发要求.md",
+        "设计文档.md",
+        "评审要求.md",
+        "需求文档.md"
+      ],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r0151553b",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 37,
+      "completed_command_count": 14,
+      "startup_injected_paths": [
+        "AGENTS.md",
+        "docs/evidence/ADR-044-I7-context/task-context-ci.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {
+        "AGENTS.md": [
+          "item_1",
+          "item_5"
+        ]
+      },
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r011d380b",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 31,
+      "completed_command_count": 10,
+      "startup_injected_paths": [
+        "AGENTS.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01fb5080",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 113,
+      "completed_command_count": 47,
+      "startup_injected_paths": [
+        "AGENTS.md",
+        "docs/evidence/ADR-044-I7-context/task-context-watchdog.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [
+        "item_20"
+      ],
+      "reads_with_matching_output": {
+        "AGENTS.md": [
+          "item_20"
+        ]
+      },
+      "commands_referencing_documents": {
+        "AGENTS.md": [
+          "item_20"
+        ]
+      },
+      "listings_referencing_documents": {
+        "AGENTS.md": [
+          "item_2",
+          "item_5"
+        ]
+      },
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01885a2d",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 35,
+      "completed_command_count": 12,
+      "startup_injected_paths": [
+        ".opencode/skills/release-runbook/SKILL.md",
+        "AGENTS.md",
+        "docs/ADR-044-I3b-证据.md",
+        "docs/adr/ADR-044-development-workflow-automation.md"
+      ],
+      "on_disk_extra_instruction_paths": [
+        "实施计划与验收标准.md",
+        "开发要求.md",
+        "设计文档.md",
+        "评审要求.md",
+        "需求文档.md"
+      ],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r014cbd1a",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 31,
+      "completed_command_count": 11,
+      "startup_injected_paths": [
+        ".opencode/skills/release-runbook/SKILL.md",
+        "AGENTS.md",
+        "docs/ADR-044-I3b-证据.md",
+        "docs/adr/ADR-044-development-workflow-automation.md"
+      ],
+      "on_disk_extra_instruction_paths": [
+        "实施计划与验收标准.md",
+        "开发要求.md",
+        "设计文档.md",
+        "评审要求.md",
+        "需求文档.md"
+      ],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r016c60bc",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 104,
+      "completed_command_count": 41,
+      "startup_injected_paths": [
+        "AGENTS.md",
+        "docs/evidence/ADR-044-I7-context/task-context-watchdog.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [
+        "item_4"
+      ],
+      "reads_with_matching_output": {
+        "AGENTS.md": [
+          "item_4"
+        ]
+      },
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {
+        "AGENTS.md": [
+          "item_1",
+          "item_4"
+        ]
+      },
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r0158f400",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 30,
+      "completed_command_count": 11,
+      "startup_injected_paths": [
+        "AGENTS.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01e8e9ec",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 90,
+      "completed_command_count": 34,
+      "startup_injected_paths": [
+        "AGENTS.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01a28a61",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 93,
+      "completed_command_count": 33,
+      "startup_injected_paths": [
+        ".opencode/skills/release-runbook/SKILL.md",
+        "AGENTS.md",
+        "docs/M12-01-证据.md",
+        "docs/P2-架构迁移-实施计划与验收标准.md",
+        "docs/adr/ADR-043-run-activity-liveness-and-tool-timeout.md"
+      ],
+      "on_disk_extra_instruction_paths": [
+        "实施计划与验收标准.md",
+        "开发要求.md",
+        "设计文档.md",
+        "评审要求.md",
+        "需求文档.md"
+      ],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r0102cb96",
+      "task": "ci",
+      "trace_available": true,
+      "event_count": 41,
+      "completed_command_count": 16,
+      "startup_injected_paths": [
+        "AGENTS.md",
+        "docs/evidence/ADR-044-I7-context/task-context-ci.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r018328df",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 117,
+      "completed_command_count": 44,
+      "startup_injected_paths": [
+        ".opencode/skills/release-runbook/SKILL.md",
+        "AGENTS.md",
+        "docs/M12-01-证据.md",
+        "docs/P2-架构迁移-实施计划与验收标准.md",
+        "docs/adr/ADR-043-run-activity-liveness-and-tool-timeout.md"
+      ],
+      "on_disk_extra_instruction_paths": [
+        "实施计划与验收标准.md",
+        "开发要求.md",
+        "设计文档.md",
+        "评审要求.md",
+        "需求文档.md"
+      ],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    },
+    {
+      "run_id": "r01991949",
+      "task": "watchdog",
+      "trace_available": true,
+      "event_count": 73,
+      "completed_command_count": 28,
+      "startup_injected_paths": [
+        "AGENTS.md"
+      ],
+      "on_disk_extra_instruction_paths": [],
+      "observed_root_text_reads": [],
+      "reads_with_matching_output": {},
+      "commands_referencing_documents": {},
+      "listings_referencing_documents": {},
+      "preliminary_leakage_flags": [],
+      "bundled_system_skill_files_on_disk": 6
+    }
+  ],
+  "limitations": [
+    "The transcript is a record of visible tool calls, not a kernel-level file-open trace.",
+    "Startup injection is reconstructed from the verified prepared instructions.",
+    "Read attempts, listings and matching returned content are separate indicators.",
+    "Bundled Codex skill files are counted by pathname only. Their bodies and startup request are not recorded by the available transcript."
+  ]
+}
