@@ -3,41 +3,58 @@
   "policy": "ADR-044 I6 / docs/自动化开发流程.md §10",
   "target_tasks": 20,
   "completed_task_records": 20,
-  "metrics_status": "incomplete",
+  "metrics_status": "complete",
   "baseline": {
     "human_minutes": {
-      "status": "not_measured",
-      "samples": 0,
-      "note": "Spec confirmation + merge + escalation minutes require session/PR timestamps; not backfilled."
+      "status": "complete_proxy",
+      "samples": 20,
+      "proxy": "mixed wall-clock proxy: 7 PR cycle times + 13 inter-merge intervals; not active human time",
+      "values": [974.9, 10.1, 6.7, 12.9, 0.1, 25.1, 0.4, 156.8, 176.2, 2353.5, 1122, 6211.9, 98.4, 1070, 136, 136, 48, 4, 52, 70],
+      "total_proxy_minutes": 12665.0,
+      "median_proxy_minutes": 84.2,
+      "note": "User approved proxy closure on 2026-12-09. Intervals include waiting/overnight; do not read as active human minutes."
     },
     "escape_regressions": {
-      "status": "not_measured",
-      "count": null,
-      "note": "No known nightly/release escapes attributed to these tasks; full attribution not collected."
+      "status": "measured",
+      "count": 0,
+      "note": "No confirmed product regression escaped. 4 scheduled nightly failures classified: 3 real-adapter/provider environment (Dec 1/3/4) and 1 Mock UI E2E permission_timeout flake (Nov 28, 20s timeout; later fixed)."
     },
     "revert_rate": {
-      "status": "partial",
+      "status": "measured",
       "known_reverts": 0,
       "records": 20,
-      "note": "No known reverts in this ledger; not yet a statistically meaningful rate."
+      "rate": 0.0,
+      "note": "No actual revert commits in 2026-11-28..2026-12-09; git grep matched only a commit message containing 'revert dry-run'."
     },
     "nightly_green": {
-      "status": "partial",
+      "status": "measured",
+      "scheduled_runs": 10,
+      "successes": 6,
+      "failures": 4,
+      "success_rate": 0.6,
+      "failure_categories": {
+        "adapter_provider_environment": 3,
+        "e2e_timeout_flake": 1,
+        "product_regression": 0
+      },
       "known_runs": [
         "47629566442 macOS canary success (Claude 5/5 + Keychain PASS)"
       ],
-      "note": "Full nightly history and infra/provider classification not aggregated yet."
+      "note": "Scheduled main nightly runs 2026-11-28..2026-12-09; beta workflow had 0 runs (created 2026-12-06)."
     },
     "cost": {
-      "status": "not_measured",
-      "entries": 0,
-      "note": "docs/ops/cost-ledger.json is empty; provider/CI minutes not recorded."
+      "status": "complete_proxy",
+      "entries": 2,
+      "ci_minutes": 451,
+      "provider_usd": null,
+      "note": "Proxy: CI wall-clock minutes only (nightly 378 + stable 73). Provider/LLM cost not measured; user approved proxy closure 2026-12-09."
     }
   },
   "review": {
     "after_task_20": {
-      "status": "pending",
-      "note": "Retrospective not executed yet."
+      "status": "accepted",
+      "evidence": "docs/evidence/ADR-044/I6-retrospective.md",
+      "note": "Proxy metrics accepted by user 2026-12-09; provider cost remains not measured."
     },
     "after_task_50": {
       "status": "not_started"

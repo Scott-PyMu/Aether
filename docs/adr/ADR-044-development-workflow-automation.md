@@ -4,7 +4,7 @@
 |---|---|
 | 编号 | ADR-044（v1.1） |
 | 版本 | **v1.1（2026-12-07 用户批准“单人维护者 stable 发布”；不同源评审见 §0.6/§10；L0 仍关闭（I7a/I7b 已完成，开启待治理决策））** |
-| 状态 | **v1.1 已接受（2026-12-07 用户签署风险接受；environment/branch/tag protection 已验证）；tag drill + stable dry-run + v0.1.1 正式发布 + rollback drill 已完成（macOS stable 暂不支持）；不修改《设计文档》v1.39 技术基线；I1–I5 完成；I7a/I7b/I8a/I8b 已落地；I6 指标/复盘与 L0 开启决策仍待** |
+| 状态 | **v1.1 已接受（2026-12-07 用户签署风险接受；environment/branch/tag protection 已验证）；tag drill + stable dry-run + v0.1.1 正式发布 + rollback drill 已完成（macOS stable 暂不支持）；不修改《设计文档》v1.39 技术基线；I1–I5 完成；I7a/I7b/I8a/I8b 已落地；I6 已按代理口径关闭、复盘已签核；L0 开启决策仍待** |
 | 决策类型 | 治理/开发流程（非产品架构；不改命令面/事件/错误码/设置键/迁移/UI-UX） |
 | 修订关系 | v1.0 修订 `AGENTS.md` §1/§2/§3/§4/§5/§6/§8/§10、`评审要求.md`、新增 `docs/自动化开发流程.md`/`docs/agent-operating-contract.en.md`、ADR-039/040/043 注记、`docs/M10-文档冻结清单.json`/记录、release workflow 人工门。**v1.1 修订 D-044-6/D-044-7/§7 I8/§8/§9/§10/§11：单人维护者 stable 发布改为 self-review environment + 补偿控制；第二人从阻断项降为推荐；更新 release runbook/blockers/英文契约。** |
 | 关联 | ADR-029/039/040/041/043；`设计文档.md:827`、`docs/P2-架构迁移-实施计划与验收标准.md:679`、`docs/UI-UX-设计规格.md:10`（既有四角色引用）；`.github/workflows/ci.yml`；`scripts/test/**`；`package.json` 的 114 个 `verify:*`（CI 实际引用 13 个，跨 workflows 14 个） |
@@ -442,7 +442,7 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 13. L0 自动合并的 server-side attestation 实现与复审（I7；I7 前关闭）。
 14. GitHub `environment: release` required reviewers 配置与发布演练（I8）；v1.1 允许 owner 自审，`can_admins_bypass` 以 API/计划支持为准。
 
-> **2026-12-09 状态**：I8/environment/tag drill/stable dry-run/v0.1.1 正式发布/rollback drill 已完成；仍开放的主要事项：**I6 的 20 任务指标与复盘**、**L0 开启决策**、第二人复核（推荐）、macOS 签名/公证（未来启用 macOS stable 时）、告警/值班、本地受控文档是否 tracked/CI、dogfood Aether。
+> **2026-12-09 状态**：I8/environment/tag drill/stable dry-run/v0.1.1 正式发布/rollback drill 已完成；I6 已按代理口径关闭（20/20 代理样本；provider cost 未测，2026-12-09 用户批准）；仍开放的主要事项：**L0 开启决策**、第二人复核（推荐）、macOS 签名/公证（未来启用 macOS stable 时）、告警/值班、本地受控文档是否 tracked/CI、dogfood Aether。
 
 ---
 
@@ -474,4 +474,4 @@ Owner：用户批准，AI 实施。Target：I2/I3 在试点前；I4/I5 在夜间
 - **stable 发布：workflow_dispatch + publish=true + environment:release；单人维护者可自审 + 风险接受 + 补偿控制，第二人推荐**；
 - **ADR 只强制冻结面，其余走轻量变更记录**。
 
-**本 ADR 只做治理收口与授权，不写业务代码；v1.0 已批准；v1.1 单人 stable 修订已由用户批准并签署风险接受；不同源评审 conditional 条件已修复；tag drill、stable dry-run、v0.1.1 正式发布与 rollback drill 已完成（macOS stable 暂不支持）；I1–I5、I7a/I7b、I8a/I8b 已落地；I6 的 20 任务指标/复盘仍待完成，L0 自动合并仍关闭；I2–I8 未全部过 DoD 前不得声称目标流程已全部落地。**
+**本 ADR 只做治理收口与授权，不写业务代码；v1.0 已批准；v1.1 单人 stable 修订已由用户批准并签署风险接受；不同源评审 conditional 条件已修复；tag drill、stable dry-run、v0.1.1 正式发布与 rollback drill 已完成（macOS stable 暂不支持）；I1–I5、I7a/I7b、I8a/I8b 已落地；I6 的 20 任务指标已按代理口径关闭（用户 2026-12-09 批准；provider cost 未测）；L0 自动合并仍关闭；I2–I8 未全部过 DoD 前不得声称目标流程已全部落地。**

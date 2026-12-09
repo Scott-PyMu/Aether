@@ -2,6 +2,7 @@
   "schema": "aether.cost-ledger.v1",
   "policy": "ADR-044 I8a; record only, no hard cap during pilot",
   "currency": "USD",
+  "notes": "Proxy closure approved by user 2026-12-09; provider cost not measured.",
   "fields": {
     "date": "YYYY-MM-DD",
     "channel": "nightly|beta|stable|pr|manual",
@@ -12,5 +13,26 @@
     "task_id": "optional task/PR",
     "notes": "free text"
   },
-  "entries": []
+  "entries": [
+    {
+      "date": "2026-11-28/2026-12-09",
+      "channel": "nightly",
+      "provider": "mixed",
+      "provider_usd": null,
+      "ci_minutes": 378,
+      "ci_usd_estimate": null,
+      "task_id": "ADR-044-I6",
+      "notes": "10 scheduled main nightly runs (6 success / 4 failure); wall-clock minutes from run_started_at to updated_at. Provider/LLM cost not measured."
+    },
+    {
+      "date": "2026-12-08",
+      "channel": "stable",
+      "provider": "mixed",
+      "provider_usd": null,
+      "ci_minutes": 73,
+      "ci_usd_estimate": null,
+      "task_id": "ADR-044-I8b",
+      "notes": "v0.1.1 publish run 48086650416; wall-clock minutes. Provider/LLM cost not measured."
+    }
+  ]
 }
