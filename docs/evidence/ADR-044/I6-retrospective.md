@@ -5,7 +5,7 @@
 | 日期 | 2026-12-09 |
 | 范围 | `docs/ops/pilot-ledger.json` 的 20 条试点任务（I1–I8 子项 + M13-01..03），2026-11-28 至 2026-12-06 |
 | 数据源 | pilot ledger、git log、GitHub Actions nightly/beta/macos-canary runs、PR metadata、`cost-ledger.json` |
-| 状态 | **Draft**；可测指标已回填，人工 active time 与 provider 成本仍缺，待用户签核 |
+| 状态 | **Accepted (proxy caveats) 2026-12-09**；用户批准代理口径关闭 I6；provider cost 仍未测 |
 
 ## 1. 指标
 
@@ -16,15 +16,15 @@
 | nightly green | **6 / 10 scheduled runs（60%）** | 仅统计 `main` 的 schedule 运行；全部 22 次运行（含手动/分支）为 10 success / 10 failure / 2 cancelled |
 | macOS canary | 2 / 3 success | 含 I4d/I4e 的 keychain + real Claude canary |
 | beta | 0 runs | `beta.yml` 2026-12-06 创建；首个周调度尚未到点 |
-| human minutes | **partial：7 个样本** | PR cycle-time 代理（created_at→merged_at，wall-clock）：1122、136、136、48、4、52、70；合计 1568，中位数 70。13 个 direct-merge 任务无 active-time 数据 |
-| cost | **partial：CI 451 min** | nightly 378 min + stable v0.1.1 73 min；`provider_usd` 未测 |
+| human minutes | **complete_proxy：20 个样本** | 7 个 PR cycle-time + 13 个相邻 merge wall-clock 间隔；合计 12,665 min，中位数 84.2。**是 wall-clock 代理，不是人工 active time** |
+| cost | **complete_proxy：CI 451 min** | nightly 378 min + stable v0.1.1 73 min；`provider_usd` 未测（用户批准代理口径） |
 
 ## 2. 结论
 
 1. **PR 层 gate 在试点期捕获了回归**：20 个任务中 0 个 revert、0 个确认产品逃逸，说明 fail-closed tier + gate + adapter smoke 的基本方向有效。
 2. **nightly 失败主要不是产品回归**：real Claude/Codex/DSH 的 provider/adapter 环境失败占 3/4；剩下的 1 次是 E2E `permission_timeout` 超时 flake。建议对真实 adapter 失败继续做 quarantine/owner 分类，而不是放宽断言。
 3. **I6 的主要缺口是度量，不是流程**：human active time 和 provider/LLM 成本没有在任务执行时自动记录，事后只能回填 7 个 PR cycle-time 代理；provider 成本无法从仓库数据推导。
-4. **L0 不应在 I6 完成前开启**：当前证据足以支持 L1 人工合并；L0 还需要 20 个完整人工样本、成本基线、trust threshold 与 server-side attestation 抽查。
+4. **I6 已按代理口径关闭**：用户 2026-12-09 批准用 wall-clock 代理 + CI minutes 关闭 I6；L0 开启仍需 trust threshold + attestation 抽查，代理指标不构成充分证据。
 
 ## 3. 复盘
 
@@ -55,8 +55,8 @@
 | 20 任务记录 | ✅ 20/20 |
 | revert / escape / nightly | ✅ 已回填 |
 | CI minutes | ✅ 部分（nightly + stable） |
-| human active minutes | ❌ 仅 7 个代理样本 |
-| provider cost | ❌ 未测 |
-| 用户签核 | ⏳ 待 |
+| human active minutes | ✅ 20/20 代理样本（用户 2026-12-09 批准） |
+| provider cost | ⚠️ 未测；代理口径已批准，保留为已知缺口 |
+| 用户签核 | ✅ 2026-12-09 |
 
-> 本文件是 Draft；在人工时间与 provider 成本补齐（或用户明确接受代理/部分口径）前，`pilot-ledger.json` 保持 `metrics_status=incomplete`，I6 不声称完成。
+> 本文件已按用户 2026-12-09 的代理口径批准关闭 I6；`pilot-ledger.json` 为 `metrics_status=complete`，`human_minutes` 明确标注为 wall-clock 代理，provider cost 仍未测。L0 开启仍需 trust threshold + attestation 抽查。
