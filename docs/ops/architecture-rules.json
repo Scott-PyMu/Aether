@@ -9,10 +9,11 @@
     "aether-security": ["aether-core"],
     "aether-app": ["aether-core", "aether-store", "aether-security", "aether-adapters", "aether-control"],
     "aether-rpc": [],
+    "aether-ssh": [],
     "aether-daemon": ["aether-app", "aether-core", "aether-rpc", "aether-store"]
   },
   "packages_without_internal_dependencies": ["aether-core"],
-  "leaf_internal_packages": ["aether-rpc"],
+  "leaf_internal_packages": ["aether-rpc", "aether-ssh"],
   "forbidden_internal_edges": [
     { "from": "aether-app", "to": "aether-daemon" }
   ],

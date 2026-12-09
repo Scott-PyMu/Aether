@@ -7,6 +7,7 @@ members = [
     "crates/aether-control",
     "crates/aether-security",
     "crates/aether-rpc",
+    "crates/aether-ssh",
     "crates/aether-app",
     "crates/aether-daemon",
 ]
