@@ -6,7 +6,12 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { migrationHashes, validateAgainstGitBase, validatePublishedMigrations } from "../../ci/published-migrations.mjs";
+import {
+  migrationHashes,
+  resolveMigrationBase,
+  validateAgainstGitBase,
+  validatePublishedMigrations,
+} from "../../ci/published-migrations.mjs";
 
 const temp = mkdtempSync(path.join(os.tmpdir(), "aether-published-migrations-"));
 
@@ -82,6 +87,13 @@ try {
   const base = git(["rev-parse", "HEAD"]);
   assert.deepEqual(validateAgainstGitBase(versioned, base), []);
   console.log("PASS Git base preserves all published migration bytes");
+
+  assert.deepEqual(resolveMigrationBase(versioned, base), { base, error: null });
+  assert.match(resolveMigrationBase(versioned, "HEAD").error, /full Git commit SHA/);
+  assert.deepEqual(resolveMigrationBase(versioned, ""), { base: null, error: null });
+  git(["update-ref", "refs/remotes/origin/main", base]);
+  assert.deepEqual(resolveMigrationBase(versioned, ""), { base, error: null });
+  console.log("PASS migration base resolution uses explicit SHA and origin/main fallback");
 
   writeFileSync(path.join(versioned, "migrations", "0001_init.sql"), `${original["0001_init.sql"]}-- edited after release\n`);
   assert.ok(validateAgainstGitBase(versioned, base).some((message) => message.includes("content changed: 0001_init.sql")));

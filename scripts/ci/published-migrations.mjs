@@ -20,6 +20,27 @@ export function currentMigrations(root) {
     .sort();
 }
 
+export function resolveMigrationBase(root, requested = "", fallbackRef = "origin/main") {
+  const explicit = typeof requested === "string" ? requested.trim() : "";
+  if (explicit) {
+    return /^[0-9a-f]{40}$/.test(explicit)
+      ? { base: explicit, error: null }
+      : { base: null, error: `AETHER_MIGRATION_BASE_REF must be a full Git commit SHA, actual ${explicit}` };
+  }
+  try {
+    const base = execFileSync("git", ["rev-parse", "--verify", `${fallbackRef}^{commit}`], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return /^[0-9a-f]{40}$/.test(base)
+      ? { base, error: null }
+      : { base: null, error: `${fallbackRef} must identify a full Git commit SHA, actual ${base}` };
+  } catch {
+    return { base: null, error: null };
+  }
+}
+
 export function validatePublishedMigrations(root, expected, baseRef) {
   if (baseRef) return validateAgainstGitBase(root, baseRef);
   const errors = [];

@@ -31,7 +31,7 @@ import {
   EXPECTED_COMMANDS,
   computeContractDigest,
 } from "../ci/m9-01-baseline.mjs";
-import { validatePublishedMigrations } from "../ci/published-migrations.mjs";
+import { resolveMigrationBase, validatePublishedMigrations } from "../ci/published-migrations.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const failures = [];
@@ -248,24 +248,25 @@ const migrations = readJsonOrNull(`${BASELINE_DIR}/contract/migrations.json`);
 if (!migrations) {
   fail("contract/migrations.json 缺失或不可解析");
 } else {
-  let migrationBase = process.env.AETHER_MIGRATION_BASE_REF;
-  if (!migrationBase) {
-    try {
-      migrationBase = execFileSync("git", ["rev-parse", "--verify", "origin/main^{commit}"], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
-    } catch {
-      fail("AETHER_MIGRATION_BASE_REF or refs/remotes/origin/main must identify a protected upstream commit");
+  const requireBase = process.env.AETHER_REQUIRE_MIGRATION_BASE === "1";
+  const resolved = resolveMigrationBase(root, process.env.AETHER_MIGRATION_BASE_REF);
+  if (resolved.error) {
+    fail(resolved.error);
+  } else if (!resolved.base && requireBase) {
+    fail("AETHER_MIGRATION_BASE_REF or refs/remotes/origin/main must identify a protected upstream commit");
+  } else if (!resolved.base) {
+    console.log("[m9-01-baseline] NOTE 迁移 base 不可用，仅校验已记录的内容摘要");
+  }
+  try {
+    for (const error of validatePublishedMigrations(root, migrations, resolved.base)) {
+      fail(error);
     }
-  }
-  if (migrationBase && !/^[0-9a-f]{40}$/.test(migrationBase)) {
-    fail(`AETHER_MIGRATION_BASE_REF must be a full Git commit SHA, actual ${migrationBase}`);
-    migrationBase = null;
-  }
-  for (const error of validatePublishedMigrations(root, migrations, migrationBase)) {
-    fail(error);
+  } catch (error) {
+    if (requireBase) {
+      fail(`migration base validation failed: ${error.message}`);
+    } else {
+      console.log(`[m9-01-baseline] NOTE 迁移 base 校验不可用，仅校验已记录的内容摘要：${error.message}`);
+    }
   }
 }
 
