@@ -612,7 +612,7 @@ fn next_cycle_allocates(path: &std::path::Path) -> bool {
     if let Err(error) = std::fs::write(path, count.saturating_add(1).to_string()) {
         eprintln!("[fixture] mb-cycle-file 写入失败（按首次分配继续）：{error}");
     }
-    count % 2 == 0
+    count.is_multiple_of(2)
 }
 
 /// 分配并逐页写入（触发物理页提交，保证 RSS 真实上升）。
