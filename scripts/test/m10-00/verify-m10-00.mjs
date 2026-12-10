@@ -359,7 +359,10 @@ check(
   `实际 ${generatedCommands.length} 条`,
 );
 const registeredCommands = new Set((registry?.commands ?? []).map((entry) => entry.name));
+// ADR-045 是 M10 之后的增量，不登记到 M10-00 表。
+const ADR_045_COMMANDS = new Set(["workspace_ssh_probe"]);
 for (const command of generatedCommands.slice(63)) {
+  if (ADR_045_COMMANDS.has(command)) continue;
   check(`增量命令 ${command} 已在 M10-00 登记`, registeredCommands.has(command));
 }
 
