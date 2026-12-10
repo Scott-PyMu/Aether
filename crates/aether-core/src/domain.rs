@@ -400,6 +400,98 @@ pub struct Runtime {
     pub updated_at: i64,
 }
 
+/// 工作区传输方式（ADR-045）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspaceTransport {
+    /// 本地路径（默认；既有行为不变）。
+    #[default]
+    Local,
+    /// SSH 远端路径。
+    Ssh,
+}
+
+impl WorkspaceTransport {
+    /// 存储值。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Ssh => "ssh",
+        }
+    }
+
+    /// 从存储值解析。
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "local" => Some(Self::Local),
+            "ssh" => Some(Self::Ssh),
+            _ => None,
+        }
+    }
+}
+
+/// SSH 认证方式（ADR-045 D-045-4）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspaceSshAuthKind {
+    /// 密码。
+    Password,
+    /// 私钥文件（可带口令）。
+    PrivateKey,
+    /// 系统 ssh-agent。
+    Agent,
+}
+
+impl WorkspaceSshAuthKind {
+    /// 存储值。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Password => "password",
+            Self::PrivateKey => "private_key",
+            Self::Agent => "agent",
+        }
+    }
+
+    /// 从存储值解析。
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "password" => Some(Self::Password),
+            "private_key" => Some(Self::PrivateKey),
+            "agent" => Some(Self::Agent),
+            _ => None,
+        }
+    }
+}
+
+/// SSH 工作区元数据（`transport=ssh` 时存在；ADR-045 D-045-3）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceSsh {
+    /// 主机名或 IP。
+    pub host: String,
+    /// 端口。
+    pub port: u16,
+    /// 登录用户名。
+    pub username: String,
+    /// 认证方式。
+    pub auth_kind: WorkspaceSshAuthKind,
+    /// keychain 引用（密码/私钥口令；不含明文）。
+    pub credential_ref: Option<String>,
+    /// 本地私钥路径（非秘密）。
+    pub key_path: Option<String>,
+    /// 已登记主机密钥 SHA256 指纹。
+    pub host_key_fingerprint: Option<String>,
+    /// 探测到的远端 OS。
+    pub remote_os: Option<String>,
+    /// 探测到的远端架构。
+    pub remote_arch: Option<String>,
+    /// 远端 adapter-host 版本。
+    pub runtime_version: Option<String>,
+    /// 最近连接状态。
+    pub last_status: Option<String>,
+    /// 最近错误（脱敏）。
+    pub last_error: Option<String>,
+}
+
 /// 工作区实体（`workspaces` 表）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Workspace {
@@ -407,8 +499,36 @@ pub struct Workspace {
     pub name: String,
     pub root_path: String,
     pub memory_files: Vec<String>,
+    /// ADR-045：传输方式；默认 `local`。
+    #[serde(default)]
+    pub transport: WorkspaceTransport,
+    /// ADR-045：SSH 元数据；`transport=local` 时为 `None`。
+    #[serde(default)]
+    pub ssh: Option<WorkspaceSsh>,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+impl Workspace {
+    /// 构造本地工作区（测试/兼容路径）。
+    pub fn local(
+        id: WorkspaceId,
+        name: impl Into<String>,
+        root_path: impl Into<String>,
+        created_at: i64,
+        updated_at: i64,
+    ) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            root_path: root_path.into(),
+            memory_files: Vec::new(),
+            transport: WorkspaceTransport::Local,
+            ssh: None,
+            created_at,
+            updated_at,
+        }
+    }
 }
 
 /// Agent 预设名称上限（ADR-026 §2.2-2：≤64 字符）。

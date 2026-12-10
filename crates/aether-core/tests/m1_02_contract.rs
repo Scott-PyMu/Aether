@@ -13,15 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use aether_core::{
     ErrorInfo, EventEnvelope, EventId, EventPayload, EventType, LogLevel, LogPayload, Message,
     MessageCompletedPayload, MessageDeltaPayload, MessageId, MessageRole, MessageSummary,
-    PermissionDecision, PermissionRequestId,
-    PermissionRequestedPayload, PermissionResolvedPayload, PermissionScope, PermissionStatus, Run,
-    RunCancelledPayload, RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload,
-    RunStatus, Runtime, RuntimeId, RuntimeStatus, RuntimeStatusChangedPayload, Session,
-    SessionClosedPayload, SessionCreatedPayload, SessionId, SessionStatus,
-    SessionStatusChangedPayload, SessionSummary, SessionUpdatedPayload, SubagentCompletedPayload,
-    SubagentSpawnedPayload, TokenUsage, ToolCallCompletedPayload, ToolCallFailedPayload,
-    ToolCallId, ToolCallStartedPayload, UsagePayload, WorkflowRunId, Workspace, WorkspaceId,
-    ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
+    PermissionDecision, PermissionRequestId, PermissionRequestedPayload, PermissionResolvedPayload,
+    PermissionScope, PermissionStatus, Run, RunCancelledPayload, RunCompletedPayload,
+    RunFailedPayload, RunId, RunStartedPayload, RunStatus, Runtime, RuntimeId, RuntimeStatus,
+    RuntimeStatusChangedPayload, Session, SessionClosedPayload, SessionCreatedPayload, SessionId,
+    SessionStatus, SessionStatusChangedPayload, SessionSummary, SessionUpdatedPayload,
+    SubagentCompletedPayload, SubagentSpawnedPayload, TokenUsage, ToolCallCompletedPayload,
+    ToolCallFailedPayload, ToolCallId, ToolCallStartedPayload, UsagePayload, WorkflowRunId,
+    Workspace, WorkspaceId, WorkspaceTransport, ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
 };
 use serde_json::{json, Value};
 
@@ -619,7 +618,11 @@ fn appendix_b_type_list_is_exact() {
     ];
 
     assert_eq!(EventType::MVP.len(), 21, "MVP 集类型数应为 21（ADR-043）");
-    assert_eq!(EventType::RESERVED.len(), 11, "预留类型数应为 11（ADR-043）");
+    assert_eq!(
+        EventType::RESERVED.len(),
+        11,
+        "预留类型数应为 11（ADR-043）"
+    );
     assert_eq!(EventType::ALL.len(), 32, "类型总数应为 32（ADR-043）");
 
     let mvp: BTreeSet<&str> = EventType::MVP.iter().map(|t| t.as_str()).collect();
@@ -1181,6 +1184,8 @@ fn sample_workspace() -> Workspace {
         name: "工作区".to_string(),
         root_path: "E:\\work".to_string(),
         memory_files: vec!["AGENTS.md".to_string()],
+        transport: WorkspaceTransport::Local,
+        ssh: None,
         created_at: 1,
         updated_at: 2,
     }

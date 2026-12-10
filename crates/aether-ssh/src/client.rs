@@ -725,7 +725,7 @@ fn push_output(buffer: &mut Vec<u8>, data: &[u8], limit: usize) -> Result<(), Ss
     Ok(())
 }
 
-pub(crate) fn validate_remote_path(path: &str) -> Result<(), SshError> {
+pub fn validate_remote_path(path: &str) -> Result<(), SshError> {
     if !path.starts_with('/') {
         return Err(SshError::InvalidConfig(
             "远程路径必须是 POSIX 绝对路径（以 / 开头）".to_owned(),

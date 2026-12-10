@@ -12,6 +12,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod bridge;
 mod client;
 mod config;
 mod error;
@@ -20,9 +21,12 @@ mod os;
 mod runtime;
 mod workspace;
 
+pub use bridge::{
+    bridge_script, run_stdio_bridge, run_stdio_bridge_from_config, BridgeAuth, BridgeConfig,
+};
 pub use client::{
-    RemoteCommandOutput, RemoteDirEntry, RemoteProcess, RemoteProcessEvent, SshSession,
-    DEFAULT_MAX_OUTPUT, DEFAULT_TIMEOUT,
+    validate_remote_path, RemoteCommandOutput, RemoteDirEntry, RemoteProcess, RemoteProcessEvent,
+    SshSession, DEFAULT_MAX_OUTPUT, DEFAULT_TIMEOUT,
 };
 pub use config::{SshAuth, SshTarget};
 pub use error::SshError;

@@ -13,7 +13,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use russh::keys::PublicKey;
+use russh::keys::{HashAlg, PublicKey};
 
 use crate::error::SshError;
 
@@ -84,6 +84,14 @@ impl FileKnownHosts {
     /// 是否没有任何登记。
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// 已登记主机的 SHA256 指纹（不存在/损坏返回 `None`）。
+    pub fn fingerprint(&self, host: &str, port: u16) -> Option<String> {
+        let entries = self.entries.lock().ok()?;
+        let encoded = entries.get(&host_id(host, port))?;
+        let key = PublicKey::from_openssh(encoded).ok()?;
+        Some(key.fingerprint(HashAlg::Sha256).to_string())
     }
 
     fn persist(&self, entries: &BTreeMap<String, String>) -> Result<(), SshError> {

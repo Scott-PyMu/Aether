@@ -27,7 +27,7 @@ use super::dto::{
     WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
     WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
     WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
-    WorkspaceUpdateRequest, WorkspacesListRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use super::error::IpcError;
 use super::path::ArtifactPath;
@@ -233,6 +233,16 @@ pub trait IpcBackend: Send + Sync + 'static {
         _canonical_root_path: &Path,
     ) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("workspace_create"))
+    }
+
+    /// ADR-045：SSH 连接/认证/系统探测/root 校验/远端运行时检查（不落库）。
+    fn workspace_ssh_probe(&self, _request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workspace_ssh_probe"))
+    }
+
+    /// ADR-045 内部辅助（**不是命令**）：SSH 工作区创建流程（探测 + 默认安装 + 落库）。
+    fn workspace_create_ssh(&self, _request: &WorkspaceCreateRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workspace_create_ssh"))
     }
 
     /// M7-08/ADR-026 §2.1-1：工作区改名（`root_path` 不可变；查无 → `workspace_not_found`）。

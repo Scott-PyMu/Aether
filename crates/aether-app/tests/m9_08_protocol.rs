@@ -147,6 +147,7 @@ fn register_all(types: &mut Types) {
         WorkspaceCreateRequest,
         WorkspaceDeleteRequest,
         WorkspaceSetRequest,
+        WorkspaceSshProbeRequest,
         WorkspaceUpdateRequest,
         WorkspacesListRequest,
         WorkflowCreateRequest,

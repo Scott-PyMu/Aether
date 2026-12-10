@@ -27,8 +27,8 @@ use aether_app::ipc::dto::{
     RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
     SessionIdRequest, SessionListRequest, SessionRenameRequest, SessionSearchRequest,
     SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest, SettingsSetRequest,
-    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceUpdateRequest,
-    WorkspacesListRequest,
+    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest,
+    WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcError;
 use aether_app::ipc::path::{
@@ -193,6 +193,10 @@ impl IpcBackend for RecordingBackend {
         _canonical_root_path: &Path,
     ) -> Result<Value, IpcError> {
         self.record("workspace_create")
+    }
+
+    fn workspace_ssh_probe(&self, _request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
+        self.record("workspace_ssh_probe")
     }
 
     fn workspace_update(&self, _request: &WorkspaceUpdateRequest) -> Result<Value, IpcError> {
@@ -1022,6 +1026,64 @@ fn malformed_samples_return_structured_errors_and_do_not_reach_backend() {
             None,
         ),
         (
+            "workspace_ssh_probe",
+            json!({ "root_path": "/srv/app" }),
+            "missing_field",
+            Some("ssh"),
+        ),
+        (
+            "workspace_ssh_probe",
+            json!({
+                "ssh": {
+                    "host": "example.com",
+                    "username": "deploy",
+                    "auth": { "kind": "agent" },
+                },
+            }),
+            "missing_field",
+            Some("root_path"),
+        ),
+        (
+            "workspace_ssh_probe",
+            json!({
+                "root_path": "relative",
+                "ssh": {
+                    "host": "example.com",
+                    "username": "deploy",
+                    "auth": { "kind": "agent" },
+                },
+            }),
+            "invalid_format",
+            Some("root_path"),
+        ),
+        (
+            "workspace_ssh_probe",
+            json!({
+                "root_path": "/srv/app",
+                "ssh": {
+                    "host": "example.com",
+                    "username": "deploy",
+                    "auth": { "kind": "bogus" },
+                },
+            }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "workspace_ssh_probe",
+            json!({
+                "root_path": "/srv/app",
+                "ssh": {
+                    "host": "example.com",
+                    "port": 0,
+                    "username": "deploy",
+                    "auth": { "kind": "agent" },
+                },
+            }),
+            "invalid_value",
+            None,
+        ),
+        (
             "workspace_update",
             json!({ "workspace_id": "not-a-ulid", "name": "x" }),
             "invalid_format",
@@ -1641,6 +1703,20 @@ fn valid_requests_reach_backend_exactly_once() {
             "workspace_create",
         ),
         (
+            "workspace_ssh_probe",
+            json!({
+                "root_path": "/srv/app",
+                "ssh": {
+                    "host": "example.com",
+                    "port": 22,
+                    "username": "deploy",
+                    "auth": { "kind": "agent" },
+                    "host_key_policy": "tofu",
+                },
+            }),
+            "workspace_ssh_probe",
+        ),
+        (
             "workspace_update",
             json!({ "workspace_id": ULID, "name": "改名" }),
             "workspace_update",
@@ -1886,6 +1962,7 @@ fn valid_requests_reach_backend_exactly_once() {
         "workspaces_list",
         "workspaces_list",
         "workspace_create",
+        "workspace_ssh_probe",
         "workspace_update",
         "workspace_delete",
         "session_workspace_assign",
@@ -2551,6 +2628,7 @@ fn commands_manifest_matches_frozen_baseline() {
         "workspace_set",
         "workspaces_list",
         "workspace_create",
+        "workspace_ssh_probe",
         "workspace_update",
         "workspace_delete",
         "session_workspace_assign",
@@ -2582,17 +2660,17 @@ fn commands_manifest_matches_frozen_baseline() {
         "startup_migrate",
         "app_exit",
     ];
-    // M9 的 63 条顺序/语义不变；M10-01 追加 11 条编排命令 + M10-02 追加 5 条子 Agent
-    // + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
-    // → 87（83 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 87, "命令面 87 条（83 daemon + 4 shell）");
-    assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 64 条开始");
-    assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 75 条开始");
-    assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 80 条开始");
-    assert_eq!(COMMANDS[83], "attachment_add", "M10-05 增量从第 84 条开始");
-    assert_eq!(COMMANDS[86], "queue_list", "M10-07 增量从第 87 条开始");
+    // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
+    // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
+    // → 88（84 daemon + 4 shell）。
+    assert_eq!(COMMANDS.len(), 88, "命令面 88 条（84 daemon + 4 shell）");
+    assert_eq!(COMMANDS[64], "workflow_create", "M10 增量从第 65 条开始");
+    assert_eq!(COMMANDS[75], "subagent_spawn", "M10-02 增量从第 76 条开始");
+    assert_eq!(COMMANDS[80], "session_import", "M10-04 增量从第 81 条开始");
+    assert_eq!(COMMANDS[84], "attachment_add", "M10-05 增量从第 85 条开始");
+    assert_eq!(COMMANDS[87], "queue_list", "M10-07 增量从第 88 条开始");
     assert_eq!(
-        &COMMANDS[..63],
+        &COMMANDS[..64],
         BASELINE,
         "M9 前 63 条与 M9-01 HEAD 基线不一致（增删改须走 ADR 并更新基线）"
     );

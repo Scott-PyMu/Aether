@@ -2,15 +2,15 @@
 
 | 项 | 内容 |
 |---|---|
-| 编号 | ADR-045（v0.1 草案） |
-| 版本 | **v0.1（2026-12-09 草案，待用户批准）** |
-| 状态 | **草案：未批准，不实施冻结面改动** |
-| 决策日期 | 待批准 |
+| 编号 | ADR-045（v0.2） |
+| 版本 | **v0.2（2026-12-10 用户批准：默认在远端自动安装运行时；v0.1 草案 2026-12-09）** |
+| 状态 | **已批准（2026-12-10，用户确认“链接远端时默认给远端安装，和 opencode 一样”）** |
+| 决策日期 | 2026-12-10 |
 | 决策类型 | 产品能力 + 架构扩展（工作区传输、命令面、迁移、UI、依赖） |
 | 关联 | ADR-026（工作区语义）、ADR-029（Electron + aetherd）、ADR-015（运行时清单/摘要）、ADR-010/018（命令面与错误码）、ADR-042（数据升级/回退）、ADR-044（L2 流程） |
 | 上游需求 | 用户 2026-12-09：SSH 连接服务器、以服务器目录为工作区、探测远端系统、按 OS 执行对应指令；对齐 opencode Desktop v2 的 Add SSH server |
 | 回退 | 见 §6 |
-| 实施状态 | 未开始（本分支已有 `aether-ssh` 原型，仅用于验证方案；冻结面未改） |
+| 实施状态 | I1 原型完成；I2–I6 按本 ADR 执行中 |
 
 ---
 
@@ -135,7 +135,10 @@ CREATE INDEX idx_workspaces_transport_root ON workspaces(transport, root_path);
   - 每个 `(workspace_id, base_runtime_id)` 注册一个派生运行时（id 形如 `<base>@ssh:<workspace_id>`），`runtimes` 行由工作区创建/首次会话时写入；
   - 该运行时的 `manifest.program` = 当前 `aetherd` 可执行文件，`args` = `ssh-exec --config ... -- <remote adapter-host> --adapter <base_id>`；
   - 其余监督/终止/退避/事件逻辑复用现有实现。
-- 远端前提（MVP）：远端已安装 `aether-adapter-host`（可在 `PATH` 或工作区配置的 `adapter_host_path`），且对应适配器 CLI 已安装。自动分发/安装见 §5 后续项。
+- **默认自动安装（v0.2，用户批准）**：本地桌面首次连接 SSH 工作区时，探测远端 OS/架构，选择匹配的 `aether-adapter-host` 产物，上传到 `~/.aether/ssh-runtime/<version>/` 并校验 `--version`；与 opencode Desktop 首次连接安装远端 CLI 的行为一致。
+  - 产物来源优先级：① 安装包内置矩阵 `runtime-bundle/remote-runtimes/<os>-<arch>/`；② 与本地同平台的 `runtime-bundle/`；③ 受控下载清单（后续，带 SHA256 与离线回退）。
+  - 无匹配产物时返回 `workspace_ssh_runtime_missing` 并给出明确指引，绝不回退到本地执行。
+  - 远端仍需对应适配器 CLI（`claude` / `codex` / `dsh`）；缺失由适配器启动错误透传。
 - 内置 `mock` 运行时仅测试构建；SSH 工作区 MVP 只支持三个官方运行时。
 
 ### D-045-7 系统探测与命令映射
@@ -207,8 +210,9 @@ CREATE INDEX idx_workspaces_transport_root ON workspaces(transport, root_path);
 2. **探测**：Given 可达的 Linux/macOS SSH 主机，When `workspace_ssh_probe`，Then 返回正确 OS/架构/root 校验；Windows 返回不支持且不落库。
 3. **主机密钥**：Given 首次连接，When TOFU 确认，Then 指纹登记；再次连接同名不同密钥，Then `workspace_ssh_host_key_mismatch` 且拒绝。
 4. **凭据**：Given 密码/私钥口令，When 创建工作区，Then 数据库仅有 keychain 引用，日志/审计/导出无明文。
-5. **远端执行**：Given SSH 工作区与已安装 adapter-host，When 创建会话并运行任务，Then 适配器进程在远端 root 执行，事件/消息与本地运行时一致。
-6. **版本**：Given 远端 adapter-host 版本不一致，When 创建会话，Then `workspace_ssh_runtime_missing` 并阻止。
+5. **自动安装**：Given 远端缺少或版本不匹配的 adapter-host，When 桌面首次连接/创建工作区，Then 按远端 OS/架构上传匹配产物并通过 `--version` 校验；无匹配产物时明确失败，不本地执行。
+6. **远端执行**：Given SSH 工作区与自动安装的 adapter-host，When 创建会话并运行任务，Then 适配器进程在远端 root 执行，事件/消息与本地运行时一致。
+7. **版本**：Given 远端 adapter-host 版本不一致且无法安装，When 创建会话，Then `workspace_ssh_runtime_missing` 并阻止。
 7. **删除**：Given SSH 工作区，When `workspace_delete`，Then 只删行，不删除远端文件，不残留派生运行时（或标记禁用）。
 8. **门禁**：`cargo test --workspace`、`pnpm -r test`、`pnpm verify:m9-01-baseline`、`cargo deny check`、`git diff --check` 全绿；新增断言在回退实现后失败（反向验证）。
 
@@ -224,13 +228,15 @@ CREATE INDEX idx_workspaces_transport_root ON workspaces(transport, root_path);
 
 ---
 
-## 7. 未决项（批准前需确认）
+## 7. 决议记录（v0.2）
 
-1. **远端 adapter-host 分发**：MVP 采用“远端已安装”还是自动上传？自动上传需要跨平台产物/下载源/校验，涉及包体与供应链，建议后置。
-2. **MSRV**：是否同意 workspace 1.85 → 1.89（`russh 0.66` 要求）。
-3. **命令/错误码计数**：是否接受 87 → 88、35 → 40、迁移 15 → 16。
-4. **远端 Windows**：MVP 明确不支持（对齐 opencode）；是否接受。
-5. **派生运行时 ID/列表可见性**：派生运行时是否在设置页运行时列表隐藏（建议隐藏，仅内部使用）。
+1. **远端 adapter-host 分发**：**默认自动安装**（用户 2026-12-10 批准；与 opencode 一致）。按远端 OS/架构选择产物，上传后 `--version` 校验；无匹配产物明确失败。
+2. **MSRV**：同意 workspace 1.85 → 1.89（`russh 0.66` 要求）。
+3. **命令/错误码计数**：接受 87 → 88、35 → 40、迁移 15 → 16。
+4. **远端 Windows**：MVP 明确不支持（对齐 opencode）。
+5. **派生运行时可见性**：设置页隐藏，仅内部使用。
+
+未决（后续 ADR）：受控下载清单/离线回退、连接进度事件、远端 Windows、端口转发模式。
 
 ---
 
@@ -239,3 +245,4 @@ CREATE INDEX idx_workspaces_transport_root ON workspaces(transport, root_path);
 | 版本 | 日期 | 变更 | 作者 |
 |---|---|---|---|
 | v0.1 | 2026-12-09 | 创建草案：A 模型、`aether-ssh`、迁移 0016、1 新命令、远端执行桥、UI 与验收；待用户批准 | 实现 agent |
+| v0.2 | 2026-12-10 | 用户批准；决议：远端默认自动安装 adapter-host、MSRV 1.89、命令 88/业务码 40/迁移 16、Windows 不支持、派生运行时隐藏 | 实现 agent |

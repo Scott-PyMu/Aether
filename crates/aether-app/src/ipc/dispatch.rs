@@ -57,6 +57,7 @@ pub const COMMANDS: &[&str] = &[
     "workspace_set",
     "workspaces_list",
     "workspace_create",
+    "workspace_ssh_probe",
     "workspace_update",
     "workspace_delete",
     "session_workspace_assign",
@@ -234,6 +235,7 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "workspace_set" => handlers::workspace_set(state, params),
         "workspaces_list" => handlers::workspaces_list(state, params),
         "workspace_create" => handlers::workspace_create(state, params),
+        "workspace_ssh_probe" => handlers::workspace_ssh_probe(state, params),
         "workspace_update" => handlers::workspace_update(state, params),
         "workspace_delete" => handlers::workspace_delete(state, params),
         "session_workspace_assign" => handlers::session_workspace_assign(state, params),
@@ -330,11 +332,11 @@ mod tests {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
         assert_eq!(
             COMMANDS.len(),
-            87,
-            "命令面 87 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1）"
+            88,
+            "命令面 88 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1）"
         );
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 83, "daemon 路由 83 条");
+        assert_eq!(daemon.len(), 84, "daemon 路由 84 条");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

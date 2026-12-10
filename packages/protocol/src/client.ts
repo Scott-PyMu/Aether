@@ -83,6 +83,7 @@ import type {
   WorkspaceCreateRequest,
   WorkspaceDeleteRequest,
   WorkspaceSetRequest,
+  WorkspaceSshProbeRequest,
   WorkspaceUpdateRequest,
   WorkspacesListRequest,
 } from "./types";
@@ -127,6 +128,7 @@ export const COMMANDS = [
   "workspace_set",
   "workspaces_list",
   "workspace_create",
+  "workspace_ssh_probe",
   "workspace_update",
   "workspace_delete",
   "session_workspace_assign",
@@ -218,6 +220,7 @@ export const DAEMON_COMMANDS = [
   "workspace_set",
   "workspaces_list",
   "workspace_create",
+  "workspace_ssh_probe",
   "workspace_update",
   "workspace_delete",
   "session_workspace_assign",
@@ -359,7 +362,12 @@ export type AetherBusinessCode =
   | "attachment_type_unsupported"
   | "attachment_too_large"
   | "attachment_limit_exceeded"
-  | "attachment_storage_failed";
+  | "attachment_storage_failed"
+  | "workspace_ssh_unreachable"
+  | "workspace_ssh_auth_failed"
+  | "workspace_ssh_host_key_mismatch"
+  | "workspace_ssh_root_missing"
+  | "workspace_ssh_runtime_missing";
 
 /** 事件回调（9 字段信封；EventStore 直接 ingest）。 */
 export type AetherEventHandler = (event: AetherEvent) => void;
@@ -673,6 +681,9 @@ export interface AetherClient {
   /** `workspace_create`（严格参数）。 */
   workspaceCreate<T = unknown>(params: WorkspaceCreateRequest): Promise<T>;
 
+  /** `workspace_ssh_probe`（严格参数）。 */
+  workspaceSshProbe<T = unknown>(params: WorkspaceSshProbeRequest): Promise<T>;
+
   /** `workspace_update`（严格参数）。 */
   workspaceUpdate<T = unknown>(params: WorkspaceUpdateRequest): Promise<T>;
 
@@ -983,6 +994,9 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async workspaceCreate<T = unknown>(params?: WorkspaceCreateRequest): Promise<T> {
       return call<T>("workspace_create", params);
+    },
+    async workspaceSshProbe<T = unknown>(params?: WorkspaceSshProbeRequest): Promise<T> {
+      return call<T>("workspace_ssh_probe", params);
     },
     async workspaceUpdate<T = unknown>(params?: WorkspaceUpdateRequest): Promise<T> {
       return call<T>("workspace_update", params);

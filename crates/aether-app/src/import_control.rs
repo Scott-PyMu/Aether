@@ -48,7 +48,7 @@ use crate::ipc::dto::{
     WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
     WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
     WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
-    WorkspaceUpdateRequest, WorkspacesListRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use crate::ipc::error::IpcError;
 use crate::ipc::path::ArtifactPath;
@@ -763,6 +763,10 @@ impl IpcBackend for ImportControlBackend {
         canonical_root_path: &Path,
     ) -> Result<Value, IpcError> {
         self.inner.workspace_create(request, canonical_root_path)
+    }
+
+    fn workspace_ssh_probe(&self, request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
+        self.inner.workspace_ssh_probe(request)
     }
 
     fn session_workspace_assign(

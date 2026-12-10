@@ -15,8 +15,9 @@ authors.workspace = true
 # （0.63 固定 rsa=0.10.0-rc.18，触发 RUSTSEC-2023-0071）。要求 Rust 1.89。
 # 使用 ring 作为密码学后端，避免 aws-lc-rs 的 CMake/NASM 构建依赖。
 russh = { version = "0.66.1", default-features = false, features = ["ring", "rsa", "flate2"] }
+serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.20"
-tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt"] }
+tokio = { version = "1.54.1", features = ["net", "io-util", "io-std", "time", "sync", "rt", "macros"] }
 
 [dev-dependencies]
 rand = "0.10.5"

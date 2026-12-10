@@ -730,7 +730,7 @@ pub trait AppHost: Send + Sync + 'static {
 | health | 1 | `health` |
 | shell（壳） | 4 | `app_exit`、`app_restart`、`ref_pick`、`startup_pick_target` |
 | run | 1 | `run_retry` |
-| workspace | 5 | `workspace_set`、`workspaces_list`、`workspace_create`、`workspace_update`、`workspace_delete` |
+| workspace | 6 | `workspace_set`、`workspaces_list`、`workspace_create`、`workspace_ssh_probe`、`workspace_update`、`workspace_delete`（ADR-045 追加 `workspace_ssh_probe`） |
 | diagnostics | 1 | `export_diagnostics` |
 | export | 2 | `session_export`、`archive_export` |
 | audit | 2 | `audit_query`、`audit_export` |

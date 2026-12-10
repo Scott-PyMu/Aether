@@ -11,7 +11,8 @@
 
 use aether_core::{
     PermissionMode, Run, RunId, RunStatus, Runtime, RuntimeId, RuntimeStatus, Session, SessionId,
-    SessionStatus, TokenUsage, Workspace, WorkspaceId, THINKING_DEPTH_DEFAULT,
+    SessionStatus, TokenUsage, Workspace, WorkspaceId, WorkspaceSsh, WorkspaceSshAuthKind,
+    WorkspaceTransport, THINKING_DEPTH_DEFAULT,
 };
 use aether_store::{
     StoreCommand, StoreOutcome, StoreRuntime, WorkspaceSessionCount, WriteQueueConfig,
@@ -42,6 +43,8 @@ fn workspace_row(id: &str, name: &str, root: &str) -> Workspace {
         name: name.to_owned(),
         root_path: root.to_owned(),
         memory_files: Vec::new(),
+        transport: WorkspaceTransport::Local,
+        ssh: None,
         created_at: 10,
         updated_at: 20,
     }
@@ -404,4 +407,62 @@ async fn workspace_memory_files_stay_disabled_in_p1() {
         )
         .unwrap();
     assert_eq!(raw, "[]");
+}
+
+/// ADR-045：SSH 工作区往返（transport/元数据/凭据引用），且不污染本地按路径查询。
+#[tokio::test(flavor = "multi_thread")]
+async fn ssh_workspace_round_trips_transport_and_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let runtime = open_runtime(&dir.path().join("aether.db"));
+    let workspace = Workspace {
+        id: WorkspaceId::new("01J0000000000000000000W11").unwrap(),
+        name: "deploy".to_owned(),
+        root_path: "/srv/app".to_owned(),
+        memory_files: Vec::new(),
+        transport: WorkspaceTransport::Ssh,
+        ssh: Some(WorkspaceSsh {
+            host: "203.0.113.7".to_owned(),
+            port: 2222,
+            username: "deploy".to_owned(),
+            auth_kind: WorkspaceSshAuthKind::PrivateKey,
+            credential_ref: Some("keychain://aether/ssh/ws11/passphrase".to_owned()),
+            key_path: Some("C:/keys/id_ed25519".to_owned()),
+            host_key_fingerprint: Some("SHA256:abc".to_owned()),
+            remote_os: Some("linux".to_owned()),
+            remote_arch: Some("x86_64".to_owned()),
+            runtime_version: Some("0.1.1".to_owned()),
+            last_status: Some("reachable".to_owned()),
+            last_error: None,
+        }),
+        created_at: 10,
+        updated_at: 20,
+    };
+    runtime
+        .queue()
+        .execute(StoreCommand::UpsertWorkspace {
+            workspace: workspace.clone(),
+        })
+        .await
+        .unwrap();
+
+    let all = runtime.reads().workspaces().await.unwrap();
+    let stored = all
+        .iter()
+        .find(|item| item.id == workspace.id)
+        .expect("SSH 工作区应可读");
+    assert_eq!(stored.transport, WorkspaceTransport::Ssh);
+    assert_eq!(stored.ssh, workspace.ssh);
+    assert_eq!(stored.root_path, "/srv/app");
+
+    // 本地按 root_path 查询不得命中 SSH 工作区（避免本地路径守卫误用远端路径）。
+    assert!(runtime
+        .reads()
+        .workspace_by_root("/srv/app")
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        runtime.reads().workspace(&workspace.id).await.unwrap(),
+        Some(workspace)
+    );
 }

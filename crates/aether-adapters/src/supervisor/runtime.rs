@@ -155,10 +155,7 @@ impl RuntimeSpec {
     }
 
     /// 附加 artifact staging 目录（ADR-043；`AETHER_ARTIFACT_STAGING_DIR` 注入）。
-    pub fn with_artifact_staging_dir(
-        mut self,
-        staging_dir: impl Into<std::path::PathBuf>,
-    ) -> Self {
+    pub fn with_artifact_staging_dir(mut self, staging_dir: impl Into<std::path::PathBuf>) -> Self {
         self.artifact_staging_dir = Some(staging_dir.into());
         self
     }
@@ -384,6 +381,11 @@ impl RuntimeSupervisor {
 
     pub fn manifest(&self) -> &RuntimeManifest {
         &self.spec.manifest
+    }
+
+    /// 运行时静态描述（ADR-045：派生远端运行时复用 base spec 的 env/catalog/subagent 源）。
+    pub fn spec(&self) -> &RuntimeSpec {
+        &self.spec
     }
 
     pub async fn status(&self) -> RuntimeStatus {
@@ -1221,6 +1223,43 @@ impl Supervisor {
             ledger,
             probe,
             killer,
+            runtimes,
+        })
+    }
+
+    /// 派生一个只含给定 specs 的独立监督器（ADR-045：SSH 工作区远端运行时）。
+    ///
+    /// 共享台账/探针/回收器/观察者；进程仍是本地 bridge 子进程，终止/退避语义不变。
+    pub fn derive(&self, specs: Vec<RuntimeSpec>) -> Result<Self, SupervisorError> {
+        let mut runtimes = BTreeMap::new();
+        for spec in specs {
+            let raw_id = spec.manifest.id.clone();
+            let runtime_id = RuntimeId::new(raw_id.clone())
+                .map_err(|_| SupervisorError::InvalidRuntimeId(raw_id.clone()))?;
+            if runtimes.contains_key(&raw_id) {
+                return Err(SupervisorError::InvalidRuntimeId(format!(
+                    "{raw_id}（重复注册）"
+                )));
+            }
+            runtimes.insert(
+                raw_id,
+                Arc::new(RuntimeSupervisor::new(
+                    runtime_id,
+                    spec,
+                    self.config.clone(),
+                    Arc::clone(&self.observer),
+                    Arc::clone(&self.ledger),
+                    Arc::clone(&self.probe),
+                )),
+            );
+        }
+        Ok(Self {
+            config: self.config.clone(),
+            observer: Arc::clone(&self.observer),
+            policy: self.policy.clone(),
+            ledger: Arc::clone(&self.ledger),
+            probe: Arc::clone(&self.probe),
+            killer: Arc::clone(&self.killer),
             runtimes,
         })
     }

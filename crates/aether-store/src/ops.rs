@@ -14,7 +14,7 @@ use std::str::FromStr;
 use aether_core::{
     Message, MessageId, MessageRole, PermissionDecision, PermissionMode, PermissionScope,
     PermissionStatus, Preset, PresetId, Run, RunId, RunStatus, Runtime, Session, SessionId,
-    SessionStatus, Workspace, WorkspaceId,
+    SessionStatus, Workspace, WorkspaceId, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
 };
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
@@ -1282,13 +1282,39 @@ pub(crate) fn apply_command(
             let transaction = connection.transaction().map_err(txn_failed)?;
             let memory_files = serde_json::to_string(&workspace.memory_files)
                 .map_err(|error| serialization_failed("workspaces.memory_files", &error))?;
+            let ssh = workspace.ssh.as_ref();
+            let ssh_host = ssh.map(|value| value.host.as_str());
+            let ssh_port = ssh.map(|value| i64::from(value.port));
+            let ssh_username = ssh.map(|value| value.username.as_str());
+            let ssh_auth_kind = ssh.map(|value| value.auth_kind.as_str());
+            let ssh_credential_ref = ssh.and_then(|value| value.credential_ref.as_deref());
+            let ssh_key_path = ssh.and_then(|value| value.key_path.as_deref());
+            let ssh_host_key_fingerprint =
+                ssh.and_then(|value| value.host_key_fingerprint.as_deref());
+            let remote_os = ssh.and_then(|value| value.remote_os.as_deref());
+            let remote_arch = ssh.and_then(|value| value.remote_arch.as_deref());
+            let remote_runtime_version = ssh.and_then(|value| value.runtime_version.as_deref());
+            let ssh_last_status = ssh.and_then(|value| value.last_status.as_deref());
+            let ssh_last_error = ssh.and_then(|value| value.last_error.as_deref());
             let affected = transaction
                 .execute(
-                    "INSERT INTO workspaces (id, name, root_path, memory_files, created_at, updated_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                    "INSERT INTO workspaces (id, name, root_path, memory_files, created_at, updated_at, \
+                     transport, ssh_host, ssh_port, ssh_username, ssh_auth_kind, ssh_credential_ref, \
+                     ssh_key_path, ssh_host_key_fingerprint, remote_os, remote_arch, \
+                     remote_runtime_version, ssh_last_status, ssh_last_error) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19) \
                      ON CONFLICT(id) DO UPDATE SET name = excluded.name, \
                      root_path = excluded.root_path, memory_files = excluded.memory_files, \
-                     updated_at = excluded.updated_at",
+                     transport = excluded.transport, ssh_host = excluded.ssh_host, \
+                     ssh_port = excluded.ssh_port, ssh_username = excluded.ssh_username, \
+                     ssh_auth_kind = excluded.ssh_auth_kind, \
+                     ssh_credential_ref = excluded.ssh_credential_ref, \
+                     ssh_key_path = excluded.ssh_key_path, \
+                     ssh_host_key_fingerprint = excluded.ssh_host_key_fingerprint, \
+                     remote_os = excluded.remote_os, remote_arch = excluded.remote_arch, \
+                     remote_runtime_version = excluded.remote_runtime_version, \
+                     ssh_last_status = excluded.ssh_last_status, \
+                     ssh_last_error = excluded.ssh_last_error, updated_at = excluded.updated_at",
                     params![
                         workspace.id.as_str(),
                         workspace.name,
@@ -1296,6 +1322,19 @@ pub(crate) fn apply_command(
                         memory_files,
                         workspace.created_at,
                         workspace.updated_at,
+                        workspace.transport.as_str(),
+                        ssh_host,
+                        ssh_port,
+                        ssh_username,
+                        ssh_auth_kind,
+                        ssh_credential_ref,
+                        ssh_key_path,
+                        ssh_host_key_fingerprint,
+                        remote_os,
+                        remote_arch,
+                        remote_runtime_version,
+                        ssh_last_status,
+                        ssh_last_error,
                     ],
                 )
                 .map_err(txn_failed)?;
@@ -2872,10 +2911,10 @@ impl ReadPool {
     /// 全部工作区（M7-08 `workspaces_list`；按 `updated_at` 降序、`rowid` 降序稳定排序）。
     pub async fn workspaces(&self) -> Result<Vec<Workspace>, StoreError> {
         self.with_connection(move |connection| {
-            let mut statement = connection.prepare(
-                "SELECT id, name, root_path, memory_files, created_at, updated_at \
-                 FROM workspaces ORDER BY updated_at DESC, rowid DESC",
-            )?;
+            let sql = format!(
+                "SELECT {WORKSPACE_COLUMNS} FROM workspaces ORDER BY updated_at DESC, rowid DESC"
+            );
+            let mut statement = connection.prepare(&sql)?;
             let rows = statement.query_map([], read_workspace_row)?;
             let mut workspaces = Vec::new();
             for row in rows {
@@ -2893,13 +2932,9 @@ impl ReadPool {
     ) -> Result<Option<Workspace>, StoreError> {
         let id = workspace_id.as_str().to_owned();
         self.with_connection(move |connection| {
+            let sql = format!("SELECT {WORKSPACE_COLUMNS} FROM workspaces WHERE id = ?1");
             connection
-                .query_row(
-                    "SELECT id, name, root_path, memory_files, created_at, updated_at \
-                     FROM workspaces WHERE id = ?1",
-                    [id.as_str()],
-                    read_workspace_row,
-                )
+                .query_row(&sql, [id.as_str()], read_workspace_row)
                 .optional()
                 .map_err(StoreError::from)
         })
@@ -2916,13 +2951,12 @@ impl ReadPool {
     ) -> Result<Option<Workspace>, StoreError> {
         let root = root_path.to_owned();
         self.with_connection(move |connection| {
+            let sql = format!(
+                "SELECT {WORKSPACE_COLUMNS} FROM workspaces \
+                 WHERE root_path = ?1 AND transport = 'local' LIMIT 1"
+            );
             connection
-                .query_row(
-                    "SELECT id, name, root_path, memory_files, created_at, updated_at \
-                     FROM workspaces WHERE root_path = ?1 LIMIT 1",
-                    [root.as_str()],
-                    read_workspace_row,
-                )
+                .query_row(&sql, [root.as_str()], read_workspace_row)
                 .optional()
                 .map_err(StoreError::from)
         })
@@ -2932,13 +2966,12 @@ impl ReadPool {
     /// 最近绑定的工作区（启动恢复当前工作区；按 `updated_at` 降序取首行）。
     pub async fn workspaces_latest(&self) -> Result<Option<Workspace>, StoreError> {
         self.with_connection(move |connection| {
+            let sql = format!(
+                "SELECT {WORKSPACE_COLUMNS} FROM workspaces \
+                 ORDER BY updated_at DESC, rowid DESC LIMIT 1"
+            );
             connection
-                .query_row(
-                    "SELECT id, name, root_path, memory_files, created_at, updated_at \
-                     FROM workspaces ORDER BY updated_at DESC, rowid DESC LIMIT 1",
-                    [],
-                    read_workspace_row,
-                )
+                .query_row(&sql, [], read_workspace_row)
                 .optional()
                 .map_err(StoreError::from)
         })
@@ -3090,14 +3123,57 @@ fn read_backup_row(row: &Row<'_>) -> rusqlite::Result<BackupRecord> {
     })
 }
 
+/// `workspaces` 读列（顺序与 [`read_workspace_row`] 一致；ADR-045 追加传输列）。
+const WORKSPACE_COLUMNS: &str = "id, name, root_path, memory_files, created_at, updated_at, \
+ transport, ssh_host, ssh_port, ssh_username, ssh_auth_kind, ssh_credential_ref, ssh_key_path, \
+ ssh_host_key_fingerprint, remote_os, remote_arch, remote_runtime_version, ssh_last_status, \
+ ssh_last_error";
+
 fn read_workspace_row(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     let memory_files: String = row.get(3)?;
+    let transport_raw: String = row.get(6)?;
+    let transport = WorkspaceTransport::parse(&transport_raw)
+        .ok_or_else(|| parse_column_error(6, "transport"))?;
+    let ssh_host: Option<String> = row.get(7)?;
+    let ssh = match ssh_host {
+        None => None,
+        Some(host) => {
+            let port: i64 = row
+                .get::<_, Option<i64>>(8)?
+                .ok_or_else(|| parse_column_error(8, "ssh_port"))?;
+            let port = u16::try_from(port).map_err(|_| parse_column_error(8, "ssh_port"))?;
+            let username: String = row
+                .get::<_, Option<String>>(9)?
+                .ok_or_else(|| parse_column_error(9, "ssh_username"))?;
+            let auth_raw: String = row
+                .get::<_, Option<String>>(10)?
+                .ok_or_else(|| parse_column_error(10, "ssh_auth_kind"))?;
+            let auth_kind = WorkspaceSshAuthKind::parse(&auth_raw)
+                .ok_or_else(|| parse_column_error(10, "ssh_auth_kind"))?;
+            Some(WorkspaceSsh {
+                host,
+                port,
+                username,
+                auth_kind,
+                credential_ref: row.get(11)?,
+                key_path: row.get(12)?,
+                host_key_fingerprint: row.get(13)?,
+                remote_os: row.get(14)?,
+                remote_arch: row.get(15)?,
+                runtime_version: row.get(16)?,
+                last_status: row.get(17)?,
+                last_error: row.get(18)?,
+            })
+        }
+    };
     Ok(Workspace {
         id: WorkspaceId::new(row.get::<_, String>(0)?).map_err(|_| parse_column_error(0, "id"))?,
         name: row.get(1)?,
         root_path: row.get(2)?,
         memory_files: serde_json::from_str(&memory_files)
             .map_err(|_| parse_column_error(3, "memory_files"))?,
+        transport,
+        ssh,
         created_at: row.get(4)?,
         updated_at: row.get(5)?,
     })

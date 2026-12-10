@@ -38,9 +38,9 @@ use aether_control::{
 };
 use aether_core::{
     ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, Session, SessionId,
-    TokenUsage,
+    TokenUsage, Workspace, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
 };
-use aether_security::Redactor;
+use aether_security::{KeychainRef, Redactor, SecretStore};
 use aether_store::{AuditLogRecord, ReadPool, StoreCommand, WriteQueue};
 use serde_json::{json, Value};
 use tokio::runtime::Handle;
@@ -130,7 +130,11 @@ impl ToolCallAuditSink {
         let write = self.write.clone();
         let failures = Arc::clone(&self.failures);
         self.handle.spawn(async move {
-            if write.execute(StoreCommand::InsertAudit { record }).await.is_err() {
+            if write
+                .execute(StoreCommand::InsertAudit { record })
+                .await
+                .is_err()
+            {
                 failures.fetch_add(1, Ordering::Relaxed);
             }
         });
@@ -450,6 +454,12 @@ pub struct AdapterRunExecutor {
     artifacts: Option<crate::artifact_store::ArtifactStore>,
     /// ADR-043 v0.2：ingest 脱敏器（args/reasoning/tool output/preview）。
     redactor: Option<Arc<Redactor>>,
+    /// ADR-045：SSH 凭据库（`None` = 不可用；密码/口令型 SSH 工作区无法远端执行）。
+    secrets: Option<Arc<dyn SecretStore>>,
+    /// ADR-045：数据目录（known_hosts / 一次性 bridge 配置）。
+    data_dir: Option<std::path::PathBuf>,
+    /// ADR-045：`ssh:<workspace_id>:<runtime_id>` → 远端运行时监督器。
+    remote_supervisors: Arc<AsyncMutex<HashMap<String, Arc<Supervisor>>>>,
 }
 
 impl AdapterRunExecutor {
@@ -484,7 +494,22 @@ impl AdapterRunExecutor {
             tool_audit,
             artifacts: None,
             redactor,
+            secrets: None,
+            data_dir: None,
+            remote_supervisors: Arc::new(AsyncMutex::new(HashMap::new())),
         }
+    }
+
+    /// ADR-045：注入 SSH 凭据库与数据目录（启用 SSH 工作区远端执行）。
+    #[must_use]
+    pub fn with_ssh_context(
+        mut self,
+        secrets: Option<Arc<dyn SecretStore>>,
+        data_dir: impl Into<std::path::PathBuf>,
+    ) -> Self {
+        self.secrets = secrets;
+        self.data_dir = Some(data_dir.into());
+        self
     }
 
     /// 接线 artifact store（ADR-043 v0.2：staging → 脱敏 → 提交）。
@@ -569,12 +594,26 @@ impl AdapterRunExecutor {
     }
 
     /// 取得/重建 runtime 的会话客户端（确保适配器已就绪）。
+    ///
+    /// ADR-045：`workspace.transport=ssh` 时从按工作区派生的远端监督器取连接；
+    /// 客户端缓存键为 `ssh:<workspace_id>:<runtime_id>`，避免与本地同名运行时混用。
     async fn client_for(
         &self,
         runtime_id: &RuntimeId,
+        workspace: Option<&Workspace>,
     ) -> Result<Arc<AdapterSessionClient>, ErrorInfo> {
+        let (supervisor, key) = match workspace {
+            Some(workspace) if workspace.transport == WorkspaceTransport::Ssh => {
+                let supervisor = self.remote_supervisor_for(runtime_id, workspace).await?;
+                (
+                    supervisor,
+                    format!("ssh:{}:{}", workspace.id.as_str(), runtime_id.as_str()),
+                )
+            }
+            _ => (Arc::clone(&self.supervisor), runtime_id.as_str().to_owned()),
+        };
         let mut clients = self.clients.lock().await;
-        if let Some(client) = clients.get(runtime_id.as_str()) {
+        if let Some(client) = clients.get(&key) {
             if !matches!(
                 client.connection().state(),
                 ConnectionState::Disconnected(_)
@@ -583,10 +622,10 @@ impl AdapterRunExecutor {
             }
             // 连接断开：丢弃旧客户端及其适配器会话映射（重建时按 Mode R 以
             // `sessions.config.native_id` 恢复；新客户端不识别旧会话 id）。
-            clients.remove(runtime_id.as_str());
+            clients.remove(&key);
             let stale: Vec<SessionId> = lock(&self.adapter_sessions)
                 .iter()
-                .filter(|(_, (runtime, _))| runtime == runtime_id.as_str())
+                .filter(|(_, (runtime, _))| runtime == &key)
                 .map(|(session_id, _)| session_id.clone())
                 .collect();
             for session_id in stale {
@@ -594,7 +633,7 @@ impl AdapterRunExecutor {
                 lock(&self.forward).remove_session(&session_id);
             }
         }
-        let runtime = self.supervisor.get(runtime_id.as_str()).ok_or_else(|| {
+        let runtime = supervisor.get(runtime_id.as_str()).ok_or_else(|| {
             error_info(
                 ADAPTER_UNAVAILABLE_CODE,
                 format!("runtime {} 未注册（监督器白名单）", runtime_id.as_str()),
@@ -633,8 +672,157 @@ impl AdapterRunExecutor {
             Some(sink),
         ));
         self.spawn_forwarder(receiver);
-        clients.insert(runtime_id.as_str().to_owned(), Arc::clone(&client));
+        clients.insert(key, Arc::clone(&client));
         Ok(client)
+    }
+
+    /// ADR-045：取得/创建 SSH 工作区的远端监督器（本地 bridge 子进程 + 远端 adapter-host）。
+    async fn remote_supervisor_for(
+        &self,
+        runtime_id: &RuntimeId,
+        workspace: &Workspace,
+    ) -> Result<Arc<Supervisor>, ErrorInfo> {
+        let key = format!("ssh:{}:{}", workspace.id.as_str(), runtime_id.as_str());
+        let mut supervisors = self.remote_supervisors.lock().await;
+        if let Some(supervisor) = supervisors.get(&key) {
+            return Ok(Arc::clone(supervisor));
+        }
+        let base = self.supervisor.get(runtime_id.as_str()).ok_or_else(|| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("runtime {} 未注册", runtime_id.as_str()),
+            )
+        })?;
+        let ssh = workspace.ssh.as_ref().ok_or_else(|| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                "SSH 工作区缺少 ssh 元数据".to_owned(),
+            )
+        })?;
+        let mut spec = base.spec().clone();
+        let remote_args = spec.manifest.args.clone();
+        let config_path = self.write_bridge_config(workspace, ssh, runtime_id, &remote_args)?;
+        let daemon = std::env::current_exe().map_err(|error| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("无法解析 aetherd 路径：{error}"),
+            )
+        })?;
+        spec.manifest.program = daemon;
+        spec.manifest.args = vec![
+            "ssh-exec".to_owned(),
+            "--config".to_owned(),
+            config_path.to_string_lossy().into_owned(),
+        ];
+        spec.manifest.name = format!("{} (SSH {})", spec.manifest.name, ssh.host);
+        spec.manifest.version = ssh
+            .runtime_version
+            .clone()
+            .unwrap_or_else(|| spec.manifest.version.clone());
+        spec.launch_token = aether_adapters::supervisor::new_launch_token();
+        let supervisor = Arc::new(self.supervisor.derive(vec![spec]).map_err(|error| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("SSH 远端监督器创建失败：{error}"),
+            )
+        })?);
+        supervisors.insert(key, Arc::clone(&supervisor));
+        Ok(supervisor)
+    }
+
+    /// ADR-045：写一次性 bridge 配置（含凭据；bridge 读后删除）。
+    fn write_bridge_config(
+        &self,
+        workspace: &Workspace,
+        ssh: &WorkspaceSsh,
+        runtime_id: &RuntimeId,
+        remote_args: &[String],
+    ) -> Result<std::path::PathBuf, ErrorInfo> {
+        let secret = self.ssh_secret(ssh)?;
+        let auth = match ssh.auth_kind {
+            WorkspaceSshAuthKind::Password => json!({
+                "kind": "password",
+                "password": secret.unwrap_or_default(),
+            }),
+            WorkspaceSshAuthKind::PrivateKey => json!({
+                "kind": "private_key",
+                "key_path": ssh.key_path.clone().unwrap_or_default(),
+                "passphrase": secret,
+            }),
+            WorkspaceSshAuthKind::Agent => json!({ "kind": "agent" }),
+        };
+        let version = ssh.runtime_version.clone().unwrap_or_default();
+        let config = json!({
+            "host": ssh.host.clone(),
+            "port": ssh.port,
+            "username": ssh.username.clone(),
+            "auth": auth,
+            "known_hosts": self.data_dir.as_ref().map(|dir| {
+                dir.join("ssh")
+                    .join("known_hosts")
+                    .to_string_lossy()
+                    .into_owned()
+            }),
+            "host_key_policy": if ssh.host_key_fingerprint.is_some() { "strict" } else { "tofu" },
+            "cwd": workspace.root_path.clone(),
+            "program": format!("$HOME/.aether/ssh-runtime/{version}/aether-adapter-host"),
+            "args": remote_args,
+            "env": {},
+        });
+        let dir = self
+            .data_dir
+            .as_ref()
+            .ok_or_else(|| error_info(ADAPTER_UNAVAILABLE_CODE, "SSH 数据目录未接线"))?
+            .join("ssh");
+        std::fs::create_dir_all(&dir).map_err(|error| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("SSH 配置目录创建失败：{error}"),
+            )
+        })?;
+        let path = dir.join(format!(
+            "bridge-{}-{}.json",
+            workspace.id.as_str(),
+            runtime_id.as_str()
+        ));
+        std::fs::write(&path, config.to_string()).map_err(|error| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("SSH bridge 配置写入失败：{error}"),
+            )
+        })?;
+        // 配置含一次性凭据：Unix 收紧到 0600（Windows 依赖数据目录 ACL）。
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+        Ok(path)
+    }
+
+    fn ssh_secret(&self, ssh: &WorkspaceSsh) -> Result<Option<String>, ErrorInfo> {
+        let Some(reference) = ssh.credential_ref.as_deref() else {
+            return Ok(None);
+        };
+        let store = self.secrets.as_ref().ok_or_else(|| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                "SSH 凭据库不可用（密码/口令型工作区无法远端执行）",
+            )
+        })?;
+        let reference = KeychainRef::parse(reference).map_err(|error| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("SSH 凭据引用非法：{error}"),
+            )
+        })?;
+        let value = store.get(&reference).map_err(|error| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("SSH 凭据读取失败：{error}"),
+            )
+        })?;
+        Ok(Some(value.expose().to_owned()))
     }
 
     /// 启动事件转发任务（每个客户端一个；通道关闭即退出）。
@@ -654,6 +842,22 @@ impl AdapterRunExecutor {
     /// 优先使用创建时固定的权限基准快照（M7-08/R15：改派不重算，运行时自身工作区
     /// 边界与核心权限门一致）；旧会话（无快照）回退当前 `sessions.workspace_id`
     /// 对应工作区根。未绑定工作区 → `None`（适配器保持自身缺省 cwd，兼容既有行为）。
+    /// ADR-045：会话绑定的工作区记录（判断是否 SSH 传输）。
+    async fn session_workspace_record(
+        &self,
+        session: &Session,
+    ) -> Result<Option<Workspace>, ErrorInfo> {
+        let Some(workspace_id) = session.workspace_id.as_ref() else {
+            return Ok(None);
+        };
+        self.reads.workspace(workspace_id).await.map_err(|error| {
+            error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                format!("会话工作区读取失败：{error}"),
+            )
+        })
+    }
+
     async fn session_workspace(&self, session: &Session) -> Option<String> {
         if let Some(root) = workspace_root_from_config(&session.config) {
             return Some(root);
@@ -801,7 +1005,10 @@ impl AdapterRunExecutor {
                     format!("会话不存在：{}", session_id.as_str()),
                 )
             })?;
-        let client = self.client_for(&session.runtime_id).await?;
+        let workspace = self.session_workspace_record(&session).await?;
+        let client = self
+            .client_for(&session.runtime_id, workspace.as_ref())
+            .await?;
         let supported = connection_supports_thinking_depth(&client);
         let depth = if supported {
             Some(session.thinking_depth)
@@ -837,7 +1044,10 @@ impl AdapterRunExecutor {
                     format!("会话不存在：{}", request.session_id.as_str()),
                 )
             })?;
-        let client = self.client_for(&request.runtime_id).await?;
+        let workspace = self.session_workspace_record(&session).await?;
+        let client = self
+            .client_for(&request.runtime_id, workspace.as_ref())
+            .await?;
         // M3-10/ADR-010 能力门（判定时机 = runtime ready 后）：运行时在
         // `hello.runtime.capabilities` / `initialize` 响应中以字符串项
         // `thinking_depth` 声明支持。未声明 → 会话级改写为缺省 2、run 落缺省 2、
@@ -1377,9 +1587,7 @@ mod tests {
             tool_name: "shell".to_owned(),
             args: json!({"command": format!("echo {secret}")}),
         });
-        assert!(
-            prepare_envelope(&mut started, None, Some(&redactor), None, &session, &run).await
-        );
+        assert!(prepare_envelope(&mut started, None, Some(&redactor), None, &session, &run).await);
         let EventPayload::ToolCallStarted(payload) = &started.payload else {
             panic!("类型不符");
         };
@@ -1392,13 +1600,12 @@ mod tests {
             Some(run.as_str()),
             EventType::MessageReasoningDelta,
         );
-        reasoning.payload = EventPayload::MessageReasoningDelta(
-            aether_core::MessageReasoningDeltaPayload {
+        reasoning.payload =
+            EventPayload::MessageReasoningDelta(aether_core::MessageReasoningDeltaPayload {
                 message_id: aether_core::MessageId::new("01J000000000000000000000M1").unwrap(),
                 text: format!("think {secret}"),
                 kind: Some(aether_core::ReasoningDeltaKind::Raw),
-            },
-        );
+            });
         assert!(
             prepare_envelope(&mut reasoning, None, Some(&redactor), None, &session, &run).await
         );

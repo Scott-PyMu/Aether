@@ -27,7 +27,7 @@ use super::dto::{
     WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
     WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
     WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
-    WorkspaceUpdateRequest, WorkspacesListRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::validate::{parse_no_params, parse_strict};
@@ -362,6 +362,18 @@ pub(crate) fn workspace_create(state: &IpcState, payload: Value) -> Result<JsonP
     state
         .backend_ready()?
         .workspace_create(&request, &canonical)
+        .map(JsonPayload)
+}
+
+/// ADR-045：SSH 连接/认证/系统探测/root 校验/远端运行时检查（不落库）。
+pub(crate) fn workspace_ssh_probe(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: WorkspaceSshProbeRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workspace_ssh_probe(&request)
         .map(JsonPayload)
 }
 
