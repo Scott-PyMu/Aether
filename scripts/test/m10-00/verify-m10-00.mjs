@@ -221,7 +221,7 @@ check("ADR-033 不引入 unsafe/windows-sys", adr033.includes("不引入 `unsafe
 const adr035 = read("docs/adr/ADR-035-m10-multimodal-attachments.md");
 check("ADR-035 未签名 DMG 烟测", adr035.includes("未签名 DMG"));
 const cargoToml = read("Cargo.toml");
-check("Cargo rust-version = 1.85", /rust-version\s*=\s*"1\.85"/.test(cargoToml));
+check("Cargo rust-version = 1.89", /rust-version\s*=\s*"1\.89"/.test(cargoToml));
 
 // ---------- 3. 设计文档（本地受控；.gitignore 排除，CI 可能缺失） ----------
 const designAvailable = existsSync(path.join(root, "设计文档.md"));

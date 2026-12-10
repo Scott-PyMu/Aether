@@ -371,11 +371,7 @@ pub fn build_backend(
                         tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
                     }
                 });
-                let ssh_secrets = if backup_deps.is_some() {
-                    provider_control::boot_secret_store(&data_dir)
-                } else {
-                    None
-                };
+                let ssh_secrets = provider_control::boot_secret_store(&data_dir);
                 let executor = supervisor.as_ref().map(|supervisor| {
                     std::sync::Arc::new(
                         adapter_executor::AdapterRunExecutor::new(

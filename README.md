@@ -29,7 +29,7 @@ crates/aether-daemon    aetherd 二进制 / stdio 传输 / 生命周期（ADR-02
 
 ## 本地开发
 
-要求：Rust 1.98+（开发推荐；workspace MSRV 1.85）、Node 20+、pnpm 10.34.5、Bun 1.4.2（适配器单文件编译）、Electron 45（精确 patch）。
+要求：Rust 1.98+（开发推荐；workspace MSRV 1.89）、Node 20+、pnpm 10.34.5、Bun 1.4.2（适配器单文件编译）、Electron 45（精确 patch）。
 
 ```powershell
 pnpm install --frozen-lockfile
