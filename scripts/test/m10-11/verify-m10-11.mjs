@@ -279,7 +279,7 @@ check("设置键 11", settingsCount === 11, `实际 ${settingsCount}`);
 const migrations = readdirSync(path.join(root, "migrations"))
   .filter((file) => /^\d{4}_.*\.sql$/.test(file))
   .sort();
-check("迁移计数 15", migrations.length === 15, `实际 ${migrations.length}`);
+check("迁移计数 16", migrations.length === 16, `实际 ${migrations.length}`);
 check(
   "0014 存在",
   migrations.includes("0014_session_shard.sql"),
