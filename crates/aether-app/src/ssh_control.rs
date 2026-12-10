@@ -533,3 +533,194 @@ fn map_ssh_error(error: SshError) -> IpcError {
         SshError::Io(error) => IpcError::internal(format!("SSH I/O 错误：{error}")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ipc::BusinessCode;
+    use crate::ipc::dto::{
+        WorkspaceSshAuthRequest, WorkspaceSshConfig, WorkspaceSshProbeRequest,
+    };
+
+    fn platform() -> RemotePlatform {
+        RemotePlatform {
+            os: RemoteOs::Linux,
+            arch: RemoteArch::X86_64,
+            raw_os: "Linux".to_owned(),
+            raw_arch: "x86_64".to_owned(),
+        }
+    }
+
+    fn request() -> WorkspaceSshProbeRequest {
+        WorkspaceSshProbeRequest {
+            root_path: "/srv/app".to_owned(),
+            ssh: WorkspaceSshConfig {
+                host: "example.com".to_owned(),
+                port: 22,
+                username: "deploy".to_owned(),
+                auth: WorkspaceSshAuthRequest {
+                    kind: "agent".to_owned(),
+                    password: None,
+                    key_path: None,
+                    passphrase: None,
+                },
+                host_key_policy: "tofu".to_owned(),
+            },
+        }
+    }
+
+    fn write_artifact(directory: &Path, host: &[u8], digest: Option<&str>) {
+        std::fs::create_dir_all(directory).expect("dir");
+        std::fs::write(directory.join(REMOTE_ADAPTER_HOST), host).expect("host");
+        std::fs::write(directory.join("runtimes.json"), b"{\"runtimes\":[]}").expect("runtimes");
+        let sha = digest
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("sha256:{}", sha256_hex(host)));
+        std::fs::write(
+            directory.join("digests.json"),
+            format!("{{\"digests\":{{\"{REMOTE_ADAPTER_HOST}\":\"{sha}\"}}}}"),
+        )
+        .expect("digests");
+    }
+
+    #[test]
+    fn read_artifact_validates_digest_and_required_files() {
+        let dir = tempfile::tempdir().expect("temp");
+        let artifact_dir = dir.path().join("linux-x86_64");
+        write_artifact(&artifact_dir, b"host-bytes", None);
+        let artifact = read_artifact(&artifact_dir)
+            .expect("read")
+            .expect("artifact");
+        assert_eq!(artifact.host_bytes, b"host-bytes");
+        assert_eq!(artifact.sha256, sha256_hex(b"host-bytes"));
+
+        let mismatch_dir = dir.path().join("mismatch");
+        write_artifact(&mismatch_dir, b"host-bytes", Some("sha256:deadbeef"));
+        assert!(read_artifact(&mismatch_dir).is_err());
+
+        let missing_dir = dir.path().join("missing");
+        std::fs::create_dir_all(&missing_dir).expect("dir");
+        std::fs::write(missing_dir.join(REMOTE_ADAPTER_HOST), b"x").expect("host");
+        assert!(read_artifact(&missing_dir).expect("read").is_none());
+    }
+
+    #[tokio::test]
+    async fn find_artifact_uses_remote_matrix_and_platform() {
+        let dir = tempfile::tempdir().expect("temp");
+        let remote_root = dir.path().join("remote-runtimes");
+        write_artifact(&remote_root.join("linux-x86_64"), b"linux-host", None);
+        let control = SshControl::new(
+            None,
+            dir.path().to_path_buf(),
+            None,
+            Some(remote_root),
+            tokio::runtime::Handle::current(),
+        );
+        let artifact = control
+            .find_artifact(&platform())
+            .expect("find")
+            .expect("artifact");
+        assert_eq!(artifact.host_bytes, b"linux-host");
+
+        let windows = RemotePlatform {
+            os: RemoteOs::Windows,
+            arch: RemoteArch::X86_64,
+            raw_os: "Windows".to_owned(),
+            raw_arch: "x86_64".to_owned(),
+        };
+        assert!(control.find_artifact(&windows).expect("find").is_none());
+    }
+
+    #[test]
+    fn metadata_keeps_only_keychain_reference() {
+        let prepared = SshPrepared {
+            platform: platform(),
+            root_exists: true,
+            runtime_path: "/home/deploy/.aether/ssh-runtime/1/aether-adapter-host".to_owned(),
+            runtime_version: "1.0.0".to_owned(),
+            host_key_fingerprint: Some("SHA256:abc".to_owned()),
+            newly_trusted: true,
+            credential_ref: Some("keychain://aether/ssh/ws".to_owned()),
+        };
+        let metadata = workspace_ssh_metadata(&request(), &prepared).expect("metadata");
+        assert_eq!(metadata.host, "example.com");
+        assert_eq!(metadata.port, 22);
+        assert_eq!(metadata.auth_kind, WorkspaceSshAuthKind::Agent);
+        assert_eq!(
+            metadata.credential_ref.as_deref(),
+            Some("keychain://aether/ssh/ws")
+        );
+        assert_eq!(metadata.remote_os.as_deref(), Some("linux"));
+    }
+
+    #[test]
+    fn ssh_errors_map_to_stable_business_codes() {
+        let cases = [
+            (
+                SshError::HostKeyMismatch {
+                    host: "h".to_owned(),
+                    port: 22,
+                },
+                BusinessCode::WorkspaceSshHostKeyMismatch,
+            ),
+            (
+                SshError::HostKey("bad".to_owned()),
+                BusinessCode::WorkspaceSshHostKeyMismatch,
+            ),
+            (SshError::AuthFailed, BusinessCode::WorkspaceSshAuthFailed),
+            (
+                SshError::AgentUnavailable("no agent".to_owned()),
+                BusinessCode::WorkspaceSshAuthFailed,
+            ),
+            (
+                SshError::RuntimeInstall("missing".to_owned()),
+                BusinessCode::WorkspaceSshRuntimeMissing,
+            ),
+            (
+                SshError::RuntimeVersionMismatch {
+                    expected: "1".to_owned(),
+                    actual: "2".to_owned(),
+                },
+                BusinessCode::WorkspaceSshRuntimeMissing,
+            ),
+            (
+                SshError::WorkspaceNotFound("/missing".to_owned()),
+                BusinessCode::WorkspaceSshRootMissing,
+            ),
+            (
+                SshError::Connect("down".to_owned()),
+                BusinessCode::WorkspaceSshUnreachable,
+            ),
+            (
+                SshError::Channel("closed".to_owned()),
+                BusinessCode::WorkspaceSshUnreachable,
+            ),
+            (
+                SshError::Timeout(Duration::from_secs(1)),
+                BusinessCode::WorkspaceSshUnreachable,
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(
+                map_ssh_error(error).business_code(),
+                Some(expected),
+                "业务码映射"
+            );
+        }
+        assert!(map_ssh_error(SshError::InvalidConfig("bad".to_owned()))
+            .business_code()
+            .is_none());
+        assert!(map_ssh_error(SshError::UnsupportedPlatform("windows".to_owned()))
+            .business_code()
+            .is_none());
+        assert!(map_ssh_error(SshError::OutputTooLarge { limit: 8 })
+            .business_code()
+            .is_none());
+        assert!(map_ssh_error(SshError::HostKeyStore("store".to_owned()))
+            .business_code()
+            .is_none());
+        assert!(map_ssh_error(SshError::Io(std::io::Error::other("io")))
+            .business_code()
+            .is_none());
+    }
+}
