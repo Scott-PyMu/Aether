@@ -524,6 +524,7 @@ jobs:
       - name: 生成物/错误码/基线（diff=0）
         env:
           AETHER_MIGRATION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AETHER_REQUIRE_MIGRATION_BASE: "1"
         run: |
           set -o pipefail
           if [[ -z "$AETHER_MIGRATION_BASE_REF" || "$AETHER_MIGRATION_BASE_REF" =~ ^0{40}$ ]]; then
