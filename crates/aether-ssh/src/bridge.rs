@@ -197,6 +197,11 @@ pub fn bridge_script(
 ) -> Result<String, SshError> {
     crate::client::validate_remote_path(cwd)?;
     let mut script = String::new();
+    // 远端适配器 CLI 常见安装位置（npm 全局 / 用户 Node / 标准 PATH）；
+    // 放在调用方 PATH 之前，保证 `claude`/`codex`/`dsh` 与新版 Node 可被发现。
+    script.push_str(
+        "export PATH=\"$HOME/.local/node22/bin:$HOME/.local/node20/bin:$HOME/.npm-global/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH\";\n",
+    );
     for (key, value) in env {
         if !valid_env_key(key) {
             return Err(SshError::InvalidConfig(format!(
@@ -296,7 +301,7 @@ mod tests {
             &env,
         )
         .expect("应生成脚本");
-        assert!(script.starts_with("export ANTHROPIC_API_KEY="));
+        assert!(script.starts_with("export PATH=\"$HOME/.local/node22/bin"));
         assert!(script.contains("export ANTHROPIC_API_KEY='a'\\''b';"));
         assert!(script.contains("cd '/srv/app' && exec "));
         assert!(script.contains("'claude-code'"));
