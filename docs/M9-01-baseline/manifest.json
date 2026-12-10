@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-10T11:43:16+08:00",
-  "head_commit": "7b2ca073e4817d9e5d4aa39205dd9665cad2676e",
+  "recorded_at": "2026-12-10T12:54:57+08:00",
+  "head_commit": "8d2e618c89473d37110df7cc3e8561187efca3d8",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -565,7 +565,7 @@
   "artifacts": [
     {
       "path": "docs/M9-01-baseline/contract/error_codes.json",
-      "sha256": "354eb42abcf2e0159ff7f37de39d297084c2ec3c95aaf3b3970e2933955a5fe7"
+      "sha256": "f807fc3fb5fb9c20577b0203d0029774fb111b02cfd37c8c365ffe572a4a63f6"
     },
     {
       "path": "docs/M9-01-baseline/contract/events.json",
