@@ -27,10 +27,11 @@ pub use domain::{
     static_capabilities, supports_multi_provider, LogLevel, Message, MessageReference, MessageRole,
     PermissionDecision, PermissionMode, PermissionScope, PermissionStatus, Preset, ReferenceKind,
     Run, RunStatus, Runtime, RuntimeStatus, Session, SessionStatus, TokenUsage, Workspace,
-    MULTI_PROVIDER_CAPABILITY, MULTI_PROVIDER_RUNTIMES, PAUSE_RESUME_CAPABILITY,
-    PRESET_NAME_MAX_CHARS, PRESET_PROMPT_MARKER_PREFIX, PRESET_PROMPT_MARKER_SUFFIX,
-    PRESET_SYSTEM_PROMPT_MAX_BYTES, SUBAGENT_CAPABILITY, SUBAGENT_CONTEXT_CAPABILITY,
-    THINKING_DEPTH_CAPABILITY, THINKING_DEPTH_DEFAULT, THINKING_DEPTH_MAX, THINKING_DEPTH_MIN,
+    WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport, MULTI_PROVIDER_CAPABILITY,
+    MULTI_PROVIDER_RUNTIMES, PAUSE_RESUME_CAPABILITY, PRESET_NAME_MAX_CHARS,
+    PRESET_PROMPT_MARKER_PREFIX, PRESET_PROMPT_MARKER_SUFFIX, PRESET_SYSTEM_PROMPT_MAX_BYTES,
+    SUBAGENT_CAPABILITY, SUBAGENT_CONTEXT_CAPABILITY, THINKING_DEPTH_CAPABILITY,
+    THINKING_DEPTH_DEFAULT, THINKING_DEPTH_MAX, THINKING_DEPTH_MIN,
 };
 pub use error::{EnvelopeError, UnknownValue};
 pub use event::{
@@ -40,11 +41,11 @@ pub use event::{
     RunCompletedPayload, RunFailedPayload, RunStartedPayload, RuntimeStatusChangedPayload,
     SessionClosedPayload, SessionCreatedPayload, SessionStatusChangedPayload, SessionSummary,
     SessionUpdatedPayload, SubagentCompletedPayload, SubagentSpawnedPayload,
-    ToolCallCompletedPayload, ToolCallFailedPayload, ToolCallStartedPayload, ToolOutputDeltaPayload,
-    ToolOutputStream, UsagePayload, WorkflowCancelledPayload, WorkflowCompletedPayload,
-    WorkflowFailedPayload, WorkflowNodeCancelledPayload, WorkflowNodeCompletedPayload,
-    WorkflowNodeFailedPayload, WorkflowNodeSkippedPayload, WorkflowNodeStartedPayload,
-    WorkflowStartedPayload, ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
+    ToolCallCompletedPayload, ToolCallFailedPayload, ToolCallStartedPayload,
+    ToolOutputDeltaPayload, ToolOutputStream, UsagePayload, WorkflowCancelledPayload,
+    WorkflowCompletedPayload, WorkflowFailedPayload, WorkflowNodeCancelledPayload,
+    WorkflowNodeCompletedPayload, WorkflowNodeFailedPayload, WorkflowNodeSkippedPayload,
+    WorkflowNodeStartedPayload, WorkflowStartedPayload, ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
 };
 pub use ids::{
     EventId, MessageId, PermissionRequestId, PresetId, RunId, RuntimeId, SessionId, ToolCallId,

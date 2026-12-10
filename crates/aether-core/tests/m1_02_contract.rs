@@ -13,15 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use aether_core::{
     ErrorInfo, EventEnvelope, EventId, EventPayload, EventType, LogLevel, LogPayload, Message,
     MessageCompletedPayload, MessageDeltaPayload, MessageId, MessageRole, MessageSummary,
-    PermissionDecision, PermissionRequestId,
-    PermissionRequestedPayload, PermissionResolvedPayload, PermissionScope, PermissionStatus, Run,
-    RunCancelledPayload, RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload,
-    RunStatus, Runtime, RuntimeId, RuntimeStatus, RuntimeStatusChangedPayload, Session,
-    SessionClosedPayload, SessionCreatedPayload, SessionId, SessionStatus,
-    SessionStatusChangedPayload, SessionSummary, SessionUpdatedPayload, SubagentCompletedPayload,
-    SubagentSpawnedPayload, TokenUsage, ToolCallCompletedPayload, ToolCallFailedPayload,
-    ToolCallId, ToolCallStartedPayload, UsagePayload, WorkflowRunId, Workspace, WorkspaceId,
-    ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
+    PermissionDecision, PermissionRequestId, PermissionRequestedPayload, PermissionResolvedPayload,
+    PermissionScope, PermissionStatus, Run, RunCancelledPayload, RunCompletedPayload,
+    RunFailedPayload, RunId, RunStartedPayload, RunStatus, Runtime, RuntimeId, RuntimeStatus,
+    RuntimeStatusChangedPayload, Session, SessionClosedPayload, SessionCreatedPayload, SessionId,
+    SessionStatus, SessionStatusChangedPayload, SessionSummary, SessionUpdatedPayload,
+    SubagentCompletedPayload, SubagentSpawnedPayload, TokenUsage, ToolCallCompletedPayload,
+    ToolCallFailedPayload, ToolCallId, ToolCallStartedPayload, UsagePayload, WorkflowRunId,
+    Workspace, WorkspaceId, WorkspaceTransport, ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
 };
 use serde_json::{json, Value};
 
@@ -37,6 +36,7 @@ const MIGRATION_0004_SQL: &str =
     include_str!("../../../migrations/0004_permission_mode_and_rules.sql");
 /// M7-09/ADR-026：`sessions.preset_id`（预设生效来源；实体字段 `Session.preset_id`）。
 const MIGRATION_0007_SQL: &str = include_str!("../../../migrations/0007_presets.sql");
+const MIGRATION_0016_SQL: &str = include_str!("../../../migrations/0016_workspace_ssh_transport.sql");
 
 // ===== 附录 C DDL 静态解析（无 DB 依赖，Windows 本地可运行） =====
 
@@ -163,6 +163,7 @@ fn incremental_columns(table: &str) -> BTreeSet<String> {
         MIGRATION_0003_SQL,
         MIGRATION_0004_SQL,
         MIGRATION_0007_SQL,
+        MIGRATION_0016_SQL,
     ] {
         for statement in strip_sql_comments(sql).split(';') {
             let Some(rest) = statement.trim().strip_prefix("ALTER TABLE") else {
@@ -619,7 +620,11 @@ fn appendix_b_type_list_is_exact() {
     ];
 
     assert_eq!(EventType::MVP.len(), 21, "MVP 集类型数应为 21（ADR-043）");
-    assert_eq!(EventType::RESERVED.len(), 11, "预留类型数应为 11（ADR-043）");
+    assert_eq!(
+        EventType::RESERVED.len(),
+        11,
+        "预留类型数应为 11（ADR-043）"
+    );
     assert_eq!(EventType::ALL.len(), 32, "类型总数应为 32（ADR-043）");
 
     let mvp: BTreeSet<&str> = EventType::MVP.iter().map(|t| t.as_str()).collect();
@@ -1179,11 +1184,57 @@ fn sample_workspace() -> Workspace {
     Workspace {
         id: WorkspaceId::new("ws-1").unwrap(),
         name: "工作区".to_string(),
-        root_path: "E:\\work".to_string(),
+        root_path: "/srv/app".to_string(),
         memory_files: vec!["AGENTS.md".to_string()],
+        transport: WorkspaceTransport::Ssh,
+        ssh: Some(aether_core::WorkspaceSsh {
+            host: "example.com".to_owned(),
+            port: 22,
+            username: "deploy".to_owned(),
+            auth_kind: aether_core::WorkspaceSshAuthKind::Agent,
+            credential_ref: None,
+            key_path: None,
+            host_key_fingerprint: Some("SHA256:abc".to_owned()),
+            remote_os: Some("linux".to_owned()),
+            remote_arch: Some("x86_64".to_owned()),
+            runtime_version: Some("0.1.1".to_owned()),
+            last_status: Some("reachable".to_owned()),
+            last_error: None,
+        }),
         created_at: 1,
         updated_at: 2,
     }
+}
+
+/// Workspace 的嵌套 `ssh` 元数据按列名展开（`host` → `ssh_host` 等）。
+fn workspace_column_keys(value: &Value) -> Vec<String> {
+    let mut keys: Vec<String> = value
+        .as_object()
+        .map(|object| object.keys().cloned().collect())
+        .unwrap_or_default();
+    keys.retain(|key| key != "ssh");
+    if let Some(ssh) = value.get("ssh").and_then(Value::as_object) {
+        for key in ssh.keys() {
+            let column = match key.as_str() {
+                "host" => "ssh_host",
+                "port" => "ssh_port",
+                "username" => "ssh_username",
+                "auth_kind" => "ssh_auth_kind",
+                "credential_ref" => "ssh_credential_ref",
+                "key_path" => "ssh_key_path",
+                "host_key_fingerprint" => "ssh_host_key_fingerprint",
+                "remote_os" => "remote_os",
+                "remote_arch" => "remote_arch",
+                "runtime_version" => "remote_runtime_version",
+                "last_status" => "ssh_last_status",
+                "last_error" => "ssh_last_error",
+                _ => continue,
+            };
+            keys.push(column.to_owned());
+        }
+    }
+    keys.sort();
+    keys
 }
 
 fn sample_session() -> Session {
@@ -1255,10 +1306,13 @@ fn entity_fields_match_table_columns() {
         &serde_json::to_value(sample_runtime()).unwrap(),
         "runtimes",
     );
-    assert_entity_matches_table(
-        "Workspace",
-        &serde_json::to_value(sample_workspace()).unwrap(),
-        "workspaces",
+    let workspace_value = serde_json::to_value(sample_workspace()).unwrap();
+    let actual: std::collections::BTreeSet<String> =
+        workspace_column_keys(&workspace_value).into_iter().collect();
+    assert_eq!(
+        actual,
+        columns_set("workspaces"),
+        "Workspace 字段集合与 workspaces 表列不一致"
     );
     assert_entity_matches_table(
         "Session",

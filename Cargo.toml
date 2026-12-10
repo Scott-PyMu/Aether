@@ -7,6 +7,7 @@ members = [
     "crates/aether-control",
     "crates/aether-security",
     "crates/aether-rpc",
+    "crates/aether-ssh",
     "crates/aether-app",
     "crates/aether-daemon",
 ]
@@ -19,7 +20,7 @@ members = [
 # 一致性由 `pnpm version:check`（scripts/ci/version.mjs）在 CI 强制。
 version = "0.1.1"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 authors = ["Aether Contributors"]
 license = "Apache-2.0"
 homepage = "https://github.com/Scott-PyMu/Aether"
@@ -32,6 +33,7 @@ aether-adapters = { path = "crates/aether-adapters", version = "0.1.1" }
 aether-control = { path = "crates/aether-control", version = "0.1.1" }
 aether-security = { path = "crates/aether-security", version = "0.1.1" }
 aether-rpc = { path = "crates/aether-rpc", version = "0.1.1" }
+aether-ssh = { path = "crates/aether-ssh", version = "0.1.1" }
 aether-app = { path = "crates/aether-app", version = "0.1.1" }
 aether-daemon = { path = "crates/aether-daemon", version = "0.1.1" }
 

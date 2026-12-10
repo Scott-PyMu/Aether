@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_core::{Workspace, WorkspaceId};
+use aether_core::{Workspace, WorkspaceId, WorkspaceTransport};
 use serde::{Deserialize, Serialize};
 
 /// Sandbox workspace names are prefixed so cleanup/UI can identify them.
@@ -583,6 +583,8 @@ pub fn prepare_workspace(
         name: sandbox_workspace_name(&base.name),
         root_path: sandbox_root.to_string_lossy().to_string(),
         memory_files: Vec::new(),
+        transport: WorkspaceTransport::Local,
+        ssh: None,
         created_at: now,
         updated_at: now,
     })
@@ -763,6 +765,8 @@ mod tests {
             name: "Demo".to_owned(),
             root_path: base_dir.to_string_lossy().to_string(),
             memory_files: Vec::new(),
+            transport: WorkspaceTransport::Local,
+            ssh: None,
             created_at: 0,
             updated_at: 0,
         };
@@ -795,6 +799,8 @@ mod tests {
             name: "Plain".to_owned(),
             root_path: base_dir.to_string_lossy().to_string(),
             memory_files: Vec::new(),
+            transport: WorkspaceTransport::Local,
+            ssh: None,
             created_at: 0,
             updated_at: 0,
         };
@@ -835,6 +841,8 @@ mod tests {
             name: "Project".to_owned(),
             root_path: base_dir.to_string_lossy().to_string(),
             memory_files: Vec::new(),
+            transport: WorkspaceTransport::Local,
+            ssh: None,
             created_at: 0,
             updated_at: 0,
         };

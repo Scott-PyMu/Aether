@@ -82,9 +82,9 @@ function expectedBusinessCodes() {
   for (const arm of implBlock[1].matchAll(/Self::(\w+)\s*=>\s*"([a-z0-9_]+)"/g)) {
     mapping.set(arm[1], arm[2]);
   }
-  if (declared !== 35) {
+  if (declared !== 40) {
     fail(
-      `${BUSINESS_SOURCE} 的 BusinessCode::ALL 长度 ${declared} ≠ 35` +
+      `${BUSINESS_SOURCE} 的 BusinessCode::ALL 长度 ${declared} ≠ 40` +
         "（ADR-018 A-7 的 9 项 + M10-01/ADR-031 的 9 项 + M10-02/ADR-032 的 6 项 + M10-04/ADR-034 的 7 项 + M10-05/ADR-035 的 4 项）",
     );
   }

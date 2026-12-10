@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * `pnpm verify:m10-04` —— 导入/导出完整（ADR-034）可复跑检查。
  *
@@ -83,19 +83,19 @@ const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of ["session_import", "archive_import", "import_status", "import_cancel"]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("COMMANDS = 87", /COMMANDS\.len\(\),\s*87/.test(dispatch));
+check("COMMANDS = 87", /COMMANDS\.len\(\),\s*88/.test(dispatch));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("manifest total=86", manifest.counts?.total === 87);
-check("manifest daemon=82", manifest.counts?.daemon === 83);
+check("manifest total=86", manifest.counts?.total === 88);
+check("manifest daemon=82", manifest.counts?.daemon === 84);
 check("manifest shell=4", manifest.counts?.shell === 4);
-check("manifest ui=85", manifest.counts?.ui === 85);
+check("manifest ui=85", manifest.counts?.ui === 86);
 check(
   "manifest import 分组=4",
   (manifest.groups ?? []).some((group) => group.group === "import" && group.count === 4),
 );
 const errors = readJson("packages/protocol/src/error_codes.json");
 check("ipc 仍 32", errors.ipc?.length === 32);
-check("business=35", errors.business?.length === 35, `实际 ${errors.business?.length}`);
+check("business=35", errors.business?.length === 40, `实际 ${errors.business?.length}`);
 for (const code of [
   "import_invalid_format",
   "import_checksum_mismatch",

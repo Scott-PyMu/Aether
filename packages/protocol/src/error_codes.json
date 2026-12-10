@@ -403,6 +403,36 @@
       "owner": "M10-05",
       "first_adr": "ADR-035",
       "kind": "business"
+    },
+    {
+      "code": "workspace_ssh_unreachable",
+      "owner": "M14-01",
+      "first_adr": "ADR-045",
+      "kind": "business"
+    },
+    {
+      "code": "workspace_ssh_auth_failed",
+      "owner": "M14-01",
+      "first_adr": "ADR-045",
+      "kind": "business"
+    },
+    {
+      "code": "workspace_ssh_host_key_mismatch",
+      "owner": "M14-01",
+      "first_adr": "ADR-045",
+      "kind": "business"
+    },
+    {
+      "code": "workspace_ssh_root_missing",
+      "owner": "M14-01",
+      "first_adr": "ADR-045",
+      "kind": "business"
+    },
+    {
+      "code": "workspace_ssh_runtime_missing",
+      "owner": "M14-01",
+      "first_adr": "ADR-045",
+      "kind": "business"
     }
   ]
 }

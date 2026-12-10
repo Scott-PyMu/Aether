@@ -131,9 +131,10 @@ const expectedMembers = [
   "crates/aether-rpc",
   "crates/aether-app",
   "crates/aether-daemon",
+  "crates/aether-ssh",
 ];
 check(
-  "Cargo workspace members = 8（无 aether-tauri）",
+  "Cargo workspace members = 9（无 aether-tauri）",
   JSON.stringify(members.sort()) === JSON.stringify(expectedMembers.sort()) &&
     !/^aether-tauri\s*=/m.test(workspace),
   members.join(","),

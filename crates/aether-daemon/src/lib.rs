@@ -24,6 +24,7 @@ pub mod cli;
 pub mod lock;
 pub mod maintenance;
 pub mod serve;
+pub mod ssh_exec;
 
 use aether_app::{core_version, version};
 
@@ -225,7 +226,15 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<std::ffi::OsStr>,
 {
-    match parse_args(args) {
+    let collected: Vec<String> = args
+        .into_iter()
+        .map(|value| value.as_ref().to_string_lossy().into_owned())
+        .collect();
+    // ADR-045：隐藏模式 `aetherd ssh-exec --config <path>`（不属于 JSON-RPC 命令面）。
+    if collected.get(1).map(String::as_str) == Some("ssh-exec") {
+        return ssh_exec::run(&collected[2..]);
+    }
+    match parse_args(collected) {
         Ok(Cli::Version) => {
             println!("{DAEMON_NAME} {} (core {})", version(), core_version());
             EXIT_OK

@@ -119,10 +119,10 @@ const errors = readJson("packages/protocol/src/error_codes.json");
 const clientSource = read("packages/protocol/src/client.ts");
 const typesSource = read("packages/protocol/src/types.ts");
 checked.commands = manifest.commands?.length ?? 0;
-expect(checked.commands === 87, `[DoD-2] 命令数 ${checked.commands} ≠ 63`);
-expect(manifest.counts?.daemon === 83, "[DoD-2] daemon 路由 ≠ 83");
+expect(checked.commands === 88, `[DoD-2] 命令数 ${checked.commands} ≠ 63`);
+expect(manifest.counts?.daemon === 84, "[DoD-2] daemon 路由 ≠ 83");
 expect(manifest.counts?.shell === 4, "[DoD-2] shell 路由 ≠ 4");
-expect(manifest.counts?.ui === 85, "[DoD-2] UI 暴露 ≠ 85");
+expect(manifest.counts?.ui === 86, "[DoD-2] UI 暴露 ≠ 85");
 expect(manifest.counts?.reserved === 2, "[DoD-2] 保留命令 ≠ 2");
 
 const methodPattern = /^\s{2}([a-zA-Z][A-Za-z0-9]*)<T = unknown>\(/gm;
@@ -131,7 +131,7 @@ const methods = [...interfaceBody.matchAll(methodPattern)]
   .map((match) => match[1])
   .filter((name) => name !== "rpc");
 checked.methods = methods.length;
-expect(methods.length === 87, `[DoD-2] AetherClient 方法 ${methods.length} ≠ 63`);
+expect(methods.length === 88, `[DoD-2] AetherClient 方法 ${methods.length} ≠ 63`);
 for (const command of manifest.commands) {
   expect(
     methods.includes(camel(command.name)),
@@ -169,7 +169,7 @@ for (const field of [
   );
 }
 expect(errors.ipc?.length === 32, "[DoD-2] error_codes.json ipc ≠ 32");
-expect(errors.business?.length === 35, "[DoD-2] error_codes.json business ≠ 9");
+expect(errors.business?.length === 40, "[DoD-2] error_codes.json business ≠ 9");
 expect(
   clientSource.includes("export type AetherErrorCode =") &&
     clientSource.includes("export type AetherBusinessCode ="),

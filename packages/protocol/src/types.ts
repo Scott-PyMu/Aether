@@ -1005,12 +1005,16 @@ export type WorkflowUpdateRequest = {
 /**
  *  `workspace_create`（M7-08/ADR-026 §2.1-1）：`root_path` canonicalize + 存在目录 +
  *  同步盘拒绝（A4 口径，复用 `workspace_set` 校验链）；同根路径已存在 → `invalid_value`。
+ *  ADR-045：`ssh` 存在时 `root_path` 为远端 POSIX 绝对路径；连接/认证信息见
+ *  [`WorkspaceSshConfig`]，凭据明文仅本次请求使用并写 keychain。
  */
 export type WorkspaceCreateRequest = {
 	/**  名称（≤64 字符；非空）。 */
 	name: string,
-	/**  工作区根目录（canonicalize 后的绝对路径；同步盘拒绝）。 */
+	/**  工作区根目录（本地 canonical 绝对路径；SSH 时为远端 POSIX 绝对路径）。 */
 	root_path: string,
+	/**  ADR-045：SSH 连接信息；缺省 = 本地工作区（既有行为）。 */
+	ssh?: WorkspaceSshConfig | null,
 };
 
 /**
@@ -1029,6 +1033,44 @@ export type WorkspaceDeleteRequest = {
 export type WorkspaceSetRequest = {
 	workspace_id?: string | null,
 	root_path?: string | null,
+};
+
+/**
+ *  SSH 认证草稿（ADR-045 D-045-4）。
+ *  `password` / `passphrase` 为**只写**字段：核心写 keychain，数据库只保存引用；
+ *  命令响应/日志/审计不得回显。
+ */
+export type WorkspaceSshAuthRequest = {
+	/**  认证方式：`password` / `private_key` / `agent`。 */
+	kind: string,
+	/**  密码（仅 `password`；只写）。 */
+	password?: string | null,
+	/**  私钥路径（仅 `private_key`；非秘密）。 */
+	key_path?: string | null,
+	/**  私钥口令（仅 `private_key`；只写、可空）。 */
+	passphrase?: string | null,
+};
+
+/**  SSH 连接信息（ADR-045 D-045-5）。 */
+export type WorkspaceSshConfig = {
+	/**  主机名或 IP（IPv6 直接写 `::1`）。 */
+	host: string,
+	/**  端口（缺省 22）。 */
+	port?: number,
+	/**  登录用户名。 */
+	username: string,
+	/**  认证方式。 */
+	auth: WorkspaceSshAuthRequest,
+	/**  主机密钥策略：`tofu`（缺省）/ `strict`。 */
+	host_key_policy?: string,
+};
+
+/**  `workspace_ssh_probe`（ADR-045）：连接/认证/探测/root 校验/运行时检查；不落库。 */
+export type WorkspaceSshProbeRequest = {
+	/**  远端 root（POSIX 绝对路径）。 */
+	root_path: string,
+	/**  连接与认证信息（草稿凭据仅本次请求使用）。 */
+	ssh: WorkspaceSshConfig,
 };
 
 /**

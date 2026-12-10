@@ -23,7 +23,7 @@
  *   node scripts/ci/m9-01-baseline.mjs record   # 重新录制（仅 M9-01 录制期使用）
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -46,7 +46,7 @@ const MIGRATIONS_DIR = "migrations";
 // M10-01/ADR-031：命令面增量登记 11 条（workflow_*）；M10-02 子 Agent +5；
 // M10-04/ADR-034：导入 +4；M10-05/ADR-035：附件 +3；M10-07/ADR-037：队列 +1；
 // 基线随实现任务重录为 87/83/4。
-export const EXPECTED_COMMANDS = 87;
+export const EXPECTED_COMMANDS = 88;
 const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 const SHELL_COMMANDS = ["app_exit", "app_restart", "ref_pick", "startup_pick_target"];
 
@@ -755,19 +755,27 @@ function isoLocal(date = new Date()) {
  * 因此这里不 spawn `git rev-parse`，改为解析 `.git/HEAD` + 松散 ref / packed-refs。
  */
 function gitHead() {
-  const gitDir = path.join(root, ".git");
+  const gitEntry = path.join(root, ".git");
+  // linked worktree：`.git` 是指向 `.../.git/worktrees/<name>` 的文件。
+  const gitDir = statSync(gitEntry).isDirectory()
+    ? gitEntry
+    : path.resolve(root, readFileSync(gitEntry, "utf8").trim().replace(/^gitdir:\s*/, ""));
+  const commonEntry = path.join(gitDir, "commondir");
+  const commonDir = existsSync(commonEntry)
+    ? path.resolve(gitDir, readFileSync(commonEntry, "utf8").trim())
+    : gitDir;
   const head = readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
   if (!head.startsWith("ref: ")) {
     if (/^[0-9a-f]{40}$/.test(head)) return head;
-    throw new Error(`[m9-01-baseline] 无法解析 .git/HEAD：${head}`);
+    throw new Error(`[m9-01-baseline] 无法解析 HEAD：${head}`);
   }
   const ref = head.slice("ref: ".length);
-  const loose = path.join(gitDir, ...ref.split("/"));
+  const loose = path.join(commonDir, ...ref.split("/"));
   if (existsSync(loose)) {
     const commit = readFileSync(loose, "utf8").trim();
     if (/^[0-9a-f]{40}$/.test(commit)) return commit;
   }
-  const packed = path.join(gitDir, "packed-refs");
+  const packed = path.join(commonDir, "packed-refs");
   if (existsSync(packed)) {
     for (const line of readFileSync(packed, "utf8").split(/\r?\n/)) {
       const [commit, name] = line.trim().split(" ");
@@ -787,7 +795,7 @@ function record() {
   const contract = collectContract();
   if (contract.commands.length !== EXPECTED_COMMANDS) {
     throw new Error(
-      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（87 = 83 daemon + 4 shell）`,
+      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（88 = 84 daemon + 4 shell）`,
     );
   }
   const shell = contract.commands.filter((command) => command.route === "shell").length;

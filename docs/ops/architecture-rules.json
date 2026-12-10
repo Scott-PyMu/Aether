@@ -7,12 +7,13 @@
     "aether-adapters": ["aether-core"],
     "aether-control": ["aether-core", "aether-store", "aether-security"],
     "aether-security": ["aether-core"],
-    "aether-app": ["aether-core", "aether-store", "aether-security", "aether-adapters", "aether-control"],
+    "aether-app": ["aether-core", "aether-store", "aether-security", "aether-adapters", "aether-control", "aether-ssh"],
     "aether-rpc": [],
-    "aether-daemon": ["aether-app", "aether-core", "aether-rpc", "aether-store"]
+    "aether-ssh": [],
+    "aether-daemon": ["aether-app", "aether-core", "aether-rpc", "aether-store", "aether-ssh"]
   },
   "packages_without_internal_dependencies": ["aether-core"],
-  "leaf_internal_packages": ["aether-rpc"],
+  "leaf_internal_packages": ["aether-rpc", "aether-ssh"],
   "forbidden_internal_edges": [
     { "from": "aether-app", "to": "aether-daemon" }
   ],

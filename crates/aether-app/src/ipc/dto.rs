@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
+use aether_core::WorkspaceSshAuthKind;
+
 use super::cursor;
 use super::error::{IpcError, IpcErrorCode};
 use super::path;
@@ -2237,27 +2239,222 @@ impl CommandRequest for WorkspacesListRequest {}
 
 /// `workspace_create`（M7-08/ADR-026 §2.1-1）：`root_path` canonicalize + 存在目录 +
 /// 同步盘拒绝（A4 口径，复用 `workspace_set` 校验链）；同根路径已存在 → `invalid_value`。
+/// ADR-045：`ssh` 存在时 `root_path` 为远端 POSIX 绝对路径；连接/认证信息见
+/// [`WorkspaceSshConfig`]，凭据明文仅本次请求使用并写 keychain。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceCreateRequest {
     /// 名称（≤64 字符；非空）。
     pub name: String,
-    /// 工作区根目录（canonicalize 后的绝对路径；同步盘拒绝）。
+    /// 工作区根目录（本地 canonical 绝对路径；SSH 时为远端 POSIX 绝对路径）。
     pub root_path: String,
+    /// ADR-045：SSH 连接信息；缺省 = 本地工作区（既有行为）。
+    #[serde(default)]
+    pub ssh: Option<WorkspaceSshConfig>,
 }
 
 impl WorkspaceCreateRequest {
     /// 规范化后的工作区根（命令层走查用）。
     pub fn canonical_root_path(&self) -> Result<std::path::PathBuf, IpcError> {
-        path::validate_workspace_root(&self.root_path)
+        match &self.ssh {
+            Some(_) => {
+                aether_ssh::validate_remote_path(&self.root_path)
+                    .map_err(|error| IpcError::invalid_format("root_path", error.to_string()))?;
+                Ok(std::path::PathBuf::from(&self.root_path))
+            }
+            None => path::validate_workspace_root(&self.root_path),
+        }
+    }
+
+    /// 是否为 SSH 工作区。
+    pub fn is_ssh(&self) -> bool {
+        self.ssh.is_some()
     }
 }
 
 impl CommandRequest for WorkspaceCreateRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_workspace_name(&self.name)?;
-        path::validate_workspace_root(&self.root_path).map(|_| ())
+        match &self.ssh {
+            Some(ssh) => {
+                ssh.validate()?;
+                aether_ssh::validate_remote_path(&self.root_path)
+                    .map_err(|error| IpcError::invalid_format("root_path", error.to_string()))
+            }
+            None => path::validate_workspace_root(&self.root_path).map(|_| ()),
+        }
     }
+}
+
+/// SSH 认证草稿（ADR-045 D-045-4）。
+/// `password` / `passphrase` 为**只写**字段：核心写 keychain，数据库只保存引用；
+/// 命令响应/日志/审计不得回显。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceSshAuthRequest {
+    /// 认证方式：`password` / `private_key` / `agent`。
+    pub kind: String,
+    /// 密码（仅 `password`；只写）。
+    #[serde(default)]
+    pub password: Option<String>,
+    /// 私钥路径（仅 `private_key`；非秘密）。
+    #[serde(default)]
+    pub key_path: Option<String>,
+    /// 私钥口令（仅 `private_key`；只写、可空）。
+    #[serde(default)]
+    pub passphrase: Option<String>,
+}
+
+impl WorkspaceSshAuthRequest {
+    /// 校验并归一化认证方式。
+    pub fn auth_kind(&self) -> Result<WorkspaceSshAuthKind, IpcError> {
+        match self.kind.as_str() {
+            "password" => {
+                let password = self.password.as_deref().unwrap_or_default();
+                if password.is_empty() {
+                    return Err(IpcError::invalid_value("password 不能为空"));
+                }
+                if self.key_path.is_some() || self.passphrase.is_some() {
+                    return Err(IpcError::invalid_value(
+                        "password 认证不能同时提供 key_path/passphrase",
+                    ));
+                }
+                validate_ssh_secret(password, "password")?;
+                Ok(WorkspaceSshAuthKind::Password)
+            }
+            "private_key" => {
+                let key_path = self.key_path.as_deref().unwrap_or_default();
+                if key_path.is_empty() {
+                    return Err(IpcError::invalid_value("key_path 不能为空"));
+                }
+                if self.password.is_some() {
+                    return Err(IpcError::invalid_value(
+                        "private_key 认证不能同时提供 password",
+                    ));
+                }
+                validate_ssh_path(key_path, "key_path")?;
+                if let Some(passphrase) = &self.passphrase {
+                    if passphrase.is_empty() {
+                        return Err(IpcError::invalid_value("passphrase 不能为空（缺省请省略）"));
+                    }
+                    validate_ssh_secret(passphrase, "passphrase")?;
+                }
+                Ok(WorkspaceSshAuthKind::PrivateKey)
+            }
+            "agent" => {
+                if self.password.is_some() || self.key_path.is_some() || self.passphrase.is_some() {
+                    return Err(IpcError::invalid_value(
+                        "agent 认证不能同时提供 password/key_path/passphrase",
+                    ));
+                }
+                Ok(WorkspaceSshAuthKind::Agent)
+            }
+            other => Err(IpcError::invalid_value(format!(
+                "kind 必须是 password/private_key/agent，实际 {other}"
+            ))),
+        }
+    }
+}
+
+/// SSH 连接信息（ADR-045 D-045-5）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceSshConfig {
+    /// 主机名或 IP（IPv6 直接写 `::1`）。
+    pub host: String,
+    /// 端口（缺省 22）。
+    #[serde(default = "default_ssh_port")]
+    pub port: u16,
+    /// 登录用户名。
+    pub username: String,
+    /// 认证方式。
+    pub auth: WorkspaceSshAuthRequest,
+    /// 主机密钥策略：`tofu`（缺省）/ `strict`。
+    #[serde(default = "default_host_key_policy")]
+    pub host_key_policy: String,
+}
+
+impl WorkspaceSshConfig {
+    /// 参数校验；失败时不发起网络连接。
+    pub fn validate(&self) -> Result<(), IpcError> {
+        validate_ssh_host(&self.host)?;
+        if self.port == 0 {
+            return Err(IpcError::invalid_value("port 必须在 1..=65535"));
+        }
+        validate_ssh_token(&self.username, "username", 128)?;
+        self.auth.auth_kind()?;
+        match self.host_key_policy.as_str() {
+            "tofu" | "strict" => Ok(()),
+            other => Err(IpcError::invalid_value(format!(
+                "host_key_policy 必须是 tofu/strict，实际 {other}"
+            ))),
+        }
+    }
+
+    /// 解析主机密钥策略。
+    pub fn host_key_policy(&self) -> aether_ssh::HostKeyPolicy {
+        match self.host_key_policy.as_str() {
+            "strict" => aether_ssh::HostKeyPolicy::Strict,
+            _ => aether_ssh::HostKeyPolicy::Tofu,
+        }
+    }
+}
+
+/// `workspace_ssh_probe`（ADR-045）：连接/认证/探测/root 校验/运行时检查；不落库。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceSshProbeRequest {
+    /// 远端 root（POSIX 绝对路径）。
+    pub root_path: String,
+    /// 连接与认证信息（草稿凭据仅本次请求使用）。
+    pub ssh: WorkspaceSshConfig,
+}
+
+impl CommandRequest for WorkspaceSshProbeRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        self.ssh.validate()?;
+        aether_ssh::validate_remote_path(&self.root_path)
+            .map_err(|error| IpcError::invalid_format("root_path", error.to_string()))
+    }
+}
+
+fn default_ssh_port() -> u16 {
+    22
+}
+
+fn default_host_key_policy() -> String {
+    "tofu".to_owned()
+}
+
+fn validate_ssh_host(value: &str) -> Result<(), IpcError> {
+    validate_ssh_token(value, "host", 253)?;
+    if value.contains('@') || value.contains('/') || value.contains('\\') {
+        return Err(IpcError::invalid_format(
+            "host",
+            "不能包含 @ / \\（用户名请放 username）",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_ssh_token(value: &str, field: &str, max_chars: usize) -> Result<(), IpcError> {
+    ensure_not_empty(value, field)?;
+    ensure_max_chars(value, field, max_chars)?;
+    reject_control_chars(value, field, false)?;
+    if value.chars().any(char::is_whitespace) {
+        return Err(IpcError::invalid_format(field, "不能包含空白"));
+    }
+    Ok(())
+}
+
+fn validate_ssh_secret(value: &str, field: &str) -> Result<(), IpcError> {
+    ensure_max_chars(value, field, 4096)?;
+    reject_control_chars(value, field, false)
+}
+
+fn validate_ssh_path(value: &str, field: &str) -> Result<(), IpcError> {
+    ensure_max_chars(value, field, 4096)?;
+    reject_control_chars(value, field, false)
 }
 
 /// `workspace_update`（M7-08/ADR-026 §2.1-1）：**仅改名**；`root_path` 不可变

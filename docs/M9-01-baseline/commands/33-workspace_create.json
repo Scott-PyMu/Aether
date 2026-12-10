@@ -12,10 +12,13 @@
       "name",
       "root_path"
     ],
-    "optional": [],
+    "optional": [
+      "ssh"
+    ],
     "field_types": {
       "name": "String",
-      "root_path": "String"
+      "root_path": "String",
+      "ssh": "Option<WorkspaceSshConfig>"
     }
   },
   "accepted_shape": {

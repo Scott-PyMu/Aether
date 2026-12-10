@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "root_path": {
+      "type": "string"
+    },
+    "ssh": {
+      "$ref": "#/components/schemas/WorkspaceSshConfig"
+    }
+  },
+  "required": [
+    "root_path",
+    "ssh"
+  ]
+}

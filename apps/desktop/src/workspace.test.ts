@@ -9,6 +9,7 @@ const { client } = vi.hoisted(() => ({
     workspaceUpdate: vi.fn(),
     workspaceDelete: vi.fn(),
     sessionWorkspaceAssign: vi.fn(),
+    workspaceSshProbe: vi.fn(),
   },
 }));
 
@@ -79,5 +80,31 @@ describe("workspace helpers", () => {
 
     client.startupPickTarget.mockResolvedValueOnce({ target_dir: "D:\\ws" });
     await expect(workspacesIpc.pickDirectory()).resolves.toBe("D:\\ws");
+  });
+
+  it("SSH probe 映射（ADR-045）", async () => {
+    const input = {
+      root_path: "/srv/app",
+      ssh: {
+        host: "example.com",
+        username: "deploy",
+        auth: { kind: "agent" as const },
+        host_key_policy: "tofu" as const,
+      },
+    };
+    const result = {
+      os: "linux",
+      arch: "x86_64",
+      supported: true,
+      root_exists: true,
+      runtime_path: "/home/deploy/aether-adapter-host",
+      runtime_version: "1.0.0",
+      host_key_fingerprint: "SHA256:abc",
+      newly_trusted: true,
+      credential_ref: null,
+    };
+    client.workspaceSshProbe.mockResolvedValueOnce(result);
+    await expect(workspacesIpc.sshProbe!(input)).resolves.toEqual(result);
+    expect(client.workspaceSshProbe).toHaveBeenCalledWith(input);
   });
 });

@@ -12,7 +12,7 @@
     "typed": false,
     "note": "63 条命令统一返回 JsonPayload（自由 JSON）；HEAD 没有按命令的响应 DTO，故 commands[].response.type 恒为 null，响应契约按『序列化类型清单』冻结。"
   },
-  "dto_note": "ipc/dto.rs 只有 82 个 *Request 请求 DTO、3 个非请求结构体（SubagentContextInput/ReferenceEntry/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
+  "dto_note": "ipc/dto.rs 只有 84 个 *Request 请求 DTO、4 个非请求结构体（SubagentContextInput/ReferenceEntry/WorkspaceSshConfig/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
   "commands": [
     {
       "command": "runtimes_list",
@@ -618,6 +618,13 @@
     },
     {
       "command": "queue_list",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "workspace_ssh_probe",
       "response": {
         "kind": "json",
         "type": null
@@ -1817,6 +1824,138 @@
       ]
     },
     {
+      "id": "crates/aether-core/src/domain.rs::WorkspaceTransport",
+      "name": "WorkspaceTransport",
+      "kind": "enum",
+      "source": "crates/aether-core/src/domain.rs",
+      "variants": [
+        {
+          "variant": "Local",
+          "wire": "local"
+        },
+        {
+          "variant": "Ssh",
+          "wire": "ssh"
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-core/src/domain.rs::WorkspaceSshAuthKind",
+      "name": "WorkspaceSshAuthKind",
+      "kind": "enum",
+      "source": "crates/aether-core/src/domain.rs",
+      "variants": [
+        {
+          "variant": "Password",
+          "wire": "password"
+        },
+        {
+          "variant": "PrivateKey",
+          "wire": "private_key"
+        },
+        {
+          "variant": "Agent",
+          "wire": "agent"
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-core/src/domain.rs::WorkspaceSsh",
+      "name": "WorkspaceSsh",
+      "kind": "struct",
+      "source": "crates/aether-core/src/domain.rs",
+      "fields": [
+        {
+          "name": "host",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "port",
+          "type": "u16",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "username",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "auth_kind",
+          "type": "WorkspaceSshAuthKind",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "credential_ref",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        },
+        {
+          "name": "key_path",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        },
+        {
+          "name": "host_key_fingerprint",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        },
+        {
+          "name": "remote_os",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        },
+        {
+          "name": "remote_arch",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        },
+        {
+          "name": "runtime_version",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        },
+        {
+          "name": "last_status",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        },
+        {
+          "name": "last_error",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option"
+          ]
+        }
+      ]
+    },
+    {
       "id": "crates/aether-core/src/domain.rs::Workspace",
       "name": "Workspace",
       "kind": "struct",
@@ -1845,6 +1984,23 @@
           "type": "Vec<String>",
           "required": true,
           "optional_when": []
+        },
+        {
+          "name": "transport",
+          "type": "WorkspaceTransport",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "ssh",
+          "type": "Option<WorkspaceSsh>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
         },
         {
           "name": "created_at",
@@ -2175,7 +2331,7 @@
     }
   ],
   "counts": {
-    "commands": 87,
-    "types": 31
+    "commands": 88,
+    "types": 34
   }
 }

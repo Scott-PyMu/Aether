@@ -36,7 +36,7 @@ use aether_control::{
 use aether_core::{
     auto_session_title, EventEnvelope, Message, PermissionDecision, PermissionMode,
     PermissionScope, Preset, PresetId, Runtime, RuntimeId, RuntimeStatus, SessionId, SessionStatus,
-    Workspace, WorkspaceId, PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY,
+    Workspace, WorkspaceId, WorkspaceTransport, PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY,
     THINKING_DEPTH_DEFAULT,
 };
 use aether_security::{normalize_rule_target, PermissionResource, RuleError, RuleTargetKind};
@@ -60,7 +60,8 @@ use crate::ipc::dto::{
     RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest, SessionCreateRequest,
     SessionDeleteRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
-    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
+    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSshProbeRequest,
+    WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use crate::ipc::error::{IpcError, IpcErrorCode};
 use crate::ipc::path::ArtifactPath;
@@ -456,6 +457,8 @@ pub struct SessionBackend {
     providers: Option<ProviderControl>,
     /// Agent 预设命令执行体（M7-09；`None` = 未接线 → 预设命令回 `core_not_ready`）。
     presets: Option<PresetControl>,
+    /// ADR-045：SSH 工作区命令执行体（`None` = 未接线 → SSH 命令回 `core_not_ready`）。
+    ssh: Option<crate::ssh_control::SshControl>,
     /// ADR-028 v0.9：供应商凭据预检（broker 可用性 + key 可读；读取后立即丢弃）。
     provider_env: Option<Arc<crate::provider_env::ProviderEnvHook>>,
     /// 当前工作区绑定（M3-08；`None` = 未绑定）。
@@ -489,6 +492,7 @@ impl SessionBackend {
             write: None,
             providers: None,
             presets: None,
+            ssh: None,
             provider_env: None,
             workspace: Arc::new(Mutex::new(None)),
             data_dir: None,
@@ -536,6 +540,19 @@ impl SessionBackend {
     pub fn with_providers(mut self, providers: ProviderControl) -> Self {
         self.providers = Some(providers);
         self
+    }
+
+    /// ADR-045：注入 SSH 工作区命令执行体。
+    #[must_use]
+    pub fn with_ssh(mut self, ssh: crate::ssh_control::SshControl) -> Self {
+        self.ssh = Some(ssh);
+        self
+    }
+
+    fn ssh_required(&self) -> Result<&crate::ssh_control::SshControl, IpcError> {
+        self.ssh.as_ref().ok_or_else(|| {
+            IpcError::not_implemented("workspace_ssh_probe 未接线（core_not_ready）")
+        })
     }
 
     /// 供应商命令执行体（未接线 → 供应商命令回 `core_not_ready`）。
@@ -1331,6 +1348,8 @@ impl IpcBackend for SessionBackend {
                     name: binding.name.clone(),
                     root_path: binding.root_path.to_string_lossy().to_string(),
                     memory_files: Vec::new(),
+                    transport: WorkspaceTransport::Local,
+                    ssh: None,
                     created_at: 0,
                     updated_at: 0,
                 }),
@@ -1614,6 +1633,8 @@ impl IpcBackend for SessionBackend {
                                 // P0 记忆文件清单固定为 D14 三文件名（内置优先级），
                                 // 本列保留用于未来自定义白名单（P1 设置项）。
                                 memory_files: Vec::new(),
+                                transport: WorkspaceTransport::Local,
+                                ssh: None,
                                 created_at: now,
                                 updated_at: now,
                             };
@@ -1703,6 +1724,9 @@ impl IpcBackend for SessionBackend {
         request: &WorkspaceCreateRequest,
         canonical_root_path: &Path,
     ) -> Result<Value, IpcError> {
+        if request.is_ssh() {
+            return self.workspace_create_ssh(request);
+        }
         let reads = self.reads_required()?.clone();
         let write = self.write_required()?.clone();
         let name = request.name.clone();
@@ -1728,6 +1752,8 @@ impl IpcBackend for SessionBackend {
                 root_path,
                 // ADR-026 §2.1-4：`memory_files` P1 不启用（恒空数组；D14 三文件名优先级不变）。
                 memory_files: Vec::new(),
+                transport: WorkspaceTransport::Local,
+                ssh: None,
                 created_at: now,
                 updated_at: now,
             };
@@ -1749,6 +1775,101 @@ impl IpcBackend for SessionBackend {
                     "workspace_id": workspace.id.as_str(),
                     "name": workspace.name,
                     "root_path": workspace.root_path,
+                    "memory_files_enabled": false,
+                }),
+                now,
+            )
+            .await?;
+            Ok(workspace_json(
+                &workspace,
+                aether_store::WorkspaceSessionCount::default(),
+            ))
+        })
+    }
+
+    /// ADR-045：SSH 连接/探测/安装（不落库）。
+    fn workspace_ssh_probe(&self, request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
+        self.ssh_required()?.probe(request)
+    }
+
+    /// ADR-045：新建 SSH 工作区（探测 + 默认安装 + 凭据写 keychain + 落库 + 审计）。
+    fn workspace_create_ssh(&self, request: &WorkspaceCreateRequest) -> Result<Value, IpcError> {
+        let ssh_config = request
+            .ssh
+            .as_ref()
+            .ok_or_else(|| IpcError::invalid_value("缺少 ssh 配置"))?
+            .clone();
+        let workspace_id = WorkspaceId::new(ulid::Ulid::new().to_string())
+            .map_err(|error| IpcError::internal(format!("workspace_id 生成失败：{error}")))?;
+        let probe = WorkspaceSshProbeRequest {
+            root_path: request.root_path.clone(),
+            ssh: ssh_config,
+        };
+        let prepared = self
+            .ssh_required()?
+            .prepare_for_workspace(&probe, workspace_id.as_str())?;
+        let metadata = crate::ssh_control::workspace_ssh_metadata(&probe, &prepared)?;
+
+        let reads = self.reads_required()?.clone();
+        let write = self.write_required()?.clone();
+        let name = request.name.clone();
+        let root_path = request.root_path.clone();
+        self.call(async move {
+            let existing = reads
+                .workspaces()
+                .await
+                .map_err(|error| IpcError::internal(format!("工作区清单读取失败：{error}")))?;
+            let duplicate = existing.iter().any(|workspace| {
+                workspace.transport == WorkspaceTransport::Ssh
+                    && workspace.root_path == root_path
+                    && workspace.ssh.as_ref().is_some_and(|ssh| {
+                        ssh.host == metadata.host
+                            && ssh.port == metadata.port
+                            && ssh.username == metadata.username
+                    })
+            });
+            if duplicate {
+                return Err(IpcError::invalid_value(format!(
+                    "SSH 工作区已存在（{}@{}:{}{}）",
+                    metadata.username, metadata.host, metadata.port, root_path
+                )));
+            }
+            let now = now_ms();
+            let workspace = Workspace {
+                id: workspace_id,
+                name,
+                root_path,
+                memory_files: Vec::new(),
+                transport: WorkspaceTransport::Ssh,
+                ssh: Some(metadata),
+                created_at: now,
+                updated_at: now,
+            };
+            let outcome = write
+                .execute(StoreCommand::UpsertWorkspace {
+                    workspace: workspace.clone(),
+                })
+                .await
+                .map_err(|error| IpcError::internal(format!("工作区落库失败：{error}")))?;
+            if let StoreOutcome::Applied { affected } = outcome {
+                if affected == 0 {
+                    return Err(IpcError::internal("工作区落库未影响任何行（不变量破坏）"));
+                }
+            }
+            let ssh = workspace.ssh.as_ref();
+            insert_workspace_audit(
+                &write,
+                "workspace.created",
+                json!({
+                    "workspace_id": workspace.id.as_str(),
+                    "name": workspace.name,
+                    "root_path": workspace.root_path,
+                    "transport": workspace.transport.as_str(),
+                    "ssh_host": ssh.map(|value| value.host.as_str()),
+                    "ssh_port": ssh.map(|value| value.port),
+                    "ssh_username": ssh.map(|value| value.username.as_str()),
+                    "remote_os": ssh.and_then(|value| value.remote_os.as_deref()),
+                    "runtime_version": ssh.and_then(|value| value.runtime_version.as_deref()),
                     "memory_files_enabled": false,
                 }),
                 now,
@@ -3797,12 +3918,23 @@ fn is_session_busy(status: SessionStatus, active_run: bool) -> bool {
 
 /// 工作区响应条目（`workspaces_list` / `workspace_create` / `workspace_update`）。
 fn workspace_json(workspace: &Workspace, count: aether_store::WorkspaceSessionCount) -> Value {
+    let ssh = workspace.ssh.as_ref();
     json!({
         "workspace_id": workspace.id.as_str(),
         "name": workspace.name,
         "root_path": workspace.root_path,
         // ADR-026 §2.1-4：P1 不启用（恒空数组；字段保留待 P4 记忆检索时重议）。
         "memory_files": workspace.memory_files,
+        // ADR-045：传输维度（本地工作区新增字段为默认值/null）。
+        "transport": workspace.transport.as_str(),
+        "ssh_host": ssh.map(|value| value.host.as_str()),
+        "ssh_port": ssh.map(|value| value.port),
+        "ssh_username": ssh.map(|value| value.username.as_str()),
+        "remote_os": ssh.and_then(|value| value.remote_os.as_deref()),
+        "remote_arch": ssh.and_then(|value| value.remote_arch.as_deref()),
+        "remote_runtime_version": ssh.and_then(|value| value.runtime_version.as_deref()),
+        "ssh_last_status": ssh.and_then(|value| value.last_status.as_deref()),
+        "ssh_host_key_fingerprint": ssh.and_then(|value| value.host_key_fingerprint.as_deref()),
         "active_sessions": count.active,
         "total_sessions": count.total,
         "created_at": workspace.created_at,

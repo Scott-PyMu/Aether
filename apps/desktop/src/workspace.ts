@@ -44,6 +44,16 @@ export interface WorkspaceSummary {
   root_path: string;
   /** ADR-026 §2.1-4：P1 不启用（恒空数组）。 */
   memory_files: string[];
+  /** ADR-045：传输方式（`local` / `ssh`）。 */
+  transport?: "local" | "ssh";
+  ssh_host?: string | null;
+  ssh_port?: number | null;
+  ssh_username?: string | null;
+  remote_os?: string | null;
+  remote_arch?: string | null;
+  remote_runtime_version?: string | null;
+  ssh_last_status?: string | null;
+  ssh_host_key_fingerprint?: string | null;
   /** 在途会话数（非终态状态或存在 queued/running run）。 */
   active_sessions: number;
   /** 全部会话数（含终态）。 */
@@ -96,12 +106,48 @@ export interface WorkspaceDeleteResult {
  * - 本接口 = 左栏树「工作区管理 / 会话改派」（不提供第二个全局绑定入口）；
  * - `WorkspaceIpc.set` = 设置页缺省工作区绑定（仅新会话生效）。
  */
+export interface WorkspaceSshAuth {
+  kind: "password" | "private_key" | "agent";
+  password?: string | null;
+  key_path?: string | null;
+  passphrase?: string | null;
+}
+
+export interface WorkspaceSshConfig {
+  host: string;
+  port?: number;
+  username: string;
+  auth: WorkspaceSshAuth;
+  host_key_policy?: "tofu" | "strict";
+}
+
+export interface WorkspaceSshProbeResult {
+  os: string;
+  arch: string;
+  supported: boolean;
+  root_exists: boolean;
+  runtime_path: string;
+  runtime_version: string;
+  host_key_fingerprint: string | null;
+  newly_trusted: boolean;
+  credential_ref: string | null;
+}
+
 export interface WorkspacesIpc {
   list(): Promise<WorkspacesListResult>;
-  create(input: { name: string; root_path: string }): Promise<WorkspaceSummary>;
+  create(input: {
+    name: string;
+    root_path: string;
+    ssh?: WorkspaceSshConfig | null;
+  }): Promise<WorkspaceSummary>;
   update(workspaceId: string, name: string): Promise<WorkspaceSummary>;
   remove(workspaceId: string): Promise<WorkspaceDeleteResult>;
   assignSession(sessionId: string, workspaceId: string): Promise<SessionWorkspaceAssignResult>;
+  /** ADR-045：SSH 连接/探测/默认安装（不落库）。 */
+  sshProbe?(input: {
+    root_path: string;
+    ssh: WorkspaceSshConfig;
+  }): Promise<WorkspaceSshProbeResult>;
   /** 系统目录选择器（`null` = 取消；复用 `startup_pick_target`）。 */
   pickDirectory(): Promise<string | null>;
 }
@@ -130,6 +176,9 @@ export const workspacesIpc: WorkspacesIpc = {
       session_id: sessionId,
       workspace_id: workspaceId,
     });
+  },
+  async sshProbe(input) {
+    return client.workspaceSshProbe<WorkspaceSshProbeResult>(input);
   },
   async pickDirectory() {
     const result = await client.startupPickTarget<{ target_dir: string | null }>();

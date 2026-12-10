@@ -1,0 +1,29 @@
+[package]
+name = "aether-ssh"
+description = "Aether 远程 SSH 传输叶子 crate：连接/认证/主机密钥校验、目标系统探测与按 OS 生成执行命令"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+# 依赖边界（AGENTS §2.1）：叶子 crate，不依赖任何内部 crate；只做传输与探测，
+# 不包含工作区/权限/适配器语义（这些由 app 层组合）。
+[dependencies]
+# russh 0.66.x 修复 RUSTSEC-2026-0495，且其 rsa 依赖为 0.10 稳定版
+# （0.63 固定 rsa=0.10.0-rc.18，触发 RUSTSEC-2023-0071）。要求 Rust 1.89。
+# 使用 ring 作为密码学后端，避免 aws-lc-rs 的 CMake/NASM 构建依赖。
+russh = { version = "0.66.1", default-features = false, features = ["ring", "rsa", "flate2"] }
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.20"
+tokio = { version = "1.54.1", features = ["net", "io-util", "io-std", "time", "sync", "rt", "macros"] }
+
+[dev-dependencies]
+rand = "0.10.5"
+serde_json = "1.0.151"
+tempfile = "3"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

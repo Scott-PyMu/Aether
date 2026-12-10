@@ -26,6 +26,7 @@ aether-store.workspace = true
 aether-adapters.workspace = true
 aether-control.workspace = true
 aether-security.workspace = true
+aether-ssh.workspace = true
 # D3/§2.2：数据目录定位（dirs::data_dir / data_local_dir）。
 dirs = "6"
 # 迁移复制校验（sha256 与 aether-store 同口径）。

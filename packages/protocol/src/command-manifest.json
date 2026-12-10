@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 87,
-    "daemon": 83,
+    "total": 88,
+    "daemon": 84,
     "shell": 4,
-    "ui": 85,
+    "ui": 86,
     "reserved": 2,
     "groups": 18
   },
@@ -56,7 +56,7 @@
     },
     {
       "group": "workspace",
-      "count": 5
+      "count": 6
     },
     {
       "group": "diagnostics",
@@ -1063,6 +1063,17 @@
       "params": {
         "style": "strict",
         "dto": "QueueListRequest"
+      }
+    },
+    {
+      "index": 88,
+      "name": "workspace_ssh_probe",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workspace",
+      "params": {
+        "style": "strict",
+        "dto": "WorkspaceSshProbeRequest"
       }
     }
   ]

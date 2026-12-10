@@ -16,7 +16,8 @@
     "0012_attachments.sql",
     "0013_scheduler_queue.sql",
     "0014_session_shard.sql",
-    "0015_opencode_go_provider.sql"
+    "0015_opencode_go_provider.sql",
+    "0016_workspace_ssh_transport.sql"
   ],
   "file_sha256": {
     "0001_init.sql": "6723fb567da489dc954f2608dd1cff99c920467696a624dc453bba203e2b5092",
@@ -33,7 +34,8 @@
     "0012_attachments.sql": "089df5881b42bd0519d82d6722f770851a629364ba6903f7547ef36dce2d979e",
     "0013_scheduler_queue.sql": "5927bc5f03524bbca25b2c16a7194a3045345fc3163bb1c16e7b756414a6222b",
     "0014_session_shard.sql": "ebe58d93e3d898d0580bd8d60a2d88ce960e262f1c147de5f51266756de46699",
-    "0015_opencode_go_provider.sql": "5ef3b34a9dc26ff6c1f6eb246cc7532ccf9722e7dcd760d2e39c1ef9edd8cc29"
+    "0015_opencode_go_provider.sql": "5ef3b34a9dc26ff6c1f6eb246cc7532ccf9722e7dcd760d2e39c1ef9edd8cc29",
+    "0016_workspace_ssh_transport.sql": "bfd54649be55d12fe6e374b61fb456226883e4ec4877375a0dcdf563a1b54cbf"
   },
   "rule": "已发布迁移内容与名称不可修改、删除或复用；新约束追加顺序编号迁移并随生成器重录内容摘要（ADR-004）"
 }

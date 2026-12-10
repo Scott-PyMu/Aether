@@ -19,6 +19,8 @@ import {
   workspacesIpc as productionWorkspacesIpc,
   type SessionWorkspaceAssignResult,
   type WorkspaceIpcError,
+  type WorkspaceSshConfig,
+  type WorkspaceSshProbeResult,
   type WorkspaceSummary,
   type WorkspacesIpc,
   type WorkspacesListResult,
@@ -183,6 +185,19 @@ export function WorkspaceTree({
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
   const [createRoot, setCreateRoot] = useState("");
+  // ADR-045：SSH 工作区表单（默认自动安装远端运行时）。
+  const [sshOpen, setSshOpen] = useState(false);
+  const [sshName, setSshName] = useState("");
+  const [sshHost, setSshHost] = useState("");
+  const [sshPort, setSshPort] = useState("22");
+  const [sshUsername, setSshUsername] = useState("");
+  const [sshAuthKind, setSshAuthKind] = useState<"password" | "private_key" | "agent">("agent");
+  const [sshPassword, setSshPassword] = useState("");
+  const [sshKeyPath, setSshKeyPath] = useState("");
+  const [sshPassphrase, setSshPassphrase] = useState("");
+  const [sshRoot, setSshRoot] = useState("/");
+  const [sshPolicy, setSshPolicy] = useState<"tofu" | "strict">("tofu");
+  const [sshProbeResult, setSshProbeResult] = useState<WorkspaceSshProbeResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -424,8 +439,80 @@ export function WorkspaceTree({
     }
   };
 
-  const handleRename = async (workspaceId: string) => {
+  const buildSshConfig = (): WorkspaceSshConfig => ({
+    host: sshHost.trim(),
+    port: Number(sshPort) || 22,
+    username: sshUsername.trim(),
+    auth:
+      sshAuthKind === "password"
+        ? { kind: "password", password: sshPassword }
+        : sshAuthKind === "private_key"
+          ? {
+              kind: "private_key",
+              key_path: sshKeyPath.trim(),
+              passphrase: sshPassphrase.trim() || null,
+            }
+          : { kind: "agent" },
+    host_key_policy: sshPolicy,
+  });
+
+  const resetSshForm = () => {
+    setSshOpen(false);
+    setSshName("");
+    setSshHost("");
+    setSshPort("22");
+    setSshUsername("");
+    setSshAuthKind("agent");
+    setSshPassword("");
+    setSshKeyPath("");
+    setSshPassphrase("");
+    setSshRoot("/");
+    setSshPolicy("tofu");
+    setSshProbeResult(null);
+  };
+
+  const handleSshProbe = async () => {
     if (!ensureIdle()) {
+      return;
+    }
+    try {
+      if (!ipc.sshProbe) {
+        throw new Error("SSH IPC 未接线");
+      }
+      const result = await ipc.sshProbe({
+        root_path: sshRoot.trim(),
+        ssh: buildSshConfig(),
+      });
+      setSshProbeResult(result);
+    } catch (cause) {
+      setSshProbeResult(null);
+      setError(workspaceErrorOf(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSshCreate = async () => {
+    if (!ensureIdle()) {
+      return;
+    }
+    try {
+      const workspace = await ipc.create({
+        name: sshName.trim() || `${sshUsername.trim()}@${sshHost.trim()}`,
+        root_path: sshRoot.trim(),
+        ssh: buildSshConfig(),
+      });
+      resetSshForm();
+      await refresh();
+      await onWorkspaceCreated?.(workspace);
+    } catch (cause) {
+      setError(workspaceErrorOf(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRename = async (workspaceId: string) => {    if (!ensureIdle()) {
       return;
     }
     try {
@@ -1094,6 +1181,139 @@ export function WorkspaceTree({
           <p className="workspace-create-hint">
             {t("workspace.workspace_binding_in_settings_default")}
           </p>
+        </div>
+      ) : null}
+      {/* ADR-045：SSH 工作区（连接/探测/默认安装远端 adapter-host）。 */}
+      <button
+        type="button"
+        className="new-ws"
+        data-testid="workspace-ssh-add"
+        aria-expanded={sshOpen}
+        onClick={() => {
+          setSshOpen((open) => !open);
+          setError(null);
+        }}
+      >
+        SSH 工作区
+      </button>
+      {sshOpen ? (
+        <div className="workspace-create-form" data-testid="workspace-ssh-form">
+          <input
+            data-testid="workspace-ssh-host"
+            placeholder="主机（host 或 IP）"
+            value={sshHost}
+            onChange={(event) => setSshHost(event.target.value)}
+          />
+          <input
+            data-testid="workspace-ssh-port"
+            placeholder="端口（默认 22）"
+            value={sshPort}
+            onChange={(event) => setSshPort(event.target.value)}
+          />
+          <input
+            data-testid="workspace-ssh-username"
+            placeholder="用户名"
+            value={sshUsername}
+            onChange={(event) => setSshUsername(event.target.value)}
+          />
+          <select
+            data-testid="workspace-ssh-auth"
+            value={sshAuthKind}
+            onChange={(event) =>
+              setSshAuthKind(event.target.value as "password" | "private_key" | "agent")
+            }
+          >
+            <option value="agent">ssh-agent</option>
+            <option value="password">密码</option>
+            <option value="private_key">私钥</option>
+          </select>
+          {sshAuthKind === "password" ? (
+            <input
+              data-testid="workspace-ssh-password"
+              type="password"
+              placeholder="密码（仅写入 keychain）"
+              value={sshPassword}
+              onChange={(event) => setSshPassword(event.target.value)}
+            />
+          ) : null}
+          {sshAuthKind === "private_key" ? (
+            <>
+              <input
+                data-testid="workspace-ssh-key-path"
+                placeholder="私钥路径"
+                value={sshKeyPath}
+                onChange={(event) => setSshKeyPath(event.target.value)}
+              />
+              <input
+                data-testid="workspace-ssh-passphrase"
+                type="password"
+                placeholder="私钥口令（可空）"
+                value={sshPassphrase}
+                onChange={(event) => setSshPassphrase(event.target.value)}
+              />
+            </>
+          ) : null}
+          <input
+            data-testid="workspace-ssh-root"
+            placeholder="远端工作区目录（/srv/app）"
+            value={sshRoot}
+            onChange={(event) => setSshRoot(event.target.value)}
+          />
+          <select
+            data-testid="workspace-ssh-policy"
+            value={sshPolicy}
+            onChange={(event) => setSshPolicy(event.target.value as "tofu" | "strict")}
+          >
+            <option value="tofu">首次信任（TOFU）</option>
+            <option value="strict">严格（仅已登记主机）</option>
+          </select>
+          <input
+            data-testid="workspace-ssh-name"
+            placeholder="名称（可空，默认 user@host）"
+            maxLength={64}
+            value={sshName}
+            onChange={(event) => setSshName(event.target.value)}
+          />
+          <div className="workspace-create-actions">
+            <button
+              type="button"
+              data-testid="workspace-ssh-test"
+              disabled={
+                busy ||
+                sshHost.trim() === "" ||
+                sshUsername.trim() === "" ||
+                sshRoot.trim() === ""
+              }
+              onClick={() => void handleSshProbe()}
+            >
+              测试连接
+            </button>
+            <button
+              type="button"
+              data-testid="workspace-ssh-create"
+              disabled={
+                busy ||
+                sshHost.trim() === "" ||
+                sshUsername.trim() === "" ||
+                sshRoot.trim() === "" ||
+                (sshAuthKind === "password" && sshPassword === "") ||
+                (sshAuthKind === "private_key" && sshKeyPath.trim() === "")
+              }
+              onClick={() => void handleSshCreate()}
+            >
+              创建工作区
+            </button>
+            <button type="button" data-testid="workspace-ssh-cancel" onClick={resetSshForm}>
+              取消
+            </button>
+          </div>
+          {sshProbeResult ? (
+            <p className="workspace-create-hint" data-testid="workspace-ssh-os">
+              {sshProbeResult.os} / {sshProbeResult.arch} · runtime{" "}
+              {sshProbeResult.runtime_version}
+              {sshProbeResult.newly_trusted ? " · 已登记主机密钥" : ""}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {sessionDeleteTarget ? (

@@ -119,11 +119,11 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "728e259c22a6c105e9e5b1f16795fb023ba5dd1cfaff30019853c1cd08a3e0b3"
+      "sha256": "18ea5c06ec4c677698a73dc722e6d63f7b73edf9b148c4715051ae5ac0a51992"
     },
     {
       "path": "README.md",
-      "sha256": "92ae70d269ffb681e36c748ced951230af076d86a3ccfb4d97c1ce6dd6c3deb8"
+      "sha256": "3593b358e834f923482ef9ea411c4ff726e386e1ba28ed6b7ea61b889f0fc381"
     },
     {
       "path": "docs/P2-架构迁移-实施计划与验收标准.md",
@@ -175,7 +175,7 @@
     },
     {
       "path": "docs/M10-00-登记表.json",
-      "sha256": "d45a3a0679d38ccb00471d96d8f2aba722a6eb73802ef9d2dbd9f66df4fa829d"
+      "sha256": "5b35f4f7b7d7d5bfb5508aa1976388abc5cea7c07f4b883f565520640fae2028"
     },
     {
       "path": "docs/M10-00-ADR批次评审.md",

@@ -24,8 +24,26 @@ fn downgrade_to_v14(layout: &StorageLayout) {
             )
             .expect("delete builtin");
         connection
-            .execute("DELETE FROM schema_migrations WHERE version = 15", [])
-            .expect("delete v15");
+            .execute("DELETE FROM schema_migrations WHERE version >= 15", [])
+            .expect("delete v15+ record");
+        connection
+            .execute_batch(
+                "DROP INDEX IF EXISTS idx_workspaces_transport_root;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_last_error;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_last_status;\
+                 ALTER TABLE workspaces DROP COLUMN remote_runtime_version;\
+                 ALTER TABLE workspaces DROP COLUMN remote_arch;\
+                 ALTER TABLE workspaces DROP COLUMN remote_os;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_host_key_fingerprint;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_key_path;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_credential_ref;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_auth_kind;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_username;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_port;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_host;\
+                 ALTER TABLE workspaces DROP COLUMN transport;",
+            )
+            .expect("drop 0016 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))

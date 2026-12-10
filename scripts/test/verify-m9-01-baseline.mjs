@@ -192,18 +192,18 @@ const expectedCounts = {
   daemon,
   shell,
   ipc_error_codes: 32,
-  business_codes: 35,
+  business_codes: 40,
   event_envelope_fields: 9,
   // M10-07/ADR-037：调度器迁移 0013（runs 5 列 + 1 索引）。
   settings_keys: 11,
   // M10-09/ADR-039：迁移 0014（sessions.shard_id + deletion_pending + 2 索引）。
   // M11-01/ADR-041：迁移 0015（内置供应商 OpenCode Go）。
-  migrations: 15,
+  migrations: 16,
 };
 for (const [key, value] of Object.entries(expectedCounts)) {
   if (counts[key] !== value) fail(`counts.${key} 必须是 ${value}，实际 ${counts[key]}`);
 }
-if (daemon !== 83) fail(`daemon 路由必须是 83，实际 ${daemon}`);
+if (daemon !== 84) fail(`daemon 路由必须是 83，实际 ${daemon}`);
 if (shell !== 4) fail(`shell 路由必须是 4，实际 ${shell}`);
 
 // ---- 辅助产物 ----
@@ -362,9 +362,9 @@ if (!stats) {
 } else {
   const rules = [
     ["commands.total", stats.commands?.total, EXPECTED_COMMANDS],
-    ["commands.daemon", stats.commands?.daemon, 83],
+    ["commands.daemon", stats.commands?.daemon, 84],
     ["commands.shell", stats.commands?.shell, 4],
-    ["commands.reachable", stats.commands?.reachable, 85],
+    ["commands.reachable", stats.commands?.reachable, 86],
     ["protocol.dod_reference_bindings_lines", stats.protocol?.dod_reference_bindings_lines, 1003],
   ];
   for (const [path, actualValue, expected] of rules) {

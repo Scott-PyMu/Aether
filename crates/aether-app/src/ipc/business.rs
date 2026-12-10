@@ -86,11 +86,21 @@ pub enum BusinessCode {
     AttachmentLimitExceeded,
     /// 附件存储失败（M10-05/ADR-035 D-035-2/D-035-6；`internal`）。
     AttachmentStorageFailed,
+    /// SSH 主机不可达/超时（**ADR-045**；`internal`）。
+    WorkspaceSshUnreachable,
+    /// SSH 认证失败（ADR-045；`permission_denied`/`invalid_value`）。
+    WorkspaceSshAuthFailed,
+    /// SSH 主机密钥不一致（ADR-045；`permission_denied`）。
+    WorkspaceSshHostKeyMismatch,
+    /// SSH 工作区远端 root 不存在（ADR-045；`invalid_value`）。
+    WorkspaceSshRootMissing,
+    /// 远端 adapter-host 缺失或版本不匹配（ADR-045；`invalid_value`）。
+    WorkspaceSshRuntimeMissing,
 }
 
 impl BusinessCode {
     /// 全部业务码（顺序 = `error_codes.json` 的 `business` 顺序 = ADR-018 A-7 登记顺序）。
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 40] = [
         Self::SessionBusy,
         Self::SessionPaused,
         Self::StorageBackpressure,
@@ -126,6 +136,11 @@ impl BusinessCode {
         Self::AttachmentTooLarge,
         Self::AttachmentLimitExceeded,
         Self::AttachmentStorageFailed,
+        Self::WorkspaceSshUnreachable,
+        Self::WorkspaceSshAuthFailed,
+        Self::WorkspaceSshHostKeyMismatch,
+        Self::WorkspaceSshRootMissing,
+        Self::WorkspaceSshRuntimeMissing,
     ];
 
     /// 线上取值（snake_case；`data.business_code` 唯一来源）。
@@ -166,6 +181,11 @@ impl BusinessCode {
             Self::AttachmentTooLarge => "attachment_too_large",
             Self::AttachmentLimitExceeded => "attachment_limit_exceeded",
             Self::AttachmentStorageFailed => "attachment_storage_failed",
+            Self::WorkspaceSshUnreachable => "workspace_ssh_unreachable",
+            Self::WorkspaceSshAuthFailed => "workspace_ssh_auth_failed",
+            Self::WorkspaceSshHostKeyMismatch => "workspace_ssh_host_key_mismatch",
+            Self::WorkspaceSshRootMissing => "workspace_ssh_root_missing",
+            Self::WorkspaceSshRuntimeMissing => "workspace_ssh_runtime_missing",
         }
     }
 
@@ -183,11 +203,11 @@ mod tests {
     fn business_codes_are_frozen_unique_snake_case_values() {
         // ADR-018 A-7 的 9 项 + M10-01/ADR-031 的 9 项编排业务码 + M10-02/ADR-032 的 6 项
         // + M10-04/ADR-034 的 7 项导入业务码 + M10-05/ADR-035 的 4 项附件业务码。
-        assert_eq!(BusinessCode::ALL.len(), 35, "业务码 35 项");
+        assert_eq!(BusinessCode::ALL.len(), 40, "业务码 40 项");
         let mut values: Vec<&str> = BusinessCode::ALL.iter().map(|code| code.as_str()).collect();
         values.sort_unstable();
         values.dedup();
-        assert_eq!(values.len(), 35, "业务码取值必须唯一");
+        assert_eq!(values.len(), 40, "业务码取值必须唯一");
         for code in BusinessCode::ALL {
             let text = code.as_str();
             assert!(

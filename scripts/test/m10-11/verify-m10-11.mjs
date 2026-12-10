@@ -259,7 +259,7 @@ check(
 // ---------- 3) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 87", total === 87, `实际 ${total}`);
+check("命令 87", total === 88, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",
@@ -268,7 +268,7 @@ check(
 );
 check(
   "业务码 35",
-  Array.isArray(errorCodes.business) && errorCodes.business.length === 35,
+  Array.isArray(errorCodes.business) && errorCodes.business.length === 40,
   `实际 ${errorCodes.business?.length}`,
 );
 const settings = read("crates/aether-app/src/ipc/dto.rs").match(
@@ -279,7 +279,7 @@ check("设置键 11", settingsCount === 11, `实际 ${settingsCount}`);
 const migrations = readdirSync(path.join(root, "migrations"))
   .filter((file) => /^\d{4}_.*\.sql$/.test(file))
   .sort();
-check("迁移计数 15", migrations.length === 15, `实际 ${migrations.length}`);
+check("迁移计数 16", migrations.length === 16, `实际 ${migrations.length}`);
 check(
   "0014 存在",
   migrations.includes("0014_session_shard.sql"),

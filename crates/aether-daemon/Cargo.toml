@@ -24,6 +24,7 @@ aether-app.workspace = true
 aether-core.workspace = true
 aether-rpc.workspace = true
 aether-store.workspace = true
+aether-ssh.workspace = true
 # M10-03（ADR-033 v1.1）：本地 HTTP/WS API + CLI。
 # 精确版本锁定；axum/tokio-tungstenite/ureq/getrandom 均为 MIT/Apache-2.0（deny.toml 允许）。
 axum = { version = "=0.8.9", features = ["ws"] }

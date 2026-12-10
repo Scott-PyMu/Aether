@@ -136,6 +136,7 @@ pub fn build_backend(
         .as_deref()
         .map(runtime_registry::load_registry)
         .unwrap_or_default();
+    let registry_dir = registry.dir.clone();
     for (runtime_id, reason) in &registry.rejected {
         tracing::warn!(
             runtime_id = %runtime_id,
@@ -370,6 +371,7 @@ pub fn build_backend(
                         tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
                     }
                 });
+                let ssh_secrets = provider_control::boot_secret_store(&data_dir);
                 let executor = supervisor.as_ref().map(|supervisor| {
                     std::sync::Arc::new(
                         adapter_executor::AdapterRunExecutor::new(
@@ -380,7 +382,8 @@ pub fn build_backend(
                             handle.clone(),
                             permission_gate,
                         )
-                        .with_artifact_store(artifact_store.clone()),
+                        .with_artifact_store(artifact_store.clone())
+                        .with_ssh_context(ssh_secrets, data_dir.clone()),
                     )
                 });
                 let run_executor: std::sync::Arc<dyn aether_control::RunExecutor> = match &executor
@@ -781,6 +784,18 @@ pub fn build_backend(
             handle.clone(),
         ));
     }
+    // ADR-045：SSH 工作区命令面接线（探测/默认安装/凭据 keychain；本地工作区不受影响）。
+    let remote_bundles_dir = std::env::var("AETHER_REMOTE_RUNTIMES_DIR")
+        .ok()
+        .map(std::path::PathBuf::from)
+        .or_else(|| registry_dir.as_ref().map(|dir| dir.join("remote-runtimes")));
+    session_backend = session_backend.with_ssh(crate::ssh_control::SshControl::new(
+        boot_secrets.clone(),
+        data_dir.clone(),
+        registry_dir.clone(),
+        remote_bundles_dir,
+        handle.clone(),
+    ));
     if let (Some(reads), Some(write)) = (reads, write_slot) {
         session_backend = session_backend.with_providers(provider_control::ProviderControl::new(
             reads,

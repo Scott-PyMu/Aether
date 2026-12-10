@@ -221,7 +221,7 @@ check("ADR-033 不引入 unsafe/windows-sys", adr033.includes("不引入 `unsafe
 const adr035 = read("docs/adr/ADR-035-m10-multimodal-attachments.md");
 check("ADR-035 未签名 DMG 烟测", adr035.includes("未签名 DMG"));
 const cargoToml = read("Cargo.toml");
-check("Cargo rust-version = 1.85", /rust-version\s*=\s*"1\.85"/.test(cargoToml));
+check("Cargo rust-version = 1.89", /rust-version\s*=\s*"1\.89"/.test(cargoToml));
 
 // ---------- 3. 设计文档（本地受控；.gitignore 排除，CI 可能缺失） ----------
 const designAvailable = existsSync(path.join(root, "设计文档.md"));
@@ -359,7 +359,10 @@ check(
   `实际 ${generatedCommands.length} 条`,
 );
 const registeredCommands = new Set((registry?.commands ?? []).map((entry) => entry.name));
+// ADR-045 是 M10 之后的增量，不登记到 M10-00 表。
+const ADR_045_COMMANDS = new Set(["workspace_ssh_probe"]);
 for (const command of generatedCommands.slice(63)) {
+  if (ADR_045_COMMANDS.has(command)) continue;
   check(`增量命令 ${command} 已在 M10-00 登记`, registeredCommands.has(command));
 }
 

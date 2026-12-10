@@ -12,8 +12,9 @@
  *   - `digests.json`：产物 sha256（打包冒烟与发布哈希证据来源）。
  *
  * 用法：
- *   node scripts/ci/build-runtime-bundles.mjs [--out <dir>] [--target <triple>]
+ *   node scripts/ci/build-runtime-bundles.mjs [--out <dir>] [--target <triple>] [--remote-matrix]
  *   AETHER_BUNDLE_MOCK=1  # 测试构建：额外包含 Mock 适配器（Mock 仅测试构建，ADR-008）
+ *   --remote-matrix       # ADR-045：额外构建 Linux/macOS 远端宿主矩阵（体积大，按需）
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,6 +49,7 @@ const outDir = path.resolve(
 );
 const target = argValue("--target", "");
 const includeMock = process.env.AETHER_BUNDLE_MOCK === "1";
+const remoteMatrix = process.argv.includes("--remote-matrix");
 const bun = resolveBun();
 
 /** 官方运行时集合三（ADR-008）+ 可选 Mock（仅测试构建）。 */
@@ -120,33 +122,88 @@ if (hostCode !== 0) {
   process.exit(hostCode);
 }
 
-const entries = runtimes.map((runtime) => ({
-  id: runtime.id,
-  name: runtime.name,
-  kind: runtime.kind,
-  version: packageVersion(runtime.packageDir),
-  protocol: "1.0",
-  program: hostName,
-  args: ["--adapter", runtime.id, ...runtime.extraArgs],
-}));
-
-const manifest = { schema_version: 1, runtimes: entries };
-writeFileSync(
-  path.join(outDir, "runtimes.json"),
-  `${JSON.stringify(manifest, null, 2)}\n`,
-  "utf8",
-);
-
-const hostDigest = `sha256:${createHash("sha256").update(readFileSync(hostPath)).digest("hex")}`;
-const digests = { [hostName]: hostDigest };
-writeFileSync(
-  path.join(outDir, "digests.json"),
-  `${JSON.stringify({ schema_version: 1, digests }, null, 2)}\n`,
-  "utf8",
-);
+const entries = runtimeEntries(hostName);
+writeRuntimeFiles(outDir, hostName, hostPath, entries);
 
 console.log(
   `[runtime-bundle] 产出 ${entries.length} 个运行时（宿主 ${hostName}；目录 ${path.relative(repoRoot, outDir)}）：` +
     entries.map((entry) => entry.id).join(", ") +
     (includeMock ? "（含 Mock 测试构建）" : ""),
 );
+
+// ADR-045：远端 adapter-host 跨平台矩阵（`remote-runtimes/<os>-<arch>/`）。
+// 不默认构建（体积大）；发布/预置时显式 `--remote-matrix`。
+if (remoteMatrix && !includeMock) {
+  const remoteTargets = [
+    { os: "linux", arch: "x86_64", bun: "bun-linux-x64", exe: "" },
+    { os: "linux", arch: "aarch64", bun: "bun-linux-arm64", exe: "" },
+    { os: "macos", arch: "x86_64", bun: "bun-darwin-x64", exe: "" },
+    { os: "macos", arch: "aarch64", bun: "bun-darwin-arm64", exe: "" },
+  ];
+  for (const remote of remoteTargets) {
+    const directory = path.join(
+      outDir,
+      "remote-runtimes",
+      `${remote.os}-${remote.arch}`,
+    );
+    mkdirSync(directory, { recursive: true });
+    const remoteName = `aether-adapter-host${remote.exe}`;
+    const remotePath = path.join(directory, remoteName);
+    const remoteArgs = [
+      "build",
+      hostEntry,
+      "--compile",
+      "--target",
+      remote.bun,
+      "--outfile",
+      remotePath,
+    ];
+    console.log(
+      `$ ${bun} ${remoteArgs.join(" ")}   # remote ${remote.os}/${remote.arch}`,
+    );
+    const code = run(bun, remoteArgs, { cwd: repoRoot });
+    if (code !== 0) {
+      console.error(
+        `[runtime-bundle] 远端宿主编译失败（${remote.os}/${remote.arch}）`,
+      );
+      process.exit(code);
+    }
+    writeRuntimeFiles(
+      directory,
+      remoteName,
+      remotePath,
+      runtimeEntries(remoteName),
+    );
+    console.log(
+      `[runtime-bundle] 远端产物：${path.relative(repoRoot, remotePath)}`,
+    );
+  }
+}
+
+function runtimeEntries(hostName) {
+  return runtimes.map((runtime) => ({
+    id: runtime.id,
+    name: runtime.name,
+    kind: runtime.kind,
+    version: packageVersion(runtime.packageDir),
+    protocol: "1.0",
+    program: hostName,
+    args: ["--adapter", runtime.id, ...runtime.extraArgs],
+  }));
+}
+
+function writeRuntimeFiles(directory, hostName, hostPath, entries) {
+  const manifest = { schema_version: 1, runtimes: entries };
+  writeFileSync(
+    path.join(directory, "runtimes.json"),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    "utf8",
+  );
+  const hostDigest = `sha256:${createHash("sha256").update(readFileSync(hostPath)).digest("hex")}`;
+  const digests = { [hostName]: hostDigest };
+  writeFileSync(
+    path.join(directory, "digests.json"),
+    `${JSON.stringify({ schema_version: 1, digests }, null, 2)}\n`,
+    "utf8",
+  );
+}

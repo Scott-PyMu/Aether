@@ -3187,6 +3187,16 @@
           },
           "root_path": {
             "type": "string"
+          },
+          "ssh": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceSshConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3234,6 +3244,90 @@
           }
         },
         "maxProperties": 0
+      },
+      "WorkspaceSshAuthRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "passphrase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "WorkspaceSshConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number"
+          },
+          "username": {
+            "type": "string"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/WorkspaceSshAuthRequest"
+          },
+          "host_key_policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "username",
+          "auth"
+        ]
+      },
+      "WorkspaceSshProbeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "root_path": {
+            "type": "string"
+          },
+          "ssh": {
+            "$ref": "#/components/schemas/WorkspaceSshConfig"
+          }
+        },
+        "required": [
+          "root_path",
+          "ssh"
+        ]
       },
       "WorkspaceUpdateRequest": {
         "type": "object",
@@ -5848,6 +5942,36 @@
                 "$ref": "#/components/schemas/QueueListRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workspace_ssh_probe"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkspaceSshProbeRequest"
+              }
+            }
           }
         ]
       },
@@ -5975,7 +6099,12 @@
                       "attachment_type_unsupported",
                       "attachment_too_large",
                       "attachment_limit_exceeded",
-                      "attachment_storage_failed"
+                      "attachment_storage_failed",
+                      "workspace_ssh_unreachable",
+                      "workspace_ssh_auth_failed",
+                      "workspace_ssh_host_key_mismatch",
+                      "workspace_ssh_root_missing",
+                      "workspace_ssh_runtime_missing"
                     ]
                   },
                   {
@@ -6656,6 +6785,14 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "QueueListRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workspace_ssh_probe",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkspaceSshProbeRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

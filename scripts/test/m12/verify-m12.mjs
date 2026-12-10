@@ -156,13 +156,13 @@ function task06() {
 
 function task07() {
   const manifest = JSON.parse(read("packages/protocol/src/command-manifest.json"));
-  check(manifest.commands?.length === 87 || manifest.entries?.length === 87, "命令面必须 87");
+  check(manifest.commands?.length === 88 || manifest.entries?.length === 88, "命令面必须 87");
   const errors = JSON.parse(read("packages/protocol/src/error_codes.json"));
   check(errors.ipc?.length === 32 || errors.codes?.filter((item) => item.kind === "ipc").length === 32, "IPC 错误码必须 32");
   const business = errors.business ?? errors.business_codes ?? [];
-  check(business.length === 35, "business_code 必须 35");
+  check(business.length === 40, "business_code 必须 35");
   const migrations = readdirSync(`${root}/migrations`).filter((name) => name.endsWith(".sql"));
-  check(migrations.length === 15, `迁移必须 0001–0015（实际 ${migrations.length}）`);
+  check(migrations.length === 16, `迁移必须 0001–0016（实际 ${migrations.length}）`);
   run("cargo", ["test", "--workspace", "-j", "1", "--", "--test-threads=1"], "M12-07 cargo test");
   run("cargo", ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], "M12-07 clippy");
   run("pnpm", ["verify:error-codes"], "M12-07 error codes");

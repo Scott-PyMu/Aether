@@ -125,6 +125,17 @@ function fakeIpc(overrides: Partial<WorkspacesIpc> = {}): WorkspacesIpc {
       notice: translate(WORKSPACE_BASELINE_NOTICE),
     }),
     pickDirectory: vi.fn().mockResolvedValue("C:\\ws\\c"),
+    sshProbe: vi.fn().mockResolvedValue({
+      os: "linux",
+      arch: "x86_64",
+      supported: true,
+      root_exists: true,
+      runtime_path: "/home/deploy/.aether/ssh-runtime/0.1.1/aether-adapter-host",
+      runtime_version: "0.1.1",
+      host_key_fingerprint: "SHA256:abc",
+      newly_trusted: true,
+      credential_ref: null,
+    }),
     ...overrides,
   };
 }
@@ -609,5 +620,146 @@ describe("WorkspaceTree（M7-08）", () => {
     const error = screen.getByTestId("workspace-error");
     expect(error.getAttribute("data-code")).toBe("invalid_value");
     expect(error.textContent).toContain("session_busy");
+  });
+
+  it("ADR-045：SSH 工作区测试连接并创建（默认安装远端运行时）", async () => {
+    const create = vi.fn().mockResolvedValue({
+      workspace_id: "01J0000000000000000000W04",
+      name: "deploy@203.0.113.7",
+      root_path: "/srv/app",
+      memory_files: [],
+      transport: "ssh",
+      ssh_host: "203.0.113.7",
+      ssh_port: 22,
+      ssh_username: "deploy",
+      remote_os: "linux",
+      remote_arch: "x86_64",
+      remote_runtime_version: "0.1.1",
+      ssh_last_status: "reachable",
+      ssh_host_key_fingerprint: "SHA256:abc",
+      active_sessions: 0,
+      total_sessions: 0,
+      created_at: 1,
+      updated_at: 1,
+    });
+    const sshProbe = vi.fn().mockResolvedValue({
+      os: "linux",
+      arch: "x86_64",
+      supported: true,
+      root_exists: true,
+      runtime_path: "/home/deploy/.aether/ssh-runtime/0.1.1/aether-adapter-host",
+      runtime_version: "0.1.1",
+      host_key_fingerprint: "SHA256:abc",
+      newly_trusted: true,
+      credential_ref: null,
+    });
+    const ipc = fakeIpc({ create, sshProbe });
+    renderTree(ipc);
+
+    fireEvent.click(screen.getByTestId("workspace-ssh-add"));
+    fireEvent.change(screen.getByTestId("workspace-ssh-host"), {
+      target: { value: "203.0.113.7" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-username"), {
+      target: { value: "deploy" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-root"), {
+      target: { value: "/srv/app" },
+    });
+
+    fireEvent.click(screen.getByTestId("workspace-ssh-test"));
+    await waitFor(() => expect(sshProbe).toHaveBeenCalledTimes(1), WAIT);
+    expect(sshProbe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        root_path: "/srv/app",
+        ssh: expect.objectContaining({
+          host: "203.0.113.7",
+          username: "deploy",
+          auth: { kind: "agent" },
+        }),
+      }),
+    );
+    const os = await screen.findByTestId("workspace-ssh-os", {}, WAIT);
+    expect(os.textContent).toContain("linux");
+    expect(os.textContent).toContain("0.1.1");
+
+    fireEvent.click(screen.getByTestId("workspace-ssh-create"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1), WAIT);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        root_path: "/srv/app",
+        ssh: expect.objectContaining({ host: "203.0.113.7", username: "deploy" }),
+      }),
+    );
+  });
+
+  it("ADR-045：SSH 密码/私钥分支 + 错误 + 取消", async () => {
+    const sshProbe = vi.fn().mockRejectedValue({
+      code: "workspace_ssh_auth_failed",
+      message: "bad auth",
+    });
+    const create = vi.fn().mockRejectedValue({
+      code: "workspace_ssh_runtime_missing",
+      message: "missing runtime",
+    });
+    renderTree(fakeIpc({ sshProbe, create }));
+    fireEvent.click(screen.getByTestId("workspace-ssh-add"));
+    fireEvent.change(screen.getByTestId("workspace-ssh-host"), {
+      target: { value: "203.0.113.7" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-username"), {
+      target: { value: "deploy" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-root"), {
+      target: { value: "/srv/app" },
+    });
+
+    fireEvent.change(screen.getByTestId("workspace-ssh-auth"), {
+      target: { value: "password" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-password"), {
+      target: { value: "secret" },
+    });
+    fireEvent.click(screen.getByTestId("workspace-ssh-test"));
+    await waitFor(() => expect(sshProbe).toHaveBeenCalledTimes(1), WAIT);
+    expect(sshProbe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ssh: expect.objectContaining({
+          auth: { kind: "password", password: "secret" },
+        }),
+      }),
+    );
+    const failed = await screen.findByTestId("workspace-error", {}, WAIT);
+    expect(failed.getAttribute("data-code")).toBe("workspace_ssh_auth_failed");
+
+    fireEvent.change(screen.getByTestId("workspace-ssh-auth"), {
+      target: { value: "private_key" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-key-path"), {
+      target: { value: "/home/deploy/.ssh/id_ed25519" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-passphrase"), {
+      target: { value: "pp" },
+    });
+    fireEvent.click(screen.getByTestId("workspace-ssh-create"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1), WAIT);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ssh: expect.objectContaining({
+          auth: expect.objectContaining({
+            kind: "private_key",
+            key_path: "/home/deploy/.ssh/id_ed25519",
+            passphrase: "pp",
+          }),
+        }),
+      }),
+    );
+    const createFailed = await screen.findByTestId("workspace-error", {}, WAIT);
+    expect(createFailed.getAttribute("data-code")).toBe(
+      "workspace_ssh_runtime_missing",
+    );
+
+    fireEvent.click(screen.getByTestId("workspace-ssh-cancel"));
+    expect(screen.queryByTestId("workspace-ssh-form")).toBeNull();
   });
 });

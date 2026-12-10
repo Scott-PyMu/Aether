@@ -74,6 +74,12 @@ const BUSINESS_CODES = [
   { code: "attachment_too_large", owner: "M10-05", first_adr: "ADR-035" },
   { code: "attachment_limit_exceeded", owner: "M10-05", first_adr: "ADR-035" },
   { code: "attachment_storage_failed", owner: "M10-05", first_adr: "ADR-035" },
+  // ADR-045 v0.2：SSH 远程工作区业务码（5 项）。
+  { code: "workspace_ssh_unreachable", owner: "M14-01", first_adr: "ADR-045" },
+  { code: "workspace_ssh_auth_failed", owner: "M14-01", first_adr: "ADR-045" },
+  { code: "workspace_ssh_host_key_mismatch", owner: "M14-01", first_adr: "ADR-045" },
+  { code: "workspace_ssh_root_missing", owner: "M14-01", first_adr: "ADR-045" },
+  { code: "workspace_ssh_runtime_missing", owner: "M14-01", first_adr: "ADR-045" },
 ];
 
 const MODE = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "check";

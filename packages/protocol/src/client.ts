@@ -83,6 +83,7 @@ import type {
   WorkspaceCreateRequest,
   WorkspaceDeleteRequest,
   WorkspaceSetRequest,
+  WorkspaceSshProbeRequest,
   WorkspaceUpdateRequest,
   WorkspacesListRequest,
 } from "./types";
@@ -181,6 +182,7 @@ export const COMMANDS = [
   "attachment_list",
   "attachment_remove",
   "queue_list",
+  "workspace_ssh_probe",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -269,6 +271,7 @@ export const DAEMON_COMMANDS = [
   "attachment_list",
   "attachment_remove",
   "queue_list",
+  "workspace_ssh_probe",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -359,7 +362,12 @@ export type AetherBusinessCode =
   | "attachment_type_unsupported"
   | "attachment_too_large"
   | "attachment_limit_exceeded"
-  | "attachment_storage_failed";
+  | "attachment_storage_failed"
+  | "workspace_ssh_unreachable"
+  | "workspace_ssh_auth_failed"
+  | "workspace_ssh_host_key_mismatch"
+  | "workspace_ssh_root_missing"
+  | "workspace_ssh_runtime_missing";
 
 /** 事件回调（9 字段信封；EventStore 直接 ingest）。 */
 export type AetherEventHandler = (event: AetherEvent) => void;
@@ -834,6 +842,9 @@ export interface AetherClient {
 
   /** `queue_list`（严格参数）。 */
   queueList<T = unknown>(params: QueueListRequest): Promise<T>;
+
+  /** `workspace_ssh_probe`（严格参数）。 */
+  workspaceSshProbe<T = unknown>(params: WorkspaceSshProbeRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -1145,6 +1156,9 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async queueList<T = unknown>(params?: QueueListRequest): Promise<T> {
       return call<T>("queue_list", params);
+    },
+    async workspaceSshProbe<T = unknown>(params?: WorkspaceSshProbeRequest): Promise<T> {
+      return call<T>("workspace_ssh_probe", params);
     },
   };
 }

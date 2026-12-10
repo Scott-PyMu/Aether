@@ -2588,6 +2588,36 @@
           "$ref": "#/components/schemas/QueueListRequest"
         }
       }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "method": {
+          "const": "workspace_ssh_probe"
+        },
+        "params": {
+          "$ref": "#/components/schemas/WorkspaceSshProbeRequest"
+        }
+      }
     }
   ]
 }

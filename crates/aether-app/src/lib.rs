@@ -23,7 +23,6 @@ pub mod archive_control;
 pub mod artifact_store;
 pub mod attachment;
 pub mod audit_bridge;
-pub mod import_control;
 pub mod backup_auto;
 pub mod backup_control;
 pub mod boot;
@@ -33,6 +32,7 @@ pub mod credential_broker;
 pub mod diagnostics_control;
 pub mod disk;
 pub mod event_bridge;
+pub mod import_control;
 pub mod ipc;
 pub mod isolation;
 pub mod json_payload;
@@ -56,6 +56,7 @@ pub mod security_level;
 pub mod session_backend;
 pub mod shell_host;
 pub mod shutdown;
+pub mod ssh_control;
 pub mod startup;
 pub mod storage_check;
 pub mod subagent;
@@ -63,7 +64,9 @@ pub mod title_generation;
 pub mod upgrade_control;
 pub mod workflow;
 
-pub use ipc::{BusinessCode, IpcBackend, IpcError, IpcErrorCode, IpcState, COMMANDS, SHELL_COMMANDS};
+pub use ipc::{
+    BusinessCode, IpcBackend, IpcError, IpcErrorCode, IpcState, COMMANDS, SHELL_COMMANDS,
+};
 pub use shell_host::ShellHost;
 
 /// 产品名（诊断包/证据行使用；与安装产物 productName 一致）。

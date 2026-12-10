@@ -113,6 +113,12 @@ pub const EMBEDDED_MIGRATIONS: &[MigrationFile] = &[
         name: "0015_opencode_go_provider.sql",
         bytes: include_bytes!("../../../migrations/0015_opencode_go_provider.sql"),
     },
+    // ADR-045 v0.2：工作区 SSH 传输维度（只增列/索引；既有行默认 local）。
+    MigrationFile {
+        version: 16,
+        name: "0016_workspace_ssh_transport.sql",
+        bytes: include_bytes!("../../../migrations/0016_workspace_ssh_transport.sql"),
+    },
 ];
 
 /// 迁移文件 sha256（小写十六进制）。

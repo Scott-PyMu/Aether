@@ -92,7 +92,12 @@
                 "attachment_type_unsupported",
                 "attachment_too_large",
                 "attachment_limit_exceeded",
-                "attachment_storage_failed"
+                "attachment_storage_failed",
+                "workspace_ssh_unreachable",
+                "workspace_ssh_auth_failed",
+                "workspace_ssh_host_key_mismatch",
+                "workspace_ssh_root_missing",
+                "workspace_ssh_runtime_missing"
               ]
             },
             {
