@@ -2628,7 +2628,6 @@ fn commands_manifest_matches_frozen_baseline() {
         "workspace_set",
         "workspaces_list",
         "workspace_create",
-        "workspace_ssh_probe",
         "workspace_update",
         "workspace_delete",
         "session_workspace_assign",
@@ -2664,13 +2663,13 @@ fn commands_manifest_matches_frozen_baseline() {
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
     // → 88（84 daemon + 4 shell）。
     assert_eq!(COMMANDS.len(), 88, "命令面 88 条（84 daemon + 4 shell）");
-    assert_eq!(COMMANDS[64], "workflow_create", "M10 增量从第 65 条开始");
-    assert_eq!(COMMANDS[75], "subagent_spawn", "M10-02 增量从第 76 条开始");
-    assert_eq!(COMMANDS[80], "session_import", "M10-04 增量从第 81 条开始");
-    assert_eq!(COMMANDS[84], "attachment_add", "M10-05 增量从第 85 条开始");
-    assert_eq!(COMMANDS[87], "queue_list", "M10-07 增量从第 88 条开始");
+    assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
+    assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
+    assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
+    assert_eq!(COMMANDS[83], "attachment_add", "M10-05 增量从第 85 条开始");
+    assert_eq!(COMMANDS[86], "queue_list", "M10-07 增量从第 88 条开始");
     assert_eq!(
-        &COMMANDS[..64],
+        &COMMANDS[..63],
         BASELINE,
         "M9 前 63 条与 M9-01 HEAD 基线不一致（增删改须走 ADR 并更新基线）"
     );

@@ -246,13 +246,6 @@
       }
     },
     {
-      "command": "workspace_ssh_probe",
-      "response": {
-        "kind": "json",
-        "type": null
-      }
-    },
-    {
       "command": "workspace_update",
       "response": {
         "kind": "json",
@@ -625,6 +618,13 @@
     },
     {
       "command": "queue_list",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "workspace_ssh_probe",
       "response": {
         "kind": "json",
         "type": null

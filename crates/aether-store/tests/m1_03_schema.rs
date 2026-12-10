@@ -235,6 +235,12 @@ fn appendix_c_explicit_indexes_exist_with_expected_columns() {
             &["deletion_pending"],
             false,
         ),
+        (
+            "idx_workspaces_transport_root",
+            "workspaces",
+            &["transport", "root_path"],
+            false,
+        ),
     ];
 
     let mut expected_names: Vec<String> = expected

@@ -3,8 +3,8 @@
 | 项 | 内容 |
 |---|---|
 | 编号 | ADR-045（v0.2） |
-| 版本 | **v0.2（2026-12-10 用户批准：默认在远端自动安装运行时；v0.1 草案 2026-12-09）** |
-| 状态 | **已批准（2026-12-10，用户确认“链接远端时默认给远端安装，和 opencode 一样”）** |
+| 版本 | **v0.3（2026-12-10 实施修正：命令顺序放到既有命令之后；bridge 配置 0600 保留以支持重启；其余同 v0.2）**；v0.2（2026-12-10 用户批准：默认在远端自动安装运行时）；v0.1（2026-12-09 草案） |
+| 状态 | **已批准并实施（I1–I5 代码完成；证据/文档同步见 §9）** |
 | 决策日期 | 2026-12-10 |
 | 决策类型 | 产品能力 + 架构扩展（工作区传输、命令面、迁移、UI、依赖） |
 | 关联 | ADR-026（工作区语义）、ADR-029（Electron + aetherd）、ADR-015（运行时清单/摘要）、ADR-010/018（命令面与错误码）、ADR-042（数据升级/回退）、ADR-044（L2 流程） |
@@ -128,7 +128,8 @@ CREATE INDEX idx_workspaces_transport_root ON workspaces(transport, root_path);
 ### D-045-6 远端执行（核心）
 
 - 新增隐藏 CLI 模式 `aetherd ssh-exec --config <path>`（不进入 JSON-RPC 命令面）：
-  - 读取一次性配置文件（0600，读后删除）中的目标、认证引用、known_hosts、远端 cwd、远端命令；
+  - 读取 bridge 配置（0600）中的目标、认证引用、known_hosts、远端 cwd、远端命令；
+  - **v0.3**：配置保留在数据目录（Unix 0600）以支持监督器重启后重新 spawn；后续改为 keychain 引用后可恢复「读后删除」；
   - 用 `aether-ssh` 打开远端进程，桥接 stdin/stdout/stderr，透传退出码；
   - 认证失败/主机密钥不匹配以非零退出并写脱敏 stderr。
 - 适配器监督器对 SSH 工作区使用**派生运行时**：
@@ -246,3 +247,17 @@ CREATE INDEX idx_workspaces_transport_root ON workspaces(transport, root_path);
 |---|---|---|---|
 | v0.1 | 2026-12-09 | 创建草案：A 模型、`aether-ssh`、迁移 0016、1 新命令、远端执行桥、UI 与验收；待用户批准 | 实现 agent |
 | v0.2 | 2026-12-10 | 用户批准；决议：远端默认自动安装 adapter-host、MSRV 1.89、命令 88/业务码 40/迁移 16、Windows 不支持、派生运行时隐藏 | 实现 agent |
+| v0.3 | 2026-12-10 | 实施修正：`workspace_ssh_probe` 追加到命令清单末尾（避免冻结索引漂移）；bridge 配置 0600 保留以支持监督器重启；记录 I1–I5 完成与验证 | 实现 agent |
+
+---
+
+## 9. 实施记录（v0.3）
+
+- **I1**：`aether-ssh`（russh 0.66.1、TOFU/strict、探测、执行、上传、运行时安装、stdio 桥）。
+- **I2**：迁移 `0016_workspace_ssh_transport.sql` + `aether-core::WorkspaceSsh*` + store 读写/查询（本地按 root 查询隔离 SSH 行）。
+- **I3**：`workspace_ssh_probe`（命令 88；追加到清单末尾避免 M9 索引漂移）、`workspace_create` 扩展、`workspaces_list` 响应字段、5 个业务码（35→40）、协议生成物与 M9-01 基线重录（迁移 16）。
+- **I4**：`aetherd ssh-exec` + `BridgeConfig` + `Supervisor::derive` + `AdapterRunExecutor` 按 SSH 工作区派生监督器；bridge 仅转发 allowlist 环境变量（模型密钥等）。
+- **I5**：WorkspaceTree SSH 表单（`workspace-ssh-add/form/test/os/create`）、`workspace.ts` 类型、桌面测试。
+- **验证**：`cargo test -j 1 -p aether-ssh -- --test-threads=1`（29+9）、`aether-store`（6）、`aether-app`（全部）、`pnpm --filter @aether/desktop test`（510）、`pnpm --filter @aether/protocol test`（10）、`verify:m9-01-baseline`、`cargo deny check`。
+- **后续**：bridge 配置改 keychain 引用（去掉明文 0600 文件）；受控下载清单/离线回退；真实 SSH + 三官方适配器冒烟；设计/需求/UI-UX 文档版本同步。
+| v0.3 | 2026-12-10 | 实施修正：`workspace_ssh_probe` 追加到命令清单末尾（避免冻结索引漂移）；bridge 配置 0600 保留以支持监督器重启；记录 I1–I5 完成与验证 | 实现 agent |

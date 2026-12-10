@@ -52,7 +52,7 @@ const MIB: u64 = 1024 * 1024;
 const UPGRADE_JOURNAL_FILE: &str = layout::UPGRADE_JOURNAL_NAME;
 const UPGRADE_STATUS_FILE: &str = layout::UPGRADE_STATUS_NAME;
 
-/// 程序 schema 版本（内嵌迁移末项；当前 15）。
+/// 程序 schema 版本（内嵌迁移末项；当前 16）。
 pub fn program_schema() -> i64 {
     program_schema_version()
 }
@@ -1966,7 +1966,7 @@ mod tests {
     #[test]
     fn floor_and_policy_are_explicit() {
         assert_eq!(MIN_SUPPORTED_SCHEMA, 14);
-        assert_eq!(program_schema(), 15);
+        assert_eq!(program_schema(), 16);
         assert_eq!(SchemaPolicy::Any.as_str(), "any");
         assert_eq!(SchemaPolicy::RequireProgram.as_str(), "require_program");
     }

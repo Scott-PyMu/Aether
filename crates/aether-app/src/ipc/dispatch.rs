@@ -57,7 +57,6 @@ pub const COMMANDS: &[&str] = &[
     "workspace_set",
     "workspaces_list",
     "workspace_create",
-    "workspace_ssh_probe",
     "workspace_update",
     "workspace_delete",
     "session_workspace_assign",
@@ -117,6 +116,8 @@ pub const COMMANDS: &[&str] = &[
     "attachment_remove",
     // M10-07/ADR-037：调度器队列可观测 +1。
     "queue_list",
+    // ADR-045：SSH 工作区探测（命令面 +1；顺序放在既有命令之后，避免冻结索引漂移）。
+    "workspace_ssh_probe",
 ];
 
 /// 维护窗口允许的命令（M10-04/ADR-034 D-034-2/D-034-4）。

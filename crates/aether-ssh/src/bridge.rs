@@ -126,7 +126,8 @@ pub async fn run_stdio_bridge(
         forwarded.insert(key.clone(), value.clone());
     }
     let script = bridge_script(cwd, program, args, &forwarded)?;
-    let mut process = session.open_process(&script).await?;
+    let command = posix_command(&script);
+    let mut process = session.open_process(&command).await?;
 
     let (sender, mut receiver) = tokio::sync::mpsc::channel::<Option<Vec<u8>>>(8);
     std::thread::spawn(move || {
@@ -186,7 +187,8 @@ pub async fn run_stdio_bridge(
     Ok(exit_code.unwrap_or(1).min(255) as u8)
 }
 
-/// 生成远端命令（`export` + `cd` + `exec`），统一经 `sh -lc` 包装。
+/// 生成远端命令体（`export` + `cd` + `exec`）；由 [`run_stdio_bridge`] 统一经
+/// `sh -lc` 包装后交给 SSH exec。
 pub fn bridge_script(
     cwd: &str,
     program: &str,
@@ -210,13 +212,24 @@ pub fn bridge_script(
     script.push_str("cd ");
     script.push_str(&shell_quote(cwd));
     script.push_str(" && exec ");
-    script.push_str(&shell_quote(program));
+    script.push_str(&render_program(program));
     for arg in args {
         script.push(' ');
         script.push_str(&shell_quote(arg));
     }
     script.push('\n');
-    Ok(posix_command(&script))
+    Ok(script)
+}
+
+/// 远端程序路径：允许以 `$HOME/` 开头（保留变量展开），其余整体单引号转义。
+fn render_program(program: &str) -> String {
+    if program == "$HOME" {
+        return "\"$HOME\"".to_owned();
+    }
+    if let Some(rest) = program.strip_prefix("$HOME/") {
+        return format!("\"$HOME\"/{}", shell_quote(rest));
+    }
+    shell_quote(program)
 }
 
 fn valid_env_key(key: &str) -> bool {
@@ -283,7 +296,7 @@ mod tests {
             &env,
         )
         .expect("应生成脚本");
-        assert!(script.starts_with("sh -lc '"));
+        assert!(script.starts_with("export ANTHROPIC_API_KEY="));
         assert!(script.contains("export ANTHROPIC_API_KEY='a'\\''b';"));
         assert!(script.contains("cd '/srv/app' && exec "));
         assert!(script.contains("'claude-code'"));
@@ -306,6 +319,20 @@ mod tests {
         assert!(!forwardable_env("AETHER_DATA_DIR"));
         assert!(!forwardable_env("AETHER_SECRETS_PASSPHRASE"));
         assert!(!forwardable_env("AETHER_ARTIFACTS_DIR"));
+    }
+
+    #[test]
+    fn bridge_script_expands_home_program() {
+        let script = bridge_script(
+            "/srv/app",
+            "$HOME/.aether/ssh-runtime/0.1.1/aether-adapter-host",
+            &["--adapter".to_owned(), "claude-code".to_owned()],
+            &BTreeMap::new(),
+        )
+        .expect("应生成脚本");
+        assert!(script.contains("exec \"$HOME\"/'.aether/ssh-runtime/0.1.1/aether-adapter-host'"));
+        assert!(!script.contains("exec '$HOME"));
+        assert!(script.contains("--adapter"));
     }
 
     #[test]

@@ -128,7 +128,6 @@ export const COMMANDS = [
   "workspace_set",
   "workspaces_list",
   "workspace_create",
-  "workspace_ssh_probe",
   "workspace_update",
   "workspace_delete",
   "session_workspace_assign",
@@ -183,6 +182,7 @@ export const COMMANDS = [
   "attachment_list",
   "attachment_remove",
   "queue_list",
+  "workspace_ssh_probe",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -220,7 +220,6 @@ export const DAEMON_COMMANDS = [
   "workspace_set",
   "workspaces_list",
   "workspace_create",
-  "workspace_ssh_probe",
   "workspace_update",
   "workspace_delete",
   "session_workspace_assign",
@@ -272,6 +271,7 @@ export const DAEMON_COMMANDS = [
   "attachment_list",
   "attachment_remove",
   "queue_list",
+  "workspace_ssh_probe",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -681,9 +681,6 @@ export interface AetherClient {
   /** `workspace_create`（严格参数）。 */
   workspaceCreate<T = unknown>(params: WorkspaceCreateRequest): Promise<T>;
 
-  /** `workspace_ssh_probe`（严格参数）。 */
-  workspaceSshProbe<T = unknown>(params: WorkspaceSshProbeRequest): Promise<T>;
-
   /** `workspace_update`（严格参数）。 */
   workspaceUpdate<T = unknown>(params: WorkspaceUpdateRequest): Promise<T>;
 
@@ -845,6 +842,9 @@ export interface AetherClient {
 
   /** `queue_list`（严格参数）。 */
   queueList<T = unknown>(params: QueueListRequest): Promise<T>;
+
+  /** `workspace_ssh_probe`（严格参数）。 */
+  workspaceSshProbe<T = unknown>(params: WorkspaceSshProbeRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -994,9 +994,6 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async workspaceCreate<T = unknown>(params?: WorkspaceCreateRequest): Promise<T> {
       return call<T>("workspace_create", params);
-    },
-    async workspaceSshProbe<T = unknown>(params?: WorkspaceSshProbeRequest): Promise<T> {
-      return call<T>("workspace_ssh_probe", params);
     },
     async workspaceUpdate<T = unknown>(params?: WorkspaceUpdateRequest): Promise<T> {
       return call<T>("workspace_update", params);
@@ -1159,6 +1156,9 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async queueList<T = unknown>(params?: QueueListRequest): Promise<T> {
       return call<T>("queue_list", params);
+    },
+    async workspaceSshProbe<T = unknown>(params?: WorkspaceSshProbeRequest): Promise<T> {
+      return call<T>("workspace_ssh_probe", params);
     },
   };
 }

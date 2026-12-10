@@ -43,8 +43,8 @@ pub fn run(args: &[String]) -> u8 {
             return EXIT_USAGE;
         }
     };
-    // 一次性配置含凭据：读完立即删除（失败不阻断本次运行）。
-    let _ = std::fs::remove_file(&config_path);
+    // MVP：配置保留在数据目录（Unix 0600）以支持监督器重启后重新 spawn；
+    // 后续改为 keychain 引用后可恢复「读后删除」。
     let mut config: BridgeConfig = match serde_json::from_str(&text) {
         Ok(config) => config,
         Err(error) => {
@@ -67,7 +67,7 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     match runtime.block_on(aether_ssh::run_stdio_bridge_from_config(config)) {
-        Ok(code) => code.min(255),
+        Ok(code) => code,
         Err(error) => {
             eprintln!("[aetherd ssh-exec] {error}");
             EXIT_INTERNAL
