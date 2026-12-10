@@ -92,10 +92,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::write(&path, "{not-json").expect("写入临时配置");
-        let code = run(&[
-            "--config".to_owned(),
-            path.to_string_lossy().into_owned(),
-        ]);
+        let code = run(&["--config".to_owned(), path.to_string_lossy().into_owned()]);
         let _ = std::fs::remove_file(&path);
         assert_eq!(code, EXIT_USAGE);
     }
