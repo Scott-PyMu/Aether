@@ -8,6 +8,16 @@
     },
     "root_path": {
       "type": "string"
+    },
+    "ssh": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/WorkspaceSshConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

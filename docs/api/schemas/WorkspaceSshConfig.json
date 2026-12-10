@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "host": {
+      "type": "string"
+    },
+    "port": {
+      "type": "number"
+    },
+    "username": {
+      "type": "string"
+    },
+    "auth": {
+      "$ref": "#/components/schemas/WorkspaceSshAuthRequest"
+    },
+    "host_key_policy": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "host",
+    "username",
+    "auth"
+  ]
+}
