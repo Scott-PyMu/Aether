@@ -156,7 +156,7 @@ const errorCodes = json("packages/protocol/src/error_codes.json");
 check("IpcErrorCode 32", errorCodes.ipc?.length === 32);
 check("业务码 35", errorCodes.business?.length === 40);
 const migrations = readdirSync(path.join(root, "migrations")).filter((name) => /^\d{4}_.*\.sql$/.test(name));
-check("迁移计数 14", migrations.length === 14, String(migrations.length));
+check("迁移计数 16", migrations.length === 16, String(migrations.length));
 check("0014 存在且 0015 不存在", migrations.includes("0014_session_shard.sql") && !migrations.includes("0015_session_shard.sql"));
 
 // ── 3. M10-03 发布门（DoD-5） ──────────────────────────────────────────────
