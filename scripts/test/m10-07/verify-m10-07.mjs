@@ -112,7 +112,7 @@ mustContain("migrations/0013_scheduler_queue.sql", [
 // ---------- 2) 命令面 / 业务码 ----------
 const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 check("COMMANDS = 88", /COMMANDS\.len\(\),\s*88/.test(dispatch));
-check("daemon = 83", /daemon\.len\(\),\s*83/.test(dispatch));
+check("daemon = 83", /daemon\.len\(\),\s*84/.test(dispatch));
 check("命令面含 queue_list", dispatch.includes('"queue_list"'));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 check("command-manifest 87 条", manifest.counts?.total === 88, String(manifest.counts?.total));

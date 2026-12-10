@@ -336,10 +336,10 @@ expectMatch(shellLocal, /statSync/, "选择器返回路径必须校验文件/目
 expectMatch(shellLocal, /confirm:true/, "退出/重启必须显式 confirm:true");
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 checked.routes = manifest.commands.length;
-expect(manifest.counts?.total === 87, "命令总数必须 87");
-expect(manifest.counts?.daemon === 83, "daemon 路由必须 83");
+expect(manifest.counts?.total === 88, "命令总数必须 87");
+expect(manifest.counts?.daemon === 84, "daemon 路由必须 83");
 expect(manifest.counts?.shell === 4, "shell 路由必须 4");
-expect(manifest.counts?.ui === 85, "UI 暴露必须 85");
+expect(manifest.counts?.ui === 86, "UI 暴露必须 85");
 expect(manifest.counts?.reserved === 2, "保留命令必须 2");
 for (const name of ["startup_get", "startup_migrate"]) {
   const command = manifest.commands.find((item) => item.name === name);

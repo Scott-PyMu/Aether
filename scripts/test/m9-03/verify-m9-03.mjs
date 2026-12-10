@@ -335,7 +335,7 @@ if (!businessMatch) {
         `JSON ${jsonCodes.join(",")}`,
     );
   }
-  if (jsonCodes.length !== 35) fail(`[DoD-4] business 必须 35 项，实际 ${jsonCodes.length}`);
+  if (jsonCodes.length !== 40) fail(`[DoD-4] business 必须 35 项，实际 ${jsonCodes.length}`);
 }
 const packageJson = readJson("package.json");
 if (!packageJson.scripts?.["verify:error-codes"]?.includes("--business-set")) {

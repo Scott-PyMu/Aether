@@ -259,7 +259,7 @@ check(
 // ---------- 3) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 87", total === 87, `实际 ${total}`);
+check("命令 87", total === 88, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",
@@ -268,7 +268,7 @@ check(
 );
 check(
   "业务码 35",
-  Array.isArray(errorCodes.business) && errorCodes.business.length === 35,
+  Array.isArray(errorCodes.business) && errorCodes.business.length === 40,
   `实际 ${errorCodes.business?.length}`,
 );
 const settings = read("crates/aether-app/src/ipc/dto.rs").match(

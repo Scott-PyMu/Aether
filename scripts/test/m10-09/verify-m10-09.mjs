@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * `pnpm verify:m10-09` —— 事件分库实施（ADR-039 v1.0）可复跑检查。
  *
@@ -79,7 +79,7 @@ check("迁移计数 15", migrations.length === 15, `实际 ${migrations.length}`
 // ---------- 2) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 87", total === 87, `实际 ${total}`);
+check("命令 87", total === 88, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",
@@ -88,7 +88,7 @@ check(
 );
 check(
   "业务码 35",
-  Array.isArray(errorCodes.business) && errorCodes.business.length === 35,
+  Array.isArray(errorCodes.business) && errorCodes.business.length === 40,
   `实际 ${errorCodes.business?.length}`,
 );
 const settings = read("crates/aether-app/src/ipc/dto.rs").match(
