@@ -692,4 +692,74 @@ describe("WorkspaceTree（M7-08）", () => {
       }),
     );
   });
+
+  it("ADR-045：SSH 密码/私钥分支 + 错误 + 取消", async () => {
+    const sshProbe = vi.fn().mockRejectedValue({
+      code: "workspace_ssh_auth_failed",
+      message: "bad auth",
+    });
+    const create = vi.fn().mockRejectedValue({
+      code: "workspace_ssh_runtime_missing",
+      message: "missing runtime",
+    });
+    renderTree(fakeIpc({ sshProbe, create }));
+    fireEvent.click(screen.getByTestId("workspace-ssh-add"));
+    fireEvent.change(screen.getByTestId("workspace-ssh-host"), {
+      target: { value: "203.0.113.7" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-username"), {
+      target: { value: "deploy" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-root"), {
+      target: { value: "/srv/app" },
+    });
+
+    fireEvent.change(screen.getByTestId("workspace-ssh-auth"), {
+      target: { value: "password" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-password"), {
+      target: { value: "secret" },
+    });
+    fireEvent.click(screen.getByTestId("workspace-ssh-test"));
+    await waitFor(() => expect(sshProbe).toHaveBeenCalledTimes(1), WAIT);
+    expect(sshProbe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ssh: expect.objectContaining({
+          auth: { kind: "password", password: "secret" },
+        }),
+      }),
+    );
+    const failed = await screen.findByTestId("workspace-error", {}, WAIT);
+    expect(failed.getAttribute("data-code")).toBe("workspace_ssh_auth_failed");
+
+    fireEvent.change(screen.getByTestId("workspace-ssh-auth"), {
+      target: { value: "private_key" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-key-path"), {
+      target: { value: "/home/deploy/.ssh/id_ed25519" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-passphrase"), {
+      target: { value: "pp" },
+    });
+    fireEvent.click(screen.getByTestId("workspace-ssh-create"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1), WAIT);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ssh: expect.objectContaining({
+          auth: expect.objectContaining({
+            kind: "private_key",
+            key_path: "/home/deploy/.ssh/id_ed25519",
+            passphrase: "pp",
+          }),
+        }),
+      }),
+    );
+    const createFailed = await screen.findByTestId("workspace-error", {}, WAIT);
+    expect(createFailed.getAttribute("data-code")).toBe(
+      "workspace_ssh_runtime_missing",
+    );
+
+    fireEvent.click(screen.getByTestId("workspace-ssh-cancel"));
+    expect(screen.queryByTestId("workspace-ssh-form")).toBeNull();
+  });
 });
