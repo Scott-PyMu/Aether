@@ -26,8 +26,26 @@ fn downgrade_to_v14(layout: &StorageLayout) {
             )
             .expect("delete builtin");
         connection
-            .execute("DELETE FROM schema_migrations WHERE version = 15", [])
-            .expect("delete v15");
+            .execute("DELETE FROM schema_migrations WHERE version >= 15", [])
+            .expect("delete v15+ record");
+        connection
+            .execute_batch(
+                "DROP INDEX IF EXISTS idx_workspaces_transport_root;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_last_error;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_last_status;\
+                 ALTER TABLE workspaces DROP COLUMN remote_runtime_version;\
+                 ALTER TABLE workspaces DROP COLUMN remote_arch;\
+                 ALTER TABLE workspaces DROP COLUMN remote_os;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_host_key_fingerprint;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_key_path;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_credential_ref;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_auth_kind;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_username;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_port;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_host;\
+                 ALTER TABLE workspaces DROP COLUMN transport;",
+            )
+            .expect("drop 0016 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))
@@ -70,7 +88,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
     let new_generation = read_current(dir.path()).expect("current").generation;
     assert_ne!(new_generation, old_generation);
 
-    let rollback = rollback_generation(dir.path(), &old_generation, 15, 14, 10).expect("rollback");
+    let rollback = rollback_generation(dir.path(), &old_generation, 16, 14, 10).expect("rollback");
     assert_eq!(rollback.to_generation, old_generation);
     assert_eq!(
         read_current(dir.path()).expect("CURRENT").generation,
@@ -101,7 +119,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
     assert_eq!(sessions, 0);
     drop(old_db);
     assert!(matches!(
-        apply_pending_rollback_marker(dir.path(), 15, 14).expect("gate"),
+        apply_pending_rollback_marker(dir.path(), 16, 14).expect("gate"),
         Some(RollbackMarker { .. })
     ));
 
@@ -126,7 +144,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
             .expect("preflight")
             .main
             .schema_version,
-        15
+        16
     );
 }
 
@@ -156,7 +174,7 @@ fn stale_pending_marker_is_completed_from_pre_upgrade_target() {
         reason: "crash_window".to_owned(),
     };
     write_rollback_marker(dir.path(), &marker).expect("marker");
-    let gate = apply_pending_rollback_marker(dir.path(), 15, 14)
+    let gate = apply_pending_rollback_marker(dir.path(), 16, 14)
         .expect("gate")
         .expect("marker");
     assert_eq!(gate.phase, "committed");
@@ -171,7 +189,7 @@ fn stale_pending_marker_is_completed_from_pre_upgrade_target() {
 #[test]
 fn rollback_rejects_unknown_generation_without_marker() {
     let (dir, _) = v14_fixture();
-    let error = rollback_generation(dir.path(), "gen-01J8ZQ00000000000000000099", 15, 14, 2)
+    let error = rollback_generation(dir.path(), "gen-01J8ZQ00000000000000000099", 16, 14, 2)
         .expect_err("unknown target must fail");
     assert!(
         matches!(error, StoreError::LayoutInvalid { .. }),
@@ -214,7 +232,7 @@ fn rollback_accepts_journal_recorded_old_generation_after_rename_failure() {
     )
     .expect("recovery");
     let report =
-        rollback_generation(dir.path(), &old_generation, 15, 14, 4).expect("fallback rollback");
+        rollback_generation(dir.path(), &old_generation, 16, 14, 4).expect("fallback rollback");
     assert_eq!(report.target_kind, "generation");
     assert_eq!(
         read_current(dir.path()).expect("CURRENT").generation,
@@ -229,8 +247,8 @@ fn rollback_refuses_ambiguous_pre_upgrade_targets() {
     let generations = dir.path().join("generations");
     fs::create_dir_all(generations.join(format!(".pre-upgrade-1-{target}"))).expect("first");
     fs::create_dir_all(generations.join(format!(".pre-upgrade-2-{target}"))).expect("second");
-    let error = rollback_generation(dir.path(), target, 15, 14, 1)
-        .expect_err("ambiguous must fail");
+    let error =
+        rollback_generation(dir.path(), target, 16, 14, 1).expect_err("ambiguous must fail");
     assert!(error.to_string().contains("不唯一"), "{error:?}");
     assert!(read_rollback_marker(dir.path()).expect("marker").is_none());
 }
