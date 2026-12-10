@@ -441,6 +441,17 @@ impl SshSession {
 
     /// 上传文件（`mkdir -p` 父目录 + `cat >`），覆盖同名文件。
     pub async fn upload_file(&self, path: &str, data: &[u8]) -> Result<(), SshError> {
+        self.upload_file_with_timeout(path, data, DEFAULT_TIMEOUT)
+            .await
+    }
+
+    /// 上传文件（自定义超时；大产物如 adapter-host 需要数分钟）。
+    pub async fn upload_file_with_timeout(
+        &self,
+        path: &str,
+        data: &[u8],
+        timeout: Duration,
+    ) -> Result<(), SshError> {
         validate_remote_path(path)?;
         self.require_platform()?;
         let parent = path
@@ -454,7 +465,7 @@ impl SshSession {
         );
         let command = crate::os::posix_command(&script);
         let output = self
-            .exec_with_stdin(&command, data, DEFAULT_TIMEOUT, 64 * 1024)
+            .exec_with_stdin(&command, data, timeout, 64 * 1024)
             .await?;
         if !output.success() {
             return Err(SshError::Channel(format!(

@@ -272,22 +272,24 @@ impl SshControl {
 
         session.mkdir_all(&directory).await?;
         session
-            .upload_file(&host_path, &artifact.host_bytes)
+            .upload_file_with_timeout(&host_path, &artifact.host_bytes, SSH_COMMAND_TIMEOUT)
             .await?;
         session
-            .upload_file(
+            .upload_file_with_timeout(
                 &format!("{directory}/runtimes.json"),
                 &artifact.runtimes_bytes,
+                SSH_COMMAND_TIMEOUT,
             )
             .await?;
         session
-            .upload_file(
+            .upload_file_with_timeout(
                 &format!("{directory}/digests.json"),
                 &artifact.digests_bytes,
+                SSH_COMMAND_TIMEOUT,
             )
             .await?;
         session
-            .upload_file(&marker_path, version.as_bytes())
+            .upload_file_with_timeout(&marker_path, version.as_bytes(), SSH_COMMAND_TIMEOUT)
             .await?;
         session.chmod_executable(&host_path).await?;
 
