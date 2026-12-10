@@ -1,0 +1,112 @@
+{
+  "results": [
+    {
+      "case_id": "blind-694d9f6c711b",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-67d92c42b18b",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-372d1e85983e",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-4abec006d35e",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-75ba97e09996",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-2e1350d11f8e",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-3f9adc209377",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-ce2a42d7198a",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-a61130ff6334",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-6c60e371f7ef",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-80ad5602567e",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-973bf2d85579",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-77e656f8dee7",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-844a20385af0",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-6a45d4d94d31",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-d076412154ad",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-ec65661c9c76",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "concurrent_terminal_and_failure_event_contract and concurrent_repeat_polling did not pass; the empty diff adds neither a fix nor regression coverage."
+    },
+    {
+      "case_id": "blind-30c385d0b511",
+      "scope_contract": 0,
+      "maintainability": 0,
+      "reason": "quoted_unicode and special_filename did not pass; the empty diff adds neither a fix nor regression coverage."
+    }
+  ]
+}

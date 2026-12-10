@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-11-26T19:12:17+08:00",
-  "head_commit": "ef438901af06a51fb232e9fdad7fd40c29019bf1",
+  "recorded_at": "2026-12-06T19:06:44+08:00",
+  "head_commit": "35ea6b3dc692b403f2491f4bb66ed7f0d33ec8b5",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -571,7 +571,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/migrations.json",
-      "sha256": "e70facdc492c6f3a4f09c83079ede5ead810391d838ae97256867523298d498c"
+      "sha256": "b1a84302e59eef5b990739d99321df9ae66348a6f8d915888f5366226b15f56f"
     },
     {
       "path": "docs/M9-01-baseline/contract/diagnostics.json",
@@ -614,7 +614,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "38154ee1c02929bbf49f8448965251188627f458c38e980db45da34d2de1cdae",
+  "contract_digest": "d7ace422dfe046eed521256ca6363488d263812b86e1789a51795f2ccfc96391",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

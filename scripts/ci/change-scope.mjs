@@ -8,11 +8,11 @@
  *
  * Outputs: docs_only, code, desktop, adapters, installer, bigdata, protocol, workflows.
  */
-import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { captureCommand } from "./capture-command.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const filesArg = getArg("--files", "");
@@ -95,11 +95,7 @@ function gitFiles(from, to) {
   try {
     // `-z` 输出 NUL 分隔且不做路径引用；CI 的 core.quotepath=true 会把
     // 中文文档路径转义成 "\350\257..."，导致 docs_only 误判为 false。
-    const text = execFileSync("git", ["diff", "--name-only", "-z", range], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const text = captureCommand("git", ["diff", "--name-only", "-z", range], root);
     return text.split("\0").filter(Boolean);
   } catch {
     return [];

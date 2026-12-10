@@ -1,0 +1,10 @@
+{
+  "task_id": "ADR-044-I7-context",
+  "approved_by": "当前对话用户（Codex TUI 具名确认）",
+  "recorded_at": "2026-12-06",
+  "spec_sha256_raw": "2d6ac75a2a33b20f59d62ff129dbe321ec3cb0e2acc56c89c4cfe6f9a03ab158",
+  "approval": "具名确认此 SHA 并批准扩展范围",
+  "source": "当前 Codex 会话的 request_user_input_async 答复",
+  "model_endpoint_authorization": "本机已配置的 provider，试验须先恢复未暴露的有效凭据；不记录 credentials",
+  "latest_credential_status": "The user confirmed the final rotation and local Codex configuration. The authorized endpoint was used for the 18 registered sessions and blind scoring. Credential-bearing per-run config files and the reviewer profile were removed after scoring. No credential value is present in repository evidence."
+}

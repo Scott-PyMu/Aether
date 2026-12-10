@@ -29,6 +29,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { collectStats } from "./m9-01-stats.mjs";
+import { migrationHashes, validatePublishedMigrations } from "./published-migrations.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -631,11 +632,12 @@ export function collectContract() {
   const migrations = readdirSync(path.join(root, MIGRATIONS_DIR))
     .filter((file) => /^\d{4}_.*\.sql$/.test(file))
     .sort();
+  const migration_hashes = migrationHashes(root, migrations);
 
   const responses = buildResponses(commands, [...structs.keys()]);
   const eventPayloads = buildEventPayloads(events, eventSource);
 
-  return { commands, ipcCodes, events, settings, migrations, responses, eventPayloads };
+  return { commands, ipcCodes, events, settings, migrations, migration_hashes, responses, eventPayloads };
 }
 
 function parseIpcCodes(source) {
@@ -717,6 +719,7 @@ export function computeContractDigest() {
       event_types: contract.events.types.map((type) => type.wire),
       settings: contract.settings,
       migrations: contract.migrations,
+      migration_hashes: contract.migration_hashes,
       responses: contract.responses.types.map((type) => [
         type.source,
         type.name,
@@ -859,7 +862,8 @@ function record() {
       schema: "aether.m9-01.migrations-baseline.v1",
       source: MIGRATIONS_DIR,
       files: contract.migrations,
-      rule: "0001–0009 已发布不可修改；新约束走 0002+ 增量迁移（ADR-004）",
+      file_sha256: contract.migration_hashes,
+      rule: "已发布迁移内容与名称不可修改、删除或复用；新约束追加顺序编号迁移并随生成器重录内容摘要（ADR-004）",
     }),
   );
   artifacts.push(

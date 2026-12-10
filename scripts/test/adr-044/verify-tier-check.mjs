@@ -5,6 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -72,10 +74,79 @@ for (const [name, files, expected, statuses] of cases) {
   }
 }
 
+regressionGitPathBytes();
+
+function regressionGitPathBytes() {
+  const temp = mkdtempSync(path.join(tmpdir(), "aether-tier-git-paths-"));
+  try {
+    const isolatedScriptDir = path.join(temp, "scripts", "ci");
+    const isolatedOps = path.join(temp, "docs", "ops");
+    mkdirSync(isolatedScriptDir, { recursive: true });
+    mkdirSync(isolatedOps, { recursive: true });
+    copyFileSync(script, path.join(isolatedScriptDir, "tier-check.mjs"));
+    for (const name of ["tier-rules.json", "l0-allowlist.json"]) {
+      copyFileSync(path.join(root, "docs", "ops", name), path.join(isolatedOps, name));
+    }
+    const git = (args) => execFileSync("git", args, { cwd: temp, encoding: "utf8" }).trim();
+    git(["init", "--quiet"]);
+    git(["config", "user.name", "Tier path test"]);
+    git(["config", "user.email", "tier-paths@example.invalid"]);
+    git(["config", "core.quotepath", "true"]);
+    const initial = path.join(temp, "README.md");
+    writeFileSync(initial, "readme\n", "utf8");
+    git(["add", "--all"]);
+    git(["commit", "--quiet", "-m", "base"]);
+    const base = git(["rev-parse", "HEAD"]);
+
+    const chinese = path.join(temp, "docs", "adr", "ADR-中文-审批.md");
+    mkdirSync(path.dirname(chinese), { recursive: true });
+    writeFileSync(chinese, "approval notes\n", "utf8");
+    git(["add", "--all"]);
+    git(["commit", "--quiet", "-m", "add unicode governance note"]);
+    const unicodeHead = git(["rev-parse", "HEAD"]);
+    const unicodeResult = runGitRange(base, unicodeHead, temp, isolatedScriptDir);
+    assert.equal(unicodeResult.effectiveTier, "L2");
+    assert.equal(unicodeResult.files[0].reason, "governance document");
+
+    const code = path.join(temp, "apps", "desktop", "src", "screen.tsx");
+    mkdirSync(path.dirname(code), { recursive: true });
+    writeFileSync(code, "export {}\n", "utf8");
+    git(["add", "--all"]);
+    git(["commit", "--quiet", "-m", "add code"]);
+    const mixedHead = git(["rev-parse", "HEAD"]);
+    assert.equal(runGitRange(base, mixedHead, temp, isolatedScriptDir).effectiveTier, "L2");
+
+    const renamed = path.join(temp, "docs", "adr", "ADR-重命名审批.md");
+    git(["mv", "--", "README.md", "docs/adr/ADR-重命名审批.md"]);
+    git(["commit", "--quiet", "-m", "rename tracked file"]);
+    const renamedHead = git(["rev-parse", "HEAD"]);
+    const renamedResult = runGitRange(mixedHead, renamedHead, temp, isolatedScriptDir);
+    assert.deepEqual(
+      renamedResult.files.map(({ status, tier }) => [status, tier]).sort(),
+      [["D", "L2"], ["M", "L2"]].sort(),
+    );
+    console.log("PASS  non-ASCII Git names and rename paths via real diff");
+  } catch (error) {
+    failures.push(`NUL-delimited Unicode Git paths: ${error.message}`);
+    console.error(`FAIL  non-ASCII Git names and rename paths via real diff  ${error.message}`);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function runGitRange(base, head, cwd, scriptDirectory) {
+  const result = execFileSync(
+    process.execPath,
+    [path.join(scriptDirectory, "tier-check.mjs"), "--base", base, "--head", head],
+    { cwd, encoding: "utf8" },
+  );
+  return JSON.parse(result);
+}
+
 if (failures.length > 0) {
   console.error(`\n[adr-044-tier] ${failures.length} failure(s):`);
   for (const failure of failures) console.error(` - ${failure}`);
   process.exitCode = 1;
 } else {
-  console.log(`\n[adr-044-tier] PASS ${cases.length}/${cases.length}`);
+  console.log(`\n[adr-044-tier] PASS ${cases.length + 1}/${cases.length + 1}`);
 }

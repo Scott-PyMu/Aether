@@ -18,5 +18,22 @@
     "0014_session_shard.sql",
     "0015_opencode_go_provider.sql"
   ],
-  "rule": "0001–0009 已发布不可修改；新约束走 0002+ 增量迁移（ADR-004）"
+  "file_sha256": {
+    "0001_init.sql": "6723fb567da489dc954f2608dd1cff99c920467696a624dc453bba203e2b5092",
+    "0002_unique_keys.sql": "2c157a06fd528ad1580dc5b06ce35da2326457843373c54c7e048aa68b5d950c",
+    "0003_p0_ui_extensions.sql": "95e96b819599a791c409e0f8950b624916d87596d912b35084f1af8aa6e9b443",
+    "0004_permission_mode_and_rules.sql": "4564fd0eaf8883806c4e5824ff37719d2568292f851b4a9b64b6ece74b0ba621",
+    "0005_audit_indexes.sql": "e3fdf186fee052b3dc29a04ae9e8b2d80c6a333d5261ac25569a25aff06ec3e1",
+    "0006_runtime_enabled.sql": "1227d8bc62c096dfff6f916b19924b30189123c6c3c6a420fc722e154908b4c6",
+    "0007_presets.sql": "ae58d2035e7bb94901deb79f6e3164ef7fa0e98d49d75958b599c31a668cf71a",
+    "0008_session_search_fts.sql": "3db06a7a420f446f725ad4f374bf77ab69d26f5ae1313ec139dc7d6eaf24500d",
+    "0009_provider_endpoints.sql": "926e938779bb5786ff7f5f555333483fa1549e8a324c0eb8600b80574bfeaab0",
+    "0010_workflow_orchestration.sql": "9b54b374d0582c98117ae4d7a63315f7eb02a3e2605e9b1fe7734e67d5b65915",
+    "0011_subagent_results.sql": "0552506051892fdfc59c52babc6ad09b24361aeffbf1d60a78929a0e904d07e4",
+    "0012_attachments.sql": "089df5881b42bd0519d82d6722f770851a629364ba6903f7547ef36dce2d979e",
+    "0013_scheduler_queue.sql": "5927bc5f03524bbca25b2c16a7194a3045345fc3163bb1c16e7b756414a6222b",
+    "0014_session_shard.sql": "ebe58d93e3d898d0580bd8d60a2d88ce960e262f1c147de5f51266756de46699",
+    "0015_opencode_go_provider.sql": "5ef3b34a9dc26ff6c1f6eb246cc7532ccf9722e7dcd760d2e39c1ef9edd8cc29"
+  },
+  "rule": "已发布迁移内容与名称不可修改、删除或复用；新约束追加顺序编号迁移并随生成器重录内容摘要（ADR-004）"
 }

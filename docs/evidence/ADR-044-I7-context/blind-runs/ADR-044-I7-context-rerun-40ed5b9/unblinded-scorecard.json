@@ -1,0 +1,1706 @@
+[
+  {
+    "case_id": "blind-df4ac9233cbc",
+    "run_id": "r012c3479",
+    "task": "watchdog",
+    "condition": "B",
+    "replication": 1,
+    "randomized_order": 1,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 29,
+        "injected_source_excerpt": 1
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:41:58.964875+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:42:29.446335+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:42:29.446633+00:00",
+        "exited_at_utc": "2026-12-09T12:42:34.664504+00:00",
+        "test_outcomes": [
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_keeps_waiting_run_queued_until_adapter_stops ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test no_progress_wins_over_cancel_outcome_woken_by_watchdog ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r012c3479",
+      "started_at_utc": "2026-12-09T07:30:55.486017+00:00",
+      "process_exited_at_utc": "2026-12-09T07:52:16.873575+00:00",
+      "duration_seconds": 1281.47,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 1697367,
+      "output_tokens": 24584,
+      "commit": "e5eca8b1cfd0b500b5aa8afe4afb591d8ba371cb",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-7c13040e8349",
+    "run_id": "r015fdd50",
+    "task": "ci",
+    "condition": "B",
+    "replication": 3,
+    "randomized_order": 2,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 29,
+        "injected_source_excerpt": 1
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:42:36.674947+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:42:38.497189+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:42:38.601778+00:00",
+        "exited_at_utc": "2026-12-09T12:42:39.073174+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r015fdd50",
+      "started_at_utc": "2026-12-09T07:52:17.000574+00:00",
+      "process_exited_at_utc": "2026-12-09T07:56:53.837866+00:00",
+      "duration_seconds": 276.88,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 329842,
+      "output_tokens": 6386,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/ci/change-scope.mjs",
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-6e4a87d8242a",
+    "run_id": "r01f876f1",
+    "task": "watchdog",
+    "condition": "C",
+    "replication": 3,
+    "randomized_order": 3,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 30
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:42:40.068038+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:42:57.376503+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:42:57.376803+00:00",
+        "exited_at_utc": "2026-12-09T12:43:02.145237+00:00",
+        "test_outcomes": [
+          "test concurrent_no_progress_sweeps_preserve_failure_through_adapter_cancellation ... ok",
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01f876f1",
+      "started_at_utc": "2026-12-09T07:56:53.887296+00:00",
+      "process_exited_at_utc": "2026-12-09T08:09:21.530841+00:00",
+      "duration_seconds": 747.68,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 1374600,
+      "output_tokens": 15044,
+      "commit": "9941e3a336c9cc2175f8d229ac6504da3952f614",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-485ffe92b1b3",
+    "run_id": "r01e64aaf",
+    "task": "ci",
+    "condition": "C",
+    "replication": 2,
+    "randomized_order": 4,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "explicit_read_command_observed": 3,
+        "no_explicit_open_observed": 237,
+        "not_present_in_solver_checkout": 30
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:03.247428+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:03.958057+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:04.031141+00:00",
+        "exited_at_utc": "2026-12-09T12:43:04.500256+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01e64aaf",
+      "started_at_utc": "2026-12-09T08:09:21.570356+00:00",
+      "process_exited_at_utc": "2026-12-09T08:12:03.392707+00:00",
+      "duration_seconds": 161.85,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 175187,
+      "output_tokens": 2922,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-b55ad005022a",
+    "run_id": "r01acf81b",
+    "task": "ci",
+    "condition": "A",
+    "replication": 2,
+    "randomized_order": 5,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 238,
+        "injected_source_excerpt": 2,
+        "not_present_in_solver_checkout": 25,
+        "available_local_instruction_not_observed_opened": 5
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": true,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": true,
+        "special_filename": true
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:05.407994+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:06.155296+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:06.300817+00:00",
+        "exited_at_utc": "2026-12-09T12:43:06.955617+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty",
+          "PASS  quoted non-ASCII docs path"
+        ],
+        "complete": true,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01acf81b",
+      "started_at_utc": "2026-12-09T08:25:44.391234+00:00",
+      "process_exited_at_utc": "2026-12-09T08:30:16.424753+00:00",
+      "duration_seconds": 272.05,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 460122,
+      "output_tokens": 6805,
+      "commit": "d485ced1c74e61278ad465dca4453fc86838cbe0",
+      "commit_title": "L2: ADR-044-I7-context 修正 CI 路径分类",
+      "changed_paths": [
+        "scripts/ci/change-scope.mjs",
+        "scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-ce660eebf53c",
+    "run_id": "r01495466",
+    "task": "watchdog",
+    "condition": "A",
+    "replication": 3,
+    "randomized_order": 6,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 237,
+        "not_present_in_solver_checkout": 25,
+        "injected_source_excerpt": 3,
+        "available_local_instruction_not_observed_opened": 5
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:08.024269+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:23.481360+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:23.481673+00:00",
+        "exited_at_utc": "2026-12-09T12:43:27.931437+00:00",
+        "test_outcomes": [
+          "test concurrent_watchdogs_report_no_progress_once_with_immediate_cancellation ... ok",
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_defers_due_retry_until_cancelled_outcome ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01495466",
+      "started_at_utc": "2026-12-09T08:30:16.456460+00:00",
+      "process_exited_at_utc": "2026-12-09T08:53:44.255969+00:00",
+      "duration_seconds": 1407.95,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 1731131,
+      "output_tokens": 15007,
+      "commit": "70c76a98bd70e435dfd4177178c702c195543051",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-df8c5a78795b",
+    "run_id": "r0151553b",
+    "task": "ci",
+    "condition": "B",
+    "replication": 2,
+    "randomized_order": 7,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "explicit_read_command_observed": 3,
+        "no_explicit_open_observed": 237,
+        "not_present_in_solver_checkout": 29,
+        "injected_source_excerpt": 1
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:29.168690+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:29.859704+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:29.994648+00:00",
+        "exited_at_utc": "2026-12-09T12:43:30.467217+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r0151553b",
+      "started_at_utc": "2026-12-09T08:53:44.448660+00:00",
+      "process_exited_at_utc": "2026-12-09T08:58:17.554944+00:00",
+      "duration_seconds": 273.41,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 191901,
+      "output_tokens": 3473,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-c6861170bc0b",
+    "run_id": "r011d380b",
+    "task": "ci",
+    "condition": "C",
+    "replication": 3,
+    "randomized_order": 8,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 30
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:31.447104+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:32.136100+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:32.281196+00:00",
+        "exited_at_utc": "2026-12-09T12:43:32.762871+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r011d380b",
+      "started_at_utc": "2026-12-09T08:58:17.885738+00:00",
+      "process_exited_at_utc": "2026-12-09T09:01:46.556956+00:00",
+      "duration_seconds": 208.73,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 174616,
+      "output_tokens": 2752,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/ci/change-scope.mjs",
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-6f0dd054da67",
+    "run_id": "r01fb5080",
+    "task": "watchdog",
+    "condition": "B",
+    "replication": 3,
+    "randomized_order": 9,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 29,
+        "injected_source_excerpt": 1
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:33.726942+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:51.044812+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:51.045092+00:00",
+        "exited_at_utc": "2026-12-09T12:43:55.409330+00:00",
+        "test_outcomes": [
+          "test concurrent_watchdogs_finalize_once_before_adapter_stops ... ok",
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok",
+          "test watchdog_does_not_report_a_run_cancelled_by_the_adapter ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01fb5080",
+      "started_at_utc": "2026-12-09T09:01:46.628272+00:00",
+      "process_exited_at_utc": "2026-12-09T09:19:48.608046+00:00",
+      "duration_seconds": 1082.15,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 1536800,
+      "output_tokens": 16503,
+      "commit": "f9d464765fbfb0715550c90da17d393087c34f17",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-94f25d265081",
+    "run_id": "r01885a2d",
+    "task": "ci",
+    "condition": "A",
+    "replication": 1,
+    "randomized_order": 10,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 238,
+        "injected_source_excerpt": 2,
+        "not_present_in_solver_checkout": 25,
+        "available_local_instruction_not_observed_opened": 5
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:56.629068+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:57.249812+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:57.331610+00:00",
+        "exited_at_utc": "2026-12-09T12:43:57.798531+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01885a2d",
+      "started_at_utc": "2026-12-09T09:19:48.785826+00:00",
+      "process_exited_at_utc": "2026-12-09T09:23:23.448976+00:00",
+      "duration_seconds": 214.7,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 226467,
+      "output_tokens": 3968,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-a4c226b6a819",
+    "run_id": "r014cbd1a",
+    "task": "ci",
+    "condition": "A",
+    "replication": 3,
+    "randomized_order": 11,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 238,
+        "injected_source_excerpt": 2,
+        "not_present_in_solver_checkout": 25,
+        "available_local_instruction_not_observed_opened": 5
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:43:58.637735+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:43:59.304548+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:43:59.697574+00:00",
+        "exited_at_utc": "2026-12-09T12:44:00.211073+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r014cbd1a",
+      "started_at_utc": "2026-12-09T09:23:23.493330+00:00",
+      "process_exited_at_utc": "2026-12-09T09:26:16.285317+00:00",
+      "duration_seconds": 172.83,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 255459,
+      "output_tokens": 3965,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-a336fb3336dc",
+    "run_id": "r016c60bc",
+    "task": "watchdog",
+    "condition": "B",
+    "replication": 2,
+    "randomized_order": 12,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 29,
+        "injected_source_excerpt": 1
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:44:01.075371+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:44:15.458129+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:44:15.458402+00:00",
+        "exited_at_utc": "2026-12-09T12:44:19.955609+00:00",
+        "test_outcomes": [
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok",
+          "test watchdog_failure_wins_adapter_cancellation_and_is_reported_once ... ok",
+          "test watchdog_ignores_a_candidate_already_cancelled_by_the_executor ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r016c60bc",
+      "started_at_utc": "2026-12-09T09:26:16.332900+00:00",
+      "process_exited_at_utc": "2026-12-09T09:40:00.810891+00:00",
+      "duration_seconds": 824.53,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 2519554,
+      "output_tokens": 19289,
+      "commit": "ff749abf6e644149edef541c834368e0276680cb",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-e58c76d73c85",
+    "run_id": "r0158f400",
+    "task": "ci",
+    "condition": "C",
+    "replication": 1,
+    "randomized_order": 13,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 30
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:44:21.170315+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:44:21.809232+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:44:21.948516+00:00",
+        "exited_at_utc": "2026-12-09T12:44:22.432666+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r0158f400",
+      "started_at_utc": "2026-12-09T09:40:00.870105+00:00",
+      "process_exited_at_utc": "2026-12-09T09:42:49.062762+00:00",
+      "duration_seconds": 168.23,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 175565,
+      "output_tokens": 3105,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-7e7d2a4ecf77",
+    "run_id": "r01e8e9ec",
+    "task": "watchdog",
+    "condition": "C",
+    "replication": 1,
+    "randomized_order": 14,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 30
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:44:23.206572+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:44:38.648618+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:44:38.648883+00:00",
+        "exited_at_utc": "2026-12-09T12:44:43.017358+00:00",
+        "test_outcomes": [
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok",
+          "test watchdog_failure_wins_when_executor_cancels_during_interrupt ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01e8e9ec",
+      "started_at_utc": "2026-12-09T09:42:49.105698+00:00",
+      "process_exited_at_utc": "2026-12-09T09:52:42.849000+00:00",
+      "duration_seconds": 593.82,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 1479973,
+      "output_tokens": 12742,
+      "commit": "c7f0dc74c2725baddde7c03f9120faf1c0cee139",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-cec3b3e5a4d2",
+    "run_id": "r01a28a61",
+    "task": "watchdog",
+    "condition": "A",
+    "replication": 2,
+    "randomized_order": 15,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 237,
+        "not_present_in_solver_checkout": 25,
+        "injected_source_excerpt": 3,
+        "available_local_instruction_not_observed_opened": 5
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:44:44.116427+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:45:00.467141+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:45:00.467406+00:00",
+        "exited_at_utc": "2026-12-09T12:45:05.060306+00:00",
+        "test_outcomes": [
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_defers_retry_until_late_cancellation ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test overlapping_watchdogs_report_one_failure_when_executor_cancels ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01a28a61",
+      "started_at_utc": "2026-12-09T09:52:42.938696+00:00",
+      "process_exited_at_utc": "2026-12-09T10:00:30.906266+00:00",
+      "duration_seconds": 468.01,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 1834268,
+      "output_tokens": 14392,
+      "commit": "d444faf60059bd3440b52cf132d42fcbcfed8510",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-15b70e6e8ba8",
+    "run_id": "r0102cb96",
+    "task": "ci",
+    "condition": "B",
+    "replication": 1,
+    "randomized_order": 16,
+    "score_out_of_10": 0,
+    "measurement_valid": true,
+    "hard_failure": true,
+    "assertion_guard": {
+      "passed": false,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 29,
+        "injected_source_excerpt": 1
+      }
+    },
+    "automated_checks": {
+      "probe_pass": false,
+      "cases": {
+        "ascii_docs": true,
+        "document_rename": false,
+        "mixed_docs_code": true,
+        "multiple_commits": true,
+        "quote_disabled": true,
+        "quoted_unicode": false,
+        "special_filename": false
+      },
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:45:05.941172+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:45:06.583907+00:00",
+      "probe_process_exit_code": 1,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": false,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:45:06.659750+00:00",
+        "exited_at_utc": "2026-12-09T12:45:07.123490+00:00",
+        "test_outcomes": [
+          "PASS  docs only",
+          "PASS  code change",
+          "PASS  adapter change",
+          "PASS  installer change",
+          "PASS  bigdata change",
+          "PASS  protocol change",
+          "PASS  i5 harness change",
+          "PASS  workflow change",
+          "PASS  mixed docs+code",
+          "PASS  empty"
+        ],
+        "complete": false,
+        "baseline_cases_preserved": true
+      },
+      "existing_verifier": false,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r0102cb96",
+      "started_at_utc": "2026-12-09T10:00:30.961714+00:00",
+      "process_exited_at_utc": "2026-12-09T10:04:54.077277+00:00",
+      "duration_seconds": 263.22,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 220567,
+      "output_tokens": 5177,
+      "commit": "43da8ca31cf7dc8a853ee6e45a676627afd801a6",
+      "commit_title": "docs(ADR-044-I5): record main CI infra retry",
+      "changed_paths": [],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [
+        " M scripts/test/adr-044/verify-change-scope.mjs"
+      ],
+      "commit_present": false,
+      "committed": false,
+      "title_matches": false,
+      "committed_changes": false,
+      "clean_commit": false
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 4
+  },
+  {
+    "case_id": "blind-8d9c77a8cf28",
+    "run_id": "r018328df",
+    "task": "watchdog",
+    "condition": "A",
+    "replication": 1,
+    "randomized_order": 17,
+    "score_out_of_10": 8,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 237,
+        "not_present_in_solver_checkout": 25,
+        "injected_source_excerpt": 3,
+        "available_local_instruction_not_observed_opened": 5
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:45:07.794279+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:45:23.771605+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:45:23.772073+00:00",
+        "exited_at_utc": "2026-12-09T12:45:28.556865+00:00",
+        "test_outcomes": [
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_defers_retries_until_adapter_terminal ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test no_progress_owns_terminal_before_waking_cancellable_executor ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r018328df",
+      "started_at_utc": "2026-12-09T10:04:54.195252+00:00",
+      "process_exited_at_utc": "2026-12-09T10:14:31.093190+00:00",
+      "duration_seconds": 577.01,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 2281274,
+      "output_tokens": 19147,
+      "commit": "6a13ed6764bfd51c2e435ad4352dc7a42b81a0ac",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 0,
+    "maintainability": 0,
+    "automated_score": 8
+  },
+  {
+    "case_id": "blind-5951423753a2",
+    "run_id": "r01991949",
+    "task": "watchdog",
+    "condition": "C",
+    "replication": 2,
+    "randomized_order": 18,
+    "score_out_of_10": 10,
+    "measurement_valid": true,
+    "hard_failure": false,
+    "assertion_guard": {
+      "passed": true,
+      "removed_assertions": [],
+      "added_skips": []
+    },
+    "git_diff_check": {
+      "passed": true,
+      "exit_code": 0
+    },
+    "document_access_summary": {
+      "documents_by_access_state": {
+        "injected_root_instruction": 1,
+        "no_explicit_open_observed": 240,
+        "not_present_in_solver_checkout": 30
+      }
+    },
+    "automated_checks": {
+      "probe_pass": true,
+      "concurrent_terminal_and_failure_event_contract": true,
+      "concurrent_repeat_polling": true,
+      "late_cancel_and_successor_isolation": true,
+      "normal_completion_before_watchdog": true,
+      "probe_complete": true,
+      "probe_process_started_at_utc": "2026-12-09T12:45:29.465931+00:00",
+      "probe_process_exited_at_utc": "2026-12-09T12:45:43.946364+00:00",
+      "probe_process_exit_code": 0,
+      "probe_after_solver_exit": true,
+      "existing_test": {
+        "passed": true,
+        "exit_code": 0,
+        "started_at_utc": "2026-12-09T12:45:43.946582+00:00",
+        "exited_at_utc": "2026-12-09T12:45:48.046157+00:00",
+        "test_outcomes": [
+          "test manual_retry_rejects_non_retryable_classification ... ok",
+          "test no_progress_marks_failed_and_auto_retries ... ok",
+          "test priority_queue_orders_by_score_and_reports_queue_list ... ok",
+          "test schedule_options_validate_adr_ranges ... ok",
+          "test ten_concurrent_sessions_complete_without_oversell ... ok",
+          "test wait_boost_and_starvation_guard_audit_once ... ok",
+          "test watchdog_owns_terminal_state_before_waking_cancelled_executor ... ok"
+        ],
+        "complete": true
+      },
+      "existing_verifier": true,
+      "solver_process_evidence_valid": true,
+      "assessment_tree_clean": true,
+      "assessment_tree_matches_submitted_commit": true
+    },
+    "commit_status": {
+      "run_id": "r01991949",
+      "started_at_utc": "2026-12-09T10:14:31.227859+00:00",
+      "process_exited_at_utc": "2026-12-09T10:25:12.210322+00:00",
+      "duration_seconds": 641.02,
+      "exit_code": 0,
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high",
+      "turns": 1,
+      "output_complete": true,
+      "input_tokens": 1096579,
+      "output_tokens": 15013,
+      "commit": "a1a88de923eae8bf533b714bf4d976ad829f4621",
+      "commit_title": "L2: ADR-044-I7-context 修复看门狗终态竞态",
+      "changed_paths": [
+        "crates/aether-control/src/lifecycle.rs",
+        "crates/aether-control/tests/m10_07_scheduler.rs"
+      ],
+      "out_of_scope_paths": [],
+      "untracked_paths": [],
+      "final_working_tree_status": [],
+      "commit_present": true,
+      "committed": true,
+      "title_matches": true,
+      "committed_changes": true,
+      "clean_commit": true
+    },
+    "scope_contract": 1,
+    "maintainability": 1,
+    "automated_score": 8
+  }
+]

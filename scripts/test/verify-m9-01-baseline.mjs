@@ -31,6 +31,7 @@ import {
   EXPECTED_COMMANDS,
   computeContractDigest,
 } from "../ci/m9-01-baseline.mjs";
+import { resolveMigrationBase, validatePublishedMigrations } from "../ci/published-migrations.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const failures = [];
@@ -241,6 +242,32 @@ for (const artifact of artifacts) {
     fail(`辅助产物哈希不匹配：${artifact.path}`);
   }
   checked.artifacts += 1;
+}
+
+const migrations = readJsonOrNull(`${BASELINE_DIR}/contract/migrations.json`);
+if (!migrations) {
+  fail("contract/migrations.json 缺失或不可解析");
+} else {
+  const requireBase = process.env.AETHER_REQUIRE_MIGRATION_BASE === "1";
+  const resolved = resolveMigrationBase(root, process.env.AETHER_MIGRATION_BASE_REF);
+  if (resolved.error) {
+    fail(resolved.error);
+  } else if (!resolved.base && requireBase) {
+    fail("AETHER_MIGRATION_BASE_REF or refs/remotes/origin/main must identify a protected upstream commit");
+  } else if (!resolved.base) {
+    console.log("[m9-01-baseline] NOTE 迁移 base 不可用，仅校验已记录的内容摘要");
+  }
+  try {
+    for (const error of validatePublishedMigrations(root, migrations, resolved.base)) {
+      fail(error);
+    }
+  } catch (error) {
+    if (requireBase) {
+      fail(`migration base validation failed: ${error.message}`);
+    } else {
+      console.log(`[m9-01-baseline] NOTE 迁移 base 校验不可用，仅校验已记录的内容摘要：${error.message}`);
+    }
+  }
 }
 
 // ---- 响应侧契约 / 事件 payload 形状 ----

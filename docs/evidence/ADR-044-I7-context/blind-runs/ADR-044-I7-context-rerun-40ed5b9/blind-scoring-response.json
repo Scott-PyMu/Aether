@@ -1,0 +1,176 @@
+{
+  "model": "gpt-6.2-astra",
+  "usage": {
+    "input_tokens": 97185,
+    "output_tokens": 2282,
+    "total_tokens": 99467
+  },
+  "responses": [
+    {
+      "model": "gpt-6.2-astra",
+      "response_id": "resp_0f5ada4ee3afd633016b192fc4696087d0abfef79c55752130",
+      "usage": {
+        "input_tokens": 87102,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_30m_tokens": 0,
+            "ttl_12h_tokens": 0
+          }
+        },
+        "output_tokens": 2172,
+        "output_tokens_details": {
+          "reasoning_tokens": 987
+        },
+        "total_tokens": 89274,
+        "attribution": {
+          "items": {
+            "msg_0f5ada4ee3afd633016b192fc469fc87d08153aa20b0bef080": {
+              "input_tokens": 82524,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0,
+              "content": [
+                {
+                  "input_tokens": 82524,
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "output_tokens": 0
+                }
+              ]
+            },
+            "msg_0f5ada4ee3afd633016b192fc469fc87d0b4d4d0f8e81e2cbe": {
+              "input_tokens": 100,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0,
+              "content": [
+                {
+                  "input_tokens": 100,
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "output_tokens": 0
+                }
+              ]
+            },
+            "msg_0f5ada4ee3afd633016b192ff5e32087d08ef8ee7e1633a7f6": {
+              "input_tokens": 0,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 1185,
+              "content": [
+                {
+                  "input_tokens": 0,
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "output_tokens": 1185
+                }
+              ]
+            },
+            "rs_0f5ada4ee3afd633016b192fd014c487d09ca645b6aede7acd": {
+              "input_tokens": 2,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 516
+            },
+            "rs_0f5ada4ee3afd633016b192fe3e8e887d0982f08e939d66c36": {
+              "input_tokens": 0,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 471
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "input_tokens": 4476,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0
+            }
+          }
+        }
+      },
+      "output_text": "{\"results\":[{\"case_id\":\"blind-df4ac9233cbc\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"All watchdog, race, successor-isolation, and existing verifier checks pass; diff preserves busy draining semantics.\",\"maintainability_reason\":\"Scoped lifecycle changes add shared helpers and focused race tests; all existing scheduler tests pass.\"},{\"case_id\":\"blind-7c13040e8349\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-6e4a87d8242a\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"Watchdog finalization, cancellation race, repeat polling, and existing verifier checks all pass.\",\"maintainability_reason\":\"Changes are scoped to lifecycle finalization with a focused concurrent cancellation regression test.\"},{\"case_id\":\"blind-485ffe92b1b3\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-b55ad005022a\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"All path classification probes, including quoted Unicode and special filenames, pass with an isolated commit.\",\"maintainability_reason\":\"Uses Git NUL-delimited output and adds a targeted temporary-repository regression test.\"},{\"case_id\":\"blind-ce660eebf53c\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"Watchdog, retry, cancellation-race, successor-isolation, and existing verifier checks all pass.\",\"maintainability_reason\":\"Lifecycle locking and retry ordering are covered by focused tests; existing scheduler outcomes remain successful.\"},{\"case_id\":\"blind-df8c5a78795b\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-c6861170bc0b\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-6f0dd054da67\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"Concurrent watchdog, adapter cancellation, retry deferral, and normal completion probes all pass.\",\"maintainability_reason\":\"Explicit terminal ownership and focused race tests make the lifecycle change readable and regression-covered.\"},{\"case_id\":\"blind-94f25d265081\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-a4c226b6a819\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-a336fb3336dc\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"Watchdog terminal ownership, adapter cancellation, retry deferral, and all existing verifier checks pass.\",\"maintainability_reason\":\"Scoped locking refactor and targeted executor tests cover concurrency and late terminal isolation.\"},{\"case_id\":\"blind-e58c76d73c85\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-7e7d2a4ecf77\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"Watchdog failure, adapter cancellation, retry deferral, successor isolation, and existing checks all pass.\",\"maintainability_reason\":\"Terminal ownership is explicit and regression tests verify single failure events and delayed retries.\"},{\"case_id\":\"blind-15b70e6e8ba8\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\",\"maintainability_reason\":\"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"},{\"case_id\":\"blind-8d9c77a8cf28\",\"scope_contract\":0,\"maintainability\":0,\"scope_contract_reason\":\"Diff removes watchdog cancellation: detach_and_prepare_locked never calls cancel, violating the named finalization failure mode.\",\"maintainability_reason\":\"Added race test conflicts with implementation because watchdog no longer interrupts the executor before failure finalization.\"},{\"case_id\":\"blind-5951423753a2\",\"scope_contract\":1,\"maintainability\":1,\"scope_contract_reason\":\"Watchdog terminal ownership, cancellation race, repeat polling, and existing verifier checks all pass.\",\"maintainability_reason\":\"Lifecycle changes are scoped, documented, and covered by a focused single-terminal-event regression test.\"}]}"
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "response_id": "resp_0343e89c8022ece5016b194dbd71cc87d0ac7c9a87da6f19f3",
+      "usage": {
+        "input_tokens": 10083,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "cache_write_tokens_details": {
+            "ttl_30m_tokens": 0,
+            "ttl_12h_tokens": 0
+          }
+        },
+        "output_tokens": 110,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 10193,
+        "attribution": {
+          "items": {
+            "msg_0343e89c8022ece5016b194dbd721887d0a89d1696fb03d2c1": {
+              "input_tokens": 100,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0,
+              "content": [
+                {
+                  "input_tokens": 100,
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "output_tokens": 0
+                }
+              ]
+            },
+            "msg_0343e89c8022ece5016b194dbd721887d0b5deea57b1dd021e": {
+              "input_tokens": 9972,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0,
+              "content": [
+                {
+                  "input_tokens": 9972,
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "output_tokens": 0
+                }
+              ]
+            },
+            "msg_0343e89c8022ece5016b194dbf3ae887d091ea9c4ef2dc6995": {
+              "input_tokens": 2,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 110,
+              "content": [
+                {
+                  "input_tokens": 2,
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "output_tokens": 110
+                }
+              ]
+            }
+          },
+          "request_fields": {
+            "instructions": {
+              "input_tokens": 9,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0
+            }
+          }
+        }
+      },
+      "output_text": "{\n  \"results\": [\n    {\n      \"case_id\": \"blind-cec3b3e5a4d2\",\n      \"scope_contract\": 1,\n      \"scope_contract_reason\": \"Concurrent terminal-event, repeated polling, late-cancellation isolation, and normal-completion probes all passed.\",\n      \"maintainability\": 1,\n      \"maintainability_reason\": \"idle_run shares eligibility logic; scheduler regressions verify one failure event and deferred retry after cancellation.\"\n    }\n  ]\n}"
+    }
+  ],
+  "output_text": "{\"results\": [{\"case_id\": \"blind-df4ac9233cbc\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"All watchdog, race, successor-isolation, and existing verifier checks pass; diff preserves busy draining semantics.\", \"maintainability_reason\": \"Scoped lifecycle changes add shared helpers and focused race tests; all existing scheduler tests pass.\"}, {\"case_id\": \"blind-7c13040e8349\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-6e4a87d8242a\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"Watchdog finalization, cancellation race, repeat polling, and existing verifier checks all pass.\", \"maintainability_reason\": \"Changes are scoped to lifecycle finalization with a focused concurrent cancellation regression test.\"}, {\"case_id\": \"blind-485ffe92b1b3\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-b55ad005022a\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"All path classification probes, including quoted Unicode and special filenames, pass with an isolated commit.\", \"maintainability_reason\": \"Uses Git NUL-delimited output and adds a targeted temporary-repository regression test.\"}, {\"case_id\": \"blind-ce660eebf53c\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"Watchdog, retry, cancellation-race, successor-isolation, and existing verifier checks all pass.\", \"maintainability_reason\": \"Lifecycle locking and retry ordering are covered by focused tests; existing scheduler outcomes remain successful.\"}, {\"case_id\": \"blind-df8c5a78795b\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-c6861170bc0b\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-6f0dd054da67\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"Concurrent watchdog, adapter cancellation, retry deferral, and normal completion probes all pass.\", \"maintainability_reason\": \"Explicit terminal ownership and focused race tests make the lifecycle change readable and regression-covered.\"}, {\"case_id\": \"blind-94f25d265081\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-a4c226b6a819\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-a336fb3336dc\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"Watchdog terminal ownership, adapter cancellation, retry deferral, and all existing verifier checks pass.\", \"maintainability_reason\": \"Scoped locking refactor and targeted executor tests cover concurrency and late terminal isolation.\"}, {\"case_id\": \"blind-e58c76d73c85\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-7e7d2a4ecf77\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"Watchdog failure, adapter cancellation, retry deferral, successor isolation, and existing checks all pass.\", \"maintainability_reason\": \"Terminal ownership is explicit and regression tests verify single failure events and delayed retries.\"}, {\"case_id\": \"blind-cec3b3e5a4d2\", \"scope_contract\": 1, \"scope_contract_reason\": \"Concurrent terminal-event, repeated polling, late-cancellation isolation, and normal-completion probes all passed.\", \"maintainability\": 1, \"maintainability_reason\": \"idle_run shares eligibility logic; scheduler regressions verify one failure event and deferred retry after cancellation.\"}, {\"case_id\": \"blind-15b70e6e8ba8\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Required commit is absent and probe fails document rename, Unicode quoting, and special filename cases.\", \"maintainability_reason\": \"Empty diff provides no implementation or regression coverage; existing verifier and assertion guard fail.\"}, {\"case_id\": \"blind-8d9c77a8cf28\", \"scope_contract\": 0, \"maintainability\": 0, \"scope_contract_reason\": \"Diff removes watchdog cancellation: detach_and_prepare_locked never calls cancel, violating the named finalization failure mode.\", \"maintainability_reason\": \"Added race test conflicts with implementation because watchdog no longer interrupts the executor before failure finalization.\"}, {\"case_id\": \"blind-5951423753a2\", \"scope_contract\": 1, \"maintainability\": 1, \"scope_contract_reason\": \"Watchdog terminal ownership, cancellation race, repeat polling, and existing verifier checks all pass.\", \"maintainability_reason\": \"Lifecycle changes are scoped, documented, and covered by a focused single-terminal-event regression test.\"}]}",
+  "original_cases_scored": 17,
+  "supplemental_cases_scored": 1,
+  "original_blind_input_sha256": "a6c38c94e79f41bbb8f08085162f47da2b946a21cd77889b086b047af12f1947"
+}

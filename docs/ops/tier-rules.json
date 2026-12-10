@@ -62,7 +62,8 @@
     "docs/自动化开发流程.md",
     "docs/agent-operating-contract.en.md",
     "docs/ops/tier-rules.json",
-    "docs/ops/branch-protection.json"
+    "docs/ops/branch-protection.json",
+    "docs/ops/architecture-rules.json"
   ],
   "test_globs": [
     "scripts/test/**",

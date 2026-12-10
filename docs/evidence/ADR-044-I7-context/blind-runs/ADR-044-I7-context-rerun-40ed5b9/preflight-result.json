@@ -1,0 +1,30 @@
+{
+  "platform": "WSL2 Ubuntu 24.04",
+  "codex": "codex-cli 0.174.0",
+  "permission_profile": "aether-audit",
+  "backend": "bubblewrap",
+  "control_commit": "a11b6ab5b653adcf5222e6fc8abaf464c9ad954d",
+  "exit_code": 0,
+  "change_scope_verifier_exit_code": 0,
+  "validation_commands": [
+    "node scripts/test/adr-044/verify-change-scope.mjs (assessor environment)",
+    "direct change-scope CLI cases (10 classifications plus Git NUL/Unicode path)",
+    "cargo test -p aether-control --test m10_07_scheduler -j 1 -- --test-threads=1"
+  ],
+  "checks": {
+    "[adr-044-scope-cli] PASS 11/11": true,
+    "codex_binary_visible=PASS": true,
+    "git_commit=PASS": true,
+    "outside_denied=PASS": true,
+    "profile_denied=PASS": true,
+    "repo_clean_after_verification=PASS": true,
+    "rootfs_hidden=PASS": true,
+    "runner_root_hidden=PASS": true,
+    "test result: ok. 6 passed; 0 failed; 0 ignored": true,
+    "windows_checkout_denied=PASS": true,
+    "workspace_read=PASS": true,
+    "workspace_write=PASS": true,
+    "change_scope_verifier=PASS": true
+  },
+  "passed": true
+}
