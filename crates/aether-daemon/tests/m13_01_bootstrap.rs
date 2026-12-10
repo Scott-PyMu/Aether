@@ -49,8 +49,28 @@ fn downgrade_to_v14(layout: &StorageLayout) {
             )
             .expect("delete builtin");
         connection
-            .execute("DELETE FROM schema_migrations WHERE version = 15", [])
-            .expect("delete v15");
+            .execute("DELETE FROM schema_migrations WHERE version >= 15", [])
+            .expect("delete v15+");
+        // 0016 是 ALTER TABLE ADD COLUMN（非幂等）；模拟 v14 时需移除新增列与索引，
+        // 否则重放迁移会报 `duplicate column name: transport`。
+        connection
+            .execute_batch(
+                "DROP INDEX IF EXISTS idx_workspaces_transport_root;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_last_error;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_last_status;\
+                 ALTER TABLE workspaces DROP COLUMN remote_runtime_version;\
+                 ALTER TABLE workspaces DROP COLUMN remote_arch;\
+                 ALTER TABLE workspaces DROP COLUMN remote_os;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_host_key_fingerprint;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_key_path;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_credential_ref;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_auth_kind;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_username;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_port;\
+                 ALTER TABLE workspaces DROP COLUMN ssh_host;\
+                 ALTER TABLE workspaces DROP COLUMN transport;",
+            )
+            .expect("drop 0016 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))
@@ -96,7 +116,7 @@ fn v14_data_dir() -> (tempfile::TempDir, String) {
 fn daemon_boot_upgrades_v14_and_keeps_lock_ordering() {
     let (dir, old_generation) = v14_data_dir();
     let bootstrap = bootstrap_with_gate_options(gate_at(dir.path()), false).expect("bootstrap");
-    assert_eq!(bootstrap.preflight.main.schema_version, 15);
+    assert_eq!(bootstrap.preflight.main.schema_version, 16);
     assert_ne!(bootstrap.preflight.layout.generation(), old_generation);
     assert!(bootstrap.lock_path().exists());
     assert!(read_upgrade_journal(dir.path()).expect("journal").is_none());
@@ -124,10 +144,10 @@ fn schema_newer_maps_to_db_open_failed_with_reason() {
     {
         let main = Connection::open(layout.main_db()).expect("main");
         main.execute(
-            "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (16, 'future', 1)",
+            "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (17, 'future', 1)",
             [],
         )
-        .expect("v16");
+        .expect("v17");
     }
     let (error, _) = bootstrap_with_gate_options(gate_at(dir.path()), false)
         .err()
@@ -137,8 +157,8 @@ fn schema_newer_maps_to_db_open_failed_with_reason() {
     assert!(matches!(
         error,
         BootstrapError::SchemaTooNew {
-            database: 16,
-            program: 15
+            database: 17,
+            program: 16
         }
     ));
     let details = error.details().expect("details");
@@ -190,7 +210,7 @@ fn attempt_gate_returns_migration_failed_and_retry_recovers() {
         abandoned: false,
         abandoned_at: None,
         from_schema: 14,
-        to_schema: 15,
+        to_schema: 16,
         requested_at: 1,
         updated_at: 1,
     };
@@ -212,6 +232,6 @@ fn attempt_gate_returns_migration_failed_and_retry_recovers() {
 
     let bootstrap =
         bootstrap_with_gate_options(gate_at(dir.path()), true).expect("retry should upgrade");
-    assert_eq!(bootstrap.preflight.main.schema_version, 15);
+    assert_eq!(bootstrap.preflight.main.schema_version, 16);
     assert!(read_upgrade_journal(dir.path()).expect("journal").is_none());
 }
