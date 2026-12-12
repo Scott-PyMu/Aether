@@ -137,8 +137,7 @@ describe("插件落盘与 overlay（DoD2）", () => {
     expect(readOnly).toContain("edit: false");
     expect(readOnly).toContain("- id: tool-bash");
     expect(readOnly).toContain("- id: tool-pwsh");
-    expect(readOnly).toContain("- id: tool-web");
-    expect(readOnly).toContain("search: false");
+    expect(readOnly).toContain("- id: tool-web\n  disabled: true");
     // fs.read 保留：不禁用搜索工具（glob/grep）。
     expect(readOnly).not.toContain("- id: tool-fs-search\n  disabled: true");
 
@@ -150,7 +149,7 @@ describe("插件落盘与 overlay（DoD2）", () => {
     // 空数组 = 全部关闭（仍保留 patch 自身）。
     const none = dshToolPolicyPatchLines([]);
     expect(none.join("\n")).toContain("read: false");
-    expect(none.join("\n")).toContain("search: false");
+    expect(none.join("\n")).toContain("- id: tool-web\n  disabled: true");
   });
 
   it("validateProviderConfig 拒绝空/畸形形状", () => {

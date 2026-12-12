@@ -316,10 +316,9 @@ export function dshToolPolicyPatchLines(allowlist: readonly string[]): string[] 
     lines.push("- id: tool-pwsh", "  disabled: true");
   }
   lines.push(
-    "- id: tool-web",
-    "  config:",
-    `    search: ${net}`,
-    `    fetch: ${net}`,
+    ...(net
+      ? ["- id: tool-web", "  config:", "    search: true", "    fetch: true"]
+      : ["- id: tool-web", "  disabled: true"]),
     "- id: tool-subagent",
     "  disabled: true",
     "- id: tool-subagent-fork",
