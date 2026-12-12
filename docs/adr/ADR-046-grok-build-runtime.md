@@ -4,7 +4,7 @@
 |---|---|
 | 编号 | ADR-046（v0.2） |
 | 版本 | **v0.2（2026-12-11 实施修正：`acp` 通用入口、无全局 flag、ACP `set_model`、别名 Mode R、`login` + `NO_OPEN_BROWSER`、探测预算与缓存）**；v0.1（2026-12-10 草案） |
-| 状态 | **已按用户裁决实施（v0.2）；文档已同步，待最终评审/合并批准** |
+| 状态 | **已按用户裁决实施（v0.2）；I5/I6 已完成（新 `grok` CLI 实机除外），待最终评审/合并批准** |
 | 决策日期 | 2026-12-10 |
 | 决策类型 | 产品能力 + 架构扩展（官方运行时集合、D6 方法表、命令面、业务码、UI、打包） |
 | 关联 | ADR-008（三运行时冻结；本 ADR 部分取代其决策 8）、ADR-015（运行时清单/摘要）、ADR-018（命令面）、ADR-028（供应商/凭据边界；本运行时明确不适用）、ADR-043（run 活性）、ADR-045（SSH 工作区/远端 adapter-host） |
@@ -304,8 +304,9 @@ D6 方法表扩展 **3 个可选方法**（10 → 13；协议版本仍为 `1.0`�
   - `cargo test -j 1 -p aether-app --tests -- --test-threads=1`：全绿（含 90 命令基线矩阵）。
   - `cargo test -j 1 -p aether-adapters --lib -- --test-threads=1`：143/143。
   - `cargo test -j 1 -p aether-daemon --test m9_04_routes -- --test-threads=1`：2/2；`cargo test -p aether-daemon --lib -j 1 -- --test-threads=1`：33/33（42 业务码承载）；`m10_03_api`：6/6（meta 86 daemon 命令）。
-  - `pnpm -r test`：全绿（desktop 515；新增 Grok 模型选择器/运行时登录提示 2 项定向通过）。
-  - `pnpm verify:m9-01-baseline` / `verify:error-codes` / `scripts/ci` 生成物 check：全绿。
+  - `pnpm -r test`：全绿（desktop 517/517；adapter-grok-build 19/19；其余适配器 39/40/58/56）。
+  - `cargo test --workspace -j 1 -- --test-threads=1`：全绿；`cargo clippy --workspace --all-targets -- -D warnings`：通过。
+  - `pnpm verify:m9-01-baseline` / `verify:error-codes` / `scripts/ci` 生成物 check：全绿；`pnpm verify:m9-11` 69 项通过，Windows MSI 冒烟全通过。
 - 真实 CLI 冒烟（2026-12-11，远端 Linux x64 `/data2/pymu/.local/bin/cursor-agent` 2026.08.11-e8db854，已登录账号）：
   - `cursor-agent acp` 可用；`initialize` 返回 `protocolVersion=1`、`authMethods=[cursor_login]`、`loadSession=true`。
   - `authenticate(cursor_login)` 成功；`session/new` 返回 sessionId/Auto 模型；`session/prompt` 返回 `stopReason=end_turn`，正文精确为 `AETHER_GROK_SMOKE_OK`。
@@ -318,7 +319,7 @@ D6 方法表扩展 **3 个可选方法**（10 → 13；协议版本仍为 `1.0`�
   - `session.create(native_id=别名)` 返回 `resumed=true`；下一次 run `session/load` 后正文精确为 `AETHER_ADAPTER_RESUME_OK`（真实跨进程 Mode R）。
   - 权限：真实 `session/request_permission` 选项为 `allow-once` / `allow-always` / `reject-once`；适配器只回 `allow-once`；`tool.call_started/completed` 与 `run.completed` 正常。
   - 模型切换：`session.set_model` 接受 ACP 参数化 id `grok-4.7[context=256k,...]`，正文精确为 `MODEL_OK`。
-- 待填：`grok` 新 CLI（Grok Build 2.0）本机/远端实机、I5 安装包/远端矩阵实机、I6 证据与回退验证。
+- 待填：仅剩 `grok` 新 CLI（Grok Build 2.0）本机/远端实机（登录/登出、`grok update`/回退、SSH 远端）；I5 Windows MSI/安装冒烟/四目标远端矩阵构建、I6 回退验证与提交后全量门禁已完成。
 - 环境说明：本机未安装 `grok` / `cursor-agent`；真实 CLI 冒烟通过 SSH 在远端账号完成；完整原始输出见 `docs/ADR-046-证据.md`。
 - 2026-12-11 评审修正（v0.2）：
   - `session.interrupt` / `session.pause` 的 `session/cancel` 改用 `run.acpSessionId`；假 ACP 测试断言 cancel 使用 `sess-1`。
