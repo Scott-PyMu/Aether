@@ -349,7 +349,7 @@ pub fn unknown_method(method: &str) -> IpcError {
 
 /// 壳本地命令（4 条；ADR-029 §4.6）：由 Electron main 直接处理，**不进入** daemon。
 ///
-/// 计数口径冻结为 **63 = 59 daemon + 4 shell**；`dialog.pick` 不用于产品路径
+/// 计数口径冻结为 **107 = 103 daemon + 4 shell**；`dialog.pick` 不用于产品路径
 /// （M9 仅协议预留，见 ADR-029 §3.4）。
 pub const SHELL_COMMANDS: &[&str] = &["app_exit", "app_restart", "ref_pick", "startup_pick_target"];
 
@@ -358,9 +358,9 @@ pub fn is_shell_local(method: &str) -> bool {
     SHELL_COMMANDS.contains(&method)
 }
 
-/// daemon 侧 59 条命令（`COMMANDS` 去掉 4 条壳本地命令，顺序不变）。
+/// daemon 侧 103 条命令（`COMMANDS` 去掉 4 条壳本地命令，顺序不变）。
 ///
-/// M9-03 的 `aetherd` 只接受这 59 条；壳本地命令到达 daemon 时按
+/// `aetherd` 只接受这 103 条；壳本地命令到达 daemon 时按
 /// `method_not_found` 拒绝（路由错误，不得静默成功）。
 pub fn daemon_commands() -> Vec<&'static str> {
     COMMANDS
@@ -379,11 +379,11 @@ mod tests {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
         assert_eq!(
             COMMANDS.len(),
-            105,
-            "命令面 105 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 15）"
+            107,
+            "命令面 107 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 17）"
         );
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 101, "daemon 路由 101 条");
+        assert_eq!(daemon.len(), 103, "daemon 路由 103 条");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));
