@@ -1031,5 +1031,10 @@
   "delegation.hint": "This is the first call for this session and Bot. The runtime starts only after you allow it.",
   "delegation.remember": "Do not ask again for this Bot in this session",
   "delegation.allow": "Allow this call",
-  "delegation.deny": "Deny"
+  "delegation.deny": "Deny",
+  "session.mention_file": "Reference a file…",
+  "session.mention_bot": "Use Bot \"{p0}\"",
+  "bots.memory_diff_title": "Confirm memory changes",
+  "bots.memory_diff_confirm": "Write changes",
+  "bots.memory_conflict_refresh": "Memory changed by another writer; refreshed to the latest content. Review and save again."
 }

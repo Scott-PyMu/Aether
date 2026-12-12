@@ -141,6 +141,10 @@ describe("BotsPage", () => {
 
     fireEvent.change(memory, { target: { value: "updated" } });
     fireEvent.click(screen.getByTestId("bot-memory-save"));
+    const diff = await screen.findByTestId("bot-memory-diff");
+    expect(diff.textContent).toContain("updated");
+    expect(updateMemory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("bot-memory-diff-confirm"));
     await screen.findByTestId("bots-notice");
     expect(updateMemory).toHaveBeenCalledWith(expect.any(String), "updated", "", "h1");
   });

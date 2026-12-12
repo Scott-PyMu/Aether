@@ -1031,5 +1031,10 @@
   "delegation.hint": "这是该会话与此 Bot 的首次调用；允许后才会真正拉起运行时。",
   "delegation.remember": "本会话不再询问此 Bot",
   "delegation.allow": "允许本次调用",
-  "delegation.deny": "拒绝"
+  "delegation.deny": "拒绝",
+  "session.mention_file": "引用文件…",
+  "session.mention_bot": "使用 Bot「{p0}」",
+  "bots.memory_diff_title": "记忆变更确认",
+  "bots.memory_diff_confirm": "确认写入",
+  "bots.memory_conflict_refresh": "记忆文件已被其他写入修改，已刷新为最新内容；请检查后重新保存。"
 }

@@ -524,6 +524,7 @@ export function SessionWorkbench({
   const [presets, setPresets] = useState<PresetEntry[]>([]);
   const [bots, setBots] = useState<BotEntry[]>([]);
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
+  const [mentionOpen, setMentionOpen] = useState(false);
   const [draft, setDraft] = useState("");
   /**
    * M7-06/ADR-024：随消息附带的文件引用（待发送；`@` 入口 + 拖拽添加，≤32 条；
@@ -3802,13 +3803,45 @@ export function SessionWorkbench({
                   void onSend();
                   return;
                 }
-                // M7-06/ADR-024：`@` 入口（空输入框按 @ → 文件选择器；非空不劫持）。
+                // ADR-047 T4-2：空输入框 `@` 打开提及菜单（文件引用 / Bot）。
                 if (event.key === "@" && draft.length === 0 && !event.ctrlKey && !event.metaKey) {
                   event.preventDefault();
-                  void onPickReference();
+                  setMentionOpen(true);
+                }
+                if (event.key === "Escape") {
+                  setMentionOpen(false);
                 }
               }}
             />
+            {mentionOpen ? (
+              <div className="composer-mention-menu" data-testid="composer-mention-menu">
+                <button
+                  type="button"
+                  data-testid="mention-file"
+                  onClick={() => {
+                    setMentionOpen(false);
+                    void onPickReference();
+                  }}
+                >
+                  {t("session.mention_file")}
+                </button>
+                {bots.map((bot) => (
+                  <button
+                    key={bot.id}
+                    type="button"
+                    data-testid="mention-bot"
+                    data-bot-id={bot.id}
+                    onClick={() => {
+                      setMentionOpen(false);
+                      setSelectedBotId(bot.id);
+                      setDraft(`@${bot.name} `);
+                    }}
+                  >
+                    {t("session.mention_bot", { p0: bot.name })}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="input-bar composer-toolbar">
               {/* M3-10/ADR-010：思考深度 5 档滑块（关闭/低/高/极高/最高，默认高）；
                   运行时未声明 `thinking_depth` 能力时滑块置灰 + tooltip。 */}

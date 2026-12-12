@@ -85,6 +85,52 @@ function editorFromBot(bot: BotEntry): EditorState {
   };
 }
 
+interface MemoryDiffLine {
+  kind: "added" | "removed" | "same";
+  text: string;
+}
+
+function memoryDiffLines(before: string, after: string): MemoryDiffLine[] {
+  const left = before.split("\n");
+  const right = after.split("\n");
+  const table: number[][] = Array.from({ length: left.length + 1 }, () =>
+    Array<number>(right.length + 1).fill(0),
+  );
+  for (let i = left.length - 1; i >= 0; i -= 1) {
+    for (let j = right.length - 1; j >= 0; j -= 1) {
+      table[i]![j] =
+        left[i] === right[j]
+          ? (table[i + 1]![j + 1] ?? 0) + 1
+          : Math.max(table[i + 1]![j] ?? 0, table[i]![j + 1] ?? 0);
+    }
+  }
+  const lines: MemoryDiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    if (left[i] === right[j]) {
+      lines.push({ kind: "same", text: left[i]! });
+      i += 1;
+      j += 1;
+    } else if ((table[i + 1]![j] ?? 0) >= (table[i]![j + 1] ?? 0)) {
+      lines.push({ kind: "removed", text: left[i]! });
+      i += 1;
+    } else {
+      lines.push({ kind: "added", text: right[j]! });
+      j += 1;
+    }
+  }
+  while (i < left.length) {
+    lines.push({ kind: "removed", text: left[i]! });
+    i += 1;
+  }
+  while (j < right.length) {
+    lines.push({ kind: "added", text: right[j]! });
+    j += 1;
+  }
+  return lines;
+}
+
 export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) {
   const [bots, setBots] = useState<BotEntry[] | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -94,6 +140,9 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
   const [archive, setArchive] = useState("");
   const [memoryHash, setMemoryHash] = useState<string | null>(null);
   const [memoryBytes, setMemoryBytes] = useState(0);
+  const [memoryBaseline, setMemoryBaseline] = useState("");
+  const [archiveBaseline, setArchiveBaseline] = useState("");
+  const [memoryDiff, setMemoryDiff] = useState<{ before: string; after: string } | null>(null);
   const [importPath, setImportPath] = useState("");
   const [preview, setPreview] = useState<BotImportPreview | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
@@ -130,6 +179,9 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
         setArchive(snapshot.archive);
         setMemoryHash(snapshot.hash);
         setMemoryBytes(snapshot.bytes);
+        setMemoryBaseline(snapshot.content);
+        setArchiveBaseline(snapshot.archive);
+        setMemoryDiff(null);
         setError(null);
       } catch (failure) {
         setError(describeIpcError(failure));
@@ -146,6 +198,9 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
       setArchive("");
       setMemoryHash(null);
       setMemoryBytes(0);
+      setMemoryBaseline("");
+      setArchiveBaseline("");
+      setMemoryDiff(null);
     }
   }, [loadMemory, selectedId]);
 
@@ -334,19 +389,46 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
       setError(t("bots.memory_too_large"));
       return;
     }
+    if (
+      memoryDiff === null &&
+      (memory !== memoryBaseline || archive !== archiveBaseline)
+    ) {
+      setMemoryDiff({ before: memoryBaseline, after: memory });
+      return;
+    }
     setBusy(true);
     try {
       const saved = await ipc.updateMemory(selectedId, memory, archive, memoryHash);
       setMemoryHash(saved.hash);
       setMemoryBytes(saved.bytes);
+      setMemoryBaseline(memory);
+      setArchiveBaseline(archive);
+      setMemoryDiff(null);
       setNotice(t("bots.memory_saved"));
       setError(null);
     } catch (failure) {
-      report(failure);
+      const message = describeIpcError(failure);
+      if (message.toLowerCase().includes("memory_conflict")) {
+        await loadMemory(selectedId);
+        setError(t("bots.memory_conflict_refresh"));
+      } else {
+        report(failure);
+      }
     } finally {
       setBusy(false);
     }
-  }, [archive, ipc, memory, memoryHash, report, selectedId]);
+  }, [
+    archive,
+    archiveBaseline,
+    ipc,
+    loadMemory,
+    memory,
+    memoryBaseline,
+    memoryDiff,
+    memoryHash,
+    report,
+    selectedId,
+  ]);
 
   const onUndoMemory = useCallback(async () => {
     if (!selectedId) {
@@ -359,6 +441,9 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
       setArchive(snapshot.archive);
       setMemoryHash(snapshot.hash);
       setMemoryBytes(snapshot.bytes);
+      setMemoryBaseline(snapshot.content);
+      setArchiveBaseline(snapshot.archive);
+      setMemoryDiff(null);
       setNotice(t("bots.memory_undone"));
       setError(null);
     } catch (failure) {
@@ -710,6 +795,42 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
                   {t("bots.memory_undo")}
                 </button>
               </div>
+              {memoryDiff ? (
+                <div className="bot-memory-diff" data-testid="bot-memory-diff">
+                  <h5>{t("bots.memory_diff_title")}</h5>
+                  <pre>
+                    {memoryDiffLines(memoryDiff.before, memoryDiff.after)
+                      .filter((line) => line.kind !== "same")
+                      .slice(0, 200)
+                      .map((line, index) => (
+                        <div
+                          key={`${line.kind}-${index}`}
+                          data-kind={line.kind}
+                          className={`bot-memory-diff-line ${line.kind}`}
+                        >
+                          {line.kind === "added" ? "+ " : "- "}
+                          {line.text}
+                        </div>
+                      ))}
+                  </pre>
+                  <button
+                    type="button"
+                    data-testid="bot-memory-diff-confirm"
+                    disabled={busy}
+                    onClick={() => void onSaveMemory()}
+                  >
+                    {t("bots.memory_diff_confirm")}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="bot-memory-diff-cancel"
+                    disabled={busy}
+                    onClick={() => setMemoryDiff(null)}
+                  >
+                    {t("bots.cancel")}
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
 

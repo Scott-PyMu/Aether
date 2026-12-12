@@ -7277,3 +7277,38 @@ select.form-input {
   gap: 8px;
   justify-content: flex-end;
 }
+
+/* ADR-047 T4-2：输入框 @ 提及菜单 */
+.composer-mention-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding: 6px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+  background: var(--panel, #151922);
+}
+.composer-mention-menu button {
+  text-align: left;
+}
+
+/* ADR-047 T4-3：Bot 记忆 Diff 确认 */
+.bot-memory-diff {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+}
+.bot-memory-diff pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 8px 0;
+  font-size: 12px;
+}
+.bot-memory-diff-line.added {
+  color: #3fb950;
+}
+.bot-memory-diff-line.removed {
+  color: #f85149;
+}

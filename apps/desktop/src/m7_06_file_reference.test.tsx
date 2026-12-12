@@ -159,6 +159,7 @@ describe("M7-06 引用注入输入区（ADR-024 A-3 / UI-UX §7.3 file-reference
     expect(container.getAttribute("data-count")).toBe("0");
 
     fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "@" });
+    fireEvent.click(await screen.findByTestId("mention-file"));
     await screen.findByTestId("file-reference-chip", {}, { timeout: 5000 });
     expect(artifacts.pick).toHaveBeenCalledWith("file");
     const chip = screen.getByTestId("file-reference-chip");
@@ -203,6 +204,7 @@ describe("M7-06 引用注入输入区（ADR-024 A-3 / UI-UX §7.3 file-reference
     const artifacts = fakeArtifactsIpc("C:\\ws\\note.txt");
     await openSession(fakeIpc({ sendMessage }), artifacts);
     fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "@" });
+    fireEvent.click(await screen.findByTestId("mention-file"));
     await screen.findByTestId("file-reference-chip", {}, { timeout: 5000 });
     fireEvent.click(screen.getByTestId("file-reference-remove"));
     await waitFor(() => {
@@ -218,6 +220,7 @@ describe("M7-06 引用注入输入区（ADR-024 A-3 / UI-UX §7.3 file-reference
     const artifacts = fakeArtifactsIpc(null);
     await openSession(fakeIpc(), artifacts);
     fireEvent.keyDown(screen.getByTestId("composer-input"), { key: "@" });
+    fireEvent.click(await screen.findByTestId("mention-file"));
     await waitFor(() => expect(artifacts.pick).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId("file-reference").getAttribute("data-count")).toBe("0");
   });
