@@ -32,6 +32,7 @@ use aether_adapters::session_client::{
     ADAPTER_DISCONNECTED_CODE,
 };
 use aether_adapters::supervisor::Supervisor;
+use aether_adapters::tool_loop::ToolGate;
 use aether_control::{
     session_baseline_from_config, EventPipeline, ExecutorFuture, ExecutorOutcome, RunExecutor,
     RunRequest, SubmitOutcome,
@@ -452,6 +453,8 @@ pub struct AdapterRunExecutor {
     write: WriteQueue,
     handle: Handle,
     permission_gate: Option<Arc<PermissionServiceGate>>,
+    /// ADR-047：注入工具门（缺省 = 未接线；tool.request 只记录不执行）。
+    tool_gate: Option<Arc<dyn ToolGate>>,
     /// M3-08 DoD7：执行器回环探针集合（每个客户端一个；零直通集成断言来源）。
     permission_probes: Arc<Mutex<Vec<Arc<PermissionLoopProbe>>>>,
     /// runtime_id → 会话客户端（连接断开后重建）。
@@ -501,6 +504,7 @@ impl AdapterRunExecutor {
             write,
             handle,
             permission_gate,
+            tool_gate: None,
             permission_probes: Arc::new(Mutex::new(Vec::new())),
             clients: Arc::new(AsyncMutex::new(HashMap::new())),
             adapter_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -513,6 +517,14 @@ impl AdapterRunExecutor {
             data_dir: None,
             remote_supervisors: Arc::new(AsyncMutex::new(HashMap::new())),
         }
+    }
+
+    /// ADR-047：注入 Bot 工具门（`delegate_to_*` / `memory.*` /
+    /// `submit_task_result`）。未接线时适配器 `tool.request` 只记录诊断。
+    #[must_use]
+    pub fn with_tool_gate(mut self, gate: Arc<dyn ToolGate>) -> Self {
+        self.tool_gate = Some(gate);
+        self
     }
 
     /// ADR-045：注入 SSH 凭据库与数据目录（启用 SSH 工作区远端执行）。
@@ -682,10 +694,17 @@ impl AdapterRunExecutor {
             loop_
         });
         let client = Arc::new(AdapterSessionClient::with_channels(
-            connection,
+            Arc::clone(&connection),
             permission_loop,
             Some(sink),
         ));
+        if let Some(gate) = &self.tool_gate {
+            let tool_loop = aether_adapters::tool_loop::ToolLoop::new(
+                Arc::clone(&connection),
+                Arc::clone(gate),
+            );
+            client.attach_tool_loop(Some(Arc::new(tool_loop))).await;
+        }
         self.spawn_forwarder(receiver);
         clients.insert(key, Arc::clone(&client));
         Ok(client)

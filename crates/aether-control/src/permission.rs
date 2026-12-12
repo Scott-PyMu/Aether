@@ -23,16 +23,17 @@
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use aether_core::{
-    PermissionDecision, PermissionMode, PermissionScope, PermissionStatus, RuntimeId, SessionId,
-    ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
+    BotPermission, PermissionDecision, PermissionMode, PermissionScope, PermissionStatus,
+    RuntimeId, SessionId, ENVELOPE_FIELDS, EVENT_ENVELOPE_VERSION,
 };
 use aether_security::{
-    canonicalize_free_path, evaluate_rules, ApprovalQueue, ApprovalTicket, PathViolation,
+    bot_gate, canonicalize_free_path, evaluate_rules, ApprovalQueue, ApprovalTicket, PathViolation,
     PermissionResource, PermissionRule, PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict,
     RuleDecision, RuleOutcome, RuleTargetKind, APPROVAL_TIMEOUT_MS,
 };
@@ -104,6 +105,59 @@ impl PermissionResolution {
     pub fn is_allowed(&self) -> bool {
         self.decision == PermissionDecision::Allow
     }
+}
+
+/// ADR-047 T2-3：Bot 会话的记忆目标边界判定。
+///
+/// - 工作区 `AGENTS.md` / `AETHER.md` / `CLAUDE.md`：Bot 永远禁止；
+/// - `data_dir/bots/<other>/...`：跨 Bot 目录禁止；
+/// - `memory_enabled=false`：任何记忆目标禁止（结构性 `MEMORY_DISABLED`）。
+fn bot_memory_denial(
+    request: &PermissionRequest,
+    bot_id: &str,
+    memory_enabled: bool,
+    data_dir: &Path,
+) -> Option<&'static str> {
+    let target = request.target.as_deref()?;
+    let path = Path::new(target);
+    let normalized = target.replace('\\', "/");
+    let workspace_memory = bot_gate::is_workspace_memory_path(path);
+    let bots_root = data_dir.join("bots");
+    let under_bots =
+        path.starts_with(&bots_root) || normalized.split('/').any(|segment| segment == "bots");
+    let memory_like = workspace_memory
+        || path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name == "memory.md" || name == "archive.md")
+        || under_bots;
+    if !memory_like {
+        return None;
+    }
+    if workspace_memory {
+        return Some("WORKSPACE_MEMORY_PROTECTED");
+    }
+    if let Some(rest) = path.strip_prefix(&bots_root).ok() {
+        let owner = rest
+            .components()
+            .next()
+            .and_then(|part| part.as_os_str().to_str());
+        if owner.is_some_and(|owner| owner != bot_id) {
+            return Some("CROSS_BOT_MEMORY_FORBIDDEN");
+        }
+    } else if path.starts_with("bots/") || path.starts_with("bots\\") {
+        let owner = path
+            .components()
+            .nth(1)
+            .and_then(|part| part.as_os_str().to_str());
+        if owner.is_some_and(|owner| owner != bot_id) {
+            return Some("CROSS_BOT_MEMORY_FORBIDDEN");
+        }
+    }
+    if !memory_enabled {
+        return Some("MEMORY_DISABLED");
+    }
+    None
 }
 
 /// 待审批票据的会话归属观察者（M3-12/ADR-011）。
@@ -306,6 +360,12 @@ struct SessionPolicyContext {
     permission_mode: PermissionMode,
     /// `None` = 未登记基准（P0 兼容：使用缺省引擎）。
     baseline: Option<BaselineBinding>,
+    /// ADR-047：单 Bot 会话的 Bot 权限交集（普通助手会话为 `None`）。
+    bot_permission: Option<BotPermission>,
+    /// ADR-047：Bot 记忆开关（关闭时拒绝 `memory.*` 目标）。
+    bot_memory_enabled: bool,
+    /// ADR-047：Bot id（记忆跨目录拦截）。
+    bot_id: Option<String>,
 }
 
 impl SessionPolicyContext {
@@ -313,6 +373,9 @@ impl SessionPolicyContext {
         Self {
             permission_mode: PermissionMode::default(),
             baseline: None,
+            bot_permission: None,
+            bot_memory_enabled: false,
+            bot_id: None,
         }
     }
 }
@@ -602,6 +665,30 @@ impl PermissionService {
         // 档位与权限基准按会话解析（ADR-014 决策 3 + M7-08/R15：基准在创建时固定；
         // 未登记基准的会话沿用缺省引擎以保持 P0 兼容）。
         let context = self.session_policy_context(&request).await;
+        if let Some(bot_id) = context.bot_id.as_deref() {
+            let data_dir = self.inner.base_policy.workspace_root();
+            if let Some(code) =
+                bot_memory_denial(&request, bot_id, context.bot_memory_enabled, data_dir)
+            {
+                let reason = format!("Bot 记忆边界拒绝：{code}");
+                self.audit(
+                    &request,
+                    "system",
+                    "permission.denied_by_policy",
+                    "deny",
+                    Some(reason.clone()),
+                    Some(code),
+                )
+                .await?;
+                return Ok(PermissionResolution {
+                    request_id: request.request_id,
+                    decision: PermissionDecision::Deny,
+                    scope: None,
+                    reason,
+                    timed_out: false,
+                });
+            }
+        }
         let policy_request = PolicyRequest {
             resource,
             action: &request.action,
@@ -631,7 +718,48 @@ impl PermissionService {
             .as_ref()
             .map(|path| path.display().to_string());
 
-        match verdict.decision {
+        let mut policy_decision = verdict.decision;
+        let mut bot_requires_approval = false;
+        if let Some(bot) = &context.bot_permission {
+            let session_decision = match policy_decision {
+                PolicyDecision::Allow => PermissionDecision::Allow,
+                PolicyDecision::Ask => PermissionDecision::Ask,
+                PolicyDecision::Deny => PermissionDecision::Deny,
+            };
+            let bot_rule = bot.rule(resource.as_str()).unwrap_or(session_decision);
+            let effective = bot_gate::stricter(bot_rule, session_decision);
+            if effective == PermissionDecision::Deny {
+                let reason = format!(
+                    "Bot 权限交集拒绝：resource={}，bot_rule={}，session={}",
+                    resource.as_str(),
+                    bot_rule.as_str(),
+                    session_decision.as_str()
+                );
+                self.audit(
+                    &request,
+                    "system",
+                    "permission.denied_by_policy",
+                    "deny",
+                    Some(reason.clone()),
+                    Some("bot_permission"),
+                )
+                .await?;
+                return Ok(PermissionResolution {
+                    request_id: request.request_id,
+                    decision: PermissionDecision::Deny,
+                    scope: None,
+                    reason,
+                    timed_out: false,
+                });
+            }
+            if bot_rule == PermissionDecision::Ask && effective == PermissionDecision::Ask {
+                bot_requires_approval = true;
+            }
+            if effective == PermissionDecision::Ask && policy_decision == PolicyDecision::Allow {
+                policy_decision = PolicyDecision::Ask;
+            }
+        }
+        match policy_decision {
             PolicyDecision::Allow => {
                 // ② 矩阵 allow：deny 规则可收紧；allow 规则不改变结果（审计呈现命中）。
                 let outcome = self.evaluate_rules_for(&request, resource, &verdict);
@@ -727,7 +855,7 @@ impl PermissionService {
                     timed_out: false,
                 });
             }
-            RuleOutcome::Allow { hits } => {
+            RuleOutcome::Allow { hits } if !bot_requires_approval => {
                 let rule = &hits[0];
                 let reason = format!(
                     "规则命中 allow（matrix=ask；rule:{}）→ 免逐次审批（已审计）",
@@ -750,37 +878,42 @@ impl PermissionService {
                     timed_out: false,
                 });
             }
+            RuleOutcome::Allow { .. } => {}
             RuleOutcome::NoMatch => {}
         }
 
         // 持久授权命中（D9：`session`/`always` 作用域仅限具体 canonical target）。
-        if let (Some(session_id), Some(canonical)) =
-            (request.session_id.as_ref(), &canonical_target)
-        {
-            let key = GrantKey {
-                session_id: session_id.as_str().to_owned(),
-                resource: request.resource.clone(),
-                action: request.action.clone(),
-                canonical_target: canonical.clone(),
-            };
-            if lock_inner(&self.inner).grants.contains(&key) {
-                let reason = format!("持久授权命中（session/always 作用域，target={canonical}）");
-                self.audit(
-                    &request,
-                    "system",
-                    "permission.session_grant_hit",
-                    "allow",
-                    Some(reason.clone()),
-                    Some("user"),
-                )
-                .await?;
-                return Ok(PermissionResolution {
-                    request_id: request.request_id,
-                    decision: PermissionDecision::Allow,
-                    scope: Some(PermissionScope::Session),
-                    reason,
-                    timed_out: false,
-                });
+        // Bot 自身要求 ask 时不得被既有授权绕过。
+        if !bot_requires_approval {
+            if let (Some(session_id), Some(canonical)) =
+                (request.session_id.as_ref(), &canonical_target)
+            {
+                let key = GrantKey {
+                    session_id: session_id.as_str().to_owned(),
+                    resource: request.resource.clone(),
+                    action: request.action.clone(),
+                    canonical_target: canonical.clone(),
+                };
+                if lock_inner(&self.inner).grants.contains(&key) {
+                    let reason =
+                        format!("持久授权命中（session/always 作用域，target={canonical}）");
+                    self.audit(
+                        &request,
+                        "system",
+                        "permission.session_grant_hit",
+                        "allow",
+                        Some(reason.clone()),
+                        Some("user"),
+                    )
+                    .await?;
+                    return Ok(PermissionResolution {
+                        request_id: request.request_id,
+                        decision: PermissionDecision::Allow,
+                        scope: Some(PermissionScope::Session),
+                        reason,
+                        timed_out: false,
+                    });
+                }
             }
         }
 
@@ -1389,9 +1522,36 @@ impl PermissionService {
                         resolved
                     }
                 };
+                let bot_id = session.bot_id.as_ref().map(|id| id.as_str().to_owned());
+                let (bot_permission, bot_memory_enabled) = match session.bot_id.as_ref() {
+                    Some(bot_id) => match self.inner.reads.bot(bot_id).await {
+                        Ok(Some(bot)) => (Some(bot.permission), bot.memory_enabled),
+                        Ok(None) => {
+                            tracing::warn!(
+                                session_id = session_id.as_str(),
+                                bot_id = bot_id.as_str(),
+                                "单 Bot 会话引用的 Bot 不存在：按无 Bot 权限交集判定"
+                            );
+                            (None, false)
+                        }
+                        Err(error) => {
+                            tracing::warn!(
+                                session_id = session_id.as_str(),
+                                bot_id = bot_id.as_str(),
+                                error = %error,
+                                "Bot 权限读取失败：fail-closed（无交集时仍走会话矩阵）"
+                            );
+                            (None, false)
+                        }
+                    },
+                    None => (None, true),
+                };
                 SessionPolicyContext {
                     permission_mode: session.permission_mode,
                     baseline,
+                    bot_permission,
+                    bot_memory_enabled,
+                    bot_id,
                 }
             }
             Ok(None) => {
@@ -1710,6 +1870,50 @@ mod tests {
             config_with_session_baseline(&json!("not-an-object"), None)["aether"]
                 ["workspace_baseline_root"],
             serde_json::Value::Null
+        );
+    }
+
+    fn memory_request(target: &str) -> PermissionRequest {
+        PermissionRequest {
+            request_id: "req-1".to_owned(),
+            session_id: None,
+            runtime_id: None,
+            resource: "fs.write".to_owned(),
+            action: "write".to_owned(),
+            target: Some(target.to_owned()),
+            content_bytes: Some(1),
+        }
+    }
+
+    #[test]
+    fn bot_memory_boundary_protects_workspace_and_cross_bot_paths() {
+        let data_dir = std::path::Path::new("C:/AetherData");
+        let bot_id = "01J00000000000000000000B01";
+        assert_eq!(
+            bot_memory_denial(&memory_request("AGENTS.md"), bot_id, true, data_dir),
+            Some("WORKSPACE_MEMORY_PROTECTED")
+        );
+        assert_eq!(
+            bot_memory_denial(
+                &memory_request("C:/AetherData/bots/01J00000000000000000000B02/memory.md"),
+                bot_id,
+                true,
+                data_dir
+            ),
+            Some("CROSS_BOT_MEMORY_FORBIDDEN")
+        );
+        assert_eq!(
+            bot_memory_denial(
+                &memory_request("C:/AetherData/bots/01J00000000000000000000B01/memory.md"),
+                bot_id,
+                false,
+                data_dir
+            ),
+            Some("MEMORY_DISABLED")
+        );
+        assert_eq!(
+            bot_memory_denial(&memory_request("src/main.rs"), bot_id, false, data_dir),
+            None
         );
     }
 }

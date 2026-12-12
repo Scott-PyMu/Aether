@@ -459,11 +459,15 @@ impl BotControl {
                     bot.name
                 )));
             }
+            let active_sessions = reads
+                .bot_has_active_sessions(&bot_id)
+                .await
+                .map_err(|error| IpcError::internal(format!("Bot 活跃会话查询失败：{error}")))?;
             let active = active_runs
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .contains(&bot_id);
-            if active {
+            if active_sessions || active {
                 return Err(IpcError::bot_in_use(&bot_id));
             }
             let outcome = write

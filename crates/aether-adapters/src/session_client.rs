@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 use crate::connection::{AdapterConnection, AdapterNotification, ConnectionState, RequestError};
 use crate::permission_loop::PermissionLoop;
 use crate::protocol::Method;
+use crate::tool_loop::{ToolLoop, ToolLoopRequest};
 
 /// 连接在 run 在途时断开的错误码（核心据此将 run 标 failed）。
 pub const ADAPTER_DISCONNECTED_CODE: &str = "adapter_disconnected";
@@ -152,6 +153,8 @@ struct ClientState {
     permission_requests: Vec<Value>,
     /// M2-10 权限回环（接线后每条通知经网关决议并下发 `permission.resolve`）。
     permission_loop: Option<Arc<PermissionLoop>>,
+    /// ADR-047 注入工具回环（`tool.request` → 核心工具门 → `tool.resolve`）。
+    tool_loop: Option<Arc<ToolLoop>>,
     /// M3-02 事件出口（接线后每条 `event` 通知原样转发；未接线仅本地缓冲）。
     event_sink: Option<EventSink>,
     /// `log` 通知。
@@ -237,6 +240,16 @@ impl AdapterSessionClient {
     /// 当前权限回环（诊断/关闭序列用）。
     pub async fn permission_loop(&self) -> Option<Arc<PermissionLoop>> {
         self.state.lock().await.permission_loop.clone()
+    }
+
+    /// 运行期接线/替换注入工具回环（`None` 解除接线）。
+    pub async fn attach_tool_loop(&self, tool_loop: Option<Arc<ToolLoop>>) {
+        self.state.lock().await.tool_loop = tool_loop;
+    }
+
+    /// 当前工具回环（诊断用）。
+    pub async fn tool_loop(&self) -> Option<Arc<ToolLoop>> {
+        self.state.lock().await.tool_loop.clone()
     }
 
     /// 底层连接（诊断/高级用法）。
@@ -470,10 +483,7 @@ impl AdapterSessionClient {
                 SessionClientError::Protocol(format!("subagent_context 序列化失败：{error}"))
             })?;
         }
-        let response = self
-            .connection
-            .request(Method::SessionSend, params)
-            .await?;
+        let response = self.connection.request(Method::SessionSend, params).await?;
         let run_id = response["run_id"]
             .as_str()
             .ok_or_else(|| SessionClientError::Protocol("session.send 缺少 run_id".to_owned()))?
@@ -482,9 +492,7 @@ impl AdapterSessionClient {
             run_id,
             duplicate: response["duplicate"].as_bool().unwrap_or(false),
             applied_context_version: response["applied_context_version"].as_u64(),
-            applied_context_mode: response["applied_context_mode"]
-                .as_str()
-                .map(str::to_owned),
+            applied_context_mode: response["applied_context_mode"].as_str().map(str::to_owned),
         })
     }
 
@@ -602,17 +610,26 @@ impl AdapterSessionClient {
 
     /// `models.list`（ADR-046：10s 超时；运行时级模型清单）。
     pub async fn models_list(&self) -> Result<Value, SessionClientError> {
-        Ok(self.connection.request(Method::ModelsList, json!({})).await?)
+        Ok(self
+            .connection
+            .request(Method::ModelsList, json!({}))
+            .await?)
     }
 
     /// `auth.status`（ADR-046：10s 超时；登录态探测）。
     pub async fn auth_status(&self) -> Result<Value, SessionClientError> {
-        Ok(self.connection.request(Method::AuthStatus, json!({})).await?)
+        Ok(self
+            .connection
+            .request(Method::AuthStatus, json!({}))
+            .await?)
     }
 
     /// `auth.login`（ADR-046：30s 超时；启动设备码登录并返回 URL/设备码）。
     pub async fn auth_login(&self) -> Result<Value, SessionClientError> {
-        Ok(self.connection.request(Method::AuthLogin, json!({})).await?)
+        Ok(self
+            .connection
+            .request(Method::AuthLogin, json!({}))
+            .await?)
     }
 
     /// `health.ping`（D6 5s 超时）。
@@ -896,8 +913,27 @@ async fn pump_notifications(
                                 );
                             }
                         }
-                        AdapterNotification::ToolRequest(_) => {
-                            // ADR-047：工具回环在核心侧接线（后续阶段）。
+                        AdapterNotification::ToolRequest(request) => {
+                            if let Some(tool_loop) = guard.tool_loop.clone() {
+                                let runtime_id = match connection.state() {
+                                    ConnectionState::Ready(hello)
+                                    | ConnectionState::Degraded { hello, .. } => {
+                                        Some(hello.runtime.name)
+                                    }
+                                    ConnectionState::Connecting
+                                    | ConnectionState::Disconnected(_) => None,
+                                };
+                                tool_loop.dispatch(ToolLoopRequest::from_params(
+                                    request.as_ref(),
+                                    runtime_id,
+                                ));
+                            } else {
+                                guard.logs.push(serde_json::json!({
+                                    "event": "tool.request.unwired",
+                                    "tool_call_id": request.tool_call_id,
+                                    "tool_name": request.tool_name,
+                                }));
+                            }
                         }
                         AdapterNotification::Log(params) => guard.logs.push(params),
                         AdapterNotification::ArtifactRef(_) => {

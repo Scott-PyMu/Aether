@@ -890,8 +890,7 @@ impl ReaderContext {
         let outbound = self.outbound.clone();
         tokio::spawn(async move {
             let timeout = subagent_timeout(&method);
-            let result =
-                tokio::time::timeout(timeout, source.request(&method, params)).await;
+            let result = tokio::time::timeout(timeout, source.request(&method, params)).await;
             let frame = match result {
                 Ok(Ok(value)) => {
                     let text = json!({"jsonrpc":"2.0","id":id,"result":value}).to_string();
@@ -924,10 +923,8 @@ impl ReaderContext {
                 })
                 .to_string(),
                 Err(_) => {
-                    let error = CatalogError::internal(format!(
-                        "{method} 超时（{}s）",
-                        timeout.as_secs()
-                    ));
+                    let error =
+                        CatalogError::internal(format!("{method} 超时（{}s）", timeout.as_secs()));
                     json!({
                         "jsonrpc": "2.0",
                         "id": id,
@@ -1038,9 +1035,8 @@ async fn dispatch_frame(raw: RawLine, ctx: &ReaderContext) -> bool {
                         ctx.spawn_subagent_request(id, name, params, Arc::clone(source));
                     }
                     None => {
-                        let error = CatalogError::method_not_found(format!(
-                            "{name} 未接线（旧核心）"
-                        ));
+                        let error =
+                            CatalogError::method_not_found(format!("{name} 未接线（旧核心）"));
                         ctx.reply_error(&id, &error);
                     }
                 }

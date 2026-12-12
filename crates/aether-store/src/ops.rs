@@ -2269,6 +2269,21 @@ impl ReadPool {
     }
 
     /// 会话列表（`session_list` 语义；上限 500，D7）。
+    /// ADR-047 T3-5：Bot 是否存在活跃会话（物理删除前校验；比进程内标记可靠）。
+    pub async fn bot_has_active_sessions(&self, bot_id: &str) -> Result<bool, StoreError> {
+        let bot_id = bot_id.to_owned();
+        self.with_connection(move |connection| {
+            let active: i64 = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sessions \
+                 WHERE bot_id = ?1 AND status IN ('creating','running','paused','waiting_permission'))",
+                [bot_id.as_str()],
+                |row| row.get(0),
+            )?;
+            Ok(active != 0)
+        })
+        .await
+    }
+
     pub async fn sessions(&self, query: SessionQuery) -> Result<Vec<Session>, StoreError> {
         self.with_connection(move |connection| {
             let (sql, values) = query.sql();
