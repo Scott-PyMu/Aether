@@ -76,7 +76,16 @@ function waitFor<T>(
 describe("GrokBuildAdapter 端到端（假 ACP）", () => {
   const tempDirs: string[] = [];
   afterEach(() => {
-    for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of tempDirs.splice(0)) {
+      try {
+        // Windows 上假 ACP 子进程退出/杀毒扫描可能短暂占用目录；重试并忽略
+        // 临时目录清理的 EPERM/EBUSY，避免并行测试把清洁失败误报为用例失败。
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "EPERM" && code !== "EBUSY" && code !== "ENOTEMPTY") throw error;
+      }
+    }
   });
 
   it("session.create/send + permission 回环 + 终止事件", async () => {
