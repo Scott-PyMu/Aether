@@ -42,6 +42,7 @@ import { FilePanel } from "./FilePanel";
 import { fetchHealth, STORAGE_L2_THRESHOLD } from "./health";
 import { publishHealthState, useStorageHealth } from "./healthBus";
 import { HistoryOverflowNotice } from "./HistoryOverflowNotice";
+import { MemoryWriteConfirm } from "./MemoryWriteConfirm";
 import {
   activateTab,
   clampLayout,
@@ -3740,6 +3741,8 @@ export function SessionWorkbench({
               )}
             </div>
             )}
+            {/* ADR-047 T4-3：对话流内 Agent 记忆写入确认（按当前会话过滤）。 */}
+            {activeSessionId ? <MemoryWriteConfirm sessionId={activeSessionId} /> : null}
             {/* M7-06/ADR-024 A-3：随消息附带的文件引用（拖拽 / `@` 入口；锚点
                 `file-reference`）。**引用 ≠ 预授权**：Agent 读取仍走 fs.read 权限门。 */}
             <div

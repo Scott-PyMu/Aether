@@ -17,11 +17,11 @@ use super::error::IpcError;
 use super::handlers;
 use super::IpcState;
 
-/// 105 条命令清单（顺序与迁移期 `collect_commands!` 一致）。
+/// 109 条命令清单（顺序与迁移期 `collect_commands!` 一致）。
 ///
-/// 分组口径（ADR-029 §4.6）：**107 = 103 daemon + 4 shell**
+/// 分组口径（ADR-029 §4.6）：**109 = 105 daemon + 4 shell**
 /// （shell = `app_exit` / `app_restart` / `ref_pick` / `startup_pick_target`）；
-/// `startup_get` / `startup_migrate` 保留在 63 内但 UI 不暴露（reserved）；
+/// `startup_get` / `startup_migrate` 保留在 109 内但 UI 不暴露（reserved）；
 /// debug 探针命令不计入本清单。
 pub const COMMANDS: &[&str] = &[
     "runtimes_list",
@@ -141,6 +141,9 @@ pub const COMMANDS: &[&str] = &[
     // ADR-047：Bot 首次派遣确认（追加到末尾）。
     "bot_delegation_pending",
     "bot_delegation_confirm",
+    // ADR-047 T4-3：Agent 记忆写入确认（追加到末尾）。
+    "bot_memory_write_pending",
+    "bot_memory_write_confirm",
 ];
 
 /// 维护窗口允许的命令（M10-04/ADR-034 D-034-2/D-034-4）。
@@ -303,6 +306,8 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "approval_resolve" => handlers::approval_resolve(state, params),
         "bot_delegation_pending" => handlers::bot_delegation_pending(state, params),
         "bot_delegation_confirm" => handlers::bot_delegation_confirm(state, params),
+        "bot_memory_write_pending" => handlers::bot_memory_write_pending(state, params),
+        "bot_memory_write_confirm" => handlers::bot_memory_write_confirm(state, params),
         "export_diagnostics" => handlers::export_diagnostics(state, params),
         "session_export" => handlers::session_export(state, params),
         "archive_export" => handlers::archive_export(state, params),
@@ -349,7 +354,7 @@ pub fn unknown_method(method: &str) -> IpcError {
 
 /// 壳本地命令（4 条；ADR-029 §4.6）：由 Electron main 直接处理，**不进入** daemon。
 ///
-/// 计数口径冻结为 **107 = 103 daemon + 4 shell**；`dialog.pick` 不用于产品路径
+/// 计数口径冻结为 **109 = 105 daemon + 4 shell**；`dialog.pick` 不用于产品路径
 /// （M9 仅协议预留，见 ADR-029 §3.4）。
 pub const SHELL_COMMANDS: &[&str] = &["app_exit", "app_restart", "ref_pick", "startup_pick_target"];
 
@@ -358,9 +363,9 @@ pub fn is_shell_local(method: &str) -> bool {
     SHELL_COMMANDS.contains(&method)
 }
 
-/// daemon 侧 103 条命令（`COMMANDS` 去掉 4 条壳本地命令，顺序不变）。
+/// daemon 侧 105 条命令（`COMMANDS` 去掉 4 条壳本地命令，顺序不变）。
 ///
-/// `aetherd` 只接受这 103 条；壳本地命令到达 daemon 时按
+/// `aetherd` 只接受这 105 条；壳本地命令到达 daemon 时按
 /// `method_not_found` 拒绝（路由错误，不得静默成功）。
 pub fn daemon_commands() -> Vec<&'static str> {
     COMMANDS
@@ -379,11 +384,11 @@ mod tests {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
         assert_eq!(
             COMMANDS.len(),
-            107,
-            "命令面 107 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 17）"
+            109,
+            "命令面 109 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 19）"
         );
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 103, "daemon 路由 103 条");
+        assert_eq!(daemon.len(), 105, "daemon 路由 105 条");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

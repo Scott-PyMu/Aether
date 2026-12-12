@@ -121,6 +121,16 @@ pub fn delegation_tools(
     bots: &[Bot],
     config: DelegationConfig,
 ) -> Vec<DelegationTool> {
+    delegation_tools_with_exhausted(session, bots, config, false)
+}
+
+/// 同上，但可选择包含已达上限的 Bot（工具门用于返回明确的 limit 错误）。
+pub fn delegation_tools_with_exhausted(
+    session: &Session,
+    bots: &[Bot],
+    config: DelegationConfig,
+    include_exhausted: bool,
+) -> Vec<DelegationTool> {
     if !config.enabled
         || session.session_type == SessionType::SingleBot
         || config.depth >= BOT_DELEGATION_DEPTH_MAX
@@ -133,12 +143,13 @@ pub fn delegation_tools(
             session.allowed_bots.contains(&bot.id)
                 && bot.archived_at.is_none()
                 && bot.accepts(BotCallSource::GeneralAssistant)
-                && session
-                    .bot_delegation_counts
-                    .get(bot.id.as_str())
-                    .copied()
-                    .unwrap_or(0)
-                    < bot.delegate_limit
+                && (include_exhausted
+                    || session
+                        .bot_delegation_counts
+                        .get(bot.id.as_str())
+                        .copied()
+                        .unwrap_or(0)
+                        < bot.delegate_limit)
         })
         .collect();
     let mut names = assign_tool_names(&roster);
@@ -602,6 +613,30 @@ mod tests {
             updated_at: 1,
             closed_at: None,
         }
+    }
+
+    #[test]
+    fn exhausted_delegation_tool_can_still_be_resolved_for_limit_error() {
+        let target = bot("01J00000000000000000000B001", "审查");
+        let mut exhausted = session(vec![target.id.as_str()]);
+        exhausted
+            .bot_delegation_counts
+            .insert(target.id.as_str().to_owned(), target.delegate_limit);
+        assert!(delegation_tools(
+            &exhausted,
+            std::slice::from_ref(&target),
+            DelegationConfig::default()
+        )
+        .is_empty());
+        let listed = delegation_tools_with_exhausted(
+            &exhausted,
+            std::slice::from_ref(&target),
+            DelegationConfig::default(),
+            true,
+        );
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].bot_id, target.id);
+        assert!(limit_notice(&target).contains("已达本会话调用上限"));
     }
 
     #[test]

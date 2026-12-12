@@ -1036,5 +1036,20 @@
   "session.mention_bot": "使用 Bot「{p0}」",
   "bots.memory_diff_title": "记忆变更确认",
   "bots.memory_diff_confirm": "确认写入",
-  "bots.memory_conflict_refresh": "记忆文件已被其他写入修改，已刷新为最新内容；请检查后重新保存。"
+  "bots.memory_conflict_refresh": "记忆文件已被其他写入修改，已刷新为最新内容；请检查后重新保存。",
+  "memory_write.title": "Bot「{p0}」请求写入记忆",
+  "memory_write.undo_title": "Bot「{p0}」的记忆已更新",
+  "memory_write.result_title": "记忆写入结果",
+  "memory_write.write": "覆盖 memory.md",
+  "memory_write.append": "追加 memory.md",
+  "memory_write.no_changes": "没有行级变更",
+  "memory_write.confirm": "确认写入",
+  "memory_write.deny": "拒绝",
+  "memory_write.undo": "撤销本次写入",
+  "memory_write.dismiss": "关闭",
+  "memory_write.confirmed": "已写入记忆；可在下一次新建会话时生效。",
+  "memory_write.denied": "已拒绝本次记忆写入。",
+  "memory_write.undone": "已撤销本次记忆写入。",
+  "memory_write.conflict": "记忆已被其他写入修改，本次写入已拒绝；请让 Bot 重新读取后再试。",
+  "memory_write.conflict_current": "最新记忆内容（只读）"
 }

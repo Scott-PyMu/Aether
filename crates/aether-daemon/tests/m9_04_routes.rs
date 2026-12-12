@@ -36,8 +36,8 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     let daemon_commands = daemon_commands();
     assert_eq!(
         daemon_commands.len(),
-        103,
-        "daemon 路由必须 99 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 13）"
+        105,
+        "daemon 路由必须 105 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 19）"
     );
     let mut id = 100;
     for method in &daemon_commands {
@@ -80,6 +80,14 @@ fn all_commands_are_routed_at_the_rpc_layer() {
                 "__m9_04_unknown_member": true
             }),
             "bot_delegation_pending" => json!({
+                "__m9_04_unknown_member": true
+            }),
+            "bot_memory_write_pending" => json!({
+                "__m9_04_unknown_member": true
+            }),
+            "bot_memory_write_confirm" => json!({
+                "request_id": ULID,
+                "allow": true,
                 "__m9_04_unknown_member": true
             }),
             _ => json!({ "__m9_04_unknown_member": true }),

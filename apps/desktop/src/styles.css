@@ -7312,3 +7312,46 @@ select.form-input {
 .bot-memory-diff-line.removed {
   color: #f85149;
 }
+
+/* ADR-047 T4-3：对话流内 Agent 记忆写入确认卡 */
+.memory-write-confirm {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 10px;
+  background: var(--panel, #151922);
+}
+.memory-write-confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.memory-write-confirm-tool {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.memory-write-confirm-diff {
+  max-height: 240px;
+  overflow: auto;
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.memory-write-confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.memory-write-confirm-notice,
+.memory-write-confirm-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.memory-write-confirm-error {
+  color: #f85149;
+}

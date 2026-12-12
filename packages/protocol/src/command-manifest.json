@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 107,
-    "daemon": 103,
+    "total": 109,
+    "daemon": 105,
     "shell": 4,
-    "ui": 105,
+    "ui": 107,
     "reserved": 2,
     "groups": 18
   },
@@ -1299,6 +1299,28 @@
       "params": {
         "style": "strict",
         "dto": "BotDelegationConfirmRequest"
+      }
+    },
+    {
+      "index": 108,
+      "name": "bot_memory_write_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-memory-write",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryWritePendingRequest"
+      }
+    },
+    {
+      "index": 109,
+      "name": "bot_memory_write_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-memory-write",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryWriteConfirmRequest"
       }
     }
   ]

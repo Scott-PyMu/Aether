@@ -15,24 +15,24 @@ use super::dto::{
     BackupCreateRequest, BackupRestoreRequest, BotDelegationConfirmRequest,
     BotDelegationPendingRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
     BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest, BotMemoryUpdateRequest,
-    BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest,
-    ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest,
-    PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest,
-    ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
-    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
-    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
-    RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest, RunRetryRequest,
-    RuntimeAuthLoginRequest, RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest,
-    RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
-    SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
-    SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
-    SettingsGetRequest, SettingsSetRequest, SubagentCancelRequest, SubagentListRequest,
-    SubagentResolveRequest, SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest,
-    WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest,
-    WorkflowNodeRetryRequest, WorkflowRunCancelRequest, WorkflowRunGetRequest,
-    WorkflowRunListRequest, WorkflowRunRequest, WorkflowUpdateRequest, WorkspaceCreateRequest,
-    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
-    WorkspacesListRequest,
+    BotMemoryWriteConfirmRequest, BotMemoryWritePendingRequest, BotSaveRequest, BotsListRequest,
+    ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest,
+    MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest,
+    PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest,
+    ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
+    ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
+    ProvidersListRequest, QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
+    RuleUpdateRequest, RunRetryRequest, RuntimeAuthLoginRequest, RuntimeDisableRequest,
+    RuntimeEnableRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest, RuntimeRetryRequest,
+    SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
+    SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
+    SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
+    SettingsSetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
+    SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
+    WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
+    WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
+    WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use super::error::IpcError;
 use super::path::ArtifactPath;
@@ -459,6 +459,20 @@ pub trait IpcBackend: Send + Sync + 'static {
         _request: &BotDelegationConfirmRequest,
     ) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("bot_delegation_confirm"))
+    }
+
+    fn bot_memory_write_pending(
+        &self,
+        _request: &BotMemoryWritePendingRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_memory_write_pending"))
+    }
+
+    fn bot_memory_write_confirm(
+        &self,
+        _request: &BotMemoryWriteConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_memory_write_confirm"))
     }
 
     /// M7-06/ADR-024：供应商连通性测试（真实网络请求；总超时 10s / 连接 5s；

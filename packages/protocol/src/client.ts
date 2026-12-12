@@ -28,6 +28,8 @@ import type {
   BotMemoryGetRequest,
   BotMemoryUndoRequest,
   BotMemoryUpdateRequest,
+  BotMemoryWriteConfirmRequest,
+  BotMemoryWritePendingRequest,
   BotSaveRequest,
   BotsListRequest,
   ExportDiagnosticsRequest,
@@ -218,6 +220,8 @@ export const COMMANDS = [
   "approval_resolve",
   "bot_delegation_pending",
   "bot_delegation_confirm",
+  "bot_memory_write_pending",
+  "bot_memory_write_confirm",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -326,6 +330,8 @@ export const DAEMON_COMMANDS = [
   "approval_resolve",
   "bot_delegation_pending",
   "bot_delegation_confirm",
+  "bot_memory_write_pending",
+  "bot_memory_write_confirm",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -958,6 +964,12 @@ export interface AetherClient {
 
   /** `bot_delegation_confirm`（严格参数）。 */
   botDelegationConfirm<T = unknown>(params: BotDelegationConfirmRequest): Promise<T>;
+
+  /** `bot_memory_write_pending`（严格参数）。 */
+  botMemoryWritePending<T = unknown>(params: BotMemoryWritePendingRequest): Promise<T>;
+
+  /** `bot_memory_write_confirm`（严格参数）。 */
+  botMemoryWriteConfirm<T = unknown>(params: BotMemoryWriteConfirmRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -1329,6 +1341,12 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async botDelegationConfirm<T = unknown>(params?: BotDelegationConfirmRequest): Promise<T> {
       return call<T>("bot_delegation_confirm", params);
+    },
+    async botMemoryWritePending<T = unknown>(params?: BotMemoryWritePendingRequest): Promise<T> {
+      return call<T>("bot_memory_write_pending", params);
+    },
+    async botMemoryWriteConfirm<T = unknown>(params?: BotMemoryWriteConfirmRequest): Promise<T> {
+      return call<T>("bot_memory_write_confirm", params);
     },
   };
 }

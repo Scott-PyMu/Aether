@@ -114,7 +114,7 @@ const commands = extractStringArray(dispatchSource, "COMMANDS");
 checked.commands = commands.length;
 const baseline = readJson(BASELINE_MANIFEST);
 const baselineCommands = baseline.commands ?? [];
-if (commands.length !== 107) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 63`);
+if (commands.length !== 109) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 63`);
 if (baseline.counts?.commands !== 105) {
   fail(`[DoD-2] 基线计数 commands=${baseline.counts?.commands} ≠ 63`);
 }

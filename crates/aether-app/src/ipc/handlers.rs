@@ -13,15 +13,16 @@ use super::dto::{
     AuditQueryRequest, BackupCreateRequest, BackupListRequest, BackupRestoreRequest,
     BotDelegationConfirmRequest, BotDelegationPendingRequest, BotDeleteRequest,
     BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest,
-    BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest,
-    HealthRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest, MessagesPageRequest,
-    PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest,
-    PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest,
-    ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
-    ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
-    QueueListRequest, RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest,
-    RuleToggleRequest, RuleUpdateRequest, RulesListRequest, RunRetryRequest,
-    RuntimeAuthLoginRequest, RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest,
+    BotMemoryUpdateRequest, BotMemoryWriteConfirmRequest, BotMemoryWritePendingRequest,
+    BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest, HealthRequest, ImportCancelRequest,
+    ImportRequest, ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest,
+    PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest,
+    PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
+    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
+    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
+    RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
+    RuleUpdateRequest, RulesListRequest, RunRetryRequest, RuntimeAuthLoginRequest,
+    RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest,
     RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
@@ -868,6 +869,34 @@ pub(crate) fn bot_delegation_confirm(
     state
         .backend_ready()?
         .bot_delegation_confirm(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047 T4-3：待确认的 Agent 记忆写入。
+pub(crate) fn bot_memory_write_pending(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: BotMemoryWritePendingRequest = if payload.is_null() {
+        BotMemoryWritePendingRequest::default()
+    } else {
+        parse_strict(payload)?
+    };
+    state
+        .backend_ready()?
+        .bot_memory_write_pending(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047 T4-3：允许/拒绝一次 Agent 记忆写入。
+pub(crate) fn bot_memory_write_confirm(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: BotMemoryWriteConfirmRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_memory_write_confirm(&request)
         .map(JsonPayload)
 }
 

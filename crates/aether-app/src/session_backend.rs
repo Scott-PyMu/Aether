@@ -57,12 +57,13 @@ use crate::ipc::dto::{
     ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest,
     BotDelegationConfirmRequest, BotDelegationPendingRequest, BotDeleteRequest,
     BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest,
-    BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest, MessagesPageRequest,
-    PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest,
-    PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest,
-    ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
-    ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
-    QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest,
+    BotMemoryUpdateRequest, BotMemoryWriteConfirmRequest, BotMemoryWritePendingRequest,
+    BotSaveRequest, BotsListRequest, MessagesPageRequest, PermissionResolveRequest,
+    PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest,
+    PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
+    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
+    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
+    RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest,
     RuntimeAuthLoginRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest,
     SessionCreateRequest, SessionDeleteRequest, SessionIdRequest, SessionListRequest,
     SessionPermissionModeSetRequest, SessionRenameRequest, SessionSearchRequest,
@@ -2925,6 +2926,31 @@ impl IpcBackend for SessionBackend {
         Ok(json!({"request_id": request.request_id, "allow": allow}))
     }
 
+    fn bot_memory_write_pending(
+        &self,
+        request: &BotMemoryWritePendingRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 记忆写入确认未接线"))?;
+        let items = delegation.pending_memory_writes(request.session_id.as_deref());
+        Ok(json!({"items": items, "count": items.len()}))
+    }
+
+    fn bot_memory_write_confirm(
+        &self,
+        request: &BotMemoryWriteConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 记忆写入确认未接线"))?;
+        delegation
+            .resolve_memory_write(&request.request_id, request.allow)
+            .map_err(|error| IpcError::invalid_value(error.message))
+    }
+
     fn approval_resolve(&self, request: &ApprovalResolveRequest) -> Result<Value, IpcError> {
         let permissions = self
             .permissions
@@ -3492,9 +3518,27 @@ impl IpcBackend for SessionBackend {
 
     fn session_interrupt(&self, request: &SessionIdRequest) -> Result<Value, IpcError> {
         let manager = self.manager_required()?.clone();
+        let permissions = self.permissions.clone();
+        let delegation = self.delegation.clone();
         let session_id = request.session_id.clone();
         self.call(async move {
             let session_id = parse_session_id(&session_id)?;
+            // ADR-047 T3-1：严格取消顺序——先释放挂起 UI 审批/确认，再级联子代理，
+            // 最后终止主 Runtime（manager.interrupt 负责后两步）。
+            if let Some(permissions) = &permissions {
+                for ticket in permissions.pending_list(Some(&session_id)) {
+                    let _ = permissions
+                        .resolve(
+                            &ticket.request_id,
+                            aether_core::PermissionDecision::Deny,
+                            None,
+                        )
+                        .await;
+                }
+            }
+            if let Some(delegation) = &delegation {
+                delegation.cancel_pending(session_id.as_str());
+            }
             let report = manager
                 .interrupt(&session_id)
                 .await

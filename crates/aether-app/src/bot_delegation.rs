@@ -22,9 +22,9 @@ use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
 use crate::bot_kernel::{
-    authorize_delegation, delegation_tools, envelope_json, extract_envelope, increment_delegation,
-    json_candidate, DelegationCaller, DelegationConfig, DelegationError, EnvelopeStatus,
-    StructuredExtractor,
+    authorize_delegation, delegation_tools, delegation_tools_with_exhausted, envelope_json,
+    extract_envelope, increment_delegation, json_candidate, limit_notice, DelegationCaller,
+    DelegationConfig, DelegationError, EnvelopeStatus, StructuredExtractor,
 };
 use crate::bot_memory::BotMemoryStore;
 use crate::ipc::backend::IpcBackend;
@@ -47,6 +47,26 @@ struct PendingConfirmation {
     responder: oneshot::Sender<bool>,
 }
 
+/// T4-3：一次待确认的 Agent 记忆写入（Diff 在 UI 渲染）。
+struct PendingMemoryWrite {
+    request_id: String,
+    session_id: String,
+    bot_id: String,
+    bot_name: String,
+    tool: String,
+    before: String,
+    after: String,
+    base_hash: String,
+    created_at: i64,
+    responder: oneshot::Sender<MemoryWriteDecision>,
+}
+
+enum MemoryWriteDecision {
+    Allow,
+    Deny,
+    Conflict { current: String, hash: String },
+}
+
 /// Bot 工具门。
 pub struct BotDelegationGate {
     reads: ReadPool,
@@ -57,6 +77,7 @@ pub struct BotDelegationGate {
     confirmations: Arc<Mutex<HashSet<(String, String)>>>,
     submitted: Arc<Mutex<HashMap<String, Value>>>,
     pending: Arc<Mutex<HashMap<String, PendingConfirmation>>>,
+    memory_writes: Arc<Mutex<HashMap<String, PendingMemoryWrite>>>,
 }
 
 /// T3-3 第二阶段：复用调用方会话模型做结构化提取。
@@ -125,6 +146,7 @@ impl BotDelegationGate {
             confirmations: Arc::new(Mutex::new(HashSet::new())),
             submitted: Arc::new(Mutex::new(HashMap::new())),
             pending: Arc::new(Mutex::new(HashMap::new())),
+            memory_writes: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -173,6 +195,143 @@ impl BotDelegationGate {
                 .cmp(right["request_id"].as_str().unwrap_or(""))
         });
         items
+    }
+
+    /// 取消某会话的全部待确认项（T3-1：中断时先释放 UI 等待）。
+    pub fn cancel_pending(&self, session_id: &str) {
+        let mut pending = lock(&self.pending);
+        let ids: Vec<String> = pending
+            .iter()
+            .filter(|(_, item)| item.session_id == session_id)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            if let Some(item) = pending.remove(&id) {
+                let _ = item.responder.send(false);
+            }
+        }
+        drop(pending);
+        let mut writes = lock(&self.memory_writes);
+        let write_ids: Vec<String> = writes
+            .iter()
+            .filter(|(_, item)| item.session_id == session_id)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in write_ids {
+            if let Some(item) = writes.remove(&id) {
+                let _ = item.responder.send(MemoryWriteDecision::Deny);
+            }
+        }
+    }
+
+    /// T4-3：待确认的记忆写入（UI 轮询；可选按会话过滤）。
+    pub fn pending_memory_writes(&self, session_id: Option<&str>) -> Vec<Value> {
+        let pending = lock(&self.memory_writes);
+        let mut items: Vec<Value> = pending
+            .values()
+            .filter(|item| session_id.is_none_or(|id| item.session_id == id))
+            .map(|item| {
+                json!({
+                    "request_id": item.request_id,
+                    "session_id": item.session_id,
+                    "bot_id": item.bot_id,
+                    "bot_name": item.bot_name,
+                    "tool": item.tool,
+                    "before": item.before,
+                    "after": item.after,
+                    "base_hash": item.base_hash,
+                    "waiting_ms": now_ms().saturating_sub(item.created_at),
+                })
+            })
+            .collect();
+        items.sort_by(|left, right| {
+            left["request_id"]
+                .as_str()
+                .unwrap_or("")
+                .cmp(right["request_id"].as_str().unwrap_or(""))
+        });
+        items
+    }
+
+    /// T4-3：确认/拒绝一次记忆写入；落盘前二次比对哈希，冲突则不唤醒写入。
+    pub fn resolve_memory_write(
+        &self,
+        request_id: &str,
+        allow: bool,
+    ) -> Result<Value, ToolGateError> {
+        let pending = lock(&self.memory_writes)
+            .remove(request_id)
+            .ok_or_else(|| {
+                ToolGateError::new("memory_write_not_pending", "记忆写入已超时/已处理")
+            })?;
+        let snapshot = BotMemoryStore::new(self.data_dir.clone())
+            .read(&pending.bot_id)
+            .map_err(memory_error)?;
+        if snapshot.hash != pending.base_hash {
+            let _ = pending.responder.send(MemoryWriteDecision::Conflict {
+                current: snapshot.content.clone(),
+                hash: snapshot.hash.clone(),
+            });
+            return Ok(json!({
+                "request_id": request_id,
+                "allowed": false,
+                "conflict": true,
+                "current": snapshot.content,
+                "hash": snapshot.hash,
+            }));
+        }
+        let _ = pending.responder.send(if allow {
+            MemoryWriteDecision::Allow
+        } else {
+            MemoryWriteDecision::Deny
+        });
+        Ok(json!({
+            "request_id": request_id,
+            "allowed": allow,
+            "conflict": false,
+        }))
+    }
+
+    async fn request_memory_write(
+        &self,
+        session: &Session,
+        bot: &Bot,
+        tool: &str,
+        before: &str,
+        after: &str,
+        base_hash: &str,
+    ) -> Result<MemoryWriteDecision, ToolGateError> {
+        let request_id = ulid::Ulid::new().to_string();
+        let (responder, receiver) = oneshot::channel();
+        lock(&self.memory_writes).insert(
+            request_id.clone(),
+            PendingMemoryWrite {
+                request_id: request_id.clone(),
+                session_id: session.id.as_str().to_owned(),
+                bot_id: bot.id.as_str().to_owned(),
+                bot_name: bot.name.clone(),
+                tool: tool.to_owned(),
+                before: before.to_owned(),
+                after: after.to_owned(),
+                base_hash: base_hash.to_owned(),
+                created_at: now_ms(),
+                responder,
+            },
+        );
+        match tokio::time::timeout(CONFIRMATION_TIMEOUT, receiver).await {
+            Ok(Ok(decision)) => Ok(decision),
+            Ok(Err(_)) => Err(ToolGateError::new(
+                "memory_write_cancelled",
+                "记忆写入确认通道已关闭",
+            )),
+            Err(_) => {
+                lock(&self.memory_writes).remove(&request_id);
+                Err(ToolGateError::new(
+                    "memory_write_timeout",
+                    "记忆写入确认超时（120s）",
+                ))
+            }
+        }
     }
 
     /// 确认/拒绝一次首次派遣；`remember=true` 时同会话同 Bot 不再询问。
@@ -304,56 +463,79 @@ impl BotDelegationGate {
         let bot_id = bot_id.as_str().to_owned();
         let tool = request.tool_name.clone();
         let arguments = request.arguments.clone();
-        tokio::task::spawn_blocking(move || match tool.as_str() {
-            "memory.read" => {
-                let snapshot = store.read(&bot_id).map_err(memory_error)?;
-                Ok(json!({
-                    "content": snapshot.content,
-                    "archive": snapshot.archive,
-                    "bytes": snapshot.bytes,
-                    "hash": snapshot.hash,
-                }))
-            }
-            "memory.write" => {
-                let content = arguments
-                    .get("content")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| {
-                        ToolGateError::new("invalid_arguments", "memory.write 缺少 content")
-                    })?;
-                let expected = arguments.get("expected_hash").and_then(Value::as_str);
-                let saved = store
-                    .write_agent(&bot_id, content, expected)
-                    .map_err(memory_error)?;
-                Ok(json!({"bytes": saved.bytes, "hash": saved.hash}))
-            }
-            "memory.append" => {
-                let text = arguments
-                    .get("content")
-                    .or_else(|| arguments.get("text"))
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| {
-                        ToolGateError::new("invalid_arguments", "memory.append 缺少 content")
-                    })?;
-                let saved = store
-                    .mutate(&bot_id, |current| {
-                        let mut next = current.to_owned();
-                        if !next.is_empty() && !next.ends_with('\n') {
-                            next.push('\n');
-                        }
-                        next.push_str(text);
-                        next
+        if tool == "memory.read" {
+            return tokio::task::spawn_blocking(move || {
+                store.read(&bot_id).map(|snapshot| {
+                    json!({
+                        "content": snapshot.content,
+                        "archive": snapshot.archive,
+                        "bytes": snapshot.bytes,
+                        "hash": snapshot.hash,
                     })
-                    .map_err(memory_error)?;
-                Ok(json!({"bytes": saved.bytes, "hash": saved.hash}))
+                })
+            })
+            .await
+            .map_err(|error| ToolGateError::new("internal", format!("记忆任务失败：{error}")))?
+            .map_err(memory_error);
+        }
+        let snapshot = store.read(&bot_id).map_err(memory_error)?;
+        let after = if tool == "memory.write" {
+            arguments
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    ToolGateError::new("invalid_arguments", "memory.write 缺少 content")
+                })?
+                .to_owned()
+        } else {
+            let text = arguments
+                .get("content")
+                .or_else(|| arguments.get("text"))
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    ToolGateError::new("invalid_arguments", "memory.append 缺少 content")
+                })?;
+            let mut next = snapshot.content.clone();
+            if !next.is_empty() && !next.ends_with('\n') {
+                next.push('\n');
             }
-            other => Err(ToolGateError::new(
-                "unknown_tool",
-                format!("未知记忆工具：{other}"),
-            )),
+            next.push_str(text);
+            next
+        };
+        let base_hash = snapshot.hash.clone();
+        // 交互式单 Bot 会话才弹 Diff 卡；派遣/工作流子会话没有前台确认窗口，
+        // 直接按 Bot 白名单+权限门落盘（T3-4 的后台审批中心另行接管 ask 工具）。
+        let decision = if session.parent_session_id.is_some() {
+            MemoryWriteDecision::Allow
+        } else {
+            self.request_memory_write(&session, &bot, &tool, &snapshot.content, &after, &base_hash)
+                .await?
+        };
+        match decision {
+            MemoryWriteDecision::Allow => {}
+            MemoryWriteDecision::Deny => {
+                return Err(ToolGateError::new(
+                    "memory_write_denied",
+                    "用户拒绝或取消了记忆写入",
+                ));
+            }
+            MemoryWriteDecision::Conflict { current, hash } => {
+                return Err(ToolGateError::new(
+                    "memory_conflict",
+                    format!(
+                        "记忆文件已更新（当前 hash={hash}）；请基于最新内容重试。当前内容：{current}"
+                    ),
+                ));
+            }
+        }
+        tokio::task::spawn_blocking(move || {
+            store
+                .write_agent(&bot_id, &after, Some(&base_hash))
+                .map(|saved| json!({"bytes": saved.bytes, "hash": saved.hash}))
         })
         .await
         .map_err(|error| ToolGateError::new("internal", format!("记忆任务失败：{error}")))?
+        .map_err(memory_error)
     }
 
     async fn handle_delegate(&self, request: &ToolLoopRequest) -> Result<Value, ToolGateError> {
@@ -375,15 +557,29 @@ impl BotDelegationGate {
             ToolGateError::new("internal", format!("Bot 名册读取失败：{error}"))
         })?;
         let tools = delegation_tools(&caller, &bots, config);
-        let tool = tools
-            .iter()
-            .find(|tool| tool.name == request.tool_name)
-            .ok_or_else(|| {
-                ToolGateError::new(
+        let tool = match tools.iter().find(|tool| tool.name == request.tool_name) {
+            Some(tool) => tool.clone(),
+            None => {
+                // 已达上限的 Bot 已从工具目录移除；仍给出明确的 limit 错误而不是
+                // 泛化的“工具不存在”（T3-2：不静默消失）。
+                let exhausted = delegation_tools_with_exhausted(&caller, &bots, config, true);
+                if let Some(tool) = exhausted.iter().find(|tool| tool.name == request.tool_name) {
+                    let bot = bots
+                        .iter()
+                        .find(|bot| bot.id == tool.bot_id)
+                        .cloned()
+                        .ok_or_else(|| ToolGateError::new("bot_not_found", "目标 Bot 不存在"))?;
+                    return Err(ToolGateError::new(
+                        DelegationError::LimitReached.code(),
+                        limit_notice(&bot),
+                    ));
+                }
+                return Err(ToolGateError::new(
                     "bot_delegation_tool_not_found",
                     "该 Bot 派遣工具当前不可用（名册/授权/限额/开关）",
-                )
-            })?;
+                ));
+            }
+        };
         let bot = bots
             .iter()
             .find(|bot| bot.id == tool.bot_id)
@@ -434,6 +630,7 @@ impl BotDelegationGate {
         // 仅在实际拉起 Runtime 后递增配额（拒批/校验失败不扣减）。
         let mut counts = caller.bot_delegation_counts.clone();
         increment_delegation(&mut counts, &bot.id);
+        let limit_hit = counts.get(bot.id.as_str()).copied().unwrap_or(0) >= bot.delegate_limit;
         let _ = self
             .write
             .execute(StoreCommand::UpdateSessionBotDelegation {
@@ -477,7 +674,11 @@ impl BotDelegationGate {
                 .map(|extractor| extractor as &dyn StructuredExtractor),
         )
         .await;
-        Ok(envelope_json(&envelope))
+        let mut result = envelope_json(&envelope);
+        if limit_hit {
+            result["limit_notice"] = json!(limit_notice(&bot));
+        }
+        Ok(result)
     }
 
     async fn create_child(
@@ -706,6 +907,44 @@ mod tests {
         let response = gate.execute(request).await.unwrap();
         assert_eq!(response["accepted"], json!(true));
         assert!(lock(&gate.submitted).contains_key("01J00000000000000000000S01"));
+        runtime.shutdown().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn memory_write_confirmation_detects_hash_conflict_before_allow() {
+        let (gate, dir, runtime) = gate().await;
+        let store = crate::bot_memory::BotMemoryStore::new(dir.path());
+        let bot_id = "01J00000000000000000000B01";
+        store.write_agent(bot_id, "v1", None).unwrap();
+        let base = store.read(bot_id).unwrap();
+        let (responder, receiver) = oneshot::channel();
+        lock(&gate.memory_writes).insert(
+            "01J00000000000000000000W01".to_owned(),
+            PendingMemoryWrite {
+                request_id: "01J00000000000000000000W01".to_owned(),
+                session_id: "01J00000000000000000000S01".to_owned(),
+                bot_id: bot_id.to_owned(),
+                bot_name: "审查".to_owned(),
+                tool: "memory.write".to_owned(),
+                before: base.content.clone(),
+                after: "v2".to_owned(),
+                base_hash: base.hash.clone(),
+                created_at: now_ms(),
+                responder,
+            },
+        );
+        let listed = gate.pending_memory_writes(Some("01J00000000000000000000S01"));
+        assert_eq!(listed.len(), 1);
+        store.write_agent(bot_id, "v2", None).unwrap();
+        let resolved = gate
+            .resolve_memory_write("01J00000000000000000000W01", true)
+            .unwrap();
+        assert_eq!(resolved["conflict"], json!(true));
+        assert_eq!(resolved["allowed"], json!(false));
+        assert!(matches!(
+            receiver.await.unwrap(),
+            MemoryWriteDecision::Conflict { .. }
+        ));
         runtime.shutdown().await.unwrap();
     }
 

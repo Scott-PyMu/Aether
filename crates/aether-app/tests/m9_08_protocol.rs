@@ -95,6 +95,8 @@ fn register_all(types: &mut Types) {
         BotMemoryGetRequest,
         BotMemoryUpdateRequest,
         BotMemoryUndoRequest,
+        BotMemoryWriteConfirmRequest,
+        BotMemoryWritePendingRequest,
         BotModelFallbackDto,
         BotPermissionDto,
         BotSaveRequest,

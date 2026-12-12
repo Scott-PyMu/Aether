@@ -919,6 +919,41 @@
           "content"
         ]
       },
+      "BotMemoryWriteConfirmRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "allow": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "allow"
+        ]
+      },
+      "BotMemoryWritePendingRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "maxProperties": 0
+      },
       "BotModelFallbackDto": {
         "type": "object",
         "additionalProperties": false,
@@ -7119,6 +7154,66 @@
                 "$ref": "#/components/schemas/BotDelegationConfirmRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_memory_write_pending"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotMemoryWritePendingRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_memory_write_confirm"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotMemoryWriteConfirmRequest"
+              }
+            }
           }
         ]
       },
@@ -8094,6 +8189,22 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "BotDelegationConfirmRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_memory_write_pending",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotMemoryWritePendingRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_memory_write_confirm",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotMemoryWriteConfirmRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

@@ -3188,6 +3188,66 @@
           "$ref": "#/components/schemas/BotDelegationConfirmRequest"
         }
       }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "method": {
+          "const": "bot_memory_write_pending"
+        },
+        "params": {
+          "$ref": "#/components/schemas/BotMemoryWritePendingRequest"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "method": {
+          "const": "bot_memory_write_confirm"
+        },
+        "params": {
+          "$ref": "#/components/schemas/BotMemoryWriteConfirmRequest"
+        }
+      }
     }
   ]
 }

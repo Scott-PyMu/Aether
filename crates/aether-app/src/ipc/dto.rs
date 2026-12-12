@@ -2716,6 +2716,42 @@ impl CommandRequest for BotDelegationConfirmRequest {
     }
 }
 
+/// `bot_memory_write_pending`：Agent 记忆写入确认列表（T4-3）。
+#[derive(Debug, Default, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotMemoryWritePendingRequest {
+    #[serde(default)]
+    pub session_id: Option<String>,
+}
+
+impl CommandRequest for BotMemoryWritePendingRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(session_id) = self.session_id.as_deref() {
+            if !is_ulid(session_id) {
+                return Err(IpcError::invalid_format("session_id", "必须是 26 位 ULID"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `bot_memory_write_confirm`：允许/拒绝一次 Agent 记忆写入。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotMemoryWriteConfirmRequest {
+    pub request_id: String,
+    pub allow: bool,
+}
+
+impl CommandRequest for BotMemoryWriteConfirmRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.request_id) {
+            return Err(IpcError::invalid_format("request_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
 // ===== M7-08/ADR-026 §2.1：工作区管理与多工作区（五命令；ADR-014 附录 C-1 登记）=====
 
 /// 工作区名称上限（ADR-026 §2.1-1：≤64 字符）。

@@ -224,8 +224,8 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
     files.sort();
     assert_eq!(
         files.len(),
-        107,
-        "基线条目必须 103 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-046 2 + ADR-047 13）"
+        109,
+        "基线条目必须 109 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-046 2 + ADR-047 19）"
     );
     let mut seen = Vec::new();
     let mut rejects = 0usize;
@@ -263,8 +263,8 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
             semantic += 1;
         }
     }
-    assert_eq!(seen.len(), 107);
-    // ADR-047 起 COMMANDS 为 103（M9 的 63 条顺序不变）；基线覆盖全部 103 条。
+    assert_eq!(seen.len(), 109);
+    // ADR-047 起 COMMANDS 为 109（M9 的 63 条顺序不变）；基线覆盖全部 109 条。
     for command in COMMANDS {
         assert!(
             seen.iter().any(|name| name == command),

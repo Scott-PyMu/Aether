@@ -44,8 +44,8 @@
 
 | 任务 ID | 端侧 | 任务名称与关键实现细节 | 前置依赖 | 验收标准（DoD） |
 | --- | --- | --- | --- | --- |
-| **T3-1** | Core / Kernel | **`BotExecutionKernel` 与树形取消令牌**：统一承接自主派遣与工作流节点运行；绑定树形 Cancellation Token，触发 Abort 时严格按「释放挂起 UI 审批/确认 $\rightarrow$ 级联终止子代理 $\rightarrow$ 终止主 Runtime 进程」顺序清理资源。 | T2-1, T2-2 | 任务在等待审批卡片期间点击 Abort，弹窗立即关闭、单写队列解锁且无残留子进程。 |
-| **T3-2** | Core / Kernel | **会话自主派遣协议（General Assistant $\rightarrow$ Bot）**：按 `delegate_to_<short_uuid>`（8位/冲突扩展12位）动态注册工具并在 `description` 首行写入 `【目标角色：<bot.name>】`；校验双向授权与深度=1防环；仅在实际拉起 Runtime 时递增调用计数（拒批首次确认弹窗不扣减），达上限后动态移除工具并注入系统提示。 | T1-2, T3-1 | 中文名与重名 Bot 均能稳定触发派遣；被调起 Bot 无法二次派遣；拒批弹窗不消耗 `delegate_limit`。 |
+| **T3-1** | Core / Kernel | **`BotExecutionKernel` 与树形取消令牌**：统一承接自主派遣与工作流节点运行；绑定树形 Cancellation Token，触发 Abort 时严格按「释放挂起 UI 审批/确认 $\rightarrow$ 级联终止子代理 $\rightarrow$ 终止主 Runtime 进程」顺序清理资源。 | T2-1, T2-2 | 任务在等待审批卡片期间点击 Abort，弹窗立即关闭、单写队列解锁且无残留子进程（`session_interrupt` 已先释放审批/确认，再交由 `manager.interrupt` 级联子会话与 Runtime）。 |
+| **T3-2** | Core / Kernel | **会话自主派遣协议（General Assistant $\rightarrow$ Bot）**：按 `delegate_to_<short_uuid>`（8位/冲突扩展12位）动态注册工具并在 `description` 首行写入 `【目标角色：<bot.name>】`；校验双向授权与深度=1防环；仅在实际拉起 Runtime 时递增调用计数（拒批首次确认弹窗不扣减），达上限后动态移除工具并注入系统提示。 | T1-2, T3-1 | 中文名与重名 Bot 均能稳定触发派遣；被调起 Bot 无法二次派遣；拒批弹窗不消耗 `delegate_limit`；超限调用返回明确的 `bot_delegate_limit_reached` 与移除提示。 |
 | **T3-3** | Core / Kernel | **结构化结果信封三段式提取协议**：优先通过注入的 `submit_task_result` 获取 JSON 信封；若 Runtime 不支持注入或模型未调用，由内核复用**调用方当前模型**执行 Structured Output 兜底提取，仍失败则返回截断（$4\text{ KiB}$）末轮原始输出的保底信封。 | T0-1, T3-1 | 在支持与不支持工具注入的两类 Runtime 上，最终均能稳定向调用方回灌合法结构化信封。 |
 | **T3-4** | Core / Workflow | **工作流 Bot 节点与后台审批状态机**：扩展 `NodeType::Bot`，校验 `"workflow" IN accepts_from_json` 及 `.aether/artifacts/<workflow_run_id>/` 边载荷产物与 Schema；支持 Bot 运行权限模式：配置 `full_access` 时直接放行，需审批时当前分支进入 `paused_for_approval` 状态并按 $3\text{ 秒}$ 窗口合并推送系统通知。 | T3-1, T3-3 | 多工作流并发运行同一模板产物路径互不冲突；后台工作流遇到 `ask` 工具时进入 `paused_for_approval` 且合并通知。 |
 | **T3-5** | Core / IPC | **生命周期与两阶段导入导出 IPC**：实现 `bot.list`、`bot.save`、`bot.duplicate`、`bot.archive`、`bot.restore`、`bot.delete`（校验无活跃 Run 后删库与目录）、`bot.memory.get/update`、`bot.export`、`bot.import.preview`（返回高危权限高亮标记及依赖检查）与 `bot.import.confirm`（生成新 UUID、重名自动加后缀）。 | T1-3, T2-4 | 正在执行任务的 Bot 无法被物理删除；导出文件不含凭据与记忆；导入缺失运行时 Bot 可成功保存并标记不可用。 |
@@ -58,7 +58,7 @@
 | --- | --- | --- | --- | --- |
 | **T4-1** | App UI | **Bot 编辑器与安全提示**：支持基础配置、降级链编排、工具白名单勾选（含手动输入兜底）、运行权限模式（含 `full_access` 选项）及内置 Bot 克隆；当 `isolation_level == "prompt_only"` 或同时开启 `memory_enabled` 与 `exec` 时展示醒目提示。 | T2-4, T3-5 | 切换至 `prompt_only` 运行时或勾选 `exec` + 记忆时，界面实时出现对应的隔离/沙箱提示。 |
 | **T4-2** | App UI | **会话入口与状态徽标**：实现输入框 `@bot` 选择手势与 Bot 详情页启动单 Bot 会话；基于 `session_type` 渲染专属图标与前缀；会话头部常驻降级状态徽标与隔离等级标识。 | T1-2, T2-1 | 单 Bot 会话与普通助手会话在侧边栏及头部视觉区分清晰，降级徽标刷新后不丢失。 |
-| **T4-3** | App UI | **记忆编辑器与确认/撤销卡片**：提供 `memory.md` 与 `archive.md` 双栏编辑（实时字节计数 $\le 8192\text{ B}$）；对话流内实现记忆写入 Diff 确认卡片、乐观锁冲突刷新提示及合并后的“恢复合并前版本”撤销按钮。 | T1-3, T3-5 | 超出 $8192\text{ B}$ 禁止保存；触发记忆合并确认后点击撤销可完整还原合并前内容。 |
+| **T4-3** | App UI | **记忆编辑器与确认/撤销卡片**：提供 `memory.md` 与 `archive.md` 双栏编辑（实时字节计数 $\le 8192\text{ B}$）；对话流内实现记忆写入 Diff 确认卡片、乐观锁冲突刷新提示及合并后的“恢复合并前版本”撤销按钮。 | T1-3, T3-5 | 超出 $8192\text{ B}$ 禁止保存；触发记忆合并确认后点击撤销可完整还原合并前内容（证据：`docs/T4-3-证据.md`）。 |
 | **T4-4** | App UI | **全局待办审批中心（Approval Center）**：针对后台工作流多并发进入 `paused_for_approval` 的场景，实现顶栏「待审批队列（带数字角标）」侧滑抽屉与工作流节点琥珀色呼吸灯徽标；按 `工作流实例 > 节点名称` 分组展示来源、目标 Bot、拟执行操作/Diff，支持逐项审批/拒绝、同工作流批量允许，以及新条目尾部追加防跳动与防重复点击锁定。 | T3-4 | 后台同时触发多个工作流审批时，不弹出模态框抢占焦点，抽屉内可稳定分组与批量处理。 |
 | **T4-5** | App UI | **导入预览与高危权限高亮弹窗**：调用 `bot.import.preview` 预览配置与缺失依赖；当配置中存在 `full_access` 或预设为 `"allow"` 的高危工具（`exec`、`fs.write` 等）时，在弹窗中以警示色高亮列出申请的高危权限，需用户显式点击确认后调用 `bot.import.confirm` 落库。 | T3-5 | 导入包含高危权限的 `.bot.json` 配置文件时，弹窗明确高亮风险项并阻断静默导入。 |
 

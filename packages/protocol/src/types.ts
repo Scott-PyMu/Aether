@@ -241,6 +241,17 @@ export type BotMemoryUpdateRequest = {
 	expected_hash?: string | null,
 };
 
+/**  `bot_memory_write_confirm`：允许/拒绝一次 Agent 记忆写入。 */
+export type BotMemoryWriteConfirmRequest = {
+	request_id: string,
+	allow: boolean,
+};
+
+/**  `bot_memory_write_pending`：Agent 记忆写入确认列表（T4-3）。 */
+export type BotMemoryWritePendingRequest = {
+	session_id?: string | null,
+};
+
 /**  Bot 降级链条目（`.bot.json` / `bot.save`）。 */
 export type BotModelFallbackDto = {
 	runtime_id: string,

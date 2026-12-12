@@ -1036,5 +1036,20 @@
   "session.mention_bot": "Use Bot \"{p0}\"",
   "bots.memory_diff_title": "Confirm memory changes",
   "bots.memory_diff_confirm": "Write changes",
-  "bots.memory_conflict_refresh": "Memory changed by another writer; refreshed to the latest content. Review and save again."
+  "bots.memory_conflict_refresh": "Memory changed by another writer; refreshed to the latest content. Review and save again.",
+  "memory_write.title": "Bot \"{p0}\" requests a memory write",
+  "memory_write.undo_title": "Memory updated for Bot \"{p0}\"",
+  "memory_write.result_title": "Memory write result",
+  "memory_write.write": "Replace memory.md",
+  "memory_write.append": "Append to memory.md",
+  "memory_write.no_changes": "No line-level changes",
+  "memory_write.confirm": "Write changes",
+  "memory_write.deny": "Deny",
+  "memory_write.undo": "Undo this write",
+  "memory_write.dismiss": "Dismiss",
+  "memory_write.confirmed": "Memory written; it takes effect in the next new session.",
+  "memory_write.denied": "Memory write denied.",
+  "memory_write.undone": "Memory write undone.",
+  "memory_write.conflict": "Memory changed by another writer; this write was rejected. Ask the Bot to read it again.",
+  "memory_write.conflict_current": "Latest memory content (read-only)"
 }

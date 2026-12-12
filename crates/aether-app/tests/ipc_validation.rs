@@ -21,18 +21,18 @@ use aether_app::ipc::dto::{
     BackupCreateRequest, BackupRestoreRequest, BotDelegationConfirmRequest,
     BotDelegationPendingRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
     BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest, BotMemoryUpdateRequest,
-    BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest,
-    ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest,
-    PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest,
-    ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
-    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
-    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, RunRetryRequest,
-    RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest, RuntimeRetryRequest,
-    SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
-    SessionListRequest, SessionRenameRequest, SessionSearchRequest, SessionSendRequest,
-    SessionWorkspaceAssignRequest, SettingsGetRequest, SettingsSetRequest, WorkspaceCreateRequest,
-    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
-    WorkspacesListRequest,
+    BotMemoryWriteConfirmRequest, BotMemoryWritePendingRequest, BotSaveRequest, BotsListRequest,
+    ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest,
+    MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest,
+    PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest,
+    ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
+    ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
+    ProvidersListRequest, RunRetryRequest, RuntimeDisableRequest, RuntimeEnableRequest,
+    RuntimeListToolsRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
+    SessionExportRequest, SessionIdRequest, SessionListRequest, SessionRenameRequest,
+    SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
+    SettingsSetRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcError;
 use aether_app::ipc::path::{
@@ -383,6 +383,20 @@ impl IpcBackend for RecordingBackend {
         _request: &BotDelegationConfirmRequest,
     ) -> Result<Value, IpcError> {
         self.record("bot_delegation_confirm")
+    }
+
+    fn bot_memory_write_pending(
+        &self,
+        _request: &BotMemoryWritePendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("bot_memory_write_pending")
+    }
+
+    fn bot_memory_write_confirm(
+        &self,
+        _request: &BotMemoryWriteConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("bot_memory_write_confirm")
     }
 
     fn export_diagnostics(
@@ -2742,8 +2756,8 @@ fn commands_manifest_matches_frozen_baseline() {
     ];
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
-    // + ADR-046 追加 2 条运行时命令 → 90（86 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 107, "命令面 103 条（99 daemon + 4 shell）");
+    // + ADR-046 追加 2 条运行时命令 + ADR-047 追加 19 条 → 109（105 daemon + 4 shell）。
+    assert_eq!(COMMANDS.len(), 109, "命令面 109 条（105 daemon + 4 shell）");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
@@ -3089,6 +3103,24 @@ fn bot_commands_validation_matrix() {
             Some("allow"),
         ),
         (
+            "bot_memory_write_pending",
+            json!({ "session_id": "abc" }),
+            "invalid_format",
+            Some("session_id"),
+        ),
+        (
+            "bot_memory_write_confirm",
+            json!({ "request_id": "abc", "allow": true }),
+            "invalid_format",
+            Some("request_id"),
+        ),
+        (
+            "bot_memory_write_confirm",
+            json!({ "request_id": ULID }),
+            "missing_field",
+            Some("allow"),
+        ),
+        (
             "session_create",
             json!({ "runtime_id": "mock", "title": "t", "bot_id": "abc" }),
             "invalid_format",
@@ -3153,6 +3185,12 @@ fn bot_commands_validation_matrix() {
         (
             "bot_delegation_confirm",
             json!({ "request_id": ULID, "allow": true, "remember": true }),
+        ),
+        ("bot_memory_write_pending", Value::Null),
+        ("bot_memory_write_pending", json!({ "session_id": ULID })),
+        (
+            "bot_memory_write_confirm",
+            json!({ "request_id": ULID, "allow": true }),
         ),
     ];
     for (command, payload) in valid {
