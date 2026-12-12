@@ -48,7 +48,7 @@
    - 核心在本地启动凭据 broker（Windows named pipe / Unix domain socket；仅本机、仅当前用户）；Windows 使用当前用户 DACL、Unix 使用 `0700` 目录 + socket 权限，拒绝其他用户连接。
    - 适配器 spawn 时获得 broker 地址 + **应用级 token**（`AETHER_CREDENTIAL_BROKER` = `{endpoint, token}`，仅含地址/token，不含供应商密钥）。**应用级 token 每次应用启动随机生成、同一启动内连接复用**；token 不落盘、不进日志/诊断包/导出/测试夹具。
    - 适配器在**每次 run 启动时**按 `provider_id + protocol` 请求凭据；**broker 与适配器均不缓存密钥**。broker 校验 token、`runtime_id`（必填）、官方 runtime label 与 **provider → protocol 兼容性**后，从 OS 凭据库或 A3 加密文件读取**该一家** provider 的 key，返回 `{base_url, api_key, auth_env}`；不兼容 → 拒绝，不返回 key。
-   - **runtime → protocol 白名单/兼容表**：`claude-code` → `anthropic`；`codex` → `openai`；`deepseek-harness` → `dsh`；表为补偿措施，不改变“应用级共享 token”的信任模型。
+   - **runtime → protocol 白名单/兼容表**：`claude-code` → `anthropic`；`codex` → `openai`；`deepseek-harness` → `dsh`；表为补偿措施，不改变“应用级共享 token”的信任模型。**ADR-046 注记（2026-12-12）**：`grok-build`（原 Cursor CLI）明确不适用本供应商体系（仅 CLI 登录态，无 provider/API key）。
    - `session_create` 在创建会话前做一次“可解析性预检”：核心经安全层读取后立即丢弃，不把 key 写入会话状态；预检覆盖 broker 可用、`api_key_ref` 存在、secret store 已挂载、key 可读、provider → protocol 兼容。
    - 适配器只把该 key 放入本次 CLI/工具子进程 env，启动后即丢弃；不缓存全部 key。**所有官方适配器的 CLI/工具子进程统一剥离 `AETHER_CREDENTIAL_BROKER`**（共享实现 `stripBrokerEnv`，见 §4）。
    - broker 仅写**运行日志（tracing）**：`provider_id/runtime_id/protocol/结果`，不记录密钥；**不写数据库、不新增事件类型、进程重启后不可查、不作为合规审计**。若后续要求持久审计，另立 ADR。

@@ -53,11 +53,13 @@ import {
   setSplit,
   type WorkbenchLayout,
 } from "./layout";
+import { GrokModelPicker } from "./GrokModelPicker";
 import { Markdown } from "./markdown";
 import { ModelSelector } from "./ModelSelector";
 import { permissionIpc as productionPermissionIpc, type PermissionIpc } from "./permission";
 import { PermissionModeSelector } from "./PermissionModeSelector";
 import { PermissionPanel } from "./PermissionPanel";
+import { botsIpc as productionBotsIpc, type BotEntry, type BotsIpc } from "./bots";
 import { presetsIpc as productionPresetsIpc, type PresetEntry, type PresetsIpc } from "./presets";
 import {
   firstEnabledModel,
@@ -293,6 +295,8 @@ export interface SessionWorkbenchProps {
    * 缺省 = 生产 Tauri 实现；测试注入替身）。
    */
   presetsIpc?: PresetsIpc;
+  /** ADR-047：Bot 清单（单 Bot 会话入口；缺省 = 生产 IPC）。 */
+  botsIpc?: BotsIpc;
   /**
    * M10-05/ADR-035：附件 IPC（`attachment_add/list/remove`；缺省 = 生产 typed client；
    * 测试注入替身以覆盖上传/失败/删除/能力门）。
@@ -323,6 +327,8 @@ export interface SessionWorkbenchProps {
   dataDir?: string;
   /** 侧栏底部状态槽（健康横幅 / 事件通道指示；由 App 注入）。 */
   statusSlot?: ReactNode;
+  /** ADR-047 T4-4：顶栏待审批队列入口（由 App 注入）。 */
+  approvalSlot?: ReactNode;
 }
 
 function mergeMessages(previous: MessageRow[], incoming: MessageRow[]): MessageRow[] {
@@ -376,6 +382,7 @@ export function SessionWorkbench({
   eventListener = defaultAetherEventListener,
   settingsIpc: settingsIpcProp = productionSettingsIpc,
   presetsIpc: presetsIpcProp = productionPresetsIpc,
+  botsIpc: botsIpcProp = productionBotsIpc,
   attachmentIpc: attachmentIpcProp = productionAttachmentIpc,
   activePresetId = null,
   onActivePresetChange,
@@ -390,6 +397,7 @@ export function SessionWorkbench({
   protocolVersion,
   dataDir,
   statusSlot,
+  approvalSlot,
 }: SessionWorkbenchProps) {
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -514,6 +522,8 @@ export function SessionWorkbench({
    * 预设为可选能力，不阻断工作台）。
    */
   const [presets, setPresets] = useState<PresetEntry[]>([]);
+  const [bots, setBots] = useState<BotEntry[]>([]);
+  const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   /**
    * M7-06/ADR-024：随消息附带的文件引用（待发送；`@` 入口 + 拖拽添加，≤32 条；
@@ -791,6 +801,25 @@ export function SessionWorkbench({
       active = false;
     };
   }, [presetsIpcProp, presetsVersion]);
+  // ADR-047：Bot 清单（新建单 Bot 会话入口；失败静默降级）。
+  useEffect(() => {
+    let active = true;
+    void botsIpcProp
+      .listBots(false)
+      .then((list) => {
+        if (active) {
+          setBots(list);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setBots([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [botsIpcProp]);
   // ADR-028 v0.9：供应商目录 + 全局供应商记忆（读取失败静默降级：不自动选择）。
   useEffect(() => {
     let active = true;
@@ -1698,7 +1727,8 @@ export function SessionWorkbench({
     const startedAt = performance.now();
     const createPayload: Parameters<SessionIpc["createSession"]>[0] = {
       // M7-02/ADR-022：缺省 = 自动路由（不带 `runtime_id`）；显式 = 手动优先。
-      ...(autoRoute ? {} : { runtime_id: selectedRuntime }),
+      // ADR-047：单 Bot 会话的运行时由 Bot 配置锁定，不再透传会话选择。
+      ...(autoRoute || selectedBotId ? {} : { runtime_id: selectedRuntime }),
       title,
       // DSH 口径：工作区行/新增工作区创建时显式落到目标工作区。
       ...(workspaceId ? { workspace_id: workspaceId } : {}),
@@ -1711,7 +1741,12 @@ export function SessionWorkbench({
       // M6-01/ADR-014：会话级权限模式随 `session_create` 透传（缺省 workspace_write）。
       permission_mode: permissionMode,
       // M7-09/ADR-026：预设随 `session_create` 透传（合成提示词由核心完成）。
-      ...(selectedPresetId ? { preset_id: selectedPresetId } : {}),
+      // ADR-047：Bot 与预设互斥（bot_id 为主入口）。
+      ...(selectedBotId
+        ? { bot_id: selectedBotId }
+        : selectedPresetId
+          ? { preset_id: selectedPresetId }
+          : {}),
       // 新建会话标题由核心在首条用户消息后生成。
       auto_title: true,
     };
@@ -1794,6 +1829,7 @@ export function SessionWorkbench({
     reportError,
     runtimes,
     settingsIpcProp,
+    selectedBotId,
     selectedRuntime,
     selectedProviderId,
     selectedModelId,
@@ -2631,13 +2667,32 @@ export function SessionWorkbench({
                             }
                             onClick={() => openSessionView(session.id)}
                           >
-                            <span className="session-item-title">{session.title}</span>
+                            <span className="session-item-title">
+                              {session.session_type === "single_bot" ? (
+                                <span
+                                  className="session-type-prefix"
+                                  data-testid="session-bot-badge"
+                                  title={session.bot_name ?? session.preset_name ?? "Bot"}
+                                >
+                                  ◆{" "}
+                                </span>
+                              ) : null}
+                              {session.title}
+                            </span>
                             <span className="session-item-status" data-testid="session-item-status">
                               {t(SESSION_STATUS_LABELS[session.status])}
                             </span>
                             {session.model ? (
                               <span className="session-item-model" data-testid="session-item-model">
                                 {session.model}
+                              </span>
+                            ) : null}
+                            {session.bot_degraded ? (
+                              <span
+                                className="session-item-model"
+                                data-testid="session-bot-degraded"
+                              >
+                                {t("bots.degraded_badge")}
                               </span>
                             ) : null}
                           </button>
@@ -2813,6 +2868,17 @@ export function SessionWorkbench({
                 {t("session.select_a_model")}
               </p>
             ) : null}
+            {!createRequiresProvider && selectedRuntime === "grok-build" ? (
+              <GrokModelPicker
+                ipc={ipc}
+                workspaceId={createWorkspaceId}
+                value={modelDraft}
+                onChange={(modelId) => {
+                  setSelectedModelId(modelId.length > 0 ? modelId : null);
+                  setModelDraft(modelId);
+                }}
+              />
+            ) : null}
             <p className="session-create-runtime">{t("provider.models.model")}</p>
             <input
               type="text"
@@ -2839,6 +2905,34 @@ export function SessionWorkbench({
                 </option>
               ))}
             </select>
+            {/* ADR-047：单 Bot 会话入口（会话内锁定 Bot；与预设互斥）。 */}
+            <p className="session-create-runtime">{t("bots.select_for_session")}</p>
+            <select
+              data-testid="session-bot-select"
+              aria-label={t("bots.select_for_session")}
+              value={selectedBotId ?? ""}
+              onChange={(event) => {
+                const value = event.target.value === "" ? null : event.target.value;
+                setSelectedBotId(value);
+                if (value) {
+                  onActivePresetChange?.(null);
+                }
+              }}
+            >
+              <option value="">{t("bots.no_bot")}</option>
+              {bots
+                .filter((bot) => bot.archived_at === null && bot.availability.available)
+                .map((bot) => (
+                  <option key={bot.id} value={bot.id}>
+                    {bot.is_builtin ? t("session.built_in", { p0: bot.name }) : bot.name}
+                  </option>
+                ))}
+            </select>
+            {selectedBotId ? (
+              <p className="settings-note" data-testid="session-bot-lock">
+                {t("bots.session_locked_hint")}
+              </p>
+            ) : null}
             <button
               type="button"
               data-testid="session-create-submit"
@@ -3026,6 +3120,7 @@ export function SessionWorkbench({
           pauseDisabled={pauseDisabled}
           onTogglePause={activeSession ? () => void onTogglePause() : undefined}
           pauseBusy={pauseBusy}
+          approvalSlot={approvalSlot}
         />
         {/* M7-04：标签页（UI-01 完整；锚点 `workbench-tabs` / `session-tab` /
             `session-tab-badge` / `session-tab-close` / `split-toggle`）。 */}

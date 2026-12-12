@@ -117,7 +117,11 @@ impl ArtifactStore {
             size_bytes: Some(i64::try_from(content.bytes).unwrap_or(i64::MAX)),
             created_at: content.created_at,
         };
-        match self.write.execute(StoreCommand::InsertArtifact { artifact: record }).await {
+        match self
+            .write
+            .execute(StoreCommand::InsertArtifact { artifact: record })
+            .await
+        {
             Ok(StoreOutcome::ArtifactRecorded { artifact, .. }) => {
                 let _ = fs::remove_file(self.staging_path(staging_ref).unwrap_or_default());
                 Ok(IngestedArtifact {
@@ -167,7 +171,11 @@ impl ArtifactStore {
             size_bytes: Some(i64::try_from(content.bytes).unwrap_or(i64::MAX)),
             created_at: content.created_at,
         };
-        match self.write.execute(StoreCommand::InsertArtifact { artifact: record }).await {
+        match self
+            .write
+            .execute(StoreCommand::InsertArtifact { artifact: record })
+            .await
+        {
             Ok(StoreOutcome::ArtifactRecorded { artifact, .. }) => Ok(IngestedArtifact {
                 id: artifact.id,
                 session_id: artifact.session_id,
@@ -227,7 +235,10 @@ impl ArtifactStore {
         };
         let mut removed = 0usize;
         for entry in entries.flatten() {
-            if entry.file_type().map(|kind| kind.is_file()).unwrap_or(false)
+            if entry
+                .file_type()
+                .map(|kind| kind.is_file())
+                .unwrap_or(false)
                 && fs::remove_file(entry.path()).is_ok()
             {
                 removed += 1;
@@ -288,10 +299,7 @@ fn is_owned_kind(kind: &str) -> bool {
 }
 
 /// 读 staging（超过 64MB 时 seek 到最后 64MB；UTF-8 lossy）→ 脱敏。
-fn read_ring_redacted(
-    source: &Path,
-    redactor: &Redactor,
-) -> Result<String, String> {
+fn read_ring_redacted(source: &Path, redactor: &Redactor) -> Result<String, String> {
     let mut file = fs::File::open(source)
         .map_err(|error| format!("staging 打开失败（{}）：{error}", source.display()))?;
     let len = file
@@ -386,13 +394,14 @@ mod tests {
     fn test_store() -> (tempfile::TempDir, StoreRuntime, ArtifactStore) {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("aether.db");
-        let storage = StoreRuntime::open(&db, WriteQueueConfig::default(), &tokio::runtime::Handle::current())
-            .unwrap();
-        let store = ArtifactStore::new(
-            dir.path(),
-            storage.reads().clone(),
-            storage.queue().clone(),
-        );
+        let storage = StoreRuntime::open(
+            &db,
+            WriteQueueConfig::default(),
+            &tokio::runtime::Handle::current(),
+        )
+        .unwrap();
+        let store =
+            ArtifactStore::new(dir.path(), storage.reads().clone(), storage.queue().clone());
         store.prepare().unwrap();
         (dir, storage, store)
     }
@@ -432,7 +441,11 @@ mod tests {
                     model: None,
                     thinking_depth: 2,
                     permission_mode: aether_core::PermissionMode::WorkspaceWrite,
-                    preset_id: None,
+                    bot_id: None,
+                    session_type: aether_core::SessionType::General,
+                    bot_name_snapshot: None,
+                    allowed_bots: Vec::new(),
+                    bot_delegation_counts: std::collections::BTreeMap::new(),
                     system_prompt: None,
                     config: serde_json::json!({}),
                     token_usage: aether_core::TokenUsage::default(),
@@ -451,7 +464,11 @@ mod tests {
         let session = "01J0000000000000000000000S";
         ensure_session(&storage, session).await;
         let staging = store.staging_root().join("tool_1");
-        fs::write(&staging, "line1\nsecret sk-test-abcdefghijklmnopqrstuvwxyz\nlast").unwrap();
+        fs::write(
+            &staging,
+            "line1\nsecret sk-test-abcdefghijklmnopqrstuvwxyz\nlast",
+        )
+        .unwrap();
         let ingested = store
             .ingest_staging(session, ARTIFACT_KIND_TOOL_OUTPUT, "staging:tool_1")
             .await
@@ -459,8 +476,14 @@ mod tests {
         assert!(ingested.reference().starts_with(ARTIFACT_REF_PREFIX));
         assert_eq!(ingested.bytes, fs::metadata(&ingested.path).unwrap().len());
         let content = fs::read_to_string(&ingested.path).unwrap();
-        assert!(!content.contains("sk-test-abcdefghijklmnopqrstuvwxyz"), "D10：密钥不得落 artifact");
-        assert!(content.contains("[REDACTED"), "必须替换为脱敏标记: {content}");
+        assert!(
+            !content.contains("sk-test-abcdefghijklmnopqrstuvwxyz"),
+            "D10：密钥不得落 artifact"
+        );
+        assert!(
+            content.contains("[REDACTED"),
+            "必须替换为脱敏标记: {content}"
+        );
         assert!(ingested.preview.contains("last"));
         assert!(!staging.exists(), "ingest 后 staging 必须清理");
         let records = storage
@@ -526,7 +549,10 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
             .unwrap_or(0);
-        let removed = store.sweep_expired(now + ARTIFACT_TTL_MS + 1).await.unwrap();
+        let removed = store
+            .sweep_expired(now + ARTIFACT_TTL_MS + 1)
+            .await
+            .unwrap();
         assert_eq!(removed, 1, "仅 owned kind 进入 TTL");
         assert!(!Path::new(&owned.path).exists());
         assert!(user_file.exists(), "用户文件引用不得被删除");

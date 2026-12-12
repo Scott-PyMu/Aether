@@ -83,6 +83,30 @@
       ],
       "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
     },
+    "bot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "allowed_bots": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "auto_title": {
       "anyOf": [
         {

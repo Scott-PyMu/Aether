@@ -239,6 +239,32 @@ export function RuntimePanel({ runtimes, ipc, onRefresh }: RuntimePanelProps) {
                   {t(RUNTIME_USER_DISABLED_HINT)}
                 </p>
               ) : null}
+              {runtime.id === "grok-build" &&
+              (runtime.status_reason === "start_failed" ||
+                runtime.auth_state === "cli_missing") ? (
+                <p
+                  className="runtime-panel-remedy"
+                  data-testid="runtime-grok-install-hint"
+                >
+                  未检测到可用的 Grok Build CLI（grok / cursor-agent）；本轮不自动安装。安装文档：
+                  https://docs.grok.com/build/overview#install
+                </p>
+              ) : null}
+              {runtime.id === "grok-build" && runtime.auth_state !== undefined ? (
+                <p
+                  className="runtime-panel-auth"
+                  data-testid="runtime-grok-auth"
+                  data-state={runtime.auth_state}
+                >
+                  {runtime.auth_state === "authenticated"
+                    ? "Grok Build 已登录"
+                    : runtime.auth_state === "unauthenticated"
+                      ? "Grok Build 未登录（在新建会话面板登录）"
+                      : runtime.auth_state === "cli_missing"
+                        ? "未找到 Grok Build CLI（本轮不自动安装）"
+                        : "Grok Build 登录态未知"}
+                </p>
+              ) : null}
               {runtime.capabilities.length > 0 ? (
                 <p className="runtime-panel-capabilities">
                   {runtime.capabilities.join(" · ")}

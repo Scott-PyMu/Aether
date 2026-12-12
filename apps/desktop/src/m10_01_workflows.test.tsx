@@ -371,7 +371,44 @@ describe("M10-01 workflow UI", () => {
     );
   });
 
-  it.each(["interrupted", "skipped", "timeout", "mystery"] as const)(
+  it("renders the amber paused-for-approval node badge", async () => {
+    const runDetail: WorkflowRunDetail = {
+      workflow_run_id: RUN,
+      workflow_id: WORKFLOW,
+      session_id: SESSION,
+      status: "paused_for_approval",
+      priority: 0,
+      started_at: 10,
+      finished_at: null,
+      error: null,
+      nodes: [
+        {
+          node_run_id: "n1",
+          node_id: "review",
+          type: "bot",
+          status: "paused_for_approval",
+          attempt: 1,
+          started_at: 10,
+          finished_at: null,
+          error: null,
+          result_summary: null,
+        },
+      ],
+    };
+    const ipc = fakeIpc({ runGet: vi.fn(async () => runDetail) });
+    render(<WorkflowsPage ipc={ipc} onBack={() => {}} sessionId={SESSION} />);
+    await waitFor(() => expect(screen.getByTestId("workflow-item")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("workflow-item"));
+    await waitFor(() => expect(ipc.get).toHaveBeenCalledWith(WORKFLOW));
+    fireEvent.click(screen.getByText("运行"));
+    const node = await screen.findByTestId("workflow-node-status");
+    expect(node.getAttribute("data-status")).toBe("paused_for_approval");
+    expect(node.getAttribute("data-paused")).toBe("true");
+    expect(node.className).toContain("workflow-node-paused");
+    expect(node.textContent).toContain("等待审批");
+  });
+
+  it.each(["interrupted", "skipped", "timeout", "paused_for_approval", "mystery"] as const)(
     "renders %s run status labels",
     async (status) => {
       const runDetail: WorkflowRunDetail = {

@@ -7,18 +7,22 @@
 use serde_json::Value;
 
 use super::dto::{
-    AppExitRequest, AppRestartRequest, ArchiveExportRequest, ArtifactAddRequest,
-    ArtifactRemoveRequest, ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest,
-    AttachmentRemoveRequest, AuditExportRequest, AuditQueryRequest, BackupCreateRequest,
-    BackupListRequest, BackupRestoreRequest, ExportDiagnosticsRequest, HealthRequest,
-    ImportCancelRequest, ImportRequest, ImportStatusRequest, MessagesPageRequest,
-    PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest,
-    PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest,
-    ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
-    ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
-    QueueListRequest, RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest,
-    RuleToggleRequest, RuleUpdateRequest, RulesListRequest, RunRetryRequest, RuntimeDisableRequest,
-    RuntimeEnableRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
+    AppExitRequest, AppRestartRequest, ApprovalListPendingRequest, ApprovalResolveRequest,
+    ArchiveExportRequest, ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest,
+    AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest, AuditExportRequest,
+    AuditQueryRequest, BackupCreateRequest, BackupListRequest, BackupRestoreRequest,
+    BotDeleteRequest, BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest,
+    BotMemoryUndoRequest, BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest,
+    ExportDiagnosticsRequest, HealthRequest, ImportCancelRequest, ImportRequest,
+    ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest,
+    PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest,
+    ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
+    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
+    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
+    RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
+    RuleUpdateRequest, RulesListRequest, RunRetryRequest, RuntimeAuthLoginRequest,
+    RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest,
+    RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
     SettingsGetRequest, SettingsSetRequest, StartupGetRequest, StartupMigrateRequest,
@@ -321,6 +325,30 @@ pub(crate) fn runtime_enable(state: &IpcState, payload: Value) -> Result<JsonPay
     state
         .backend_ready()?
         .runtime_enable(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-046：Grok Build 设备码登录（本地/SSH 工作区；状态由后端判定）。
+pub(crate) fn runtime_auth_login(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: RuntimeAuthLoginRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .runtime_auth_login(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-046：Grok Build 账号模型清单（本地/SSH 工作区）。
+pub(crate) fn runtime_models_fetch(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: RuntimeModelsFetchRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .runtime_models_fetch(&request)
         .map(JsonPayload)
 }
 
@@ -668,6 +696,150 @@ pub(crate) fn preset_delete(state: &IpcState, payload: Value) -> Result<JsonPayl
     state
         .backend_ready()?
         .preset_delete(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：Bot 清单（可选包含归档）。
+pub(crate) fn bots_list(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    // 兼容无参数调用（`null` / 缺省）与可选 `include_archived` 对象形态。
+    let request: BotsListRequest = if payload.is_null() {
+        BotsListRequest::default()
+    } else {
+        parse_strict(payload)?
+    };
+    state.backend_ready()?.bots_list(&request).map(JsonPayload)
+}
+
+/// ADR-047：创建或更新 Bot。
+pub(crate) fn bot_save(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotSaveRequest = parse_strict(payload)?;
+    state.backend_ready()?.bot_save(&request).map(JsonPayload)
+}
+
+/// ADR-047：克隆 Bot 配置（不复制记忆）。
+pub(crate) fn bot_duplicate(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotDuplicateRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_duplicate(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：归档 Bot（内置禁止）。
+pub(crate) fn bot_archive(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotIdRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_archive(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：恢复已归档 Bot。
+pub(crate) fn bot_restore(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotIdRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_restore(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：物理删除已归档 Bot（名称确认 + 无活跃 Run）。
+pub(crate) fn bot_delete(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotDeleteRequest = parse_strict(payload)?;
+    state.backend_ready()?.bot_delete(&request).map(JsonPayload)
+}
+
+/// ADR-047：导出脱敏 `.bot.json`。
+pub(crate) fn bot_export(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotIdRequest = parse_strict(payload)?;
+    state.backend_ready()?.bot_export(&request).map(JsonPayload)
+}
+
+/// ADR-047：导入预览（高危权限高亮 + 依赖检查；不落库）。
+pub(crate) fn bot_import_preview(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: BotImportRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_import_preview(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：导入确认（重签 id + 重名后缀；缺失依赖允许保存）。
+pub(crate) fn bot_import_confirm(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: BotImportRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_import_confirm(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：读取 Bot 记忆（活跃/归档 + 字节 + 哈希）。
+pub(crate) fn bot_memory_get(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotMemoryGetRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_memory_get(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：保存 Bot 记忆（乐观锁 + 8 KiB 上限）。
+pub(crate) fn bot_memory_update(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotMemoryUpdateRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_memory_update(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：恢复合并前记忆版本。
+pub(crate) fn bot_memory_undo(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BotMemoryUndoRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_memory_undo(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：运行时规范化工具目录 + 隔离等级。
+pub(crate) fn runtime_list_tools(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: RuntimeListToolsRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .runtime_list_tools(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：全局待审批队列（可选按工作流运行过滤）。
+pub(crate) fn approval_list_pending(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: ApprovalListPendingRequest = if payload.is_null() {
+        ApprovalListPendingRequest::default()
+    } else {
+        parse_strict(payload)?
+    };
+    state
+        .backend_ready()?
+        .approval_list_pending(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：单条或批量审批（allow / deny）。
+pub(crate) fn approval_resolve(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: ApprovalResolveRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .approval_resolve(&request)
         .map(JsonPayload)
 }
 

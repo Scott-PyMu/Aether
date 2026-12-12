@@ -162,7 +162,7 @@ async function main() {
       );
       record(
         "runtime-bundle 含三官方运行时",
-        ["claude-code", "codex", "deepseek-harness"].every((id) => ids.includes(id)),
+        ["claude-code", "codex", "deepseek-harness", "grok-build"].every((id) => ids.includes(id)),
         ids.join(","),
       );
     }

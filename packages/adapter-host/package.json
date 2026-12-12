@@ -13,6 +13,7 @@
     "@aether/adapter-claude-code": "workspace:*",
     "@aether/adapter-codex": "workspace:*",
     "@aether/adapter-dsh": "workspace:*",
+    "@aether/adapter-grok-build": "workspace:*",
     "@aether/adapter-mock": "workspace:*",
     "@aether/adapter-sdk": "workspace:*"
   },

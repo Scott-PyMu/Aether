@@ -15,20 +15,23 @@ use std::sync::{Arc, Mutex};
 
 use aether_app::ipc::backend::IpcBackend;
 use aether_app::ipc::dto::{
-    AppRestartRequest, ArchiveExportRequest, ArtifactAddRequest, ArtifactRemoveRequest,
-    ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest,
-    AuditExportRequest, AuditQueryRequest, BackupCreateRequest, BackupRestoreRequest,
-    ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest,
-    MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest,
-    PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest,
-    ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
-    ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
-    ProvidersListRequest, RunRetryRequest, RuntimeDisableRequest, RuntimeEnableRequest,
-    RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
-    SessionIdRequest, SessionListRequest, SessionRenameRequest, SessionSearchRequest,
-    SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest, SettingsSetRequest,
-    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest,
-    WorkspaceUpdateRequest, WorkspacesListRequest,
+    AppRestartRequest, ApprovalListPendingRequest, ApprovalResolveRequest, ArchiveExportRequest,
+    ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest, AttachmentAddRequest,
+    AttachmentListRequest, AttachmentRemoveRequest, AuditExportRequest, AuditQueryRequest,
+    BackupCreateRequest, BackupRestoreRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
+    BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest, BotMemoryUpdateRequest,
+    BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest,
+    ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest,
+    PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest,
+    ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
+    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
+    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, RunRetryRequest,
+    RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest, RuntimeRetryRequest,
+    SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
+    SessionListRequest, SessionRenameRequest, SessionSearchRequest, SessionSendRequest,
+    SessionWorkspaceAssignRequest, SettingsGetRequest, SettingsSetRequest, WorkspaceCreateRequest,
+    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
+    WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcError;
 use aether_app::ipc::path::{
@@ -302,6 +305,69 @@ impl IpcBackend for RecordingBackend {
 
     fn preset_delete(&self, _request: &PresetDeleteRequest) -> Result<Value, IpcError> {
         self.record("preset_delete")
+    }
+
+    fn bots_list(&self, _request: &BotsListRequest) -> Result<Value, IpcError> {
+        self.record("bots_list")
+    }
+
+    fn bot_save(&self, _request: &BotSaveRequest) -> Result<Value, IpcError> {
+        self.record("bot_save")
+    }
+
+    fn bot_duplicate(&self, _request: &BotDuplicateRequest) -> Result<Value, IpcError> {
+        self.record("bot_duplicate")
+    }
+
+    fn bot_archive(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.record("bot_archive")
+    }
+
+    fn bot_restore(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.record("bot_restore")
+    }
+
+    fn bot_delete(&self, _request: &BotDeleteRequest) -> Result<Value, IpcError> {
+        self.record("bot_delete")
+    }
+
+    fn bot_export(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.record("bot_export")
+    }
+
+    fn bot_import_preview(&self, _request: &BotImportRequest) -> Result<Value, IpcError> {
+        self.record("bot_import_preview")
+    }
+
+    fn bot_import_confirm(&self, _request: &BotImportRequest) -> Result<Value, IpcError> {
+        self.record("bot_import_confirm")
+    }
+
+    fn bot_memory_get(&self, _request: &BotMemoryGetRequest) -> Result<Value, IpcError> {
+        self.record("bot_memory_get")
+    }
+
+    fn bot_memory_update(&self, _request: &BotMemoryUpdateRequest) -> Result<Value, IpcError> {
+        self.record("bot_memory_update")
+    }
+
+    fn bot_memory_undo(&self, _request: &BotMemoryUndoRequest) -> Result<Value, IpcError> {
+        self.record("bot_memory_undo")
+    }
+
+    fn runtime_list_tools(&self, _request: &RuntimeListToolsRequest) -> Result<Value, IpcError> {
+        self.record("runtime_list_tools")
+    }
+
+    fn approval_list_pending(
+        &self,
+        _request: &ApprovalListPendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("approval_list_pending")
+    }
+
+    fn approval_resolve(&self, _request: &ApprovalResolveRequest) -> Result<Value, IpcError> {
+        self.record("approval_resolve")
     }
 
     fn export_diagnostics(
@@ -2661,13 +2727,24 @@ fn commands_manifest_matches_frozen_baseline() {
     ];
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
-    // → 88（84 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 88, "命令面 88 条（84 daemon + 4 shell）");
+    // + ADR-046 追加 2 条运行时命令 → 90（86 daemon + 4 shell）。
+    assert_eq!(COMMANDS.len(), 105, "命令面 103 条（99 daemon + 4 shell）");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
     assert_eq!(COMMANDS[83], "attachment_add", "M10-05 增量从第 85 条开始");
     assert_eq!(COMMANDS[86], "queue_list", "M10-07 增量从第 88 条开始");
+    assert_eq!(
+        COMMANDS[87], "workspace_ssh_probe",
+        "ADR-045 增量在第 88 条"
+    );
+    assert_eq!(
+        COMMANDS[88], "runtime_auth_login",
+        "ADR-046 增量从第 89 条开始"
+    );
+    assert_eq!(COMMANDS[89], "runtime_models_fetch");
+    assert_eq!(COMMANDS[90], "bots_list", "ADR-047 增量从第 91 条开始");
+    assert_eq!(COMMANDS[102], "runtime_list_tools");
     assert_eq!(
         &COMMANDS[..63],
         BASELINE,
@@ -2837,4 +2914,217 @@ fn legacy_session_send_timeout_is_ignored() {
         accepted.get("recorded").and_then(Value::as_str),
         Some("session_send")
     );
+}
+
+/// ADR-047：Bot 命令面参数校验（未知字段/ULID/上限/互斥入口）。
+#[test]
+fn bot_commands_validation_matrix() {
+    let fixture = fixture("adr047-bots");
+    let long_name = "x".repeat(65);
+    let long_prompt = "x".repeat(32 * 1024 + 1);
+    let invalid: Vec<(&str, Value, &str, Option<&str>)> = vec![
+        (
+            "bots_list",
+            json!({ "unknown": true }),
+            "unknown_field",
+            Some("unknown"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "", "runtime_id": "mock" }),
+            "invalid_format",
+            Some("name"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": long_name, "runtime_id": "mock" }),
+            "too_large",
+            Some("name"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "bad id" }),
+            "invalid_format",
+            Some("runtime_id"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "system_prompt": long_prompt }),
+            "too_large",
+            Some("system_prompt"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "delegate_limit": 101 }),
+            "out_of_range",
+            Some("delegate_limit"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "accepts_from": ["unknown"] }),
+            "invalid_enum",
+            Some("accepts_from"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "permission": { "rules": { "fs.write": "maybe" } } }),
+            "invalid_enum",
+            Some("permission.rules"),
+        ),
+        (
+            "bot_duplicate",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_archive",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_restore",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_delete",
+            json!({ "bot_id": ULID }),
+            "missing_field",
+            Some("confirm_name"),
+        ),
+        (
+            "bot_export",
+            json!({ "bot_id": ULID, "path": "x" }),
+            "unknown_field",
+            Some("path"),
+        ),
+        (
+            "bot_import_preview",
+            json!({}),
+            "missing_field",
+            Some("file_path"),
+        ),
+        (
+            "bot_import_confirm",
+            json!({}),
+            "missing_field",
+            Some("file_path"),
+        ),
+        (
+            "bot_memory_get",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_memory_update",
+            json!({ "bot_id": ULID }),
+            "missing_field",
+            Some("content"),
+        ),
+        (
+            "bot_memory_undo",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "runtime_list_tools",
+            json!({}),
+            "missing_field",
+            Some("runtime_id"),
+        ),
+        (
+            "approval_list_pending",
+            json!({ "workflow_run_id": "abc" }),
+            "invalid_format",
+            Some("workflow_run_id"),
+        ),
+        (
+            "approval_resolve",
+            json!({ "ticket_ids": [], "decision": "allow" }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "approval_resolve",
+            json!({ "ticket_ids": [ULID], "decision": "maybe" }),
+            "invalid_enum",
+            Some("decision"),
+        ),
+        (
+            "session_create",
+            json!({ "runtime_id": "mock", "title": "t", "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "session_create",
+            json!({ "runtime_id": "mock", "title": "t", "bot_id": ULID, "preset_id": ULID }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "session_create",
+            json!({ "runtime_id": "mock", "title": "t", "allowed_bots": ["abc"] }),
+            "invalid_format",
+            Some("allowed_bots"),
+        ),
+    ];
+    for (command, payload, code, field) in invalid {
+        let result = invoke(&fixture.state, command, payload.clone());
+        assert_error(result, code, field, &format!("{command} {payload}"));
+        assert!(
+            fixture.backend.calls().is_empty(),
+            "校验失败后不得调用下游：{:?}",
+            fixture.backend.calls()
+        );
+    }
+
+    let valid: Vec<(&str, Value)> = vec![
+        ("bots_list", Value::Null),
+        ("bots_list", json!({ "include_archived": true })),
+        ("bot_save", json!({ "name": "审查", "runtime_id": "mock" })),
+        ("bot_duplicate", json!({ "bot_id": ULID })),
+        ("bot_archive", json!({ "bot_id": ULID })),
+        ("bot_restore", json!({ "bot_id": ULID })),
+        (
+            "bot_delete",
+            json!({ "bot_id": ULID, "confirm_name": "审查" }),
+        ),
+        ("bot_export", json!({ "bot_id": ULID })),
+        (
+            "bot_import_preview",
+            json!({ "file_path": "C:/tmp/a.bot.json" }),
+        ),
+        (
+            "bot_import_confirm",
+            json!({ "file_path": "C:/tmp/a.bot.json" }),
+        ),
+        ("bot_memory_get", json!({ "bot_id": ULID })),
+        (
+            "bot_memory_update",
+            json!({ "bot_id": ULID, "content": "memory" }),
+        ),
+        ("bot_memory_undo", json!({ "bot_id": ULID })),
+        ("runtime_list_tools", json!({ "runtime_id": "mock" })),
+        ("approval_list_pending", Value::Null),
+        (
+            "approval_resolve",
+            json!({ "ticket_ids": [ULID], "decision": "deny" }),
+        ),
+    ];
+    for (command, payload) in valid {
+        let result = invoke(&fixture.state, command, payload.clone());
+        assert!(result.is_ok(), "{command} {payload} 应到达后端：{result:?}");
+        assert_eq!(
+            fixture.backend.calls(),
+            vec![command.to_owned()],
+            "{command} 必须恰好调用一次下游"
+        );
+        fixture.backend.calls.lock().unwrap().clear();
+    }
 }

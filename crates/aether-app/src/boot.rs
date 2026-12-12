@@ -752,16 +752,30 @@ pub fn build_backend(
         )),
         None => inner,
     };
+    // ADR-047：全局审批中心（工作流节点等待审批时切换 paused_for_approval；
+    // 命令层将其与 PermissionService 待审批票据合并展示）。
+    let approvals = match (&reads, &write_slot) {
+        (Some(_reads), Some(write)) => {
+            Some(std::sync::Arc::new(approval_center::ApprovalCenter::new(
+                write.clone(),
+                std::sync::Arc::new(aether_control::SystemClock),
+            )))
+        }
+        _ => None,
+    };
     let mut session_backend = session_backend::SessionBackend::new(
         inner,
         session_manager,
         adapter_executor,
         reads.clone(),
-        supervisor,
+        supervisor.clone(),
         handle.clone(),
     );
     if let Some(service) = permission_service {
         session_backend = session_backend.with_permissions(service);
+    }
+    if let Some(approvals) = &approvals {
+        session_backend = session_backend.with_approvals(std::sync::Arc::clone(approvals));
     }
     // ADR-028 v0.9：供应商凭据预检（session_create fail-fast / 旧会话补选准备）。
     session_backend = session_backend.with_provider_env(provider_env_hook.clone());
@@ -778,11 +792,24 @@ pub fn build_backend(
     // M7-09（ADR-026 §2.2）：Agent 预设命令面接线（`presets_list` / `preset_*`；
     // 校验/内置保护/审计语义在 `preset_control`，本层仅注入读写句柄）。
     if let (Some(reads), Some(write)) = (reads.clone(), write_slot.clone()) {
-        session_backend = session_backend.with_presets(preset_control::PresetControl::new(
-            reads,
-            write,
+        let mut bots = bot_control::BotControl::new(
+            reads.clone(),
+            write.clone(),
+            data_dir.clone(),
             handle.clone(),
-        ));
+        );
+        if let Some(supervisor) = supervisor.clone() {
+            bots = bots.with_runtime_probe(std::sync::Arc::new(
+                bot_control::SupervisorRuntimeProbe::new(supervisor),
+            ));
+        }
+        session_backend = session_backend
+            .with_presets(preset_control::PresetControl::new(
+                reads,
+                write,
+                handle.clone(),
+            ))
+            .with_bots(bots);
     }
     // ADR-045：SSH 工作区命令面接线（探测/默认安装/凭据 keychain；本地工作区不受影响）。
     let remote_bundles_dir = std::env::var("AETHER_REMOTE_RUNTIMES_DIR")
@@ -818,9 +845,12 @@ pub fn build_backend(
     let backend: std::sync::Arc<dyn ipc::IpcBackend> =
         match (reads_for_workflow, write_for_workflow) {
             (Some(reads), Some(write)) => {
-                let agent = std::sync::Arc::new(workflow::SessionAgentExecutor::new(
-                    std::sync::Arc::clone(&session_backend),
-                ));
+                let mut agent =
+                    workflow::SessionAgentExecutor::new(std::sync::Arc::clone(&session_backend));
+                if let Some(approvals) = &approvals {
+                    agent = agent.with_approvals(std::sync::Arc::clone(approvals));
+                }
+                let agent = std::sync::Arc::new(agent);
                 let engine = std::sync::Arc::new(workflow::WorkflowEngine::new(
                     reads.clone(),
                     write.clone(),
@@ -838,14 +868,18 @@ pub fn build_backend(
                         tracing::warn!(error = %error, "工作流启动 reconcile 失败（继续启动）")
                     }
                 }
-                std::sync::Arc::new(workflow::WorkflowControlBackend::new(
+                let mut control = workflow::WorkflowControlBackend::new(
                     session_backend,
                     engine,
                     reads,
                     write,
                     std::sync::Arc::new(aether_control::SystemClock),
                     handle.clone(),
-                ))
+                );
+                if let Some(approvals) = &approvals {
+                    control = control.with_approvals(std::sync::Arc::clone(approvals));
+                }
+                std::sync::Arc::new(control)
             }
             _ => session_backend,
         };

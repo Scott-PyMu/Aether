@@ -106,7 +106,8 @@ function stagingBundleIsUsable() {
   if (!existsSync(manifestPath) || !existsSync(digestsPath)) return false;
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const ids = (manifest.runtimes ?? []).map((entry) => entry.id);
-  if (!["claude-code", "codex", "deepseek-harness"].every((id) => ids.includes(id))) return false;
+  if (!["claude-code", "codex", "deepseek-harness", "grok-build"].every((id) => ids.includes(id)))
+    return false;
   if (variant === "test" && !ids.includes("mock")) return false;
   if (variant === "release" && ids.includes("mock")) return false;
   return (manifest.runtimes ?? []).every((entry) =>
@@ -256,7 +257,7 @@ function assertUnpacked() {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const ids = (manifest.runtimes ?? []).map((entry) => entry.id);
   ensure(
-    ["claude-code", "codex", "deepseek-harness"].every((id) => ids.includes(id)),
+    ["claude-code", "codex", "deepseek-harness", "grok-build"].every((id) => ids.includes(id)),
     `runtime-bundle 官方运行时缺失：${ids.join(",")}`,
   );
   if (variant === "release") ensure(!ids.includes("mock"), "release 产物含 Mock 适配器");
@@ -271,6 +272,7 @@ function assertUnpacked() {
     "aether-claude-adapter",
     "aether-codex-adapter",
     "aether-dsh-adapter",
+    "aether-grok-build-adapter",
     "aether-mock-adapter",
   ]) {
     ensure(!asarContainsBasename(files, forbidden), `asar 内出现 sidecar：${forbidden}`);

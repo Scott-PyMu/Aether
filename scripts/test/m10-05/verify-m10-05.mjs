@@ -111,17 +111,17 @@ check("COMMANDS = 87", /COMMANDS\.len\(\),\s*88/.test(dispatch));
 check("daemon = 83", /daemon\.len\(\),\s*84/.test(dispatch));
 
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest 86 条", manifest.counts?.total === 88, String(manifest.counts?.total));
-check("command-manifest daemon=82", manifest.counts?.daemon === 84);
+check("command-manifest 86 条", manifest.counts?.total === 105, String(manifest.counts?.total));
+check("command-manifest daemon=82", manifest.counts?.daemon === 101);
 check("command-manifest shell=4", manifest.counts?.shell === 4);
-check("command-manifest ui=85", manifest.counts?.ui === 86);
+check("command-manifest ui=85", manifest.counts?.ui === 103);
 check(
   "attachment 分组 = 3",
   manifest.groups?.some((group) => group.group === "attachment" && group.count === 3),
 );
 
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
-check("business 码 = 35", errorCodes.business?.length === 40, String(errorCodes.business?.length));
+check("business 码 = 35", errorCodes.business?.length === 42, String(errorCodes.business?.length));
 for (const code of [
   "attachment_type_unsupported",
   "attachment_too_large",

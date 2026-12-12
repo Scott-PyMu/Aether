@@ -541,6 +541,21 @@ impl AdapterSessionClient {
             .await?)
     }
 
+    /// `models.list`（ADR-046：10s 超时；运行时级模型清单）。
+    pub async fn models_list(&self) -> Result<Value, SessionClientError> {
+        Ok(self.connection.request(Method::ModelsList, json!({})).await?)
+    }
+
+    /// `auth.status`（ADR-046：10s 超时；登录态探测）。
+    pub async fn auth_status(&self) -> Result<Value, SessionClientError> {
+        Ok(self.connection.request(Method::AuthStatus, json!({})).await?)
+    }
+
+    /// `auth.login`（ADR-046：30s 超时；启动设备码登录并返回 URL/设备码）。
+    pub async fn auth_login(&self) -> Result<Value, SessionClientError> {
+        Ok(self.connection.request(Method::AuthLogin, json!({})).await?)
+    }
+
     /// `health.ping`（D6 5s 超时）。
     pub async fn health_ping(&self) -> Result<Value, SessionClientError> {
         Ok(self

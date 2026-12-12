@@ -420,7 +420,9 @@ impl SubagentControlBackend {
             provider_id: provider_id.clone(),
             thinking_depth: Some(i64::from(parent.thinking_depth)),
             permission_mode: Some(child_mode.as_str().to_owned()),
-            preset_id: parent.preset_id.as_ref().map(|id| id.as_str().to_owned()),
+            preset_id: None,
+            bot_id: parent.bot_id.as_ref().map(|id| id.as_str().to_owned()),
+            allowed_bots: None,
             auto_title: None,
         };
         let created = self.inner_create(create).await?;
@@ -1065,6 +1067,8 @@ impl SubagentControlBackend {
             thinking_depth: Some(i64::from(parent.thinking_depth)),
             permission_mode: Some(parent.permission_mode.as_str().to_owned()),
             preset_id: None,
+            bot_id: None,
+            allowed_bots: None,
             auto_title: None,
         };
         let created = match self.inner_create(create).await {
@@ -1639,6 +1643,20 @@ impl IpcBackend for SubagentControlBackend {
         self.inner.runtimes_list()
     }
 
+    fn runtime_auth_login(
+        &self,
+        request: &crate::ipc::dto::RuntimeAuthLoginRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_auth_login(request)
+    }
+
+    fn runtime_models_fetch(
+        &self,
+        request: &crate::ipc::dto::RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_models_fetch(request)
+    }
+
     fn attachment_add(
         &self,
         request: &AttachmentAddRequest,
@@ -1691,6 +1709,21 @@ impl IpcBackend for SubagentControlBackend {
         preset_add: PresetAddRequest,
         preset_update: PresetUpdateRequest,
         preset_delete: PresetDeleteRequest,
+        bots_list: BotsListRequest,
+        bot_save: BotSaveRequest,
+        bot_duplicate: BotDuplicateRequest,
+        bot_archive: BotIdRequest,
+        bot_restore: BotIdRequest,
+        bot_delete: BotDeleteRequest,
+        bot_export: BotIdRequest,
+        bot_import_preview: BotImportRequest,
+        bot_import_confirm: BotImportRequest,
+        bot_memory_get: BotMemoryGetRequest,
+        bot_memory_update: BotMemoryUpdateRequest,
+        bot_memory_undo: BotMemoryUndoRequest,
+        runtime_list_tools: RuntimeListToolsRequest,
+        approval_list_pending: ApprovalListPendingRequest,
+        approval_resolve: ApprovalResolveRequest,
         provider_test: ProviderTestRequest,
         provider_models_fetch: ProviderModelsFetchRequest,
         audit_query: AuditQueryRequest,

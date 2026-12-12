@@ -9,6 +9,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+use super::artifact;
+
 /// 定义 schema 版本（固定 `1`）。
 pub const SCHEMA_VERSION: i64 = 1;
 /// 定义序列化后上限（256 KiB）。
@@ -19,6 +21,8 @@ pub const MAX_NODES: usize = 64;
 pub const MAX_DEPTH: usize = 32;
 /// 单节点 fan-out 上限。
 pub const MAX_FANOUT: usize = 16;
+/// 单条边最多声明的产物数量。
+pub const MAX_EDGE_ARTIFACTS: usize = 16;
 /// 单次运行最大节点执行次数（含重试/展开）。
 pub const MAX_NODE_EXECUTIONS: usize = 256;
 /// `name` 上限（字符）。
@@ -102,10 +106,12 @@ pub struct WorkflowDefinition {
     pub metadata: Option<Value>,
 }
 
-/// 节点类型（固定 5 类）。
+/// 节点类型（ADR-031 固定 5 类 + ADR-047 `bot`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeType {
     Agent,
+    /// ADR-047 D-047-8：以 Bot 配置执行的节点。
+    Bot,
     Task,
     Condition,
     Parallel,
@@ -116,6 +122,7 @@ impl NodeType {
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "agent" => Some(Self::Agent),
+            "bot" => Some(Self::Bot),
             "task" => Some(Self::Task),
             "condition" => Some(Self::Condition),
             "parallel" => Some(Self::Parallel),
@@ -127,6 +134,7 @@ impl NodeType {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Agent => "agent",
+            Self::Bot => "bot",
             Self::Task => "task",
             Self::Condition => "condition",
             Self::Parallel => "parallel",
@@ -146,6 +154,9 @@ pub struct WorkflowNode {
     pub prompt: Option<String>,
     #[serde(default)]
     pub context_refs: Option<Vec<ContextRef>>,
+    /// ADR-047：`type = "bot"` 时绑定的 Bot id。
+    #[serde(default)]
+    pub bot_id: Option<String>,
     #[serde(default)]
     pub runtime_id: Option<String>,
     #[serde(default)]
@@ -193,6 +204,16 @@ pub struct RetryPolicy {
     pub multiplier: f64,
 }
 
+/// 边载荷产物：路径 + 可选 JSON Schema 子集。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeArtifact {
+    /// 工作区相对路径；实例隔离产物使用 `.aether/artifacts/{workflow_run_id}/...`。
+    pub path: String,
+    #[serde(default)]
+    pub schema: Option<Value>,
+}
+
 /// 边（`when` 为假时目标节点跳过）。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -203,6 +224,9 @@ pub struct WorkflowEdge {
     pub when: Option<Value>,
     #[serde(default)]
     pub label: Option<String>,
+    /// ADR-047：节点流转前的边载荷产物契约（路径 + 可选 Schema）。
+    #[serde(default)]
+    pub artifacts: Option<Vec<EdgeArtifact>>,
 }
 
 /// 运行设置。
@@ -405,6 +429,36 @@ pub fn validate(definition: &WorkflowDefinition) -> Result<(), DefinitionError> 
         *incoming.entry(edge.to.as_str()).or_default() += 1;
         if let Some(when) = &edge.when {
             validate_expression(when, &format!("{path}/when"), &mut push);
+        }
+        if let Some(artifacts) = &edge.artifacts {
+            if artifacts.len() > MAX_EDGE_ARTIFACTS {
+                push(
+                    format!("{path}/artifacts"),
+                    "limit_exceeded",
+                    format!("单条边产物不能超过 {MAX_EDGE_ARTIFACTS} 项"),
+                );
+            }
+            let mut paths = BTreeSet::new();
+            for (artifact_index, item) in artifacts.iter().enumerate() {
+                let artifact_path = format!("{path}/artifacts/{artifact_index}");
+                match artifact::validate_artifact_path(&item.path) {
+                    Ok(normalized) => {
+                        if !paths.insert(normalized) {
+                            push(
+                                format!("{artifact_path}/path"),
+                                "duplicate_edge_artifact",
+                                format!("重复产物路径：{}", item.path),
+                            );
+                        }
+                    }
+                    Err(reason) => push(format!("{artifact_path}/path"), "invalid_value", reason),
+                }
+                if let Some(schema) = &item.schema {
+                    if let Err(reason) = artifact::validate_schema_definition(schema) {
+                        push(format!("{artifact_path}/schema"), "invalid_value", reason);
+                    }
+                }
+            }
         }
     }
     for node in &definition.nodes {
@@ -659,6 +713,49 @@ fn validate_node_fields(
         }
     }
     match node_type {
+        NodeType::Bot => {
+            match node.bot_id.as_deref() {
+                Some(bot_id) if !bot_id.is_empty() => {
+                    if !bot_id.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+                        push(
+                            format!("{path}/bot_id"),
+                            "invalid_format",
+                            "bot 节点 bot_id 必须为 ASCII 字母数字".to_owned(),
+                        );
+                    }
+                }
+                _ => push(
+                    format!("{path}/bot_id"),
+                    "missing_field",
+                    "bot 节点缺少 bot_id".to_owned(),
+                ),
+            }
+            match node.prompt.as_deref() {
+                Some(prompt) if !prompt.is_empty() => {
+                    if prompt.len() > MAX_PROMPT_BYTES {
+                        push(
+                            format!("{path}/prompt"),
+                            "limit_exceeded",
+                            format!("prompt 不得超过 {MAX_PROMPT_BYTES} 字节"),
+                        );
+                    }
+                }
+                _ => push(
+                    format!("{path}/prompt"),
+                    "missing_field",
+                    "bot 节点缺少 prompt（任务意图）".to_owned(),
+                ),
+            }
+            if let Some(mode) = node.permission_mode.as_deref() {
+                if aether_core::PermissionMode::from_code(mode).is_none() {
+                    push(
+                        format!("{path}/permission_mode"),
+                        "invalid_enum",
+                        format!("permission_mode 非法：{mode}"),
+                    );
+                }
+            }
+        }
         NodeType::Agent => {
             match node.prompt.as_deref() {
                 Some(prompt) if !prompt.is_empty() => {

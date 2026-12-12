@@ -17,14 +17,21 @@ use aether_rpc::Id;
 use serde_json::{json, Value};
 
 fn fixture() -> Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("scripts")
-        .join("test")
-        .join("m9-06")
-        .join("fixtures")
-        .join("dialog-pick.json");
+    let relative = Path::new("scripts/test/m9-06/fixtures/dialog-pick.json");
+    // 共享 target 目录时 `CARGO_MANIFEST_DIR` 可能来自另一 worktree；优先按当前
+    // 工作区根解析，回退到清单目录。
+    let candidates = [
+        std::env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf()),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .to_path_buf(),
+    ];
+    let path = candidates
+        .iter()
+        .map(|root| root.join(relative))
+        .find(|candidate| candidate.exists())
+        .unwrap_or_else(|| candidates[0].join(relative));
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("读取 fixture {} 失败：{error}", path.display()));
     serde_json::from_str(&text).expect("解析 dialog-pick.json")

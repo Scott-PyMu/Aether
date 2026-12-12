@@ -433,6 +433,18 @@
       "owner": "M14-01",
       "first_adr": "ADR-045",
       "kind": "business"
+    },
+    {
+      "code": "runtime_cli_missing",
+      "owner": "M14-02",
+      "first_adr": "ADR-046",
+      "kind": "business"
+    },
+    {
+      "code": "runtime_auth_required",
+      "owner": "M14-02",
+      "first_adr": "ADR-046",
+      "kind": "business"
     }
   ]
 }

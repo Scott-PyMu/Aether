@@ -19,6 +19,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod adapter_executor;
+pub mod approval_center;
 pub mod archive_control;
 pub mod artifact_store;
 pub mod attachment;
@@ -26,6 +27,9 @@ pub mod audit_bridge;
 pub mod backup_auto;
 pub mod backup_control;
 pub mod boot;
+pub mod bot_control;
+pub mod bot_kernel;
+pub mod bot_memory;
 pub mod config;
 pub mod core_health;
 pub mod credential_broker;

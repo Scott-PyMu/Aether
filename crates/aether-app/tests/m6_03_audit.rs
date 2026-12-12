@@ -919,7 +919,9 @@ fn protocol_reported_tool_calls_are_fully_audited_end_to_end() {
             model: None,
             thinking_depth: None,
             permission_mode: None,
+            bot_id: None,
             preset_id: None,
+            allowed_bots: None,
             provider_id: None,
             auto_title: None,
         })

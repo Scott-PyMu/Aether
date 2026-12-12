@@ -36,12 +36,46 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     let daemon_commands = daemon_commands();
     assert_eq!(
         daemon_commands.len(),
-        84,
-        "daemon 路由必须 84 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1）"
+        101,
+        "daemon 路由必须 99 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 13）"
     );
     let mut id = 100;
     for method in &daemon_commands {
-        let response = daemon.request(id, method, json!({ "__m9_04_unknown_member": true }));
+        // ADR-047：新命令含必填字段；注入未知字段时同时补齐必填项，
+        // 以保持「严格解析拒绝未知成员」的统一断言。
+        let params = match *method {
+            "bot_save" => json!({
+                "name": "x",
+                "runtime_id": "mock",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_delete" => json!({
+                "bot_id": ULID,
+                "confirm_name": "x",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_duplicate" | "bot_archive" | "bot_restore" | "bot_export" | "bot_memory_get"
+            | "bot_memory_undo" | "bot_memory_update" => json!({
+                "bot_id": ULID,
+                "content": "x",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_import_preview" | "bot_import_confirm" => json!({
+                "file_path": "x",
+                "__m9_04_unknown_member": true
+            }),
+            "runtime_list_tools" => json!({
+                "runtime_id": "mock",
+                "__m9_04_unknown_member": true
+            }),
+            "approval_resolve" => json!({
+                "ticket_ids": [ULID],
+                "decision": "allow",
+                "__m9_04_unknown_member": true
+            }),
+            _ => json!({ "__m9_04_unknown_member": true }),
+        };
+        let response = daemon.request(id, method, params);
         id += 1;
         if *method == "runtimes_list" {
             assert!(

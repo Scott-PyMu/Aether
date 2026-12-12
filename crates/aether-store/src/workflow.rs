@@ -134,6 +134,26 @@ pub enum WorkflowCommand {
         started_at: Option<i64>,
         finished_at: Option<i64>,
     },
+    /// ADR-047：节点进入等待审批（仅暂停当前分支，不阻塞其它分支）。
+    PauseNodeForApproval {
+        node_run_id: String,
+        paused_at: i64,
+    },
+    /// ADR-047：审批完成/撤销后节点恢复 running。
+    ResumeNodeFromApproval {
+        node_run_id: String,
+        resumed_at: i64,
+    },
+    /// ADR-047：运行进入 `paused_for_approval`（同运行其它分支仍可执行）。
+    PauseRunForApproval {
+        run_id: String,
+        paused_at: i64,
+    },
+    /// ADR-047：运行内全部节点恢复后回到 running。
+    ResumeRunFromApproval {
+        run_id: String,
+        resumed_at: i64,
+    },
     InsertTask {
         task: TaskRecord,
     },
@@ -215,7 +235,7 @@ pub(crate) fn apply_command(
             let active: i64 = transaction
                 .query_row(
                     "SELECT COUNT(*) FROM workflow_runs \
-                     WHERE workflow_id = ?1 AND status IN ('queued','running')",
+                     WHERE workflow_id = ?1 AND status IN ('queued','running','paused_for_approval')",
                     [id.as_str()],
                     |row| row.get(0),
                 )
@@ -232,7 +252,7 @@ pub(crate) fn apply_command(
                     .execute(
                         "UPDATE workflow_runs SET status = 'cancelled', finished_at = ?1, \
                          cancel_requested_at = ?1, error = 'deleted' \
-                         WHERE workflow_id = ?2 AND status IN ('queued','running')",
+                         WHERE workflow_id = ?2 AND status IN ('queued','running','paused_for_approval')",
                         params![deleted_at, id.as_str()],
                     )
                     .map_err(txn_failed)?;
@@ -240,7 +260,7 @@ pub(crate) fn apply_command(
                     .execute(
                         "UPDATE node_runs SET status = 'cancelled', finished_at = ?1, error = 'deleted' \
                          WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = ?2) \
-                           AND status IN ('pending','queued','running')",
+                           AND status IN ('pending','queued','running','paused_for_approval')",
                         params![deleted_at, id.as_str()],
                     )
                     .map_err(txn_failed)?;
@@ -319,14 +339,14 @@ pub(crate) fn apply_command(
             let affected = transaction
                 .execute(
                     "UPDATE node_runs SET status = 'cancelled', finished_at = ?2, error = ?3 \
-                     WHERE workflow_run_id = ?1 AND status IN ('pending','queued','running')",
+                     WHERE workflow_run_id = ?1 AND status IN ('pending','queued','running','paused_for_approval')",
                     params![workflow_run_id.as_str(), at, reason],
                 )
                 .map_err(txn_failed)?;
             transaction
                 .execute(
                     "UPDATE tasks SET status = 'cancelled', updated_at = ?2 \
-                     WHERE workflow_run_id = ?1 AND status IN ('queued','running')",
+                     WHERE workflow_run_id = ?1 AND status IN ('queued','running','paused_for_approval')",
                     params![workflow_run_id.as_str(), at],
                 )
                 .map_err(txn_failed)?;
@@ -391,6 +411,66 @@ pub(crate) fn apply_command(
             transaction.commit().map_err(txn_failed)?;
             Ok(StoreOutcome::Applied { affected })
         }
+        WorkflowCommand::PauseNodeForApproval {
+            node_run_id,
+            paused_at: _,
+        } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let affected = transaction
+                .execute(
+                    "UPDATE node_runs SET status = 'paused_for_approval' \
+                     WHERE id = ?1 AND status IN ('pending','queued','running','paused_for_approval')",
+                    [node_run_id.as_str()],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
+        WorkflowCommand::ResumeNodeFromApproval {
+            node_run_id,
+            resumed_at: _,
+        } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let affected = transaction
+                .execute(
+                    "UPDATE node_runs SET status = 'running' \
+                     WHERE id = ?1 AND status = 'paused_for_approval'",
+                    [node_run_id.as_str()],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
+        WorkflowCommand::PauseRunForApproval {
+            run_id,
+            paused_at: _,
+        } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let affected = transaction
+                .execute(
+                    "UPDATE workflow_runs SET status = 'paused_for_approval' \
+                     WHERE id = ?1 AND status = 'running'",
+                    [run_id.as_str()],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
+        WorkflowCommand::ResumeRunFromApproval {
+            run_id,
+            resumed_at: _,
+        } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let affected = transaction
+                .execute(
+                    "UPDATE workflow_runs SET status = 'running' \
+                     WHERE id = ?1 AND status = 'paused_for_approval'",
+                    [run_id.as_str()],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
         WorkflowCommand::InsertTask { task } => {
             let transaction = connection.transaction().map_err(txn_failed)?;
             transaction
@@ -440,21 +520,21 @@ pub(crate) fn apply_command(
             let runs = transaction
                 .execute(
                     "UPDATE workflow_runs SET status = 'interrupted', finished_at = ?1, \
-                     error = 'daemon_restart' WHERE status IN ('queued','running')",
+                     error = 'daemon_restart' WHERE status IN ('queued','running','paused_for_approval')",
                     [reconciled_at],
                 )
                 .map_err(txn_failed)?;
             let nodes = transaction
                 .execute(
                     "UPDATE node_runs SET status = 'cancelled', finished_at = ?1, error = 'daemon_restart' \
-                     WHERE status IN ('pending','queued','running')",
+                     WHERE status IN ('pending','queued','running','paused_for_approval')",
                     [reconciled_at],
                 )
                 .map_err(txn_failed)?;
             transaction
                 .execute(
                     "UPDATE tasks SET status = 'cancelled', updated_at = ?1 \
-                     WHERE status IN ('queued','running')",
+                     WHERE status IN ('queued','running','paused_for_approval')",
                     [reconciled_at],
                 )
                 .map_err(txn_failed)?;
@@ -737,7 +817,7 @@ impl ReadPool {
     pub async fn active_workflow_runs(&self) -> Result<Vec<WorkflowRunRecord>, StoreError> {
         self.with_connection(|connection| {
             let mut statement = connection.prepare(&format!(
-                "SELECT {RUN_COLUMNS} FROM workflow_runs WHERE status IN ('queued','running') \
+                "SELECT {RUN_COLUMNS} FROM workflow_runs WHERE status IN ('queued','running','paused_for_approval') \
                  ORDER BY started_at ASC, id ASC"
             ))?;
             let rows = statement.query_map([], read_run_row)?;

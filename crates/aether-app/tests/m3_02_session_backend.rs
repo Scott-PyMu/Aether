@@ -206,7 +206,9 @@ fn session_create(backend: &dyn IpcBackend, title: &str, model: Option<&str>) ->
         model: model.map(str::to_owned),
         thinking_depth: None,
         permission_mode: None,
+        bot_id: None,
         preset_id: None,
+        allowed_bots: None,
         provider_id: None,
         auto_title: None,
     };
@@ -225,7 +227,11 @@ fn insert_empty_session(h: &Harness, session_id: &str) {
         model: None,
         thinking_depth: THINKING_DEPTH_DEFAULT,
         permission_mode: PermissionMode::default(),
-        preset_id: None,
+        bot_id: None,
+        session_type: aether_core::SessionType::General,
+        bot_name_snapshot: None,
+        allowed_bots: Vec::new(),
+        bot_delegation_counts: std::collections::BTreeMap::new(),
         system_prompt: None,
         config: json!({}),
         token_usage: TokenUsage::default(),
@@ -577,7 +583,9 @@ fn auto_title_fills_from_first_message_and_manual_rename_wins() {
         provider_id: None,
         thinking_depth: None,
         permission_mode: None,
+        bot_id: None,
         preset_id: None,
+        allowed_bots: None,
         auto_title: Some(auto_title),
     };
     let send = |session_id: &str, text: &str, client_msg_id: &str| SessionSendRequest {
@@ -859,7 +867,9 @@ fn full_access_session_requires_bound_workspace() {
             model: None,
             thinking_depth: None,
             permission_mode: Some("danger_full_access".to_owned()),
+            bot_id: None,
             preset_id: None,
+            allowed_bots: None,
             provider_id: None,
             auto_title: None,
         })
@@ -905,7 +915,9 @@ fn full_access_session_uses_git_sandbox_workspace() {
             model: None,
             thinking_depth: None,
             permission_mode: Some("danger_full_access".to_owned()),
+            bot_id: None,
             preset_id: None,
+            allowed_bots: None,
             provider_id: None,
             auto_title: None,
         })
@@ -975,7 +987,9 @@ fn full_access_session_copies_non_git_workspace() {
             model: None,
             thinking_depth: None,
             permission_mode: Some("danger_full_access".to_owned()),
+            bot_id: None,
             preset_id: None,
+            allowed_bots: None,
             provider_id: None,
             auto_title: None,
         })

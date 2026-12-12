@@ -140,11 +140,11 @@ for (const testid of [
 check("UI 不新增 subagent-result-detail testid", !ui.includes('data-testid="subagent-result-detail"'));
 
 const manifest = JSON.parse(read("packages/protocol/src/command-manifest.json"));
-check("command-manifest 86 条", manifest.counts?.total === 88);
-check("command-manifest daemon=82", manifest.counts?.daemon === 84);
+check("command-manifest 86 条", manifest.counts?.total === 105);
+check("command-manifest daemon=82", manifest.counts?.daemon === 101);
 const errors = JSON.parse(read("packages/protocol/src/error_codes.json"));
 check("error_codes ipc=32", errors.ipc?.length === 32);
-check("error_codes business=35", errors.business?.length === 40);
+check("error_codes business=35", errors.business?.length === 42);
 
 // ---------- 可执行验证 ----------
 run(

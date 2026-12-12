@@ -30,18 +30,21 @@ use crate::backup_control::{file_len, NativeSpaceProbe, SpaceProbe};
 use crate::ipc::backend::IpcBackend;
 use crate::ipc::business::BusinessCode;
 use crate::ipc::dto::{
-    AppRestartRequest, ArchiveExportRequest, ArtifactAddRequest, ArtifactRemoveRequest,
-    ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest,
-    AuditExportRequest, AuditQueryRequest, BackupCreateRequest, BackupRestoreRequest,
-    ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest,
-    MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest,
-    PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest,
-    ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
-    ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
-    ProvidersListRequest, QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
-    RuleUpdateRequest, RunRetryRequest, RuntimeDisableRequest, RuntimeEnableRequest,
-    RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
-    SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
+    AppRestartRequest, ApprovalListPendingRequest, ApprovalResolveRequest, ArchiveExportRequest,
+    ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest, AttachmentAddRequest,
+    AttachmentListRequest, AttachmentRemoveRequest, AuditExportRequest, AuditQueryRequest,
+    BackupCreateRequest, BackupRestoreRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
+    BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest, BotMemoryUpdateRequest,
+    BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest,
+    ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest,
+    PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest,
+    ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
+    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
+    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
+    RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest, RunRetryRequest,
+    RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest, RuntimeRetryRequest,
+    SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
+    SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
     SettingsSetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
     SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
@@ -632,6 +635,20 @@ impl IpcBackend for ImportControlBackend {
         self.inner.runtimes_list()
     }
 
+    fn runtime_auth_login(
+        &self,
+        request: &crate::ipc::dto::RuntimeAuthLoginRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_auth_login(request)
+    }
+
+    fn runtime_models_fetch(
+        &self,
+        request: &crate::ipc::dto::RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_models_fetch(request)
+    }
+
     fn health(&self) -> Result<Value, IpcError> {
         self.inner.health()
     }
@@ -681,6 +698,21 @@ impl IpcBackend for ImportControlBackend {
         preset_add: PresetAddRequest,
         preset_update: PresetUpdateRequest,
         preset_delete: PresetDeleteRequest,
+        bots_list: BotsListRequest,
+        bot_save: BotSaveRequest,
+        bot_duplicate: BotDuplicateRequest,
+        bot_archive: BotIdRequest,
+        bot_restore: BotIdRequest,
+        bot_delete: BotDeleteRequest,
+        bot_export: BotIdRequest,
+        bot_import_preview: BotImportRequest,
+        bot_import_confirm: BotImportRequest,
+        bot_memory_get: BotMemoryGetRequest,
+        bot_memory_update: BotMemoryUpdateRequest,
+        bot_memory_undo: BotMemoryUndoRequest,
+        runtime_list_tools: RuntimeListToolsRequest,
+        approval_list_pending: ApprovalListPendingRequest,
+        approval_resolve: ApprovalResolveRequest,
         audit_query: AuditQueryRequest,
         workspaces_list: WorkspacesListRequest,
         workflow_create: WorkflowCreateRequest,

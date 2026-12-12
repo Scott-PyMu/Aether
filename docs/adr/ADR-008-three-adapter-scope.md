@@ -28,7 +28,7 @@
 5. **Codex `native_id` 采用适配器持久化别名**：Codex CLI 的 `thread_id` 由服务端在首个 run 生成、不可预生成；适配器在 `session.create` 返回稳定别名并在状态目录持久化 `别名 → thread_id` 映射，`session.create(native_id=别名)` 映射为 `codex exec resume <thread_id>`，对外保持 ADR-005 的 Mode R 语义（详见 §3.3）。
 6. **DSH 版本门闩的失效信号**：复用协议应用码 `1003 VERSION_MISMATCH`——适配器 `initialize` 在 DSH 版本/插件契约探针失败时返回 1003 + 升级提示；监督器把 `initialize` 错误码 1003 映射为 `disabled + status_reason=version_mismatch`（增量，见 §3.4）。
 7. **Gate 2 纳入三运行时一致性门禁**（评审裁决 1，2026-09-22）：M2-11（含 Codex 路径）从「不纳入 Gate 2」改为纳入；Gate 2 通过条件新增「三运行时（Claude Code / Codex / DSH）一致性验收全部通过」。ADR-002 §4「M2-11 不纳入 Gate 2」的冻结结论由本 ADR 显式覆盖。
-8. **运行时集合冻结为三**（评审裁决 5，2026-09-22）：P0/P1 官方运行时集合 = `claude-code`、`codex`、`deepseek-harness`，**不新增**（Pi Agent、Hermes 维持顺延/备选；`OFFICIAL_RUNTIME_IDS` 中的 `pi` id 仅为准入白名单占位，不构成交付承诺）。新增运行时须另立 ADR。
+8. **运行时集合冻结为三**（评审裁决 5，2026-09-22）：P0/P1 官方运行时集合 = `claude-code`、`codex`、`deepseek-harness`，**不新增**（Pi Agent、Hermes 维持顺延/备选；`OFFICIAL_RUNTIME_IDS` 中的 `pi` id 仅为准入白名单占位，不构成交付承诺）。新增运行时须另立 ADR。**（2026-12-10 注：本决策由 ADR-046 部分取代——按新 ADR 新增 `grok-build` 第四官方运行时；其余保持不变。）**
 9. **Codex 真实完成率硬指标**（评审裁决 3，2026-09-22）：真实运行时完成率验证必须达到 **≥20 次真实 run**（此前证据为 3 + 5 次），≥95% 完成率、每个 run 均有终态；M2-11 验收不视为完成直至该项补验归档。
 10. **DSH 真实权限回环补验时点**（评审裁决 4，2026-09-22）：真实工具 ask 场景的权限回环补验在 **Gate 2 前**完成并归档证据；此前 M2-11 验收结论引用须附带该未验证项声明。
 

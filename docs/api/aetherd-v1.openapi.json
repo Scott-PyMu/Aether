@@ -308,6 +308,43 @@
           "confirm"
         ]
       },
+      "ApprovalListPendingRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workflow_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "maxProperties": 0
+      },
+      "ApprovalResolveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ticket_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_ids",
+          "decision"
+        ]
+      },
       "ArchiveExportRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -728,6 +765,356 @@
             }
           }
         ]
+      },
+      "BotDeleteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "confirm_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "confirm_name"
+        ]
+      },
+      "BotDuplicateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "new_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "bot_id"
+        ]
+      },
+      "BotIdRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "bot_id"
+        ]
+      },
+      "BotImportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "file_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_path"
+        ]
+      },
+      "BotMemoryGetRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "bot_id"
+        ]
+      },
+      "BotMemoryUndoRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "bot_id"
+        ]
+      },
+      "BotMemoryUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "content": {
+            "type": "string"
+          },
+          "archive": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "content"
+        ]
+      },
+      "BotModelFallbackDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "runtime_id"
+        ]
+      },
+      "BotPermissionDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "full_access": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "maxProperties": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "maxProperties": 0
+      },
+      "BotSaveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avatar_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runtime_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "thinking_depth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "minimum": 0,
+            "maximum": 4
+          },
+          "model_fallback": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BotModelFallbackDto"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BotPermissionDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool_allowlist": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delegate_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accepts_from": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "runtime_id"
+        ]
+      },
+      "BotsListRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "include_archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "maxProperties": 0
       },
       "ExportDiagnosticsRequest": {
         "type": "object",
@@ -1604,6 +1991,30 @@
           "run_id"
         ]
       },
+      "RuntimeAuthLoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "runtime_id"
+        ]
+      },
       "RuntimeDisableRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -1633,6 +2044,53 @@
         "properties": {
           "runtime_id": {
             "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "runtime_id"
+        ]
+      },
+      "RuntimeListToolsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "force_refresh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "runtime_id"
+        ]
+      },
+      "RuntimeModelsFetchRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           }
         },
@@ -1737,6 +2195,30 @@
               }
             ],
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "bot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "allowed_bots": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "auto_title": {
             "anyOf": [
@@ -2155,6 +2637,27 @@
               }
             ]
           },
+          "bot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "bot_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "preset_id": {
             "anyOf": [
               {
@@ -2175,6 +2678,18 @@
                 "type": "null"
               }
             ]
+          },
+          "session_type": {
+            "type": "string"
+          },
+          "allowed_bots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bot_degraded": {
+            "type": "boolean"
           },
           "system_prompt": {
             "anyOf": [
@@ -2245,8 +2760,11 @@
           "model_state",
           "thinking_depth",
           "permission_mode",
+          "bot_id",
+          "bot_name",
           "preset_id",
           "preset_name",
+          "session_type",
           "system_prompt",
           "config",
           "token_usage",
@@ -2358,6 +2876,27 @@
               }
             ]
           },
+          "bot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "bot_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "preset_id": {
             "anyOf": [
               {
@@ -2378,6 +2917,18 @@
                 "type": "null"
               }
             ]
+          },
+          "session_type": {
+            "type": "string"
+          },
+          "allowed_bots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bot_degraded": {
+            "type": "boolean"
           },
           "system_prompt": {
             "anyOf": [
@@ -2444,6 +2995,7 @@
           "model",
           "provider_state",
           "model_state",
+          "session_type",
           "system_prompt",
           "config",
           "token_usage",
@@ -5972,6 +6524,516 @@
                 "$ref": "#/components/schemas/WorkspaceSshProbeRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "runtime_auth_login"
+              },
+              "params": {
+                "$ref": "#/components/schemas/RuntimeAuthLoginRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "runtime_models_fetch"
+              },
+              "params": {
+                "$ref": "#/components/schemas/RuntimeModelsFetchRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bots_list"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotsListRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_save"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotSaveRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_duplicate"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotDuplicateRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_archive"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotIdRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_restore"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotIdRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_delete"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotDeleteRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_export"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotIdRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_import_preview"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotImportRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_import_confirm"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotImportRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_memory_get"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotMemoryGetRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_memory_update"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotMemoryUpdateRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_memory_undo"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotMemoryUndoRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "runtime_list_tools"
+              },
+              "params": {
+                "$ref": "#/components/schemas/RuntimeListToolsRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "approval_list_pending"
+              },
+              "params": {
+                "$ref": "#/components/schemas/ApprovalListPendingRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "approval_resolve"
+              },
+              "params": {
+                "$ref": "#/components/schemas/ApprovalResolveRequest"
+              }
+            }
           }
         ]
       },
@@ -6104,7 +7166,9 @@
                       "workspace_ssh_auth_failed",
                       "workspace_ssh_host_key_mismatch",
                       "workspace_ssh_root_missing",
-                      "workspace_ssh_runtime_missing"
+                      "workspace_ssh_runtime_missing",
+                      "runtime_cli_missing",
+                      "runtime_auth_required"
                     ]
                   },
                   {
@@ -6793,6 +7857,142 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "WorkspaceSshProbeRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "runtime_auth_login",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "RuntimeAuthLoginRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "runtime_models_fetch",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "RuntimeModelsFetchRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bots_list",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotsListRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_save",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotSaveRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_duplicate",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotDuplicateRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_archive",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotIdRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_restore",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotIdRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_delete",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotDeleteRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_export",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotIdRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_import_preview",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotImportRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_import_confirm",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotImportRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_memory_get",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotMemoryGetRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_memory_update",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotMemoryUpdateRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_memory_undo",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotMemoryUndoRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "runtime_list_tools",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "RuntimeListToolsRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "approval_list_pending",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "ApprovalListPendingRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "approval_resolve",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "ApprovalResolveRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

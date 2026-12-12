@@ -2306,6 +2306,34 @@ textarea::placeholder {
   background: transparent;
 }
 
+.grok-model-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.grok-model-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.grok-model-row select {
+  flex: 1;
+}
+
+.grok-auth-hint,
+.grok-model-error {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.grok-model-error {
+  color: var(--danger, #d9534f);
+}
+
 .session-create-runtime {
   margin: 0 0 2px;
   color: var(--tx3);
@@ -7068,3 +7096,154 @@ select.form-input {
 .tool-call-artifact-dialog { position: fixed; inset: 20% 20% auto; z-index: 40; background: Canvas; color: CanvasText; border: 1px solid currentColor; border-radius: 10px; padding: 12px; }
 .tool-call-artifact-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .tool-call-artifact-ref { font-size: 11px; color: inherit; margin: 6px 0 0; }
+
+/* ADR-047 Bot 编辑器 */
+.bots-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.bots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.bot-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bot-item small {
+  opacity: 0.7;
+}
+.bot-item.on {
+  border-color: var(--accent, #4c8dff);
+  background: color-mix(in srgb, var(--accent, #4c8dff) 12%, transparent);
+}
+.bots-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.bots-editor textarea,
+.bots-editor input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.session-type-prefix {
+  color: var(--accent, #4c8dff);
+  font-weight: 600;
+}
+
+/* ADR-047 全局待办审批中心 */
+.approval-center-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #2a2f3a);
+  background: var(--panel, #151922);
+  color: inherit;
+  cursor: pointer;
+}
+.approval-center-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent, #4c8dff);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.approval-center-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 92vw);
+  z-index: 45;
+  padding: 16px;
+  overflow: auto;
+  background: var(--panel, #151922);
+  border-left: 1px solid var(--border, #2a2f3a);
+  transform: translateX(105%);
+  visibility: hidden;
+  transition:
+    transform 160ms ease,
+    visibility 160ms ease;
+}
+.approval-center-drawer.open {
+  transform: translateX(0);
+  visibility: visible;
+}
+.approval-center-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.approval-run {
+  margin: 12px 0;
+  padding: 10px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+}
+.approval-run-head,
+.approval-node-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.approval-node {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border, #2a2f3a);
+}
+.approval-ticket {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent, #4c8dff) 8%, transparent);
+}
+.approval-ticket-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ADR-047 T4-4：工作流节点等待审批的琥珀色呼吸灯 */
+.workflow-node-paused {
+  border-left: 3px solid #f59e0b;
+  animation: workflow-node-breathe 1.8s ease-in-out infinite;
+}
+@keyframes workflow-node-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.15);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.35);
+  }
+}
+.approval-ticket-bot,
+.approval-ticket-canonical {
+  margin-top: 2px;
+  font-size: 12px;
+  opacity: 0.85;
+}

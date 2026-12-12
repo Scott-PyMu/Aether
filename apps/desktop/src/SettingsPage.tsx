@@ -31,6 +31,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useAppearance } from "./appearance";
 import { localizeError, type LocaleSetting } from "./i18n";
+import { BotsPage } from "./BotsPage";
 import { PresetsPage } from "./PresetsPage";
 import { presetsIpc as productionPresetsIpc, type PresetsIpc } from "./presets";
 import { ProvidersPage } from "./ProvidersPage";
@@ -85,7 +86,7 @@ export interface SettingsPageProps {
 }
 
 /** 设置页子导航（M3-11：基本设置 / 模型与供应商配置；M6-01：权限规则；M7-09：预设）。 */
-export type SettingsTab = "general" | "providers" | "rules" | "presets";
+export type SettingsTab = "general" | "providers" | "rules" | "presets" | "bots";
 
 export function SettingsPage({
   dataDir,
@@ -440,6 +441,15 @@ export function SettingsPage({
             >
               {t("app.common.agent_presets")}
             </button>
+            <button
+              type="button"
+              data-testid="settings-tab-bots"
+              data-active={String(tab === "bots")}
+              className={tab === "bots" ? "settings-tab on" : "settings-tab"}
+              onClick={() => setTab("bots")}
+            >
+              {t("settings.bots")}
+            </button>
             {onOpenAbout ? (
               <>
                 <hr />
@@ -464,6 +474,8 @@ export function SettingsPage({
             {...(onPresetsChanged ? { onChanged: onPresetsChanged } : {})}
           />
         ) : null}
+
+        {tab === "bots" ? <BotsPage /> : null}
 
         {tab === "general" ? (
           <>

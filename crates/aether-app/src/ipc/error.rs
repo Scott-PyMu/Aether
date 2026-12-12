@@ -425,6 +425,51 @@ impl IpcError {
         )
     }
 
+    /// ADR-047：Bot 不存在（兼容 `preset_not_found` 稳定码，message 使用 Bot 语义）。
+    pub fn bot_not_found(bot_id: &str) -> Self {
+        Self::new(
+            IpcErrorCode::PresetNotFound,
+            format!("Bot 不存在（{bot_id}）；已刷新 Bot 列表"),
+        )
+    }
+
+    /// ADR-047：内置 Bot 禁止归档/物理删除（可编辑）。
+    pub fn builtin_bot_protected(bot_id: &str) -> Self {
+        Self::at_field(
+            IpcErrorCode::BuiltinPresetUndeletable,
+            "bot_id",
+            format!("内置 Bot 不可归档或删除（{bot_id}）；可编辑其配置或克隆"),
+        )
+    }
+
+    /// ADR-047：Bot 存在活跃执行任务（物理删除前校验）。
+    pub fn bot_in_use(bot_id: &str) -> Self {
+        Self::new(
+            IpcErrorCode::RuntimeBusy,
+            format!("Bot 仍有活跃执行任务（{bot_id}）；请先中止或等待完成"),
+        )
+    }
+
+    /// ADR-047：记忆乐观锁冲突（卡片挂起期间文件已被手动修改）。
+    pub fn bot_memory_conflict(expected: &str, actual: &str) -> Self {
+        Self::at_field(
+            IpcErrorCode::InvalidValue,
+            "expected_hash",
+            format!("记忆文件已更新，请重新确认（expected={expected}, actual={actual}）"),
+        )
+    }
+
+    /// ADR-047：记忆超过 8 KiB（拒绝写入，引导模型合并/精简）。
+    pub fn bot_memory_capacity(current: usize, attempted: usize, limit: usize) -> Self {
+        Self::at_field(
+            IpcErrorCode::TooLarge,
+            "content",
+            format!(
+                "MEMORY_CAPACITY_EXCEEDED (Current: {current} bytes, Attempted: {attempted} bytes, Limit: {limit} bytes)"
+            ),
+        )
+    }
+
     /// M7-08/ADR-026 §2.1-1：工作区 id 不存在（UI-UX §5 文案「工作区不存在，已刷新」）。
     pub fn workspace_not_found(workspace_id: &str) -> Self {
         Self::new(

@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 88,
-    "daemon": 84,
+    "total": 105,
+    "daemon": 101,
     "shell": 4,
-    "ui": 86,
+    "ui": 103,
     "reserved": 2,
     "groups": 18
   },
@@ -105,6 +105,18 @@
     {
       "group": "scheduler",
       "count": 1
+    },
+    {
+      "group": "grok-build",
+      "count": 2
+    },
+    {
+      "group": "bot",
+      "count": 13
+    },
+    {
+      "group": "approval",
+      "count": 2
     }
   ],
   "commands": [
@@ -1074,6 +1086,193 @@
       "params": {
         "style": "strict",
         "dto": "WorkspaceSshProbeRequest"
+      }
+    },
+    {
+      "index": 89,
+      "name": "runtime_auth_login",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "grok-build",
+      "params": {
+        "style": "strict",
+        "dto": "RuntimeAuthLoginRequest"
+      }
+    },
+    {
+      "index": 90,
+      "name": "runtime_models_fetch",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "grok-build",
+      "params": {
+        "style": "strict",
+        "dto": "RuntimeModelsFetchRequest"
+      }
+    },
+    {
+      "index": 91,
+      "name": "bots_list",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotsListRequest"
+      }
+    },
+    {
+      "index": 92,
+      "name": "bot_save",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotSaveRequest"
+      }
+    },
+    {
+      "index": 93,
+      "name": "bot_duplicate",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotDuplicateRequest"
+      }
+    },
+    {
+      "index": 94,
+      "name": "bot_archive",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 95,
+      "name": "bot_restore",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 96,
+      "name": "bot_delete",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotDeleteRequest"
+      }
+    },
+    {
+      "index": 97,
+      "name": "bot_export",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 98,
+      "name": "bot_import_preview",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotImportRequest"
+      }
+    },
+    {
+      "index": 99,
+      "name": "bot_import_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotImportRequest"
+      }
+    },
+    {
+      "index": 100,
+      "name": "bot_memory_get",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryGetRequest"
+      }
+    },
+    {
+      "index": 101,
+      "name": "bot_memory_update",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryUpdateRequest"
+      }
+    },
+    {
+      "index": 102,
+      "name": "bot_memory_undo",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryUndoRequest"
+      }
+    },
+    {
+      "index": 103,
+      "name": "runtime_list_tools",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "RuntimeListToolsRequest"
+      }
+    },
+    {
+      "index": 104,
+      "name": "approval_list_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "approval",
+      "params": {
+        "style": "strict",
+        "dto": "ApprovalListPendingRequest"
+      }
+    },
+    {
+      "index": 105,
+      "name": "approval_resolve",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "approval",
+      "params": {
+        "style": "strict",
+        "dto": "ApprovalResolveRequest"
       }
     }
   ]

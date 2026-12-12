@@ -141,6 +141,34 @@ pub fn compose_system_prompt(preset: Option<&Preset>, memory: Option<&str>) -> O
     }
 }
 
+/// 合成 Bot 会话系统提示词（ADR-047 D-047-4/D-047-7）。
+///
+/// 顺序固定为：**Bot 提示词块 → Bot 自有记忆块 → 工作区记忆块**；三者均完整保留
+/// （禁止静默覆盖）。任一为空即跳过对应块；全部为空 → `None`（不落 `system_prompt`）。
+pub fn compose_bot_system_prompt(
+    bot: Option<&aether_core::Bot>,
+    bot_memory: Option<&str>,
+    workspace_memory: Option<&str>,
+) -> Option<String> {
+    let mut blocks = Vec::new();
+    if let Some(bot) = bot {
+        blocks.push(bot.prompt_block());
+        if bot.memory_enabled {
+            if let Some(memory) = bot_memory.filter(|value| !value.trim().is_empty()) {
+                blocks.push(bot.memory_block(memory));
+            }
+        }
+    }
+    if let Some(memory) = workspace_memory.filter(|value| !value.trim().is_empty()) {
+        blocks.push(memory.to_owned());
+    }
+    if blocks.is_empty() {
+        None
+    } else {
+        Some(blocks.join("\n\n"))
+    }
+}
+
 /// 记忆工具（D14：`memory.read` / `memory.append` / `memory.write`）。
 ///
 /// 映射契约（与适配器侧实现一致；本模块为权威定义）：
@@ -423,6 +451,50 @@ mod tests {
         assert_eq!(compose_system_prompt(None, None), None);
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn bot_system_prompt_orders_prompt_memory_and_workspace_memory() {
+        let bot = aether_core::Bot {
+            id: aether_core::BotId::new("01J00000000000000000000B01").unwrap(),
+            name: "审查".to_owned(),
+            description: "desc".to_owned(),
+            avatar_ref: None,
+            runtime_id: "claude-code".to_owned(),
+            model_id: None,
+            thinking_depth: None,
+            model_fallback: Vec::new(),
+            permission: Default::default(),
+            tool_allowlist: Vec::new(),
+            delegate_limit: 5,
+            accepts_from: Vec::new(),
+            can_delegate_to: Vec::new(),
+            memory_enabled: true,
+            archived_at: None,
+            system_prompt: "你是审查者".to_owned(),
+            is_builtin: false,
+            created_at: 1,
+            updated_at: 1,
+        };
+        let composed = compose_bot_system_prompt(
+            Some(&bot),
+            Some("## 偏好\n- 使用 thiserror"),
+            Some(MEMORY_INJECTION_HEADER),
+        )
+        .unwrap();
+        let prompt_at = composed.find("你是审查者").unwrap();
+        let memory_at = composed
+            .find("<!-- aether:bot-memory:01J00000000000000000000B01 -->")
+            .unwrap();
+        let workspace_at = composed.find(MEMORY_INJECTION_HEADER).unwrap();
+        assert!(prompt_at < memory_at && memory_at < workspace_at);
+
+        let disabled = aether_core::Bot {
+            memory_enabled: false,
+            ..bot
+        };
+        let composed = compose_bot_system_prompt(Some(&disabled), Some("memory"), None).unwrap();
+        assert!(!composed.contains("aether:bot-memory"));
     }
 
     #[test]

@@ -14,7 +14,7 @@ apps/desktop            React UI（Vite + Zustand；事件驱动）
 apps/desktop/electron   Electron main / preload / builder（ADR-029）
 packages/protocol       生成式 TS 类型/客户端 + 命令路由清单（禁止手改）
 packages/adapter-sdk    TypeScript 适配器 SDK（线协议、信封、限流）
-packages/adapter-*      官方适配器（claude-code / codex / deepseek-harness；mock 仅测试）
+packages/adapter-*      官方适配器（claude-code / codex / deepseek-harness / grok-build；mock 仅测试）
 crates/aether-core      纯模型与事件信封（无 I/O）
 crates/aether-store     SQLite 存储（单写队列 + WAL + 迁移）
 crates/aether-adapters  适配器进程宿主与监督器（D5/D6）

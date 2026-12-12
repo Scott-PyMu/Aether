@@ -8,7 +8,7 @@
  *   （`storage-indicator`）、待审批计数（`pending-permission-badge`）、右栏抽屉开关
  *   （<1280px 断点由 CSS 控制显示，见 styles.css）。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { useStorageHealth } from "./healthBus";
 import {
@@ -49,6 +49,8 @@ export interface TopBarProps {
   pauseDisabled?: boolean;
   onTogglePause?: () => void;
   pauseBusy?: boolean;
+  /** ADR-047 T4-4：顶栏待审批队列入口（由 App 注入全局审批中心）。 */
+  approvalSlot?: ReactNode;
 }
 
 /** 顶栏存储指示（消费共享健康总线；`persist_degraded` 与横幅同一事实源）。 */
@@ -99,6 +101,7 @@ export function TopBar({
   pauseDisabled = false,
   onTogglePause,
   pauseBusy = false,
+  approvalSlot,
 }: TopBarProps) {
   const [actionsOpen, setActionsOpen] = useState(false);
 
@@ -237,6 +240,7 @@ export function TopBar({
           })}
         </span>
         <StorageIndicator />
+        {approvalSlot}
         <span
           className="pending-permission-badge"
           data-testid="pending-permission-badge"

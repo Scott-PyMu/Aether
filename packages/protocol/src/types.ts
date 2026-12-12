@@ -69,6 +69,17 @@ export type AppRestartRequest = {
 	confirm: boolean,
 };
 
+/**  `approval_list_pending`：全局待审批队列（可按工作流运行过滤）。 */
+export type ApprovalListPendingRequest = {
+	workflow_run_id?: string | null,
+};
+
+/**  `approval_resolve`：单条或批量审批（`allow` / `deny`）。 */
+export type ApprovalResolveRequest = {
+	ticket_ids: string[],
+	decision: string,
+};
+
 /**  `archive_export`（M5-05/ADR-018 附录 A-1）：全库归档导出（容量「一键归档」）。 */
 export type ArchiveExportRequest = {
 	target_dir?: string | null,
@@ -179,6 +190,82 @@ export type BackupSource =
 ({ external: {
 	path: string,
 } }) & { internal?: never };
+
+/**  `bot.delete`：物理删除已归档 Bot（输入名称二次确认）。 */
+export type BotDeleteRequest = {
+	bot_id: string,
+	confirm_name: string,
+};
+
+/**  `bot.duplicate`：克隆指定 Bot 配置（不复制记忆）。 */
+export type BotDuplicateRequest = {
+	bot_id: string,
+	new_name?: string | null,
+};
+
+/**  `bot.archive` / `bot.restore` / `bot.export` / `bot.memory.get` 共用 id 请求。 */
+export type BotIdRequest = {
+	bot_id: string,
+};
+
+/**  `bot.import.preview` / `bot.import.confirm`：用户选择的 `.bot.json` 路径。 */
+export type BotImportRequest = {
+	file_path: string,
+};
+
+/**  `bot.memory.get` 请求（命令层读取；字节与哈希由存储层提供）。 */
+export type BotMemoryGetRequest = {
+	bot_id: string,
+};
+
+/**  `bot.memory.undo`：恢复合并前版本。 */
+export type BotMemoryUndoRequest = {
+	bot_id: string,
+};
+
+/**  `bot.memory.update`：结构化编辑器保存（乐观锁 + 8 KiB 上限）。 */
+export type BotMemoryUpdateRequest = {
+	bot_id: string,
+	content: string,
+	archive?: string | null,
+	expected_hash?: string | null,
+};
+
+/**  Bot 降级链条目（`.bot.json` / `bot.save`）。 */
+export type BotModelFallbackDto = {
+	runtime_id: string,
+	model_id?: string | null,
+};
+
+/**  Bot 权限配置 DTO（`full_access` 或细粒度资源策略）。 */
+export type BotPermissionDto = {
+	full_access?: boolean | null,
+	rules?: { [key in string]: string } | null,
+};
+
+/**  `bot.save`（ADR-047 §6）：创建或更新 Bot。 */
+export type BotSaveRequest = {
+	/**  缺省 = 新建；提供 = 更新（内置可编辑）。 */
+	bot_id?: string | null,
+	name: string,
+	description?: string | null,
+	avatar_ref?: string | null,
+	runtime_id: string,
+	model_id?: string | null,
+	thinking_depth?: number | null,
+	model_fallback?: BotModelFallbackDto[] | null,
+	system_prompt?: string | null,
+	permission?: BotPermissionDto | null,
+	tool_allowlist?: string[] | null,
+	delegate_limit?: number | null,
+	accepts_from?: string[] | null,
+	memory_enabled?: boolean | null,
+};
+
+/**  `bots_list`（ADR-047 §6）：Bot 清单（可选包含已归档）。 */
+export type BotsListRequest = {
+	include_archived?: boolean | null,
+};
 
 export type ExportDiagnosticsRequest = {
 	target_dir: string,
@@ -549,6 +636,15 @@ export type RunRetryRequest = {
 };
 
 /**
+ *  `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
+ *  `workspace_id`（核心解析派生运行时并在远端执行）。
+ */
+export type RuntimeAuthLoginRequest = {
+	runtime_id: string,
+	workspace_id?: string | null,
+};
+
+/**
  *  `runtime_disable`（M7-01/ADR-015）：`runtime_id` 命中注册表（存在性由后端判定）；
  *  存在在途会话且未带 `confirm_terminate: true` → `runtime_busy`（不转移、不写偏好）。
  */
@@ -564,6 +660,18 @@ export type RuntimeDisableRequest = {
  */
 export type RuntimeEnableRequest = {
 	runtime_id: string,
+};
+
+/**  `runtime.list_tools`（ADR-047 D-047-5/D-047-6）：运行时规范化工具目录。 */
+export type RuntimeListToolsRequest = {
+	runtime_id: string,
+	force_refresh?: boolean | null,
+};
+
+/**  `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区）获取 Grok 模型清单。 */
+export type RuntimeModelsFetchRequest = {
+	runtime_id: string,
+	workspace_id?: string | null,
 };
 
 /**
@@ -604,11 +712,15 @@ export type SessionCreateRequest = {
 	 *  `danger_full_access`；非法枚举 → `invalid_enum`）。
 	 */
 	permission_mode?: string | null,
-	/**
-	 *  Agent 预设（M7-09/ADR-026 §2.2：可选；ULID；查无 → `preset_not_found`）。
-	 *  合成结果落 `sessions.system_prompt` 并经 `session.create` 下发适配器。
-	 */
+	/**  兼容旧客户端的预设入口（与 `bot_id` 等价；二者同时提供 → `invalid_value`）。 */
 	preset_id?: string | null,
+	/**
+	 *  Bot 选择（ADR-047 D-047-3：可选；ULID；查无 → `preset_not_found`）。
+	 *  提供时创建 `single_bot` 会话，运行时/模型/提示词由 Bot 配置决定。
+	 */
+	bot_id?: string | null,
+	/**  普通助手会话可派遣的 Bot 名册（默认空；ADR-047 D-047-9 双向授权）。 */
+	allowed_bots?: string[] | null,
 	/**  标题自动生成（可选；`true` = 新建会话默认启用，首条用户消息后由核心生成）。 */
 	auto_title?: boolean | null,
 };
@@ -755,10 +867,20 @@ export type SessionSummary_Deserialize = {
 	thinking_depth: number | null,
 	/**  会话级权限模式（M6-01/ADR-014 决策 3；`SessionSummary` 回显档位）。 */
 	permission_mode: string | null,
-	/**  预设生效来源（M7-09/ADR-026 §2.2-4：`sessions.preset_id`；未选预设省略）。 */
+	/**  Bot 生效来源（`sessions.bot_id`；普通助手会话省略）。 */
+	bot_id: string | null,
+	/**  Bot 名称回显（优先创建时快照；Bot 已删除仍保留历史名称）。 */
+	bot_name: string | null,
+	/**  兼容旧客户端的预设投影（与 `bot_id` 同值）。 */
 	preset_id: string | null,
-	/**  预设名称回显（来源已删除 → 名称缺失，`preset_id` 亦已由 `ON DELETE SET NULL` 置空）。 */
+	/**  兼容旧客户端的预设名称投影。 */
 	preset_name: string | null,
+	/**  显式会话形态（`general` / `single_bot`）。 */
+	session_type: string,
+	/**  普通助手会话可派遣的 Bot 名册。 */
+	allowed_bots?: string[],
+	/**  ADR-047：Bot 会话是否命中降级链（会话头部常驻徽标依据）。 */
+	bot_degraded?: boolean,
 	system_prompt: string | null,
 	config: unknown,
 	token_usage: unknown,
@@ -808,10 +930,20 @@ export type SessionSummary_Serialize = {
 	thinking_depth?: number | null,
 	/**  会话级权限模式（M6-01/ADR-014 决策 3；`SessionSummary` 回显档位）。 */
 	permission_mode?: string | null,
-	/**  预设生效来源（M7-09/ADR-026 §2.2-4：`sessions.preset_id`；未选预设省略）。 */
+	/**  Bot 生效来源（`sessions.bot_id`；普通助手会话省略）。 */
+	bot_id?: string | null,
+	/**  Bot 名称回显（优先创建时快照；Bot 已删除仍保留历史名称）。 */
+	bot_name?: string | null,
+	/**  兼容旧客户端的预设投影（与 `bot_id` 同值）。 */
 	preset_id?: string | null,
-	/**  预设名称回显（来源已删除 → 名称缺失，`preset_id` 亦已由 `ON DELETE SET NULL` 置空）。 */
+	/**  兼容旧客户端的预设名称投影。 */
 	preset_name?: string | null,
+	/**  显式会话形态（`general` / `single_bot`）。 */
+	session_type: string,
+	/**  普通助手会话可派遣的 Bot 名册。 */
+	allowed_bots?: string[],
+	/**  ADR-047：Bot 会话是否命中降级链（会话头部常驻徽标依据）。 */
+	bot_degraded?: boolean,
 	system_prompt: string | null,
 	config: unknown,
 	token_usage: unknown,

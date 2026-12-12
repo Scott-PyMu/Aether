@@ -183,8 +183,11 @@ if (existsSync(hookPath)) {
     hook.includes("asarContainsBasename") && hook.includes('"aetherd.exe"'),
   );
   check(
-    "afterPack 断言 runtime-bundle 三官方",
-    hook.includes("claude-code") && hook.includes("codex") && hook.includes("deepseek-harness"),
+    "afterPack 断言 runtime-bundle 四官方",
+    hook.includes("claude-code") &&
+      hook.includes("codex") &&
+      hook.includes("deepseek-harness") &&
+      hook.includes("grok-build"),
   );
   const codesignIndex = hook.indexOf("codesign");
   check(
@@ -224,8 +227,8 @@ if (!bundleManifest || !bundleDigests) {
   skip("runtime-bundle 暂存目录（build/stage）", "尚未执行 pnpm package:desktop");
 } else {
   const ids = (bundleManifest.runtimes ?? []).map((entry) => entry.id);
-  const official = ["claude-code", "codex", "deepseek-harness"];
-  check("runtime-bundle 含三官方运行时", official.every((id) => ids.includes(id)), ids.join(","));
+  const official = ["claude-code", "codex", "deepseek-harness", "grok-build"];
+  check("runtime-bundle 含四官方运行时", official.every((id) => ids.includes(id)), ids.join(","));
   check(
     variant === "release" ? "release runtime-bundle 无 Mock" : "test runtime-bundle 含 Mock",
     variant === "release" ? !ids.includes("mock") : ids.includes("mock"),

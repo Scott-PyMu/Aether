@@ -96,11 +96,15 @@ pub enum BusinessCode {
     WorkspaceSshRootMissing,
     /// 远端 adapter-host 缺失或版本不匹配（ADR-045；`invalid_value`）。
     WorkspaceSshRuntimeMissing,
+    /// Grok Build CLI 缺失/ACP 不可用（ADR-046；`core_not_ready`）。
+    RuntimeCliMissing,
+    /// Grok Build CLI 未登录（ADR-046；`invalid_value`）。
+    RuntimeAuthRequired,
 }
 
 impl BusinessCode {
     /// 全部业务码（顺序 = `error_codes.json` 的 `business` 顺序 = ADR-018 A-7 登记顺序）。
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 42] = [
         Self::SessionBusy,
         Self::SessionPaused,
         Self::StorageBackpressure,
@@ -141,6 +145,8 @@ impl BusinessCode {
         Self::WorkspaceSshHostKeyMismatch,
         Self::WorkspaceSshRootMissing,
         Self::WorkspaceSshRuntimeMissing,
+        Self::RuntimeCliMissing,
+        Self::RuntimeAuthRequired,
     ];
 
     /// 线上取值（snake_case；`data.business_code` 唯一来源）。
@@ -186,6 +192,8 @@ impl BusinessCode {
             Self::WorkspaceSshHostKeyMismatch => "workspace_ssh_host_key_mismatch",
             Self::WorkspaceSshRootMissing => "workspace_ssh_root_missing",
             Self::WorkspaceSshRuntimeMissing => "workspace_ssh_runtime_missing",
+            Self::RuntimeCliMissing => "runtime_cli_missing",
+            Self::RuntimeAuthRequired => "runtime_auth_required",
         }
     }
 
@@ -203,11 +211,11 @@ mod tests {
     fn business_codes_are_frozen_unique_snake_case_values() {
         // ADR-018 A-7 的 9 项 + M10-01/ADR-031 的 9 项编排业务码 + M10-02/ADR-032 的 6 项
         // + M10-04/ADR-034 的 7 项导入业务码 + M10-05/ADR-035 的 4 项附件业务码。
-        assert_eq!(BusinessCode::ALL.len(), 40, "业务码 40 项");
+        assert_eq!(BusinessCode::ALL.len(), 42, "业务码 42 项");
         let mut values: Vec<&str> = BusinessCode::ALL.iter().map(|code| code.as_str()).collect();
         values.sort_unstable();
         values.dedup();
-        assert_eq!(values.len(), 40, "业务码取值必须唯一");
+        assert_eq!(values.len(), 42, "业务码取值必须唯一");
         for code in BusinessCode::ALL {
             let text = code.as_str();
             assert!(

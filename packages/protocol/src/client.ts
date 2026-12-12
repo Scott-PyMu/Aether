@@ -5,6 +5,8 @@ import type {
   AetherEvent,
   AppExitRequest,
   AppRestartRequest,
+  ApprovalListPendingRequest,
+  ApprovalResolveRequest,
   ArchiveExportRequest,
   ArtifactAddRequest,
   ArtifactRemoveRequest,
@@ -17,6 +19,15 @@ import type {
   BackupCreateRequest,
   BackupListRequest,
   BackupRestoreRequest,
+  BotDeleteRequest,
+  BotDuplicateRequest,
+  BotIdRequest,
+  BotImportRequest,
+  BotMemoryGetRequest,
+  BotMemoryUndoRequest,
+  BotMemoryUpdateRequest,
+  BotSaveRequest,
+  BotsListRequest,
   ExportDiagnosticsRequest,
   HealthRequest,
   ImportCancelRequest,
@@ -46,8 +57,11 @@ import type {
   RuleUpdateRequest,
   RulesListRequest,
   RunRetryRequest,
+  RuntimeAuthLoginRequest,
   RuntimeDisableRequest,
   RuntimeEnableRequest,
+  RuntimeListToolsRequest,
+  RuntimeModelsFetchRequest,
   RuntimeRetryRequest,
   SessionCreateRequest,
   SessionDeleteRequest,
@@ -183,6 +197,23 @@ export const COMMANDS = [
   "attachment_remove",
   "queue_list",
   "workspace_ssh_probe",
+  "runtime_auth_login",
+  "runtime_models_fetch",
+  "bots_list",
+  "bot_save",
+  "bot_duplicate",
+  "bot_archive",
+  "bot_restore",
+  "bot_delete",
+  "bot_export",
+  "bot_import_preview",
+  "bot_import_confirm",
+  "bot_memory_get",
+  "bot_memory_update",
+  "bot_memory_undo",
+  "runtime_list_tools",
+  "approval_list_pending",
+  "approval_resolve",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -272,6 +303,23 @@ export const DAEMON_COMMANDS = [
   "attachment_remove",
   "queue_list",
   "workspace_ssh_probe",
+  "runtime_auth_login",
+  "runtime_models_fetch",
+  "bots_list",
+  "bot_save",
+  "bot_duplicate",
+  "bot_archive",
+  "bot_restore",
+  "bot_delete",
+  "bot_export",
+  "bot_import_preview",
+  "bot_import_confirm",
+  "bot_memory_get",
+  "bot_memory_update",
+  "bot_memory_undo",
+  "runtime_list_tools",
+  "approval_list_pending",
+  "approval_resolve",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -367,7 +415,9 @@ export type AetherBusinessCode =
   | "workspace_ssh_auth_failed"
   | "workspace_ssh_host_key_mismatch"
   | "workspace_ssh_root_missing"
-  | "workspace_ssh_runtime_missing";
+  | "workspace_ssh_runtime_missing"
+  | "runtime_cli_missing"
+  | "runtime_auth_required";
 
 /** 事件回调（9 字段信封；EventStore 直接 ingest）。 */
 export type AetherEventHandler = (event: AetherEvent) => void;
@@ -845,6 +895,57 @@ export interface AetherClient {
 
   /** `workspace_ssh_probe`（严格参数）。 */
   workspaceSshProbe<T = unknown>(params: WorkspaceSshProbeRequest): Promise<T>;
+
+  /** `runtime_auth_login`（严格参数）。 */
+  runtimeAuthLogin<T = unknown>(params: RuntimeAuthLoginRequest): Promise<T>;
+
+  /** `runtime_models_fetch`（严格参数）。 */
+  runtimeModelsFetch<T = unknown>(params: RuntimeModelsFetchRequest): Promise<T>;
+
+  /** `bots_list`（严格参数）。 */
+  botsList<T = unknown>(params: BotsListRequest): Promise<T>;
+
+  /** `bot_save`（严格参数）。 */
+  botSave<T = unknown>(params: BotSaveRequest): Promise<T>;
+
+  /** `bot_duplicate`（严格参数）。 */
+  botDuplicate<T = unknown>(params: BotDuplicateRequest): Promise<T>;
+
+  /** `bot_archive`（严格参数）。 */
+  botArchive<T = unknown>(params: BotIdRequest): Promise<T>;
+
+  /** `bot_restore`（严格参数）。 */
+  botRestore<T = unknown>(params: BotIdRequest): Promise<T>;
+
+  /** `bot_delete`（严格参数）。 */
+  botDelete<T = unknown>(params: BotDeleteRequest): Promise<T>;
+
+  /** `bot_export`（严格参数）。 */
+  botExport<T = unknown>(params: BotIdRequest): Promise<T>;
+
+  /** `bot_import_preview`（严格参数）。 */
+  botImportPreview<T = unknown>(params: BotImportRequest): Promise<T>;
+
+  /** `bot_import_confirm`（严格参数）。 */
+  botImportConfirm<T = unknown>(params: BotImportRequest): Promise<T>;
+
+  /** `bot_memory_get`（严格参数）。 */
+  botMemoryGet<T = unknown>(params: BotMemoryGetRequest): Promise<T>;
+
+  /** `bot_memory_update`（严格参数）。 */
+  botMemoryUpdate<T = unknown>(params: BotMemoryUpdateRequest): Promise<T>;
+
+  /** `bot_memory_undo`（严格参数）。 */
+  botMemoryUndo<T = unknown>(params: BotMemoryUndoRequest): Promise<T>;
+
+  /** `runtime_list_tools`（严格参数）。 */
+  runtimeListTools<T = unknown>(params: RuntimeListToolsRequest): Promise<T>;
+
+  /** `approval_list_pending`（严格参数）。 */
+  approvalListPending<T = unknown>(params: ApprovalListPendingRequest): Promise<T>;
+
+  /** `approval_resolve`（严格参数）。 */
+  approvalResolve<T = unknown>(params: ApprovalResolveRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -1159,6 +1260,57 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async workspaceSshProbe<T = unknown>(params?: WorkspaceSshProbeRequest): Promise<T> {
       return call<T>("workspace_ssh_probe", params);
+    },
+    async runtimeAuthLogin<T = unknown>(params?: RuntimeAuthLoginRequest): Promise<T> {
+      return call<T>("runtime_auth_login", params);
+    },
+    async runtimeModelsFetch<T = unknown>(params?: RuntimeModelsFetchRequest): Promise<T> {
+      return call<T>("runtime_models_fetch", params);
+    },
+    async botsList<T = unknown>(params?: BotsListRequest): Promise<T> {
+      return call<T>("bots_list", params);
+    },
+    async botSave<T = unknown>(params?: BotSaveRequest): Promise<T> {
+      return call<T>("bot_save", params);
+    },
+    async botDuplicate<T = unknown>(params?: BotDuplicateRequest): Promise<T> {
+      return call<T>("bot_duplicate", params);
+    },
+    async botArchive<T = unknown>(params?: BotIdRequest): Promise<T> {
+      return call<T>("bot_archive", params);
+    },
+    async botRestore<T = unknown>(params?: BotIdRequest): Promise<T> {
+      return call<T>("bot_restore", params);
+    },
+    async botDelete<T = unknown>(params?: BotDeleteRequest): Promise<T> {
+      return call<T>("bot_delete", params);
+    },
+    async botExport<T = unknown>(params?: BotIdRequest): Promise<T> {
+      return call<T>("bot_export", params);
+    },
+    async botImportPreview<T = unknown>(params?: BotImportRequest): Promise<T> {
+      return call<T>("bot_import_preview", params);
+    },
+    async botImportConfirm<T = unknown>(params?: BotImportRequest): Promise<T> {
+      return call<T>("bot_import_confirm", params);
+    },
+    async botMemoryGet<T = unknown>(params?: BotMemoryGetRequest): Promise<T> {
+      return call<T>("bot_memory_get", params);
+    },
+    async botMemoryUpdate<T = unknown>(params?: BotMemoryUpdateRequest): Promise<T> {
+      return call<T>("bot_memory_update", params);
+    },
+    async botMemoryUndo<T = unknown>(params?: BotMemoryUndoRequest): Promise<T> {
+      return call<T>("bot_memory_undo", params);
+    },
+    async runtimeListTools<T = unknown>(params?: RuntimeListToolsRequest): Promise<T> {
+      return call<T>("runtime_list_tools", params);
+    },
+    async approvalListPending<T = unknown>(params?: ApprovalListPendingRequest): Promise<T> {
+      return call<T>("approval_list_pending", params);
+    },
+    async approvalResolve<T = unknown>(params?: ApprovalResolveRequest): Promise<T> {
+      return call<T>("approval_resolve", params);
     },
   };
 }

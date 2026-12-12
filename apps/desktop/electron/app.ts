@@ -22,6 +22,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  Notification,
   protocol,
   session,
   shell,
@@ -35,6 +36,10 @@ import type { AetherEvent } from "@aether/protocol";
 import commandManifest from "../../../packages/protocol/src/command-manifest.json";
 import { BrowserHost, type BrowserBounds } from "./browserHost";
 import { BROWSER_PARTITION_PREFIX, isBrowserContents } from "./browserView";
+import {
+  approvalNoticeFromList,
+  createApprovalNotifier,
+} from "./approvalNotify";
 import { DaemonClient, AetherRpcError, type DaemonNotification } from "./daemonClient";
 import { DaemonRestartPolicy } from "./daemonLifecycle";
 import {
@@ -317,6 +322,66 @@ const runtime: ShellRuntime = {
   shutdownStartedAt: null,
   shutdownElapsedMs: null,
 };
+
+/** 保留通知对象直到点击/关闭，避免 OS 通知被 GC 后丢失点击回调。 */
+const activeApprovalNotifications = new Set<Notification>();
+
+/** 从全局审批中心取工作流名，生成聚合通知文案（失败时退回纯计数）。 */
+async function notifyWorkflowApprovals(): Promise<void> {
+  const client = runtime.client;
+  if (client === null) {
+    return;
+  }
+  try {
+    const result = (await client.request(
+      "approval_list_pending",
+      {},
+      5_000,
+    )) as { count?: unknown; tickets?: unknown } | null;
+    const notice = approvalNoticeFromList(result);
+    if (notice !== null) {
+      notifyApproval(notice);
+    }
+  } catch (error) {
+    runtime.logger.log("debug", "approval.notify.fetch_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** ADR-047 T4-4：后台审批 OS 通知（3s 节流；点击定位审批中心）。 */
+const notifyApproval = createApprovalNotifier({
+  isFocused: () => runtime.mainWindow?.isFocused() ?? false,
+  create: (title, body, onClick) => {
+    if (!Notification.isSupported()) {
+      return null;
+    }
+    const notification = new Notification({ title, body });
+    activeApprovalNotifications.add(notification);
+    notification.once("close", () => activeApprovalNotifications.delete(notification));
+    notification.on("click", () => {
+      activeApprovalNotifications.delete(notification);
+      onClick();
+    });
+    return notification;
+  },
+  open: () => {
+    const win = runtime.mainWindow;
+    if (win === null || win.isDestroyed()) {
+      return;
+    }
+    revealMainWindow(win);
+    win.focus();
+    void win.webContents
+      .executeJavaScript(
+        "window.dispatchEvent(new CustomEvent('aether:approval-open'))",
+        true,
+      )
+      .catch(() => {
+        // 通知点击仅用于定位；派发失败不影响审批中心本身。
+      });
+  },
+});
 
 /** 主 UI preload 白名单（E2E/静态校验共享；防止新增成员）。 */
 export const MAIN_PRELOAD_KEYS = PRELOAD_API_KEYS;
@@ -1060,6 +1125,13 @@ function handleDaemonNotification(notification: DaemonNotification): void {
       runtime.logger.log("error", "daemon.status.failed", { reason });
     }
     return;
+  }
+  if (notification.method === "permission.pending") {
+    const params = notification.params as { count?: unknown } | undefined;
+    const count = typeof params?.count === "number" ? params.count : 0;
+    if (count > 0) {
+      void notifyWorkflowApprovals();
+    }
   }
   // permission.pending：M9-06 负责 UI 刷新；本任务只记录。
   runtime.logger.log("debug", "daemon.notification", {

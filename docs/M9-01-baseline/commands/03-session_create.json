@@ -19,6 +19,8 @@
       "thinking_depth",
       "permission_mode",
       "preset_id",
+      "bot_id",
+      "allowed_bots",
       "auto_title"
     ],
     "field_types": {
@@ -30,6 +32,8 @@
       "thinking_depth": "Option<i64>",
       "permission_mode": "Option<String>",
       "preset_id": "Option<String>",
+      "bot_id": "Option<String>",
+      "allowed_bots": "Option<Vec<String>>",
       "auto_title": "Option<bool>"
     }
   },

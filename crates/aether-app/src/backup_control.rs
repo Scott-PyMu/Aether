@@ -408,6 +408,93 @@ impl BackupControlBackend {
 }
 
 impl IpcBackend for BackupControlBackend {
+    fn bots_list(&self, request: &crate::ipc::dto::BotsListRequest) -> Result<Value, IpcError> {
+        self.inner.bots_list(request)
+    }
+
+    fn bot_save(&self, request: &crate::ipc::dto::BotSaveRequest) -> Result<Value, IpcError> {
+        self.inner.bot_save(request)
+    }
+
+    fn bot_duplicate(
+        &self,
+        request: &crate::ipc::dto::BotDuplicateRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_duplicate(request)
+    }
+
+    fn bot_archive(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_archive(request)
+    }
+
+    fn bot_restore(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_restore(request)
+    }
+
+    fn bot_delete(&self, request: &crate::ipc::dto::BotDeleteRequest) -> Result<Value, IpcError> {
+        self.inner.bot_delete(request)
+    }
+
+    fn bot_export(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_export(request)
+    }
+
+    fn bot_import_preview(
+        &self,
+        request: &crate::ipc::dto::BotImportRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_import_preview(request)
+    }
+
+    fn bot_import_confirm(
+        &self,
+        request: &crate::ipc::dto::BotImportRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_import_confirm(request)
+    }
+
+    fn bot_memory_get(
+        &self,
+        request: &crate::ipc::dto::BotMemoryGetRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_get(request)
+    }
+
+    fn bot_memory_update(
+        &self,
+        request: &crate::ipc::dto::BotMemoryUpdateRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_update(request)
+    }
+
+    fn bot_memory_undo(
+        &self,
+        request: &crate::ipc::dto::BotMemoryUndoRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_undo(request)
+    }
+
+    fn runtime_list_tools(
+        &self,
+        request: &crate::ipc::dto::RuntimeListToolsRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_list_tools(request)
+    }
+
+    fn approval_list_pending(
+        &self,
+        request: &crate::ipc::dto::ApprovalListPendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.approval_list_pending(request)
+    }
+
+    fn approval_resolve(
+        &self,
+        request: &crate::ipc::dto::ApprovalResolveRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.approval_resolve(request)
+    }
+
     /// M3-04/D13 + M5-02/ADR-020 + M5-03：**手动备份**（`kind='manual'`，不自动删除）。
     ///
     /// 目标目录缺省为数据目录 `backups/`，或用户选择的外部目录（D13）；空间护栏
@@ -714,6 +801,20 @@ impl IpcBackend for BackupControlBackend {
 
     fn runtimes_list(&self) -> Result<Value, IpcError> {
         self.inner.runtimes_list()
+    }
+
+    fn runtime_auth_login(
+        &self,
+        request: &crate::ipc::dto::RuntimeAuthLoginRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_auth_login(request)
+    }
+
+    fn runtime_models_fetch(
+        &self,
+        request: &crate::ipc::dto::RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_models_fetch(request)
     }
 
     fn session_list(&self, request: &SessionListRequest) -> Result<Value, IpcError> {

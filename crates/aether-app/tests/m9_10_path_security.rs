@@ -83,11 +83,16 @@ fn path_command_manifest_covers_p1_8_and_reviewed_set() {
                 entry["name"]
             );
             assert!(
-                entry["validator"].as_str().is_some_and(|value| !value.is_empty()),
+                entry["validator"]
+                    .as_str()
+                    .is_some_and(|value| !value.is_empty()),
                 "{} 缺少 validator",
                 entry["name"]
             );
-            entry["name"].as_str().expect("name 必须是字符串").to_owned()
+            entry["name"]
+                .as_str()
+                .expect("name 必须是字符串")
+                .to_owned()
         })
         .collect();
 
@@ -130,7 +135,10 @@ fn path_command_manifest_covers_p1_8_and_reviewed_set() {
         "archive_export",
     ] {
         assert!(required.contains(&command), "P1-8 必有命令缺失：{command}");
-        assert!(names.iter().any(|name| name == command), "生成清单缺失：{command}");
+        assert!(
+            names.iter().any(|name| name == command),
+            "生成清单缺失：{command}"
+        );
     }
 }
 
@@ -209,10 +217,7 @@ fn path_commands_reject_missing_nul_and_overlong_paths() {
             "workspace_set",
             json!({ "root_path": missing.to_string_lossy() }),
         ),
-        (
-            "export_diagnostics",
-            json!({ "target_dir": missing_text }),
-        ),
+        ("export_diagnostics", json!({ "target_dir": missing_text })),
         (
             "backup_create",
             json!({ "target_dir": "C:\\bad\u{0000}path" }),
@@ -230,7 +235,14 @@ fn path_commands_reject_missing_nul_and_overlong_paths() {
 /// 备份/导出/归档后端的空间护栏（静态锚点）：确保 DoD-5 的「空间护栏」不是只写在文档里。
 #[test]
 fn backup_and_export_controls_keep_space_guards() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    // 共享 target 目录时优先按当前工作区根解析（测试 cwd = 工作区根）。
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let root = if cwd.join("crates/aether-app/src").exists() {
+        cwd.join("crates/aether-app")
+    } else {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
+    };
+    let root = root.as_path();
     for (relative, needle) in [
         ("src/backup_control.rs", "ensure_writable"),
         ("src/backup_auto.rs", "required_space_bytes"),
@@ -239,6 +251,9 @@ fn backup_and_export_controls_keep_space_guards() {
         ("src/archive_control.rs", "required_space_bytes"),
     ] {
         let text = std::fs::read_to_string(root.join(relative)).expect("读取源文件");
-        assert!(text.contains(needle), "{relative} 缺少空间护栏锚点 {needle}");
+        assert!(
+            text.contains(needle),
+            "{relative} 缺少空间护栏锚点 {needle}"
+        );
     }
 }

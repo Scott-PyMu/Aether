@@ -537,10 +537,8 @@ fn map_ssh_error(error: SshError) -> IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ipc::dto::{WorkspaceSshAuthRequest, WorkspaceSshConfig, WorkspaceSshProbeRequest};
     use crate::ipc::BusinessCode;
-    use crate::ipc::dto::{
-        WorkspaceSshAuthRequest, WorkspaceSshConfig, WorkspaceSshProbeRequest,
-    };
 
     fn platform() -> RemotePlatform {
         RemotePlatform {
@@ -710,9 +708,11 @@ mod tests {
         assert!(map_ssh_error(SshError::InvalidConfig("bad".to_owned()))
             .business_code()
             .is_none());
-        assert!(map_ssh_error(SshError::UnsupportedPlatform("windows".to_owned()))
-            .business_code()
-            .is_none());
+        assert!(
+            map_ssh_error(SshError::UnsupportedPlatform("windows".to_owned()))
+                .business_code()
+                .is_none()
+        );
         assert!(map_ssh_error(SshError::OutputTooLarge { limit: 8 })
             .business_code()
             .is_none());

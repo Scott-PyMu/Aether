@@ -289,6 +289,21 @@ fn request_error_info(error: SessionClientError) -> ErrorInfo {
     }
 }
 
+/// ADR-046：运行时级请求错误优先透传适配器 `business_code`（登录/CLI 缺失）。
+fn runtime_call_error(error: SessionClientError) -> ErrorInfo {
+    if let SessionClientError::Request(RequestError::Rpc(rpc)) = &error {
+        if let Some(code) = rpc
+            .data
+            .as_ref()
+            .and_then(|data| data.get("business_code"))
+            .and_then(Value::as_str)
+        {
+            return error_info(code, rpc.message.clone());
+        }
+    }
+    request_error_info(error)
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     match mutex.lock() {
         Ok(guard) => guard,
@@ -674,6 +689,36 @@ impl AdapterRunExecutor {
         self.spawn_forwarder(receiver);
         clients.insert(key, Arc::clone(&client));
         Ok(client)
+    }
+
+    /// ADR-046：运行时级模型清单（本地/远端由 `workspace.transport` 决定）。
+    pub async fn runtime_models(
+        &self,
+        runtime_id: &RuntimeId,
+        workspace: Option<&Workspace>,
+    ) -> Result<Value, ErrorInfo> {
+        let client = self.client_for(runtime_id, workspace).await?;
+        client.models_list().await.map_err(runtime_call_error)
+    }
+
+    /// ADR-046：运行时登录态（本地/远端由 `workspace.transport` 决定）。
+    pub async fn runtime_auth_status(
+        &self,
+        runtime_id: &RuntimeId,
+        workspace: Option<&Workspace>,
+    ) -> Result<Value, ErrorInfo> {
+        let client = self.client_for(runtime_id, workspace).await?;
+        client.auth_status().await.map_err(runtime_call_error)
+    }
+
+    /// ADR-046：启动设备码登录（本地/远端由 `workspace.transport` 决定）。
+    pub async fn runtime_auth_login(
+        &self,
+        runtime_id: &RuntimeId,
+        workspace: Option<&Workspace>,
+    ) -> Result<Value, ErrorInfo> {
+        let client = self.client_for(runtime_id, workspace).await?;
+        client.auth_login().await.map_err(runtime_call_error)
     }
 
     /// ADR-045：取得/创建 SSH 工作区的远端监督器（本地 bridge 子进程 + 远端 adapter-host）。

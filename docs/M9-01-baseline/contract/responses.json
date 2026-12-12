@@ -12,7 +12,7 @@
     "typed": false,
     "note": "63 条命令统一返回 JsonPayload（自由 JSON）；HEAD 没有按命令的响应 DTO，故 commands[].response.type 恒为 null，响应契约按『序列化类型清单』冻结。"
   },
-  "dto_note": "ipc/dto.rs 只有 84 个 *Request 请求 DTO、4 个非请求结构体（SubagentContextInput/ReferenceEntry/WorkspaceSshConfig/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
+  "dto_note": "ipc/dto.rs 只有 98 个 *Request 请求 DTO、6 个非请求结构体（SubagentContextInput/ReferenceEntry/BotModelFallbackDto/BotPermissionDto/WorkspaceSshConfig/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
   "commands": [
     {
       "command": "runtimes_list",
@@ -629,6 +629,125 @@
         "kind": "json",
         "type": null
       }
+    },
+    {
+      "command": "runtime_auth_login",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "runtime_models_fetch",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bots_list",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_save",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_duplicate",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_archive",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_restore",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_delete",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_export",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_import_preview",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_import_confirm",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_memory_get",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_memory_update",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "bot_memory_undo",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "runtime_list_tools",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "approval_list_pending",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "approval_resolve",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
     }
   ],
   "types": [
@@ -741,6 +860,183 @@
         {
           "variant": "Opencode",
           "wire": "opencode"
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-app/src/ipc/dto.rs::BotModelFallbackDto",
+      "name": "BotModelFallbackDto",
+      "kind": "struct",
+      "source": "crates/aether-tauri/src/ipc/dto.rs",
+      "fields": [
+        {
+          "name": "runtime_id",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "model_id",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-app/src/ipc/dto.rs::BotPermissionDto",
+      "name": "BotPermissionDto",
+      "kind": "struct",
+      "source": "crates/aether-tauri/src/ipc/dto.rs",
+      "fields": [
+        {
+          "name": "full_access",
+          "type": "Option<bool>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "rules",
+          "type": "Option<BTreeMap<String, String>>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-app/src/ipc/dto.rs::BotSaveRequest",
+      "name": "BotSaveRequest",
+      "kind": "struct",
+      "source": "crates/aether-tauri/src/ipc/dto.rs",
+      "fields": [
+        {
+          "name": "bot_id",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "description",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "avatar_ref",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "runtime_id",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "model_id",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "thinking_depth",
+          "type": "Option<i64>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "model_fallback",
+          "type": "Option<Vec<BotModelFallbackDto>>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "system_prompt",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "permission",
+          "type": "Option<BotPermissionDto>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "tool_allowlist",
+          "type": "Option<Vec<String>>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "delegate_limit",
+          "type": "Option<u32>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "accepts_from",
+          "type": "Option<Vec<String>>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "memory_enabled",
+          "type": "Option<bool>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
         }
       ]
     },
@@ -1111,6 +1407,24 @@
           ]
         },
         {
+          "name": "bot_id",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if"
+          ]
+        },
+        {
+          "name": "bot_name",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "skip_serializing_if"
+          ]
+        },
+        {
           "name": "preset_id",
           "type": "Option<String>",
           "required": false,
@@ -1126,6 +1440,30 @@
           "optional_when": [
             "type_option",
             "skip_serializing_if"
+          ]
+        },
+        {
+          "name": "session_type",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "allowed_bots",
+          "type": "Vec<String>",
+          "required": false,
+          "optional_when": [
+            "skip_serializing_if",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "bot_degraded",
+          "type": "bool",
+          "required": false,
+          "optional_when": [
+            "skip_serializing_if",
+            "serde_default"
           ]
         },
         {
@@ -2017,6 +2355,235 @@
       ]
     },
     {
+      "id": "crates/aether-core/src/domain.rs::SessionType",
+      "name": "SessionType",
+      "kind": "enum",
+      "source": "crates/aether-core/src/domain.rs",
+      "variants": [
+        {
+          "variant": "General",
+          "wire": "general"
+        },
+        {
+          "variant": "SingleBot",
+          "wire": "single_bot"
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-core/src/domain.rs::BotCallSource",
+      "name": "BotCallSource",
+      "kind": "enum",
+      "source": "crates/aether-core/src/domain.rs",
+      "variants": [
+        {
+          "variant": "GeneralAssistant",
+          "wire": "general_assistant"
+        },
+        {
+          "variant": "Workflow",
+          "wire": "workflow"
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-core/src/domain.rs::BotModelFallback",
+      "name": "BotModelFallback",
+      "kind": "struct",
+      "source": "crates/aether-core/src/domain.rs",
+      "fields": [
+        {
+          "name": "runtime_id",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "model_id",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-core/src/domain.rs::BotPermission",
+      "name": "BotPermission",
+      "kind": "struct",
+      "source": "crates/aether-core/src/domain.rs",
+      "fields": [
+        {
+          "name": "full_access",
+          "type": "bool",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "rules",
+          "type": "BTreeMap<String, PermissionDecision>",
+          "required": true,
+          "optional_when": []
+        }
+      ]
+    },
+    {
+      "id": "crates/aether-core/src/domain.rs::Bot",
+      "name": "Bot",
+      "kind": "struct",
+      "source": "crates/aether-core/src/domain.rs",
+      "fields": [
+        {
+          "name": "id",
+          "type": "BotId",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "description",
+          "type": "String",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "avatar_ref",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "runtime_id",
+          "type": "String",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "model_id",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "thinking_depth",
+          "type": "Option<u8>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "model_fallback",
+          "type": "Vec<BotModelFallback>",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "permission",
+          "type": "BotPermission",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "tool_allowlist",
+          "type": "Vec<String>",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "delegate_limit",
+          "type": "u32",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "accepts_from",
+          "type": "Vec<BotCallSource>",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "can_delegate_to",
+          "type": "Vec<BotId>",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "memory_enabled",
+          "type": "bool",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "archived_at",
+          "type": "Option<i64>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "system_prompt",
+          "type": "String",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "is_builtin",
+          "type": "bool",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "created_at",
+          "type": "i64",
+          "required": true,
+          "optional_when": []
+        },
+        {
+          "name": "updated_at",
+          "type": "i64",
+          "required": true,
+          "optional_when": []
+        }
+      ]
+    },
+    {
       "id": "crates/aether-core/src/domain.rs::Preset",
       "name": "Preset",
       "kind": "struct",
@@ -2129,11 +2696,44 @@
           ]
         },
         {
-          "name": "preset_id",
-          "type": "Option<PresetId>",
+          "name": "bot_id",
+          "type": "Option<BotId>",
           "required": false,
           "optional_when": [
             "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "session_type",
+          "type": "SessionType",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "bot_name_snapshot",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "allowed_bots",
+          "type": "Vec<BotId>",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "bot_delegation_counts",
+          "type": "BTreeMap<String, u32>",
+          "required": false,
+          "optional_when": [
             "serde_default"
           ]
         },
@@ -2331,7 +2931,7 @@
     }
   ],
   "counts": {
-    "commands": 88,
-    "types": 34
+    "commands": 105,
+    "types": 42
   }
 }

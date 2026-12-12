@@ -119,6 +119,12 @@ pub const EMBEDDED_MIGRATIONS: &[MigrationFile] = &[
         name: "0016_workspace_ssh_transport.sql",
         bytes: include_bytes!("../../../migrations/0016_workspace_ssh_transport.sql"),
     },
+    // ADR-047：presets → bots 原地演进 + sessions 显式会话形态/派遣名册。
+    MigrationFile {
+        version: 17,
+        name: "0017_bot_mode.sql",
+        bytes: include_bytes!("../../../migrations/0017_bot_mode.sql"),
+    },
 ];
 
 /// 迁移文件 sha256（小写十六进制）。
