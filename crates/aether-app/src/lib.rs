@@ -28,6 +28,7 @@ pub mod backup_auto;
 pub mod backup_control;
 pub mod boot;
 pub mod bot_control;
+pub mod bot_delegation;
 pub mod bot_kernel;
 pub mod bot_memory;
 pub mod config;

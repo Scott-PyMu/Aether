@@ -184,6 +184,7 @@ pub fn build_backend(
     // M3-02：会话后端（生命周期 + 适配器执行器 + 消息分页）随核心启动接线。
     let mut session_manager: Option<aether_control::SessionManager> = None;
     let mut adapter_executor: Option<std::sync::Arc<adapter_executor::AdapterRunExecutor>> = None;
+    let mut delegation_gate: Option<std::sync::Arc<bot_delegation::BotDelegationGate>> = None;
     // M3-03：权限中心命令面（`permissions_pending`/`permission_resolve`）的服务句柄。
     let mut permission_service: Option<aether_control::PermissionService> = None;
     // M7-02/ADR-022：并发闸门快照单元（`health.concurrency_gate` 同步读；管理器单写）。
@@ -372,6 +373,12 @@ pub fn build_backend(
                     }
                 });
                 let ssh_secrets = provider_control::boot_secret_store(&data_dir);
+                let gate = std::sync::Arc::new(bot_delegation::BotDelegationGate::new(
+                    reads.clone(),
+                    write.clone(),
+                    data_dir.clone(),
+                ));
+                delegation_gate = Some(std::sync::Arc::clone(&gate));
                 let executor = supervisor.as_ref().map(|supervisor| {
                     std::sync::Arc::new(
                         adapter_executor::AdapterRunExecutor::new(
@@ -383,7 +390,8 @@ pub fn build_backend(
                             permission_gate,
                         )
                         .with_artifact_store(artifact_store.clone())
-                        .with_ssh_context(ssh_secrets, data_dir.clone()),
+                        .with_ssh_context(ssh_secrets, data_dir.clone())
+                        .with_tool_gate(gate),
                     )
                 });
                 let run_executor: std::sync::Arc<dyn aether_control::RunExecutor> = match &executor
@@ -842,6 +850,10 @@ pub fn build_backend(
     }
     // M10-01/ADR-031：编排命令面装饰器（最外层）+ 启动 reconcile。
     let session_backend = std::sync::Arc::new(session_backend);
+    if let Some(gate) = &delegation_gate {
+        // ADR-047：工具门在 SessionBackend 就绪后安装，避免组合根循环依赖。
+        gate.install_backend(std::sync::Arc::clone(&session_backend));
+    }
     let backend: std::sync::Arc<dyn ipc::IpcBackend> =
         match (reads_for_workflow, write_for_workflow) {
             (Some(reads), Some(write)) => {

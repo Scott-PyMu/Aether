@@ -137,7 +137,7 @@ fn bot_memory_denial(
     if workspace_memory {
         return Some("WORKSPACE_MEMORY_PROTECTED");
     }
-    if let Some(rest) = path.strip_prefix(&bots_root).ok() {
+    if let Ok(rest) = path.strip_prefix(&bots_root) {
         let owner = rest
             .components()
             .next()

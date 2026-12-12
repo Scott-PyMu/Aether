@@ -234,7 +234,9 @@ impl MockHarness {
                     // 边界 B3：M1 预置 ④⑤ 不应产生该通知；记录后继续（不代答网关）。
                     self.permission_requests.push(params);
                 }
-                AdapterNotification::Log(_) | AdapterNotification::Other { .. } => {}
+                AdapterNotification::ToolRequest(_)
+                | AdapterNotification::Log(_)
+                | AdapterNotification::Other { .. } => {}
                 AdapterNotification::ArtifactRef(artifact_ref) => {
                     // M2-09：引用帧收集供断言（数据体不进入线协议）。
                     self.artifact_refs.push(*artifact_ref);
