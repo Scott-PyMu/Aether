@@ -299,12 +299,12 @@ D6 方法表扩展 **3 个可选方法**（10 → 13；协议版本仍为 `1.0`�
 - 2026-12-10：分支 `agent/ADR-046-grok-build` 已建立；ADR 草案落盘。
 - 已落：`packages/adapter-grok-build`（ACP 客户端/按 run 启停/权限回环/模型与登录探测/夹具）、`aether-adapter-host` 入口、运行时准入白名单、D6 方法、`runtime_auth_login`/`runtime_models_fetch` 命令与业务码、`runtimes_list.auth_state`、桌面模型选择器/登录入口。
 - 已过门禁（2026-12-10/11）：
-  - `pnpm --filter @aether/adapter-grok-build test`：23/23（含假 ACP 端到端：create/send/permission allow/deny、interrupt cancel 真实 ACP id、ACP 模型归一化、本地 auth.json 快速探测）。
+  - `pnpm --filter @aether/adapter-grok-build test`：41/41（含假 ACP 端到端：create/send/permission allow/deny、interrupt cancel 真实 ACP id、ACP 模型归一化、本地 auth.json 快速探测）。
   - `pnpm --filter @aether/adapter-host build:bun`：宿主含 `grok-build` 入口。
   - `cargo test -j 1 -p aether-app --tests -- --test-threads=1`：全绿（含 90 命令基线矩阵）。
   - `cargo test -j 1 -p aether-adapters --lib -- --test-threads=1`：143/143。
   - `cargo test -j 1 -p aether-daemon --test m9_04_routes -- --test-threads=1`：2/2；`cargo test -p aether-daemon --lib -j 1 -- --test-threads=1`：33/33（42 业务码承载）；`m10_03_api`：6/6（meta 86 daemon 命令）。
-  - `pnpm -r test`：全绿（desktop 517/517；adapter-grok-build 23/23；其余适配器 39/40/58/56）。
+  - `pnpm -r test`：全绿（desktop 517/517；adapter-grok-build 41/41；其余适配器 39/40/58/56）。
   - `cargo test --workspace -j 1 -- --test-threads=1`：全绿；`cargo clippy --workspace --all-targets -- -D warnings`：通过。
   - `pnpm verify:m9-01-baseline` / `verify:error-codes` / `scripts/ci` 生成物 check：全绿；`pnpm verify:m9-11` 69 项通过，Windows MSI 冒烟全通过。
 - 真实 CLI 冒烟（2026-12-11，远端 Linux x64 `/data2/pymu/.local/bin/cursor-agent` 2026.08.11-e8db854，已登录账号）：

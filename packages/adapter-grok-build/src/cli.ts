@@ -47,10 +47,11 @@ export function withDiscoveredArgs(
   argv: string[],
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
+  platform: NodeJS.Platform = process.platform,
 ): string[] {
   const has = (flag: string) => argv.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
   if (has("--grok-bin")) return argv;
-  const bin = resolveGrokBinary(env, exists);
+  const bin = resolveGrokBinary(env, exists, platform);
   return bin !== null ? ["--grok-bin", bin, ...argv] : argv;
 }
 

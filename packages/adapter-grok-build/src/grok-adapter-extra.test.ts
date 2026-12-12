@@ -338,6 +338,7 @@ describe("GrokBuildAdapter：初始化 / 会话 / 运行时命令（ADR-046）",
       ["--grok-skip-probe"],
       { PATH: "C:\\bin", PATHEXT: ".EXE" },
       (path) => path === "C:\\bin\\grok.exe",
+      "win32",
     );
     expect(discovered[0]).toBe("--grok-bin");
   });
