@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 /** 必须从 Grok 子进程环境剥离的变量（账号登录态是唯一允许的认证来源）。 */
 export const GROK_ENV_STRIP: readonly string[] = [
@@ -62,20 +62,22 @@ export function resolveBinary(
     platform === "win32"
       ? ["", ...windowsExtensions(env)]
       : [""];
+  const pathJoin = platform === "win32" ? win32.join : posix.join;
+  const pathDelimiter = platform === "win32" ? ";" : ":";
   const candidates: string[] = [];
-  for (const dir of pathValue(env).split(delimiter)) {
+  for (const dir of pathValue(env).split(pathDelimiter)) {
     if (dir.length === 0) continue;
     for (const extension of extensions) {
-      candidates.push(join(dir, `${name}${extension}`));
+      candidates.push(pathJoin(dir, `${name}${extension}`));
     }
   }
   if (platform === "win32") {
-    const localAppData = env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local");
-    candidates.push(join(localAppData, "Programs", "grok", `${name}.exe`));
-    candidates.push(join(localAppData, "Programs", "cursor-agent", `${name}.exe`));
+    const localAppData = env.LOCALAPPDATA ?? pathJoin(homedir(), "AppData", "Local");
+    candidates.push(pathJoin(localAppData, "Programs", "grok", `${name}.exe`));
+    candidates.push(pathJoin(localAppData, "Programs", "cursor-agent", `${name}.exe`));
   } else {
-    candidates.push(join(homedir(), ".local", "bin", name));
-    candidates.push(join(homedir(), ".grok", "bin", name));
+    candidates.push(pathJoin(homedir(), ".local", "bin", name));
+    candidates.push(pathJoin(homedir(), ".grok", "bin", name));
   }
   for (const candidate of candidates) {
     if (exists(candidate)) return candidate;
