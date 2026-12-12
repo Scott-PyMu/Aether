@@ -106,10 +106,10 @@ if (!exists(manifestPath)) {
   }
   const manifest = readJson(manifestPath);
   checked.commands = manifest.commands?.length ?? 0;
-  if (manifest.counts?.total !== 105) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 87`);
-  if (manifest.counts?.daemon !== 101) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 83`);
+  if (manifest.counts?.total !== 107) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 87`);
+  if (manifest.counts?.daemon !== 103) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 83`);
   if (manifest.counts?.shell !== 4) fail(`[DoD-1] shell=${manifest.counts?.shell} ≠ 4`);
-  if (manifest.counts?.ui !== 103) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 85`);
+  if (manifest.counts?.ui !== 105) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 85`);
   if (manifest.counts?.reserved !== 2) fail(`[DoD-1] reserved=${manifest.counts?.reserved} ≠ 2`);
   if (manifest.counts?.groups !== 18) fail(`[DoD-1] groups=${manifest.counts?.groups} ≠ 18`);
   const names = (manifest.commands ?? []).map((entry) => entry?.name);
@@ -138,7 +138,7 @@ if (!exists(manifestPath)) {
 
 const baselineManifest = readJson("docs/M9-01-baseline/manifest.json");
 const baselineNames = baselineManifest.commands ?? [];
-if (baselineNames.length !== 105) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 87`);
+if (baselineNames.length !== 107) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 87`);
 const manifestNames = (readJson(manifestPath).commands ?? []).map((entry) => entry.name);
 if (JSON.stringify(baselineNames) !== JSON.stringify(manifestNames)) {
   fail("[DoD-1] command-manifest 顺序/名称与 M9-01 基线不一致");
@@ -233,7 +233,7 @@ const ALLOWED_ARTIFACT_DIFFS = new Set([
 const currentEntries = new Map((baselineManifest.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 const beforeEntries = new Map((before.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 if (beforeEntries.size !== 63) fail(`[DoD-3] before 快照条目 ${beforeEntries.size} ≠ 63`);
-if (currentEntries.size !== 105) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 63`);
+if (currentEntries.size !== 107) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 63`);
 for (const [rel, hash] of beforeEntries) {
   if (!currentEntries.has(rel)) {
     fail(`[DoD-3] 基线条目被删除：${rel}`);

@@ -191,6 +191,16 @@ export type BackupSource =
 	path: string,
 } }) & { internal?: never };
 
+/**  `bot_delegation_confirm`：允许/拒绝一次首次派遣；`remember` = 本会话不再询问。 */
+export type BotDelegationConfirmRequest = {
+	request_id: string,
+	allow: boolean,
+	remember?: boolean,
+};
+
+/**  `bot_delegation_pending`：待确认的首次派遣组合。 */
+export type BotDelegationPendingRequest = Record<string, never>;
+
 /**  `bot.delete`：物理删除已归档 Bot（输入名称二次确认）。 */
 export type BotDeleteRequest = {
 	bot_id: string,

@@ -1025,5 +1025,11 @@
   "approval.waiting": "Waiting {p0}s",
   "approval.bot": "Target bot: {p0}",
   "approval.canonical_target": "Resolved target: {p0}",
-  "workflow.paused_for_approval": "Waiting for approval"
+  "workflow.paused_for_approval": "Waiting for approval",
+  "delegation.title": "First Bot delegation",
+  "delegation.intro": "The session wants to call Bot \"{p0}\" for: {p1}",
+  "delegation.hint": "This is the first call for this session and Bot. The runtime starts only after you allow it.",
+  "delegation.remember": "Do not ask again for this Bot in this session",
+  "delegation.allow": "Allow this call",
+  "delegation.deny": "Deny"
 }

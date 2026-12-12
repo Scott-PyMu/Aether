@@ -43,15 +43,15 @@ function unique(values) {
 
 function assertManifest(manifest) {
   const counts = manifest.counts ?? {};
-  if (counts.total !== 105 || counts.daemon !== 101 || counts.shell !== 4) {
+  if (counts.total !== 107 || counts.daemon !== 103 || counts.shell !== 4) {
     throw new Error(
-      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 101/4/105`,
+      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 103/4/107`,
     );
   }
-  if (counts.ui !== 103 || counts.reserved !== 2) {
-    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 103/2`);
+  if (counts.ui !== 105 || counts.reserved !== 2) {
+    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 105/2`);
   }
-  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 105) {
+  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 107) {
     throw new Error("[protocol-client] command-manifest.commands 必须恰好 105 条");
   }
 }
@@ -453,7 +453,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (MODE === "generate") {
     writeFileSync(targetPath, rendered, "utf8");
     console.log(
-      `[protocol-client] 生成完成：${TARGET}（105 方法；101/4；32+42 错误码）`,
+      `[protocol-client] 生成完成：${TARGET}（107 方法；103/4；32+42 错误码）`,
     );
     process.exit(0);
   }
@@ -468,5 +468,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`[protocol-client] 阻断：${TARGET} 与重新生成结果不一致（diff=0 要求）。`);
     process.exit(1);
   }
-  console.log("[protocol-client] 通过：105 方法 / 101+4 / 32+42 / diff=0");
+  console.log("[protocol-client] 通过：107 方法 / 103+4 / 32+42 / diff=0");
 }

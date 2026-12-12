@@ -36,9 +36,9 @@ describe("@aether/protocol typed client（M9-08）", () => {
         !reserved.has(key) &&
         typeof (client as unknown as Record<string, unknown>)[key] === "function",
     );
-    expect(methods).toHaveLength(105);
-    expect(COMMANDS).toHaveLength(105);
-    expect(new Set(COMMANDS).size).toBe(105);
+    expect(methods).toHaveLength(107);
+    expect(COMMANDS).toHaveLength(107);
+    expect(new Set(COMMANDS).size).toBe(107);
     for (const command of COMMANDS) {
       const method = command.replace(/_([a-z0-9])/g, (_, char: string) =>
         char.toUpperCase(),

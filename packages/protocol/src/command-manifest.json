@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 105,
-    "daemon": 101,
+    "total": 107,
+    "daemon": 103,
     "shell": 4,
-    "ui": 103,
+    "ui": 105,
     "reserved": 2,
     "groups": 18
   },
@@ -116,6 +116,10 @@
     },
     {
       "group": "approval",
+      "count": 2
+    },
+    {
+      "group": "bot-delegation",
       "count": 2
     }
   ],
@@ -1273,6 +1277,28 @@
       "params": {
         "style": "strict",
         "dto": "ApprovalResolveRequest"
+      }
+    },
+    {
+      "index": 106,
+      "name": "bot_delegation_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-delegation",
+      "params": {
+        "style": "strict",
+        "dto": "BotDelegationPendingRequest"
+      }
+    },
+    {
+      "index": 107,
+      "name": "bot_delegation_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-delegation",
+      "params": {
+        "style": "strict",
+        "dto": "BotDelegationConfirmRequest"
       }
     }
   ]

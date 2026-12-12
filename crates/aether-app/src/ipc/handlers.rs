@@ -11,17 +11,17 @@ use super::dto::{
     ArchiveExportRequest, ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest,
     AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest, AuditExportRequest,
     AuditQueryRequest, BackupCreateRequest, BackupListRequest, BackupRestoreRequest,
-    BotDeleteRequest, BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest,
-    BotMemoryUndoRequest, BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest,
-    ExportDiagnosticsRequest, HealthRequest, ImportCancelRequest, ImportRequest,
-    ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest,
-    PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest,
-    ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
-    ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
-    ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
-    RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
-    RuleUpdateRequest, RulesListRequest, RunRetryRequest, RuntimeAuthLoginRequest,
-    RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest,
+    BotDelegationConfirmRequest, BotDelegationPendingRequest, BotDeleteRequest,
+    BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest,
+    BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest,
+    HealthRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest, MessagesPageRequest,
+    PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest,
+    PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest,
+    ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
+    ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
+    QueueListRequest, RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest,
+    RuleToggleRequest, RuleUpdateRequest, RulesListRequest, RunRetryRequest,
+    RuntimeAuthLoginRequest, RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest,
     RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
@@ -840,6 +840,34 @@ pub(crate) fn approval_resolve(state: &IpcState, payload: Value) -> Result<JsonP
     state
         .backend_ready()?
         .approval_resolve(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：待确认的首次派遣组合。
+pub(crate) fn bot_delegation_pending(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: BotDelegationPendingRequest = if payload.is_null() {
+        BotDelegationPendingRequest::default()
+    } else {
+        parse_strict(payload)?
+    };
+    state
+        .backend_ready()?
+        .bot_delegation_pending(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-047：允许/拒绝一次首次派遣。
+pub(crate) fn bot_delegation_confirm(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: BotDelegationConfirmRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .bot_delegation_confirm(&request)
         .map(JsonPayload)
 }
 

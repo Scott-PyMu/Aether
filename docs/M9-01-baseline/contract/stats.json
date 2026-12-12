@@ -2,15 +2,15 @@
   "schema": "aether.m9-01.stats.v1",
   "unit_note": "行数按「以 \\n 分隔的行数」计（含空行，末尾换行不额外计一行）；调用点按正则匹配次数计。",
   "commands": {
-    "total": 105,
-    "daemon": 101,
+    "total": 107,
+    "daemon": 103,
     "shell": 4,
-    "reachable": 103,
+    "reachable": 105,
     "reserved": 2
   },
   "frontend": {
     "source_files": 75,
-    "test_files": 66,
+    "test_files": 67,
     "invoke_call_sites": 0,
     "invoke_files": 0
   },

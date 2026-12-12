@@ -766,6 +766,31 @@
           }
         ]
       },
+      "BotDelegationConfirmRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "allow": {
+            "type": "boolean"
+          },
+          "remember": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "allow"
+        ]
+      },
+      "BotDelegationPendingRequest": {
+        "type": "object",
+        "maxProperties": 0,
+        "additionalProperties": false
+      },
       "BotDeleteRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -7034,6 +7059,66 @@
                 "$ref": "#/components/schemas/ApprovalResolveRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_delegation_pending"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotDelegationPendingRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "bot_delegation_confirm"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BotDelegationConfirmRequest"
+              }
+            }
           }
         ]
       },
@@ -7993,6 +8078,22 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "ApprovalResolveRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_delegation_pending",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotDelegationPendingRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "bot_delegation_confirm",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BotDelegationConfirmRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

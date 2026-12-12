@@ -36,7 +36,7 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     let daemon_commands = daemon_commands();
     assert_eq!(
         daemon_commands.len(),
-        101,
+        103,
         "daemon 路由必须 99 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 13）"
     );
     let mut id = 100;
@@ -71,6 +71,15 @@ fn all_commands_are_routed_at_the_rpc_layer() {
             "approval_resolve" => json!({
                 "ticket_ids": [ULID],
                 "decision": "allow",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_delegation_confirm" => json!({
+                "request_id": ULID,
+                "allow": true,
+                "remember": false,
+                "__m9_04_unknown_member": true
+            }),
+            "bot_delegation_pending" => json!({
                 "__m9_04_unknown_member": true
             }),
             _ => json!({ "__m9_04_unknown_member": true }),

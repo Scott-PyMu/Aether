@@ -204,7 +204,7 @@ const expectedCounts = {
 for (const [key, value] of Object.entries(expectedCounts)) {
   if (counts[key] !== value) fail(`counts.${key} 必须是 ${value}，实际 ${counts[key]}`);
 }
-if (daemon !== 101) fail(`daemon 路由必须是 101，实际 ${daemon}`);
+if (daemon !== 103) fail(`daemon 路由必须是 101，实际 ${daemon}`);
 if (shell !== 4) fail(`shell 路由必须是 4，实际 ${shell}`);
 
 // ---- 辅助产物 ----
@@ -363,7 +363,7 @@ if (!stats) {
 } else {
   const rules = [
     ["commands.total", stats.commands?.total, EXPECTED_COMMANDS],
-    ["commands.daemon", stats.commands?.daemon, 101],
+    ["commands.daemon", stats.commands?.daemon, 103],
     ["commands.shell", stats.commands?.shell, 4],
     ["commands.reachable", stats.commands?.reachable, 103],
     ["protocol.dod_reference_bindings_lines", stats.protocol?.dod_reference_bindings_lines, 1003],

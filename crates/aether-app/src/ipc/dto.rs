@@ -2684,6 +2684,38 @@ impl CommandRequest for ApprovalResolveRequest {
     }
 }
 
+// ===== ADR-047：Bot 首次派遣确认 =====
+
+/// `bot_delegation_pending`：待确认的首次派遣组合。
+#[derive(Debug, Default, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotDelegationPendingRequest {}
+
+impl CommandRequest for BotDelegationPendingRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        Ok(())
+    }
+}
+
+/// `bot_delegation_confirm`：允许/拒绝一次首次派遣；`remember` = 本会话不再询问。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotDelegationConfirmRequest {
+    pub request_id: String,
+    pub allow: bool,
+    #[serde(default)]
+    pub remember: bool,
+}
+
+impl CommandRequest for BotDelegationConfirmRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.request_id) {
+            return Err(IpcError::invalid_format("request_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
 // ===== M7-08/ADR-026 §2.1：工作区管理与多工作区（五命令；ADR-014 附录 C-1 登记）=====
 
 /// 工作区名称上限（ADR-026 §2.1-1：≤64 字符）。

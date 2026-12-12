@@ -19,7 +19,7 @@ use super::IpcState;
 
 /// 105 条命令清单（顺序与迁移期 `collect_commands!` 一致）。
 ///
-/// 分组口径（ADR-029 §4.6）：**105 = 101 daemon + 4 shell**
+/// 分组口径（ADR-029 §4.6）：**107 = 103 daemon + 4 shell**
 /// （shell = `app_exit` / `app_restart` / `ref_pick` / `startup_pick_target`）；
 /// `startup_get` / `startup_migrate` 保留在 63 内但 UI 不暴露（reserved）；
 /// debug 探针命令不计入本清单。
@@ -138,6 +138,9 @@ pub const COMMANDS: &[&str] = &[
     // ADR-047：工作流全局审批中心（追加到末尾，避免冻结索引漂移）。
     "approval_list_pending",
     "approval_resolve",
+    // ADR-047：Bot 首次派遣确认（追加到末尾）。
+    "bot_delegation_pending",
+    "bot_delegation_confirm",
 ];
 
 /// 维护窗口允许的命令（M10-04/ADR-034 D-034-2/D-034-4）。
@@ -298,6 +301,8 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "runtime_list_tools" => handlers::runtime_list_tools(state, params),
         "approval_list_pending" => handlers::approval_list_pending(state, params),
         "approval_resolve" => handlers::approval_resolve(state, params),
+        "bot_delegation_pending" => handlers::bot_delegation_pending(state, params),
+        "bot_delegation_confirm" => handlers::bot_delegation_confirm(state, params),
         "export_diagnostics" => handlers::export_diagnostics(state, params),
         "session_export" => handlers::session_export(state, params),
         "archive_export" => handlers::archive_export(state, params),

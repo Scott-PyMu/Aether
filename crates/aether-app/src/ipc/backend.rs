@@ -12,7 +12,8 @@ use super::dto::{
     AppRestartRequest, ApprovalListPendingRequest, ApprovalResolveRequest, ArchiveExportRequest,
     ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest, AttachmentAddRequest,
     AttachmentListRequest, AttachmentRemoveRequest, AuditExportRequest, AuditQueryRequest,
-    BackupCreateRequest, BackupRestoreRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
+    BackupCreateRequest, BackupRestoreRequest, BotDelegationConfirmRequest,
+    BotDelegationPendingRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
     BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest, BotMemoryUpdateRequest,
     BotSaveRequest, BotsListRequest, ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest,
     ImportStatusRequest, MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest,
@@ -444,6 +445,20 @@ pub trait IpcBackend: Send + Sync + 'static {
 
     fn approval_resolve(&self, _request: &ApprovalResolveRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("approval_resolve"))
+    }
+
+    fn bot_delegation_pending(
+        &self,
+        _request: &BotDelegationPendingRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_delegation_pending"))
+    }
+
+    fn bot_delegation_confirm(
+        &self,
+        _request: &BotDelegationConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_delegation_confirm"))
     }
 
     /// M7-06/ADR-024：供应商连通性测试（真实网络请求；总超时 10s / 连接 5s；

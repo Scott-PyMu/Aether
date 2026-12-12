@@ -119,7 +119,7 @@ const errors = readJson("packages/protocol/src/error_codes.json");
 const clientSource = read("packages/protocol/src/client.ts");
 const typesSource = read("packages/protocol/src/types.ts");
 checked.commands = manifest.commands?.length ?? 0;
-expect(checked.commands === 105, `[DoD-2] 命令数 ${checked.commands} ≠ 63`);
+expect(checked.commands === 107, `[DoD-2] 命令数 ${checked.commands} ≠ 63`);
 expect(manifest.counts?.daemon === 101, "[DoD-2] daemon 路由 ≠ 83");
 expect(manifest.counts?.shell === 4, "[DoD-2] shell 路由 ≠ 4");
 expect(manifest.counts?.ui === 103, "[DoD-2] UI 暴露 ≠ 85");
@@ -131,7 +131,7 @@ const methods = [...interfaceBody.matchAll(methodPattern)]
   .map((match) => match[1])
   .filter((name) => name !== "rpc");
 checked.methods = methods.length;
-expect(methods.length === 105, `[DoD-2] AetherClient 方法 ${methods.length} ≠ 63`);
+expect(methods.length === 107, `[DoD-2] AetherClient 方法 ${methods.length} ≠ 63`);
 for (const command of manifest.commands) {
   expect(
     methods.includes(camel(command.name)),

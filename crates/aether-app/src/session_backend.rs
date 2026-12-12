@@ -55,14 +55,15 @@ use crate::ipc::cursor;
 use crate::ipc::dto::{
     ApprovalListPendingRequest, ApprovalResolveRequest, ArtifactAddRequest, ArtifactRemoveRequest,
     ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest,
-    BotDeleteRequest, BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest,
-    BotMemoryUndoRequest, BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest,
-    MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest,
-    PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest,
-    ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
-    ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
-    ProvidersListRequest, QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
-    RuleUpdateRequest, RuntimeAuthLoginRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest,
+    BotDelegationConfirmRequest, BotDelegationPendingRequest, BotDeleteRequest,
+    BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest,
+    BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest, MessagesPageRequest,
+    PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest,
+    PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest,
+    ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
+    ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
+    QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest,
+    RuntimeAuthLoginRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest,
     SessionCreateRequest, SessionDeleteRequest, SessionIdRequest, SessionListRequest,
     SessionPermissionModeSetRequest, SessionRenameRequest, SessionSearchRequest,
     SessionSendRequest, SessionWorkspaceAssignRequest, WorkspaceCreateRequest,
@@ -545,6 +546,8 @@ pub struct SessionBackend {
     bots: Option<crate::bot_control::BotControl>,
     /// ADR-047：工作流全局审批中心（上下文 + 3s 通知聚合）。
     approvals: Option<Arc<crate::approval_center::ApprovalCenter>>,
+    /// ADR-047：Bot 首次派遣确认（待确认列表 + 决议）。
+    delegation: Option<Arc<crate::bot_delegation::BotDelegationGate>>,
     /// ADR-045：SSH 工作区命令执行体（`None` = 未接线 → SSH 命令回 `core_not_ready`）。
     ssh: Option<crate::ssh_control::SshControl>,
     /// ADR-028 v0.9：供应商凭据预检（broker 可用性 + key 可读；读取后立即丢弃）。
@@ -582,6 +585,7 @@ impl SessionBackend {
             presets: None,
             bots: None,
             approvals: None,
+            delegation: None,
             ssh: None,
             provider_env: None,
             workspace: Arc::new(Mutex::new(None)),
@@ -681,6 +685,20 @@ impl SessionBackend {
     /// 工作流审批中心句柄（工作流 session executor 注入用）。
     pub fn approvals(&self) -> Option<Arc<crate::approval_center::ApprovalCenter>> {
         self.approvals.clone()
+    }
+
+    /// ADR-047：注入 Bot 首次派遣确认门。
+    #[must_use]
+    pub fn with_delegation_gate(
+        mut self,
+        delegation: Arc<crate::bot_delegation::BotDelegationGate>,
+    ) -> Self {
+        self.delegation = Some(delegation);
+        self
+    }
+
+    pub fn delegation(&self) -> Option<Arc<crate::bot_delegation::BotDelegationGate>> {
+        self.delegation.clone()
     }
 
     /// Bot 命令执行体（未接线 → Bot 命令回 `core_not_ready`）。
@@ -2879,6 +2897,32 @@ impl IpcBackend for SessionBackend {
                 "paused_runs": paused_runs,
             }))
         })
+    }
+
+    fn bot_delegation_pending(
+        &self,
+        _request: &BotDelegationPendingRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 派遣确认未接线"))?;
+        let items = delegation.pending_list();
+        Ok(json!({"items": items, "count": items.len()}))
+    }
+
+    fn bot_delegation_confirm(
+        &self,
+        request: &BotDelegationConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 派遣确认未接线"))?;
+        let allow = delegation
+            .resolve_confirmation(&request.request_id, request.allow, request.remember)
+            .map_err(|error| IpcError::invalid_value(error.message))?;
+        Ok(json!({"request_id": request.request_id, "allow": allow}))
     }
 
     fn approval_resolve(&self, request: &ApprovalResolveRequest) -> Result<Value, IpcError> {

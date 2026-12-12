@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-12T10:35:48+08:00",
-  "head_commit": "9a6266ea5f2af9770bf089d3faf5c06bef2acb35",
+  "recorded_at": "2026-12-12T15:39:14+08:00",
+  "head_commit": "5ca55ffc974703580ee663f844580c0792b46f4b",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -16,10 +16,10 @@
     "migrations": "migrations"
   },
   "counts": {
-    "commands": 105,
-    "reachable": 103,
+    "commands": 107,
+    "reachable": 105,
     "reserved": 2,
-    "daemon": 101,
+    "daemon": 103,
     "shell": 4,
     "ipc_error_codes": 32,
     "business_codes": 42,
@@ -135,7 +135,9 @@
     "bot_memory_undo",
     "runtime_list_tools",
     "approval_list_pending",
-    "approval_resolve"
+    "approval_resolve",
+    "bot_delegation_pending",
+    "bot_delegation_confirm"
   ],
   "entries": [
     {
@@ -662,6 +664,16 @@
       "path": "docs/M9-01-baseline/commands/105-approval_resolve.json",
       "command": "approval_resolve",
       "sha256": "6c5e1af090640492aabd48b5f95811f7105d6c181f9a0981ac7543f3eb556763"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/106-bot_delegation_pending.json",
+      "command": "bot_delegation_pending",
+      "sha256": "0d1f23883d38c261f2b1667fe984573b39d1ea97fdd389f1c366fe6d4f69ec8c"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/107-bot_delegation_confirm.json",
+      "command": "bot_delegation_confirm",
+      "sha256": "593e34c4d6e0303183acafe1214933c80c12d39f65d27f2922653f686f4ff12a"
     }
   ],
   "artifacts": [
@@ -691,7 +703,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/responses.json",
-      "sha256": "50a782dd81ef17e75bbe4201caa10509453cbb6dd37262cee68ee09dbd73f594"
+      "sha256": "dfd151834cede1889d0f3c964d11c9df621d9dcf7ea236a3de0bf9e52f77dd63"
     },
     {
       "path": "docs/M9-01-baseline/contract/event_payloads.json",
@@ -699,7 +711,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/stats.json",
-      "sha256": "1eacdcdef0f6bd76de2b70f2ae2bc0ce867a61ea3639a8f895d6bdb938630c1b"
+      "sha256": "4505a19a91deaf455ad12117592234a230be7b36e254ac90f047cedf7f779039"
     },
     {
       "path": "docs/M9-01-baseline/contract/risks.json",
@@ -722,7 +734,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "8f9cc679c80c505376f9dde74004366c32d93f13bd44dc58e7df4a385866b497",
+  "contract_digest": "256c94c03c9cc9965ae9bc2823d94714c7b538b93cd884a0d1bd427c073ca6d1",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

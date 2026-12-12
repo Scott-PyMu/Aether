@@ -73,6 +73,8 @@ fn register_all(types: &mut Types) {
         AppRestartRequest,
         ApprovalListPendingRequest,
         ApprovalResolveRequest,
+        BotDelegationConfirmRequest,
+        BotDelegationPendingRequest,
         ArchiveExportRequest,
         ArtifactAddRequest,
         ArtifactRemoveRequest,

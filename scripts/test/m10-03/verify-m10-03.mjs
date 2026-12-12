@@ -178,8 +178,8 @@ check("schema 数 = 106", Object.keys(openapi.components?.schemas ?? {}).length 
 
 // 3) 契约计数不变（M10-03 +0）
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest total = 88", manifest.counts.total === 105);
-check("daemon 命令 = 83", manifest.counts.daemon === 101);
+check("command-manifest total = 88", manifest.counts.total === 107);
+check("daemon 命令 = 83", manifest.counts.daemon === 103);
 check("shell 命令仍 4", manifest.counts.shell === 4);
 
 const errorCodes = readJson("packages/protocol/src/error_codes.json");

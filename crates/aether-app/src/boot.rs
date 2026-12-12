@@ -839,6 +839,9 @@ pub fn build_backend(
             handle.clone(),
         ));
     }
+    if let Some(gate) = &delegation_gate {
+        session_backend = session_backend.with_delegation_gate(std::sync::Arc::clone(gate));
+    }
     match handle.block_on(session_backend.restore_workspace_binding()) {
         Ok(Some(binding)) => tracing::info!(
             workspace_id = %binding.id,

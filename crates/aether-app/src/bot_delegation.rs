@@ -16,6 +16,7 @@ use aether_adapters::tool_loop::{ToolGate, ToolGateError, ToolGateFuture, ToolLo
 use aether_core::{Bot, Session, SessionId, SessionType, ENABLE_SESSION_BOT_DELEGATION_KEY};
 use aether_store::{ReadPool, StoreCommand, WriteQueue};
 use serde_json::{json, Value};
+use tokio::sync::oneshot;
 
 use crate::bot_kernel::{
     authorize_delegation, delegation_tools, envelope_json, extract_envelope, increment_delegation,
@@ -27,6 +28,18 @@ use crate::ipc::dto::{SessionCreateRequest, SessionSendRequest};
 use crate::session_backend::SessionBackend;
 
 const DELEGATION_TIMEOUT_MS: i64 = 30 * 60 * 1000;
+/// 首次确认等待预算（UI 轮询/用户操作窗口）。
+const CONFIRMATION_TIMEOUT: Duration = Duration::from_secs(120);
+
+struct PendingConfirmation {
+    request_id: String,
+    session_id: String,
+    bot_id: String,
+    bot_name: String,
+    intent: String,
+    created_at: i64,
+    responder: oneshot::Sender<bool>,
+}
 
 /// Bot 工具门。
 pub struct BotDelegationGate {
@@ -36,6 +49,7 @@ pub struct BotDelegationGate {
     backend: Arc<OnceLock<Arc<SessionBackend>>>,
     confirmations: Arc<Mutex<HashSet<(String, String)>>>,
     submitted: Arc<Mutex<HashMap<String, Value>>>,
+    pending: Arc<Mutex<HashMap<String, PendingConfirmation>>>,
 }
 
 impl BotDelegationGate {
@@ -47,6 +61,7 @@ impl BotDelegationGate {
             backend: Arc::new(OnceLock::new()),
             confirmations: Arc::new(Mutex::new(HashSet::new())),
             submitted: Arc::new(Mutex::new(HashMap::new())),
+            pending: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -63,6 +78,82 @@ impl BotDelegationGate {
     /// 撤销确认（测试/会话销毁）。
     pub fn revoke(&self, session_id: &str, bot_id: &str) {
         lock(&self.confirmations).remove(&(session_id.to_owned(), bot_id.to_owned()));
+    }
+
+    /// 待确认列表（UI 轮询；不暴露 responder）。
+    pub fn pending_list(&self) -> Vec<Value> {
+        let pending = lock(&self.pending);
+        let mut items: Vec<Value> = pending
+            .values()
+            .map(|item| {
+                json!({
+                    "request_id": item.request_id,
+                    "session_id": item.session_id,
+                    "bot_id": item.bot_id,
+                    "bot_name": item.bot_name,
+                    "intent": item.intent,
+                    "waiting_ms": now_ms().saturating_sub(item.created_at),
+                })
+            })
+            .collect();
+        items.sort_by(|left, right| {
+            left["request_id"]
+                .as_str()
+                .unwrap_or("")
+                .cmp(right["request_id"].as_str().unwrap_or(""))
+        });
+        items
+    }
+
+    /// 确认/拒绝一次首次派遣；`remember=true` 时同会话同 Bot 不再询问。
+    pub fn resolve_confirmation(
+        &self,
+        request_id: &str,
+        allow: bool,
+        remember: bool,
+    ) -> Result<bool, ToolGateError> {
+        let pending = lock(&self.pending).remove(request_id);
+        let Some(pending) = pending else {
+            return Err(ToolGateError::new(
+                "confirmation_not_pending",
+                "该确认已处理或已超时",
+            ));
+        };
+        if allow && remember {
+            lock(&self.confirmations).insert((pending.session_id.clone(), pending.bot_id.clone()));
+        }
+        let _ = pending.responder.send(allow);
+        Ok(allow)
+    }
+
+    async fn request_confirmation(
+        &self,
+        caller: &Session,
+        bot: &Bot,
+        intent: &str,
+    ) -> Result<bool, ToolGateError> {
+        let request_id = ulid::Ulid::new().to_string();
+        let (responder, receiver) = oneshot::channel();
+        lock(&self.pending).insert(
+            request_id.clone(),
+            PendingConfirmation {
+                request_id: request_id.clone(),
+                session_id: caller.id.as_str().to_owned(),
+                bot_id: bot.id.as_str().to_owned(),
+                bot_name: bot.name.clone(),
+                intent: intent.to_owned(),
+                created_at: now_ms(),
+                responder,
+            },
+        );
+        match tokio::time::timeout(CONFIRMATION_TIMEOUT, receiver).await {
+            Ok(Ok(allow)) => Ok(allow),
+            Ok(Err(_)) => Ok(false),
+            Err(_) => {
+                lock(&self.pending).remove(&request_id);
+                Ok(false)
+            }
+        }
     }
 
     fn backend(&self) -> Result<Arc<SessionBackend>, ToolGateError> {
@@ -208,17 +299,6 @@ impl BotDelegationGate {
             .find(|bot| bot.id == tool.bot_id)
             .cloned()
             .ok_or_else(|| ToolGateError::new("bot_not_found", "目标 Bot 不存在"))?;
-        let confirmed = lock(&self.confirmations)
-            .contains(&(caller.id.as_str().to_owned(), bot.id.as_str().to_owned()));
-        authorize_delegation(
-            &caller,
-            &bot,
-            DelegationCaller::GeneralAssistant,
-            config,
-            confirmed,
-        )
-        .map_err(delegation_error)?;
-
         let intent = request
             .arguments
             .get("intent")
@@ -236,6 +316,26 @@ impl BotDelegationGate {
             .get("context_refs")
             .cloned()
             .unwrap_or_else(|| json!([]));
+        let mut confirmed = lock(&self.confirmations)
+            .contains(&(caller.id.as_str().to_owned(), bot.id.as_str().to_owned()));
+        // 先完成授权/限额/深度校验，再触发首次确认，避免对非法调用弹窗。
+        authorize_delegation(
+            &caller,
+            &bot,
+            DelegationCaller::GeneralAssistant,
+            config,
+            true,
+        )
+        .map_err(delegation_error)?;
+        if !confirmed {
+            confirmed = self.request_confirmation(&caller, &bot, &intent).await?;
+            if !confirmed {
+                return Err(ToolGateError::new(
+                    "bot_delegation_denied",
+                    "用户拒绝或首次确认超时",
+                ));
+            }
+        }
 
         let child = self.create_child(&backend, &caller, &bot, &intent).await?;
         let run_id = self
@@ -437,4 +537,52 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+    use aether_store::{StoreRuntime, WriteQueueConfig};
+
+    async fn gate() -> (BotDelegationGate, tempfile::TempDir, StoreRuntime) {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = StoreRuntime::open(
+            dir.path().join("aether.db"),
+            WriteQueueConfig::default(),
+            &tokio::runtime::Handle::current(),
+        )
+        .unwrap();
+        let gate =
+            BotDelegationGate::new(runtime.reads().clone(), runtime.queue().clone(), dir.path());
+        (gate, dir, runtime)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn submit_task_result_is_collected_for_envelope_extraction() {
+        let (gate, _dir, runtime) = gate().await;
+        let request = ToolLoopRequest {
+            tool_call_id: "call-1".to_owned(),
+            tool_name: "submit_task_result".to_owned(),
+            arguments: json!({"envelope": {"status": "success", "conclusion": "done"}}),
+            session_id: Some("01J00000000000000000000S01".to_owned()),
+            runtime_id: Some("mock".to_owned()),
+        };
+        let response = gate.execute(request).await.unwrap();
+        assert_eq!(response["accepted"], json!(true));
+        assert!(lock(&gate.submitted).contains_key("01J00000000000000000000S01"));
+        runtime.shutdown().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn unknown_confirmation_is_rejected() {
+        let (gate, _dir, runtime) = gate().await;
+        assert!(gate.pending_list().is_empty());
+        let error = gate
+            .resolve_confirmation("01J00000000000000000000Q01", true, false)
+            .unwrap_err();
+        assert_eq!(error.code, "confirmation_not_pending");
+        runtime.shutdown().await.unwrap();
+    }
 }

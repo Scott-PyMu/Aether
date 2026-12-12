@@ -26,10 +26,10 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 105;
-const EXPECTED_DAEMON = 101;
+const EXPECTED_TOTAL = 107;
+const EXPECTED_DAEMON = 103;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 103;
+const EXPECTED_UI = 105;
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */
 export const M10_WORKFLOW_COMMANDS = [
@@ -72,6 +72,7 @@ export const M10_IMPORT_COMMANDS = [
 export const M14_RUNTIME_COMMANDS = ["runtime_auth_login", "runtime_models_fetch"];
 /** ADR-047 T4-4：全局待审批队列命令。 */
 export const ADR047_APPROVAL_COMMANDS = ["approval_list_pending", "approval_resolve"];
+export const ADR047_DELEGATION_COMMANDS = ["bot_delegation_pending", "bot_delegation_confirm"];
 /** ADR-047：Bot 模式命令（生命周期/记忆/导入导出/工具目录）。 */
 export const ADR047_BOT_COMMANDS = [
   "bots_list",
@@ -265,6 +266,15 @@ export function buildCommandManifest() {
     }
     groupOf.set(command, "approval");
   }
+  for (const command of ADR047_DELEGATION_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-047 ?????? ${command} ?? COMMANDS ???`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-047 ?????? ${command} ???????`);
+    }
+    groupOf.set(command, "bot-delegation");
+  }
   for (const command of commands) {
     if (!groupOf.has(command)) {
       throw new Error(`[command-manifest] 命令 ${command} 未在分组表中登记`);
@@ -326,6 +336,7 @@ export function buildCommandManifest() {
       { group: "grok-build", count: M14_RUNTIME_COMMANDS.length },
       { group: "bot", count: ADR047_BOT_COMMANDS.length },
       { group: "approval", count: ADR047_APPROVAL_COMMANDS.length },
+      { group: "bot-delegation", count: ADR047_DELEGATION_COMMANDS.length },
     ],
     commands: entries,
   };

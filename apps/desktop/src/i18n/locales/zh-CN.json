@@ -1025,5 +1025,11 @@
   "approval.waiting": "已等待 {p0}s",
   "approval.bot": "目标 Bot：{p0}",
   "approval.canonical_target": "实际目标：{p0}",
-  "workflow.paused_for_approval": "等待审批"
+  "workflow.paused_for_approval": "等待审批",
+  "delegation.title": "首次 Bot 派遣确认",
+  "delegation.intro": "会话准备调用 Bot「{p0}」，意图：{p1}",
+  "delegation.hint": "这是该会话与此 Bot 的首次调用；允许后才会真正拉起运行时。",
+  "delegation.remember": "本会话不再询问此 Bot",
+  "delegation.allow": "允许本次调用",
+  "delegation.deny": "拒绝"
 }

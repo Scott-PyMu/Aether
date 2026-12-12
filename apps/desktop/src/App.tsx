@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AboutPage } from "./AboutPage";
 import { appEventStore } from "./aetherStore";
 import { ApprovalCenter } from "./ApprovalCenter";
+import { DelegationConfirm } from "./DelegationConfirm";
 import { initAppearance, useAppearance } from "./appearance";
 import { AuditPage } from "./AuditPage";
 import { BackupPage } from "./BackupPage";
@@ -147,6 +148,7 @@ export function App() {
             onOpenDiagnostics={() => setView("diagnostics")}
           />
         ) : null}
+        <DelegationConfirm />
       </div>
     </main>
   );

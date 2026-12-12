@@ -7247,3 +7247,33 @@ select.form-input {
   font-size: 12px;
   opacity: 0.85;
 }
+
+/* ADR-047 Bot 首次派遣确认 */
+.delegation-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.delegation-confirm {
+  width: min(460px, 92vw);
+  padding: 18px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 10px;
+  background: var(--panel, #151922);
+  color: inherit;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+.delegation-remember {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}
+.delegation-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

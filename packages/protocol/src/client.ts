@@ -19,6 +19,8 @@ import type {
   BackupCreateRequest,
   BackupListRequest,
   BackupRestoreRequest,
+  BotDelegationConfirmRequest,
+  BotDelegationPendingRequest,
   BotDeleteRequest,
   BotDuplicateRequest,
   BotIdRequest,
@@ -214,6 +216,8 @@ export const COMMANDS = [
   "runtime_list_tools",
   "approval_list_pending",
   "approval_resolve",
+  "bot_delegation_pending",
+  "bot_delegation_confirm",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -320,6 +324,8 @@ export const DAEMON_COMMANDS = [
   "runtime_list_tools",
   "approval_list_pending",
   "approval_resolve",
+  "bot_delegation_pending",
+  "bot_delegation_confirm",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -946,6 +952,12 @@ export interface AetherClient {
 
   /** `approval_resolve`（严格参数）。 */
   approvalResolve<T = unknown>(params: ApprovalResolveRequest): Promise<T>;
+
+  /** `bot_delegation_pending`（严格参数）。 */
+  botDelegationPending<T = unknown>(params: BotDelegationPendingRequest): Promise<T>;
+
+  /** `bot_delegation_confirm`（严格参数）。 */
+  botDelegationConfirm<T = unknown>(params: BotDelegationConfirmRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -1311,6 +1323,12 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async approvalResolve<T = unknown>(params?: ApprovalResolveRequest): Promise<T> {
       return call<T>("approval_resolve", params);
+    },
+    async botDelegationPending<T = unknown>(params?: BotDelegationPendingRequest): Promise<T> {
+      return call<T>("bot_delegation_pending", params);
+    },
+    async botDelegationConfirm<T = unknown>(params?: BotDelegationConfirmRequest): Promise<T> {
+      return call<T>("bot_delegation_confirm", params);
     },
   };
 }
