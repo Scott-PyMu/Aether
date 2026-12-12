@@ -57,7 +57,7 @@ function assertRuntimeBundle(resources, variant) {
   if (!existsSync(digestsPath)) fail(`缺少 runtime-bundle/digests.json：${digestsPath}`);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const ids = (manifest.runtimes ?? []).map((entry) => entry.id);
-  const expected = ["claude-code", "codex", "deepseek-harness"];
+  const expected = ["claude-code", "codex", "deepseek-harness", "grok-build"];
   for (const id of expected) {
     if (!ids.includes(id)) fail(`runtime-bundle 缺少官方运行时：${id}`);
   }

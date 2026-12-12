@@ -7,7 +7,7 @@
  *  2. Rust 集成测试（派生/隔离/权限/拦截/父授权/取消）；
  *  3. 适配器 SDK 协议客户端与工具定义；
  *  4. UI-03 子会话树/结果卡锚点与交互；
- *  5. 生成物（86 命令 / 35 业务码）与 M9-01 基线；
+ *  5. 生成物（90 命令 / 42 业务码）与 M9-01 基线；
  *  6. 证据文档 `docs/M10-02-证据.md` DoD-1～8。
  */
 import { execFileSync } from "node:child_process";
@@ -71,7 +71,7 @@ for (const command of [
 ]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("命令面 87 条（83 daemon + 4 shell）", /COMMANDS\.len\(\),\s*88/.test(dispatch));
+check("命令面 90 条（86 daemon + 4 shell）", /COMMANDS\.len\(\),\s*90/.test(dispatch));
 
 const event = read("crates/aether-core/src/event.rs");
 for (const needle of [
@@ -140,11 +140,11 @@ for (const testid of [
 check("UI 不新增 subagent-result-detail testid", !ui.includes('data-testid="subagent-result-detail"'));
 
 const manifest = JSON.parse(read("packages/protocol/src/command-manifest.json"));
-check("command-manifest 86 条", manifest.counts?.total === 88);
-check("command-manifest daemon=82", manifest.counts?.daemon === 84);
+check("command-manifest 90 条", manifest.counts?.total === 90);
+check("command-manifest daemon=86", manifest.counts?.daemon === 86);
 const errors = JSON.parse(read("packages/protocol/src/error_codes.json"));
 check("error_codes ipc=32", errors.ipc?.length === 32);
-check("error_codes business=35", errors.business?.length === 40);
+check("error_codes business=42", errors.business?.length === 42);
 
 // ---------- 可执行验证 ----------
 run(

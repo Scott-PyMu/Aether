@@ -74,8 +74,12 @@ describe("D6 协议常量", () => {
       "permission.resolve": 5_000,
       "health.ping": 5_000,
       shutdown: 5_000,
+      // ADR-046：Grok Build 模型/登录探测（可选方法；10 → 13）。
+      "models.list": 10_000,
+      "auth.status": 10_000,
+      "auth.login": 30_000,
     });
-    expect(RPC_METHODS).toHaveLength(10);
+    expect(RPC_METHODS).toHaveLength(13);
     expect(isRpcMethod("session.send")).toBe(true);
     expect(isRpcMethod("session.listen")).toBe(false);
     expect(isRpcMethod("toString")).toBe(false);

@@ -101,6 +101,8 @@ CREATE INDEX idx_workspaces_transport_root ON workspaces(transport, root_path);
 
 新增 **1** 个命令，扩展 **3** 个既有命令；命令总数 **87 → 88**（daemon 83 → 84，shell 4 不变）。
 
+> **ADR-046 注记（2026-12-12）**：Grok Build 新增 `runtime_auth_login` / `runtime_models_fetch`，命令面 **88 → 90**、业务码 **40 → 42**；SSH 工作区登录/模型清单通过 `workspace_id` 在远端 adapter-host 执行，复用本 ADR 的 SSH stdio 通道，不改远端安装/探测语义。
+
 1. 新增 `workspace_ssh_probe`
    - 请求：`{ host, port, username, root_path, auth, host_key_policy }`（`auth` 可为草稿明文，仅本次请求使用）。
    - 响应：`{ os, arch, supported, root_exists, adapter_host_path, adapter_host_version, host_key_fingerprint, newly_trusted, status }`。

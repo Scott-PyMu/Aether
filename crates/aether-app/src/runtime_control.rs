@@ -17,7 +17,7 @@ use std::time::Duration;
 use aether_adapters::connection::ConnectionState;
 use aether_adapters::protocol::DisabledReason;
 use aether_adapters::supervisor::{
-    now_ms, default_ledger_path, AdapterLedger, AdmissionPolicy, CleanupReport, NoopObserver,
+    default_ledger_path, now_ms, AdapterLedger, AdmissionPolicy, CleanupReport, NoopObserver,
     RuntimeManifest, RuntimeSpec, RuntimeSupervisor, StartOutcome, Supervisor, SupervisorConfig,
     SupervisorError, SupervisorObserver, SysinfoProbe, SystemTreeKiller,
 };
@@ -234,9 +234,9 @@ impl SupervisorControl {
         let store = self.store.clone();
         let id = runtime_id.to_owned();
         self.call(async move {
-            let runtime = supervisor.get(&id).ok_or_else(|| {
-                map_supervisor_error(SupervisorError::UnknownRuntime(id.clone()))
-            })?;
+            let runtime = supervisor
+                .get(&id)
+                .ok_or_else(|| map_supervisor_error(SupervisorError::UnknownRuntime(id.clone())))?;
             let status = runtime.status().await;
             let reason = runtime.status_reason().await;
             if status != RuntimeStatus::Disabled {
@@ -249,7 +249,9 @@ impl SupervisorControl {
                     reason,
                     DisabledReason::Untrusted | DisabledReason::VersionMismatch
                 ) {
-                    return Err(map_supervisor_error(SupervisorError::NeedsRemedy { reason }));
+                    return Err(map_supervisor_error(SupervisorError::NeedsRemedy {
+                        reason,
+                    }));
                 }
             }
             if let Some(store) = store.as_ref() {
@@ -572,8 +574,24 @@ impl IpcBackend for RuntimeControlBackend {
     }
 
     fn runtime_disable(&self, request: &RuntimeDisableRequest) -> Result<Value, IpcError> {
-        self.control_required()?
-            .disable(&request.runtime_id, request.confirm_terminate.unwrap_or(false))
+        self.control_required()?.disable(
+            &request.runtime_id,
+            request.confirm_terminate.unwrap_or(false),
+        )
+    }
+
+    fn runtime_auth_login(
+        &self,
+        request: &crate::ipc::dto::RuntimeAuthLoginRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_auth_login(request)
+    }
+
+    fn runtime_models_fetch(
+        &self,
+        request: &crate::ipc::dto::RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_models_fetch(request)
     }
 }
 

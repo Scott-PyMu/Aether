@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 88,
-    "daemon": 84,
+    "total": 90,
+    "daemon": 86,
     "shell": 4,
-    "ui": 86,
+    "ui": 88,
     "reserved": 2,
     "groups": 18
   },
@@ -105,6 +105,10 @@
     {
       "group": "scheduler",
       "count": 1
+    },
+    {
+      "group": "grok-build",
+      "count": 2
     }
   ],
   "commands": [
@@ -1074,6 +1078,28 @@
       "params": {
         "style": "strict",
         "dto": "WorkspaceSshProbeRequest"
+      }
+    },
+    {
+      "index": 89,
+      "name": "runtime_auth_login",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "grok-build",
+      "params": {
+        "style": "strict",
+        "dto": "RuntimeAuthLoginRequest"
+      }
+    },
+    {
+      "index": 90,
+      "name": "runtime_models_fetch",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "grok-build",
+      "params": {
+        "style": "strict",
+        "dto": "RuntimeModelsFetchRequest"
       }
     }
   ]

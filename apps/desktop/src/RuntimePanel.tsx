@@ -239,6 +239,31 @@ export function RuntimePanel({ runtimes, ipc, onRefresh }: RuntimePanelProps) {
                   {t(RUNTIME_USER_DISABLED_HINT)}
                 </p>
               ) : null}
+              {runtime.id === "grok-build" &&
+              (runtime.status_reason === "start_failed" ||
+                runtime.auth_state === "cli_missing") ? (
+                <p
+                  className="runtime-panel-remedy"
+                  data-testid="runtime-grok-install-hint"
+                >
+                  {t("runtime.grok.install_hint")}
+                </p>
+              ) : null}
+              {runtime.id === "grok-build" && runtime.auth_state !== undefined ? (
+                <p
+                  className="runtime-panel-auth"
+                  data-testid="runtime-grok-auth"
+                  data-state={runtime.auth_state}
+                >
+                  {runtime.auth_state === "authenticated"
+                    ? t("runtime.grok.auth.authenticated")
+                    : runtime.auth_state === "unauthenticated"
+                      ? t("runtime.grok.auth.unauthenticated")
+                      : runtime.auth_state === "cli_missing"
+                        ? t("runtime.grok.auth.cli_missing")
+                        : t("runtime.grok.auth.unknown")}
+                </p>
+              ) : null}
               {runtime.capabilities.length > 0 ? (
                 <p className="runtime-panel-capabilities">
                   {runtime.capabilities.join(" · ")}

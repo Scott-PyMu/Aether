@@ -46,8 +46,10 @@ import type {
   RuleUpdateRequest,
   RulesListRequest,
   RunRetryRequest,
+  RuntimeAuthLoginRequest,
   RuntimeDisableRequest,
   RuntimeEnableRequest,
+  RuntimeModelsFetchRequest,
   RuntimeRetryRequest,
   SessionCreateRequest,
   SessionDeleteRequest,
@@ -183,6 +185,8 @@ export const COMMANDS = [
   "attachment_remove",
   "queue_list",
   "workspace_ssh_probe",
+  "runtime_auth_login",
+  "runtime_models_fetch",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -272,6 +276,8 @@ export const DAEMON_COMMANDS = [
   "attachment_remove",
   "queue_list",
   "workspace_ssh_probe",
+  "runtime_auth_login",
+  "runtime_models_fetch",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -367,7 +373,9 @@ export type AetherBusinessCode =
   | "workspace_ssh_auth_failed"
   | "workspace_ssh_host_key_mismatch"
   | "workspace_ssh_root_missing"
-  | "workspace_ssh_runtime_missing";
+  | "workspace_ssh_runtime_missing"
+  | "runtime_cli_missing"
+  | "runtime_auth_required";
 
 /** 事件回调（9 字段信封；EventStore 直接 ingest）。 */
 export type AetherEventHandler = (event: AetherEvent) => void;
@@ -573,9 +581,9 @@ export function describeAetherError(error: unknown): string {
   return normalized?.message ?? String(error);
 }
 
-/** 74 方法 typed client + 底层 `rpc` / `onEvent`。 */
+/** 90 方法 typed client + 底层 `rpc` / `onEvent`。 */
 export interface AetherClient {
-  /** 底层 JSON-RPC 调用（method 仍受 63 命令联合类型约束）。 */
+  /** 底层 JSON-RPC 调用（method 仍受 90 命令联合类型约束）。 */
   rpc<T = unknown>(method: AetherCommand, params?: unknown): Promise<T>;
   /** 订阅 `aether:event`；返回解除函数。 */
   onEvent(handler: AetherEventHandler): () => void;
@@ -845,6 +853,12 @@ export interface AetherClient {
 
   /** `workspace_ssh_probe`（严格参数）。 */
   workspaceSshProbe<T = unknown>(params: WorkspaceSshProbeRequest): Promise<T>;
+
+  /** `runtime_auth_login`（严格参数）。 */
+  runtimeAuthLogin<T = unknown>(params: RuntimeAuthLoginRequest): Promise<T>;
+
+  /** `runtime_models_fetch`（严格参数）。 */
+  runtimeModelsFetch<T = unknown>(params: RuntimeModelsFetchRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -861,7 +875,7 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     if (!COMMAND_SET.has(method)) {
       throw new AetherError({
         aether_code: "invalid_enum",
-        message: `未知命令：${method}（不在 63 命令清单内）`,
+        message: `未知命令：${method}（不在 90 命令清单内）`,
         field: "method",
       });
     }
@@ -1159,6 +1173,12 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async workspaceSshProbe<T = unknown>(params?: WorkspaceSshProbeRequest): Promise<T> {
       return call<T>("workspace_ssh_probe", params);
+    },
+    async runtimeAuthLogin<T = unknown>(params?: RuntimeAuthLoginRequest): Promise<T> {
+      return call<T>("runtime_auth_login", params);
+    },
+    async runtimeModelsFetch<T = unknown>(params?: RuntimeModelsFetchRequest): Promise<T> {
+      return call<T>("runtime_models_fetch", params);
     },
   };
 }

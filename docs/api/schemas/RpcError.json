@@ -97,7 +97,9 @@
                 "workspace_ssh_auth_failed",
                 "workspace_ssh_host_key_mismatch",
                 "workspace_ssh_root_missing",
-                "workspace_ssh_runtime_missing"
+                "workspace_ssh_runtime_missing",
+                "runtime_cli_missing",
+                "runtime_auth_required"
               ]
             },
             {

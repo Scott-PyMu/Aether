@@ -79,7 +79,7 @@ check("迁移计数 16", migrations.length === 16, `实际 ${migrations.length}`
 // ---------- 2) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 87", total === 88, `实际 ${total}`);
+check("命令 90", total === 90, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",
@@ -88,7 +88,7 @@ check(
 );
 check(
   "业务码 35",
-  Array.isArray(errorCodes.business) && errorCodes.business.length === 40,
+  Array.isArray(errorCodes.business) && errorCodes.business.length === 42,
   `实际 ${errorCodes.business?.length}`,
 );
 const settings = read("crates/aether-app/src/ipc/dto.rs").match(

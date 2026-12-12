@@ -9,12 +9,14 @@
 
 use std::collections::BTreeSet;
 
-/// 官方内置运行时白名单（DDL 注释：codex | claude-code | deepseek-harness | pi | hermes | mock）。
-pub const OFFICIAL_RUNTIME_IDS: [&str; 6] = [
+/// 官方内置运行时白名单（代码内置；`migrations/0001_init.sql` 的 id 注释是历史快照，
+/// 不随新增运行时改动。ADR-046 增 `grok-build`）。
+pub const OFFICIAL_RUNTIME_IDS: [&str; 7] = [
     "mock",
     "codex",
     "claude-code",
     "deepseek-harness",
+    "grok-build",
     "pi",
     "hermes",
 ];

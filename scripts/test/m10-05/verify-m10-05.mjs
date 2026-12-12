@@ -4,7 +4,7 @@
  *
  * 检查面：
  *  1. ADR-035 v1.1、迁移 0012（attachments/索引/provider_models.capabilities）；
- *  2. 命令面 +3（86/82/4；attachment 分组 3）；业务码 +4（35）；
+ *  2. 命令面 +3（90/86/4；attachment 分组 3）；业务码 42；
  *  3. 核心限额/魔数/像素上限；app 内容寻址/原子写/24h 孤儿清理；
  *  4. 适配器 `multimodal` 能力声明；`session.send.attachments` 线协议；
  *  5. Electron UtilityProcess/协议/CSP/asarUnpack/真实文件 staging；
@@ -107,21 +107,21 @@ const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of ["attachment_add", "attachment_list", "attachment_remove"]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("COMMANDS = 87", /COMMANDS\.len\(\),\s*88/.test(dispatch));
-check("daemon = 83", /daemon\.len\(\),\s*84/.test(dispatch));
+check("COMMANDS = 90", /COMMANDS\.len\(\),\s*90/.test(dispatch));
+check("daemon = 86", /daemon\.len\(\),\s*86/.test(dispatch));
 
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest 86 条", manifest.counts?.total === 88, String(manifest.counts?.total));
-check("command-manifest daemon=82", manifest.counts?.daemon === 84);
+check("command-manifest 90 条", manifest.counts?.total === 90, String(manifest.counts?.total));
+check("command-manifest daemon=86", manifest.counts?.daemon === 86);
 check("command-manifest shell=4", manifest.counts?.shell === 4);
-check("command-manifest ui=85", manifest.counts?.ui === 86);
+check("command-manifest ui=88", manifest.counts?.ui === 88);
 check(
   "attachment 分组 = 3",
   manifest.groups?.some((group) => group.group === "attachment" && group.count === 3),
 );
 
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
-check("business 码 = 35", errorCodes.business?.length === 40, String(errorCodes.business?.length));
+check("business 码 = 42", errorCodes.business?.length === 42, String(errorCodes.business?.length));
 for (const code of [
   "attachment_type_unsupported",
   "attachment_too_large",
@@ -292,5 +292,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `\n[m10-05] OK：${passed}/${checks.length} 项通过（ADR-035 v1.1；86 命令 / 35 业务码；附件内容寻址/UtilityProcess/能力门）`,
+  `\n[m10-05] OK：${passed}/${checks.length} 项通过（ADR-035 v1.1；90 命令 / 42 业务码；附件内容寻址/UtilityProcess/能力门）`,
 );

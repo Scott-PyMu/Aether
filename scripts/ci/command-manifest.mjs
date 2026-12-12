@@ -26,10 +26,10 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 88;
-const EXPECTED_DAEMON = 84;
+const EXPECTED_TOTAL = 90;
+const EXPECTED_DAEMON = 86;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 86;
+const EXPECTED_UI = 88;
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */
 export const M10_WORKFLOW_COMMANDS = [
@@ -62,6 +62,7 @@ export const M10_ATTACHMENT_COMMANDS = [
 ];
 /** M10-07/ADR-037 队列可观测命令（同一增量分组口径）。 */
 export const M10_SCHEDULER_COMMANDS = ["queue_list"];
+export const M14_RUNTIME_COMMANDS = ["runtime_auth_login", "runtime_models_fetch"];
 export const M10_IMPORT_COMMANDS = [
   "session_import",
   "archive_import",
@@ -218,6 +219,15 @@ export function buildCommandManifest() {
     }
     groupOf.set(command, "scheduler");
   }
+  for (const command of M14_RUNTIME_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-046 命令 ${command} 不在 COMMANDS 清单内`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-046 命令 ${command} 与既有分组重复`);
+    }
+    groupOf.set(command, "grok-build");
+  }
   for (const command of commands) {
     if (!groupOf.has(command)) {
       throw new Error(`[command-manifest] 命令 ${command} 未在分组表中登记`);
@@ -246,10 +256,10 @@ export function buildCommandManifest() {
   const shellCount = entries.filter((entry) => entry.route === "shell").length;
   const ui = entries.filter((entry) => entry.exposure === "ui").length;
   if (daemon !== EXPECTED_DAEMON || shellCount !== EXPECTED_SHELL) {
-    throw new Error(`[command-manifest] 路由计数 ${daemon}/${shellCount} ≠ 84/4`);
+    throw new Error(`[command-manifest] 路由计数 ${daemon}/${shellCount} ≠ 88/4`);
   }
   if (ui !== EXPECTED_UI) {
-    throw new Error(`[command-manifest] UI 暴露 ${ui} ≠ 86`);
+    throw new Error(`[command-manifest] UI 暴露 ${ui} ≠ 88`);
   }
 
   return {
@@ -274,6 +284,7 @@ export function buildCommandManifest() {
       { group: "import", count: M10_IMPORT_COMMANDS.length },
       { group: "attachment", count: M10_ATTACHMENT_COMMANDS.length },
       { group: "scheduler", count: M10_SCHEDULER_COMMANDS.length },
+      { group: "grok-build", count: M14_RUNTIME_COMMANDS.length },
     ],
     commands: entries,
   };
@@ -289,7 +300,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const targetPath = path.join(root, TARGET);
   if (MODE === "generate") {
     writeFileSync(targetPath, rendered, "utf8");
-    console.log(`[command-manifest] 生成完成：${TARGET}（88/84/4；UI 86）`);
+    console.log(`[command-manifest] 生成完成：${TARGET}（90/86/4；UI 88）`);
     process.exit(0);
   }
   let current;
@@ -303,5 +314,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`[command-manifest] 阻断：${TARGET} 与重新生成结果不一致（diff=0 要求）。`);
     process.exit(1);
   }
-  console.log("[command-manifest] 通过：88/84/4；UI 86；M9 分组与 ADR §16.1 一致；diff=0");
+  console.log("[command-manifest] 通过：90/86/4；UI 88；M9 分组与 ADR §16.1 一致；diff=0");
 }

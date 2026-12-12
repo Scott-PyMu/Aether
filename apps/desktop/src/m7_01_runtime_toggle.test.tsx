@@ -349,4 +349,45 @@ describe("M7-01 DoD0 前端消费（runtime.status_changed → 注册表刷新�
     });
     expect(listRuntimes.mock.calls.length).toBe(before);
   });
+
+  it("Grok Build 未登录：运行时面板显示登录态锚点", async () => {
+    render(
+      <RuntimePanel
+        runtimes={[
+          runtime({
+            id: "grok-build",
+            name: "Grok Build",
+            kind: "grok-build",
+            auth_state: "unauthenticated",
+          }),
+        ]}
+        ipc={fakePermissionIpc()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    const auth = screen.getByTestId("runtime-grok-auth");
+    expect(auth.getAttribute("data-state")).toBe("unauthenticated");
+    expect(auth.textContent).toContain("未登录");
+    expect(screen.queryByTestId("runtime-grok-install-hint")).toBeNull();
+  });
+
+  it("Grok Build CLI 缺失：运行时面板显示安装提示", async () => {
+    render(
+      <RuntimePanel
+        runtimes={[
+          runtime({
+            id: "grok-build",
+            name: "Grok Build",
+            kind: "grok-build",
+            auth_state: "cli_missing",
+            status_reason: "start_failed",
+          }),
+        ]}
+        ipc={fakePermissionIpc()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("runtime-grok-install-hint").textContent).toContain("不自动安装");
+    expect(screen.getByTestId("runtime-grok-auth").getAttribute("data-state")).toBe("cli_missing");
+  });
 });

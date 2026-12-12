@@ -161,8 +161,8 @@ async function main() {
         (entry) => entry.id,
       );
       record(
-        "runtime-bundle 含三官方运行时",
-        ["claude-code", "codex", "deepseek-harness"].every((id) => ids.includes(id)),
+        "runtime-bundle 含四官方运行时",
+        ["claude-code", "codex", "deepseek-harness", "grok-build"].every((id) => ids.includes(id)),
         ids.join(","),
       );
     }

@@ -114,8 +114,8 @@ const commands = extractStringArray(dispatchSource, "COMMANDS");
 checked.commands = commands.length;
 const baseline = readJson(BASELINE_MANIFEST);
 const baselineCommands = baseline.commands ?? [];
-if (commands.length !== 88) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 63`);
-if (baseline.counts?.commands !== 88) {
+if (commands.length !== 90) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 90`);
+if (baseline.counts?.commands !== 90) {
   fail(`[DoD-2] 基线计数 commands=${baseline.counts?.commands} ≠ 63`);
 }
 if (commands.length !== baselineCommands.length) {
@@ -133,7 +133,7 @@ const shellPresent = SHELL_COMMANDS.filter((name) => commands.includes(name));
 if (shellPresent.length !== SHELL_COMMANDS.length) {
   fail(`[DoD-2] 壳命令集合不齐备：${SHELL_COMMANDS.filter((name) => !commands.includes(name))}`);
 }
-if (baseline.counts?.daemon !== 84 || baseline.counts?.shell !== 4) {
+if (baseline.counts?.daemon !== 86 || baseline.counts?.shell !== 4) {
   fail(
     `[DoD-2] 基线路由计数 daemon=${baseline.counts?.daemon} shell=${baseline.counts?.shell}（期望 83/4）`,
   );

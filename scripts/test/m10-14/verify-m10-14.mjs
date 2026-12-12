@@ -181,10 +181,10 @@ check("ADR-039 基线存在", exists("scripts/test/m10-10/adr039-baseline.json")
 // ── 契约计数 ────────────────────────────────────────────────────────────────
 const manifest = json("packages/protocol/src/command-manifest.json");
 const commands = Array.isArray(manifest) ? manifest : manifest.commands;
-check("命令面 87", Array.isArray(commands) && commands.length === 88, `${commands?.length}`);
+check("命令面 90", Array.isArray(commands) && commands.length === 90, `${commands?.length}`);
 const errorCodes = json("packages/protocol/src/error_codes.json");
 check("IpcErrorCode 32", (errorCodes.ipc ?? []).length === 32, `${errorCodes.ipc?.length}`);
-check("业务码 35", (errorCodes.business ?? []).length === 40, `${errorCodes.business?.length}`);
+check("业务码 42", (errorCodes.business ?? []).length === 42, `${errorCodes.business?.length}`);
 check("迁移 0014 存在", exists("migrations/0014_session_shard.sql"));
 check("迁移 0015 不存在", !exists("migrations/0015_session_shard.sql"));
 

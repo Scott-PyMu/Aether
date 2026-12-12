@@ -3,8 +3,8 @@
  * 首启自检 → 安装产物内置注册清单 → 会话闭环 + 内联权限回环。
  *
  * 两段式（对应「Mock 仅测试构建」口径）：
- *   A. **发布形态** MSI（三官方集合、无 Mock）：构建 → sha256 → `msiexec /a` 解包 →
- *      注册清单恰为三官方 → `--aether-diagnostics` 首启自检；
+ *   A. **发布形态** MSI（四官方集合、无 Mock）：构建 → sha256 → `msiexec /a` 解包 →
+ *      注册清单恰为四官方 → `--aether-diagnostics` 首启自检；
  *   B. **测试构建** MSI（`AETHER_BUNDLE_MOCK=1 --debug`，探针仅 debug 可达）：
  *      构建 → 解包 → 注册清单含 Mock → 真实 WebView 探针驱动会话闭环 + 内联权限回环。
  *
@@ -192,7 +192,7 @@ async function runProbe({ binary, dataDir, locationFile, targetFile, timeoutMs =
 }
 
 try {
-  // ===== A. 发布形态 MSI（三官方、无 Mock）=====
+  // ===== A. 发布形态 MSI（四官方、无 Mock）=====
   let releaseMsi;
   if (!skipBuild) {
     releaseMsi = buildInstaller({ label: "发布形态", outDir: releaseOut });
@@ -216,14 +216,14 @@ try {
   record("发布形态安装产物解包并定位主程序", true, path.relative(releaseExtract, releaseBinary));
 
   const releaseRegistry = readRegistry(releaseBinary);
-  const expectedOfficial = ["claude-code", "codex", "deepseek-harness"];
+  const expectedOfficial = ["claude-code", "codex", "deepseek-harness", "grok-build"];
   const releaseRegistryOk =
     releaseRegistry &&
-    releaseRegistry.ids.length === 3 &&
+    releaseRegistry.ids.length === 4 &&
     expectedOfficial.every((id) => releaseRegistry.ids.includes(id)) &&
     !releaseRegistry.ids.includes("mock");
   record(
-    "发布形态内置注册清单恰为三官方集合（无 Mock）",
+    "发布形态内置注册清单恰为四官方集合（无 Mock）",
     Boolean(releaseRegistryOk),
     releaseRegistry ? releaseRegistry.ids.join(",") : "缺少 runtimes.json",
   );
@@ -262,7 +262,7 @@ try {
     const debugBinary = extractMsi(debugMsi, debugExtract);
     const debugRegistry = readRegistry(debugBinary);
     record(
-      "测试构建内置注册清单含 Mock（并含三官方）",
+      "测试构建内置注册清单含 Mock（并含四官方）",
       Boolean(
         debugRegistry &&
           debugRegistry.ids.includes("mock") &&

@@ -53,6 +53,7 @@ import {
   setSplit,
   type WorkbenchLayout,
 } from "./layout";
+import { GrokModelPicker } from "./GrokModelPicker";
 import { Markdown } from "./markdown";
 import { ModelSelector } from "./ModelSelector";
 import { permissionIpc as productionPermissionIpc, type PermissionIpc } from "./permission";
@@ -2812,6 +2813,17 @@ export function SessionWorkbench({
               >
                 {t("session.select_a_model")}
               </p>
+            ) : null}
+            {!createRequiresProvider && selectedRuntime === "grok-build" ? (
+              <GrokModelPicker
+                ipc={ipc}
+                workspaceId={createWorkspaceId}
+                value={modelDraft}
+                onChange={(modelId) => {
+                  setSelectedModelId(modelId.length > 0 ? modelId : null);
+                  setModelDraft(modelId);
+                }}
+              />
             ) : null}
             <p className="session-create-runtime">{t("provider.models.model")}</p>
             <input

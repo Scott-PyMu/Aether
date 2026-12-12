@@ -1616,6 +1616,49 @@ impl CommandRequest for RuntimeDisableRequest {
     }
 }
 
+/// `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
+/// `workspace_id`（核心解析派生运行时并在远端执行）。
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeAuthLoginRequest {
+    pub runtime_id: String,
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+}
+
+impl CommandRequest for RuntimeAuthLoginRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        validate::validate_identifier(&self.runtime_id, "runtime_id")?;
+        if let Some(workspace_id) = &self.workspace_id {
+            if !is_ulid(workspace_id) {
+                return Err(IpcError::invalid_format("workspace_id", "必须是 26 位 ULID"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区）获取 Grok 模型清单。
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeModelsFetchRequest {
+    pub runtime_id: String,
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+}
+
+impl CommandRequest for RuntimeModelsFetchRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        validate::validate_identifier(&self.runtime_id, "runtime_id")?;
+        if let Some(workspace_id) = &self.workspace_id {
+            if !is_ulid(workspace_id) {
+                return Err(IpcError::invalid_format("workspace_id", "必须是 26 位 ULID"));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `workspace_set`（ADR-004/D14）：`workspace_id` 存在性 或 `root_path`
 /// canonicalize（目录须存在；命中同步盘拒绝清单则拒绝）。P0 仅对新会话生效。
 #[derive(Debug, Deserialize, specta::Type)]

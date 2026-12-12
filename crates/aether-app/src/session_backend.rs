@@ -34,7 +34,7 @@ use aether_control::{
     MEMORY_INJECTION_HEADER, READBACK_MAX_GAP,
 };
 use aether_core::{
-    auto_session_title, EventEnvelope, Message, PermissionDecision, PermissionMode,
+    auto_session_title, ErrorInfo, EventEnvelope, Message, PermissionDecision, PermissionMode,
     PermissionScope, Preset, PresetId, Runtime, RuntimeId, RuntimeStatus, SessionId, SessionStatus,
     Workspace, WorkspaceId, WorkspaceTransport, PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY,
     THINKING_DEPTH_DEFAULT,
@@ -57,8 +57,9 @@ use crate::ipc::dto::{
     PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
     ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
     ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
-    RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest, SessionCreateRequest,
-    SessionDeleteRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
+    RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest,
+    RuntimeAuthLoginRequest, RuntimeModelsFetchRequest, SessionCreateRequest, SessionDeleteRequest,
+    SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
     WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSshProbeRequest,
     WorkspaceUpdateRequest, WorkspacesListRequest,
@@ -262,6 +263,7 @@ impl SessionSummary {
         let (name, provider_state, model_state) = provider_selection_state(
             self.provider_id.as_deref(),
             self.model.as_deref(),
+            &self.runtime_id,
             providers,
             models,
         );
@@ -282,10 +284,15 @@ impl SessionSummary {
 fn provider_selection_state(
     provider_id: Option<&str>,
     model: Option<&str>,
+    runtime_id: &str,
     providers: &[aether_store::ProviderRecord],
     models: &[aether_store::ProviderModelRecord],
 ) -> (Option<String>, &'static str, &'static str) {
     let model = model.filter(|value| !value.is_empty());
+    // ADR-046：Grok Build 不使用 provider；模型为运行时级清单，非空即 active。
+    if runtime_id == "grok-build" && provider_id.is_none() && model.is_some() {
+        return (None, "missing", "active");
+    }
     let Some(provider_id) = provider_id.filter(|value| !value.is_empty()) else {
         let model_state = match model {
             None => "missing",
@@ -440,6 +447,35 @@ impl Drop for TitleJobGuard {
             Err(poisoned) => poisoned.into_inner(),
         };
         jobs.remove(&self.session);
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum RuntimeAction {
+    Models,
+    AuthLogin,
+}
+
+/// ADR-046：适配器 `business_code` → IPC 业务码（登录/CLI 缺失可操作错误）。
+fn runtime_error_to_ipc(error: ErrorInfo) -> IpcError {
+    match error.code.as_str() {
+        "runtime_auth_required" => IpcError::invalid_value(error.message)
+            .with_business_code(BusinessCode::RuntimeAuthRequired),
+        "runtime_cli_missing" => IpcError::core_not_ready(error.message)
+            .with_business_code(BusinessCode::RuntimeCliMissing),
+        _ if error.message.contains("runtime_cli_missing")
+            || error.message.contains("未找到 Grok Build CLI") =>
+        {
+            IpcError::core_not_ready(error.message)
+                .with_business_code(BusinessCode::RuntimeCliMissing)
+        }
+        _ if error.message.contains("runtime_auth_required")
+            || error.message.contains("Grok Build 未登录") =>
+        {
+            IpcError::invalid_value(error.message)
+                .with_business_code(BusinessCode::RuntimeAuthRequired)
+        }
+        _ => IpcError::internal(error.message),
     }
 }
 
@@ -669,6 +705,59 @@ impl SessionBackend {
         })
     }
 
+    /// ADR-046：运行时级命令（模型/登录）统一解析工作区 + 派生运行时。
+    fn runtime_command(
+        &self,
+        runtime_id: String,
+        workspace_id: Option<String>,
+        action: RuntimeAction,
+    ) -> Result<Value, IpcError> {
+        if runtime_id != "grok-build" {
+            return Err(IpcError::invalid_value(format!(
+                "运行时 {runtime_id} 不支持该命令（当前仅 grok-build）"
+            )));
+        }
+        let executor = self.executor.clone().ok_or_else(|| {
+            IpcError::core_not_ready("run 执行器未接线：运行时模型/登录命令不可用（启动序列未完成）")
+        })?;
+        let reads = self.reads.clone();
+        let timeout = match action {
+            RuntimeAction::Models => self.timeout,
+            RuntimeAction::AuthLogin => Duration::from_secs(60),
+        };
+        self.call_with_timeout(
+            async move {
+                let workspace = match workspace_id {
+                    Some(value) => {
+                        let id = WorkspaceId::new(value)
+                            .map_err(|error| IpcError::internal(format!("workspace_id 非法：{error}")))?;
+                        let reads = reads.ok_or_else(|| {
+                            IpcError::core_not_ready("存储未就绪：无法解析 workspace_id")
+                        })?;
+                        Some(reads.workspace(&id).await.map_err(|error| {
+                            IpcError::internal(format!("工作区读取失败：{error}"))
+                        })?.ok_or_else(|| {
+                            IpcError::invalid_value(format!("workspace_id 不存在（{}）", id.as_str()))
+                        })?)
+                    }
+                    None => None,
+                };
+                let runtime = RuntimeId::new(runtime_id)
+                    .map_err(|error| IpcError::internal(format!("runtime_id 非法：{error}")))?;
+                let result = match action {
+                    RuntimeAction::Models => {
+                        executor.runtime_models(&runtime, workspace.as_ref()).await
+                    }
+                    RuntimeAction::AuthLogin => {
+                        executor.runtime_auth_login(&runtime, workspace.as_ref()).await
+                    }
+                };
+                result.map_err(runtime_error_to_ipc)
+            },
+            timeout,
+        )
+    }
+
     /// 同步桥接：spawn 到核心运行时并等待（与 `SupervisorControl::call` 同口径）。
     fn call<T, F>(&self, future: F) -> Result<T, IpcError>
     where
@@ -746,6 +835,7 @@ impl IpcBackend for SessionBackend {
             IpcError::core_not_ready("监督器未接线：runtimes_list 不可用（启动序列未完成）")
         })?;
         let reads = self.reads.clone();
+        let executor = self.executor.clone();
         self.call(async move {
             // M7-01/ADR-015 决策 6：`enabled` 取持久化偏好（`runtimes.enabled`），
             // `active_sessions` = 在途计数（与 `runtime_disable` 确认门同源读路径）。
@@ -794,7 +884,18 @@ impl IpcBackend for SessionBackend {
                 };
                 let enabled = preferences.get(&id).copied().unwrap_or(manifest.enabled);
                 let active_sessions = active_work.get(&id).copied().unwrap_or(0);
-                runtimes.push(json!({
+                // ADR-046：Grok Build 登录态（仅 ready；不因 UI 轮询拉起适配器）。
+                let mut auth_state: Option<String> = None;
+                if id == "grok-build" && status == RuntimeStatus::Ready {
+                    if let Some(executor) = &executor {
+                        if let Ok(runtime_id) = RuntimeId::new(id.clone()) {
+                            if let Ok(value) = executor.runtime_auth_status(&runtime_id, None).await {
+                                auth_state = value["state"].as_str().map(str::to_owned);
+                            }
+                        }
+                    }
+                }
+                let mut entry = json!({
                     "id": manifest.id,
                     "name": manifest.name,
                     "kind": manifest.kind,
@@ -805,7 +906,11 @@ impl IpcBackend for SessionBackend {
                     "status": status.as_str(),
                     "status_reason": reason.map(|reason| reason.as_str()),
                     "active_sessions": active_sessions,
-                }));
+                });
+                if let Some(state) = auth_state {
+                    entry["auth_state"] = Value::String(state);
+                }
+                runtimes.push(entry);
             }
             runtimes.sort_by(|left, right| {
                 left["id"]
@@ -1183,6 +1288,11 @@ impl IpcBackend for SessionBackend {
                     let loads = manager.runtime_loads().await;
                     let mut candidates = Vec::new();
                     for id in supervisor.runtime_ids() {
+                        // ADR-046：Grok Build 使用 CLI 登录态、无 Aether provider，
+                        // 不参与自动路由（仅显式选择；避免与 provider 必选语义冲突）。
+                        if id == "grok-build" {
+                            continue;
+                        }
                         let Some(runtime) = supervisor.get(&id) else {
                             continue;
                         };
@@ -3676,6 +3786,28 @@ impl IpcBackend for SessionBackend {
         self.inner.settings_set(request)
     }
 
+    fn runtime_auth_login(
+        &self,
+        request: &RuntimeAuthLoginRequest,
+    ) -> Result<Value, IpcError> {
+        self.runtime_command(
+            request.runtime_id.clone(),
+            request.workspace_id.clone(),
+            RuntimeAction::AuthLogin,
+        )
+    }
+
+    fn runtime_models_fetch(
+        &self,
+        request: &RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        self.runtime_command(
+            request.runtime_id.clone(),
+            request.workspace_id.clone(),
+            RuntimeAction::Models,
+        )
+    }
+
     fn runtime_retry(
         &self,
         request: &crate::ipc::dto::RuntimeRetryRequest,
@@ -5020,40 +5152,36 @@ mod tests {
         let (_, providers, models) = truth_table_fixture();
         // provider 空 + model 在任一启用 provider 中存在且启用 → active。
         assert_eq!(
-            provider_selection_state(None, Some("claude-opus"), &providers, &models).2,
+            provider_selection_state(None, Some("claude-opus"), "claude-code", &providers, &models).2,
             "active"
         );
         // provider 空 + model 停用 → invalid（不得判 active）。
         assert_eq!(
-            provider_selection_state(None, Some("claude-disabled"), &providers, &models).2,
+            provider_selection_state(None, Some("claude-disabled"), "claude-code", &providers, &models).2,
             "invalid"
         );
         // provider 空 + model 不存在 → invalid。
         assert_eq!(
-            provider_selection_state(None, Some("gone"), &providers, &models).2,
+            provider_selection_state(None, Some("gone"), "claude-code", &providers, &models).2,
             "invalid"
         );
         // provider 有效但 model 不属于 → invalid。
         assert_eq!(
-            provider_selection_state(
-                Some("01J0000000000000000000T01"),
-                Some("gone"),
-                &providers,
-                &models
-            )
+            provider_selection_state(Some("01J0000000000000000000T01"), Some("gone"), "claude-code", &providers, &models)
             .2,
             "invalid"
         );
         // provider 失效 → invalid（UI 只读）。
         assert_eq!(
-            provider_selection_state(
-                Some("01J0000000000000000000T02"),
-                Some("claude-opus"),
-                &providers,
-                &models
-            )
+            provider_selection_state(Some("01J0000000000000000000T02"), Some("claude-opus"), "claude-code", &providers, &models)
             .1,
             "invalid"
         );
+        // ADR-046：Grok Build 无 provider，模型非空即 active。
+        let (name, provider_state, model_state) =
+            provider_selection_state(None, Some("auto"), "grok-build", &providers, &models);
+        assert_eq!(name, None);
+        assert_eq!(provider_state, "missing");
+        assert_eq!(model_state, "active");
     }
 }

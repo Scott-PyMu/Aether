@@ -2661,13 +2661,16 @@ fn commands_manifest_matches_frozen_baseline() {
     ];
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
-    // → 88（84 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 88, "命令面 88 条（84 daemon + 4 shell）");
+    // + ADR-046 追加 2 条运行时命令 → 90（86 daemon + 4 shell）。
+    assert_eq!(COMMANDS.len(), 90, "命令面 90 条（86 daemon + 4 shell）");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
     assert_eq!(COMMANDS[83], "attachment_add", "M10-05 增量从第 85 条开始");
     assert_eq!(COMMANDS[86], "queue_list", "M10-07 增量从第 88 条开始");
+    assert_eq!(COMMANDS[87], "workspace_ssh_probe", "ADR-045 增量在第 88 条");
+    assert_eq!(COMMANDS[88], "runtime_auth_login", "ADR-046 增量从第 89 条开始");
+    assert_eq!(COMMANDS[89], "runtime_models_fetch");
     assert_eq!(
         &COMMANDS[..63],
         BASELINE,
