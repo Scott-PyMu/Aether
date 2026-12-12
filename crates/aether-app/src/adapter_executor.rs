@@ -28,7 +28,7 @@ use aether_adapters::permission_loop::{
     PermissionLoopRequest, PermissionLoopSnapshot,
 };
 use aether_adapters::session_client::{
-    AdapterSessionClient, RunOutcome, SessionClientError, SessionCreateParams,
+    AdapterSessionClient, RunOutcome, SessionClientError, SessionCreateParams, ToolDefinition,
     ADAPTER_DISCONNECTED_CODE,
 };
 use aether_adapters::supervisor::Supervisor;
@@ -949,6 +949,68 @@ impl AdapterRunExecutor {
     /// ADR-028 v0.9：`selection` 为旧会话补选目标（provider + 可选 model）；
     /// `force_create=true` 时即使已有适配器会话映射也重新下发 `session.create`
     /// （携带同一 `native_id`，由适配器复制/采用原生状态；不静默重建）。
+    /// ADR-047 T3-2：普通助手会话的 `delegate_to_*` 工具注入目录。
+    ///
+    /// 只对普通助手会话计算；单 Bot/子 Bot 会话为空（深度 1）。运行期熔断开关
+    /// `enable_session_bot_delegation=false` 时为空。
+    async fn delegation_tool_definitions(&self, session: &Session) -> Vec<ToolDefinition> {
+        if session.session_type == aether_core::SessionType::SingleBot {
+            return Vec::new();
+        }
+        let enabled = match self
+            .reads
+            .setting(aether_core::ENABLE_SESSION_BOT_DELEGATION_KEY)
+            .await
+        {
+            Ok(Some(value)) => value != "false",
+            Ok(None) => true,
+            Err(error) => {
+                tracing::warn!(error = %error, "Bot 派遣开关读取失败（按默认开启）");
+                true
+            }
+        };
+        if !enabled {
+            return Vec::new();
+        }
+        let bots = match self.reads.bots(false).await {
+            Ok(bots) => bots,
+            Err(error) => {
+                tracing::warn!(error = %error, "Bot 名册读取失败（不注入派遣工具）");
+                return Vec::new();
+            }
+        };
+        crate::bot_kernel::delegation_tools(
+            session,
+            &bots,
+            crate::bot_kernel::DelegationConfig { enabled, depth: 0 },
+        )
+        .into_iter()
+        .map(|tool| ToolDefinition {
+            name: tool.name,
+            description: Some(tool.description),
+            input_schema: json!({
+                "type": "object",
+                "required": ["intent", "prompt"],
+                "properties": {
+                    "intent": {"type": "string", "description": "一句话调用意图"},
+                    "prompt": {"type": "string", "description": "交给目标 Bot 的完整任务"},
+                    "context_refs": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["kind", "path"],
+                            "properties": {
+                                "kind": {"type": "string"},
+                                "path": {"type": "string"}
+                            }
+                        }
+                    }
+                }
+            }),
+        })
+        .collect()
+    }
+
     async fn ensure_adapter_session(
         &self,
         client: &AdapterSessionClient,
@@ -1000,6 +1062,14 @@ impl AdapterRunExecutor {
                 "session.create 下发会话工作区（适配器 CLI 工作目录）"
             );
         }
+        let injected_tools = self.delegation_tool_definitions(session).await;
+        if !injected_tools.is_empty() {
+            tracing::debug!(
+                session_id = %session.id,
+                tools = injected_tools.len(),
+                "session.create 下发 Bot 派遣工具"
+            );
+        }
         let created = client
             .create_session_with_all_options(SessionCreateParams {
                 title: Some(&session.title),
@@ -1010,7 +1080,7 @@ impl AdapterRunExecutor {
                 permission_mode: Some(session.permission_mode.as_str()),
                 provider_id: provider_id.as_deref(),
                 workspace: workspace.as_deref(),
-                tools: None,
+                tools: (!injected_tools.is_empty()).then_some(injected_tools.as_slice()),
             })
             .await
             .map_err(request_error_info)?;
