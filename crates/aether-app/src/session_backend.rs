@@ -3518,24 +3518,12 @@ impl IpcBackend for SessionBackend {
 
     fn session_interrupt(&self, request: &SessionIdRequest) -> Result<Value, IpcError> {
         let manager = self.manager_required()?.clone();
-        let permissions = self.permissions.clone();
         let delegation = self.delegation.clone();
         let session_id = request.session_id.clone();
         self.call(async move {
             let session_id = parse_session_id(&session_id)?;
-            // ADR-047 T3-1：严格取消顺序——先释放挂起 UI 审批/确认，再级联子代理，
-            // 最后终止主 Runtime（manager.interrupt 负责后两步）。
-            if let Some(permissions) = &permissions {
-                for ticket in permissions.pending_list(Some(&session_id)) {
-                    let _ = permissions
-                        .resolve(
-                            &ticket.request_id,
-                            aether_core::PermissionDecision::Deny,
-                            None,
-                        )
-                        .await;
-                }
-            }
+            // ADR-047 T3-1：先释放挂起的首次派遣/记忆写入确认，再取消 run；
+            // 权限等待由 run 取消令牌收口（保留 `permission.cancelled` 审计语义）。
             if let Some(delegation) = &delegation {
                 delegation.cancel_pending(session_id.as_str());
             }

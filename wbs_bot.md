@@ -44,7 +44,7 @@
 
 | 任务 ID | 端侧 | 任务名称与关键实现细节 | 前置依赖 | 验收标准（DoD） |
 | --- | --- | --- | --- | --- |
-| **T3-1** | Core / Kernel | **`BotExecutionKernel` 与树形取消令牌**：统一承接自主派遣与工作流节点运行；绑定树形 Cancellation Token，触发 Abort 时严格按「释放挂起 UI 审批/确认 $\rightarrow$ 级联终止子代理 $\rightarrow$ 终止主 Runtime 进程」顺序清理资源。 | T2-1, T2-2 | 任务在等待审批卡片期间点击 Abort，弹窗立即关闭、单写队列解锁且无残留子进程（`session_interrupt` 已先释放审批/确认，再交由 `manager.interrupt` 级联子会话与 Runtime）。 |
+| **T3-1** | Core / Kernel | **`BotExecutionKernel` 与树形取消令牌**：统一承接自主派遣与工作流节点运行；绑定树形 Cancellation Token，触发 Abort 时严格按「释放挂起 UI 审批/确认 $\rightarrow$ 级联终止子代理 $\rightarrow$ 终止主 Runtime 进程」顺序清理资源。 | T2-1, T2-2 | 任务在等待审批卡片期间点击 Abort，弹窗立即关闭、单写队列解锁且无残留子进程（`session_interrupt` 先释放派遣/记忆确认；权限等待由 run 取消令牌按 `permission.cancelled` 收口，再级联子会话与 Runtime）。 |
 | **T3-2** | Core / Kernel | **会话自主派遣协议（General Assistant $\rightarrow$ Bot）**：按 `delegate_to_<short_uuid>`（8位/冲突扩展12位）动态注册工具并在 `description` 首行写入 `【目标角色：<bot.name>】`；校验双向授权与深度=1防环；仅在实际拉起 Runtime 时递增调用计数（拒批首次确认弹窗不扣减），达上限后动态移除工具并注入系统提示。 | T1-2, T3-1 | 中文名与重名 Bot 均能稳定触发派遣；被调起 Bot 无法二次派遣；拒批弹窗不消耗 `delegate_limit`；超限调用返回明确的 `bot_delegate_limit_reached` 与移除提示。 |
 | **T3-3** | Core / Kernel | **结构化结果信封三段式提取协议**：优先通过注入的 `submit_task_result` 获取 JSON 信封；若 Runtime 不支持注入或模型未调用，由内核复用**调用方当前模型**执行 Structured Output 兜底提取，仍失败则返回截断（$4\text{ KiB}$）末轮原始输出的保底信封。 | T0-1, T3-1 | 在支持与不支持工具注入的两类 Runtime 上，最终均能稳定向调用方回灌合法结构化信封。 |
 | **T3-4** | Core / Workflow | **工作流 Bot 节点与后台审批状态机**：扩展 `NodeType::Bot`，校验 `"workflow" IN accepts_from_json` 及 `.aether/artifacts/<workflow_run_id>/` 边载荷产物与 Schema；支持 Bot 运行权限模式：配置 `full_access` 时直接放行，需审批时当前分支进入 `paused_for_approval` 状态并按 $3\text{ 秒}$ 窗口合并推送系统通知。 | T3-1, T3-3 | 多工作流并发运行同一模板产物路径互不冲突；后台工作流遇到 `ask` 工具时进入 `paused_for_approval` 且合并通知。 |
