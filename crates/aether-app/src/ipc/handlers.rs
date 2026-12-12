@@ -17,8 +17,9 @@ use super::dto::{
     ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
     ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
     QueueListRequest, RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest,
-    RuleToggleRequest, RuleUpdateRequest, RulesListRequest, RunRetryRequest, RuntimeDisableRequest,
-    RuntimeEnableRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
+    RuleToggleRequest, RuleUpdateRequest, RulesListRequest, RunRetryRequest,
+    RuntimeAuthLoginRequest, RuntimeDisableRequest, RuntimeEnableRequest,
+    RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
     SettingsGetRequest, SettingsSetRequest, StartupGetRequest, StartupMigrateRequest,
@@ -321,6 +322,30 @@ pub(crate) fn runtime_enable(state: &IpcState, payload: Value) -> Result<JsonPay
     state
         .backend_ready()?
         .runtime_enable(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-046：Grok Build 设备码登录（本地/SSH 工作区；状态由后端判定）。
+pub(crate) fn runtime_auth_login(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: RuntimeAuthLoginRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .runtime_auth_login(&request)
+        .map(JsonPayload)
+}
+
+/// ADR-046：Grok Build 账号模型清单（本地/SSH 工作区）。
+pub(crate) fn runtime_models_fetch(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: RuntimeModelsFetchRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .runtime_models_fetch(&request)
         .map(JsonPayload)
 }
 

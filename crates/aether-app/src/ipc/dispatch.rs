@@ -1,8 +1,8 @@
 //! D7 命令面路由（ADR-029 D-029-4）：**唯一**命令实现入口。
 //!
 //! `dispatch(method, params)` 把「方法名 + 内层 JSON 参数」映射到 [`super::handlers`] 的
-//! 业务实现；[`COMMANDS`] 为 63 条命令的冻结清单（M9-04 据此生成
-//! `packages/protocol/src/command-manifest.json`，CI 校验 63 = 59 daemon + 4 shell）。
+//! 业务实现；[`COMMANDS`] 为 90 条命令的冻结清单（M9-04 据此生成
+//! `packages/protocol/src/command-manifest.json`，CI 校验 90 = 86 daemon + 4 shell）。
 //!
 //! 口径：
 //! - 无参数命令：`params` 接受 `null` / `{}` / 缺省（壳层把缺省归一为 `Value::Null`），
@@ -118,6 +118,9 @@ pub const COMMANDS: &[&str] = &[
     "queue_list",
     // ADR-045：SSH 工作区探测（命令面 +1；顺序放在既有命令之后，避免冻结索引漂移）。
     "workspace_ssh_probe",
+    // ADR-046：Grok Build 运行时命令（追加到末尾，避免冻结索引漂移）。
+    "runtime_auth_login",
+    "runtime_models_fetch",
 ];
 
 /// 维护窗口允许的命令（M10-04/ADR-034 D-034-2/D-034-4）。
@@ -233,6 +236,8 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "runtime_retry" => handlers::runtime_retry(state, params),
         "runtime_enable" => handlers::runtime_enable(state, params),
         "runtime_disable" => handlers::runtime_disable(state, params),
+        "runtime_auth_login" => handlers::runtime_auth_login(state, params),
+        "runtime_models_fetch" => handlers::runtime_models_fetch(state, params),
         "workspace_set" => handlers::workspace_set(state, params),
         "workspaces_list" => handlers::workspaces_list(state, params),
         "workspace_create" => handlers::workspace_create(state, params),
@@ -333,11 +338,11 @@ mod tests {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
         assert_eq!(
             COMMANDS.len(),
-            88,
-            "命令面 88 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1）"
+            90,
+            "命令面 90 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2）"
         );
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 84, "daemon 路由 84 条");
+        assert_eq!(daemon.len(), 86, "daemon 路由 86 条");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

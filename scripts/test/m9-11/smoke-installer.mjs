@@ -17,7 +17,7 @@
  *   node scripts/test/m9-11/smoke-installer.mjs [--variant release|test] [--msi <path>]
  *     [--keep-installed] [--keep-data] [--skip-uninstall]
  *
- * 诚实口径：发布形态（release）内置三官方运行时，无 Mock；「发送/中断」功能闭环在
+ * 诚实口径：发布形态（release）内置四官方运行时，无 Mock；「发送/中断」功能闭环在
  * **测试构建（--variant test）** 上执行（Mock 适配器仅测试构建，ADR-008）。release 冒烟
  * 覆盖安装/首启/卸载/数据保留与 daemon 注册清单；两者共同构成 DoD-4 证据。
  */
@@ -211,9 +211,9 @@ function assertLayout(installDir) {
   if (existsSync(manifestPath)) {
     ids = (JSON.parse(readFileSync(manifestPath, "utf8")).runtimes ?? []).map((entry) => entry.id);
   }
-  const official = ["claude-code", "codex", "deepseek-harness"];
+  const official = ["claude-code", "codex", "deepseek-harness", "grok-build"];
   record(
-    "runtime-bundle 含三官方运行时",
+    "runtime-bundle 含四官方运行时",
     official.every((id) => ids.includes(id)),
     ids.join(","),
   );
@@ -464,9 +464,9 @@ async function daemonFunctional({ daemon, dataDir, root }) {
     const runtimes = await rpc.request("runtimes_list", {}, 30_000);
     const ids = Array.isArray(runtimes) ? runtimes.map((entry) => entry.id) : [];
     metrics.runtime_ids = ids;
-    const official = ["claude-code", "codex", "deepseek-harness"];
+    const official = ["claude-code", "codex", "deepseek-harness", "grok-build"];
     record(
-      "安装产物 daemon 注册清单含三官方运行时",
+      "安装产物 daemon 注册清单含四官方运行时",
       official.every((id) => ids.includes(id)),
       ids.join(","),
     );
@@ -530,7 +530,7 @@ async function daemonFunctional({ daemon, dataDir, root }) {
         );
       }
     } else {
-      record("发布形态：daemon 注册清单可读（无 Mock，功能闭环见 test 构建）", ids.length === 3, ids.join(","));
+      record("发布形态：daemon 注册清单可读（无 Mock，功能闭环见 test 构建）", ids.length === 4, ids.join(","));
     }
 
     const exit = await rpc.shutdown(15_000);

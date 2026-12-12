@@ -19,7 +19,8 @@ use super::dto::{
     ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
     ProvidersListRequest, QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
     RuleUpdateRequest, RunRetryRequest, RuntimeDisableRequest, RuntimeEnableRequest,
-    RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
+    RuntimeAuthLoginRequest, RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest,
+    SessionDeleteRequest, SessionExportRequest,
     SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
     SettingsSetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
@@ -202,6 +203,19 @@ pub trait IpcBackend: Send + Sync + 'static {
     /// ADR-004/M1-10：仅 `disabled` 可用；`untrusted`/`version_mismatch` 需先修复。
     fn runtime_enable(&self, _request: &RuntimeEnableRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("runtime_enable"))
+    }
+
+    /// ADR-046：Grok Build 设备码登录（本地/SSH 工作区）。
+    fn runtime_auth_login(&self, _request: &RuntimeAuthLoginRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("runtime_auth_login"))
+    }
+
+    /// ADR-046：Grok Build 账号模型清单（本地/SSH 工作区）。
+    fn runtime_models_fetch(
+        &self,
+        _request: &RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("runtime_models_fetch"))
     }
 
     /// M7-01/ADR-015：运行期禁用官方适配器；在途未确认 → `runtime_busy`；

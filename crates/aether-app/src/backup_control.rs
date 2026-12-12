@@ -716,6 +716,20 @@ impl IpcBackend for BackupControlBackend {
         self.inner.runtimes_list()
     }
 
+    fn runtime_auth_login(
+        &self,
+        request: &crate::ipc::dto::RuntimeAuthLoginRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_auth_login(request)
+    }
+
+    fn runtime_models_fetch(
+        &self,
+        request: &crate::ipc::dto::RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_models_fetch(request)
+    }
+
     fn session_list(&self, request: &SessionListRequest) -> Result<Value, IpcError> {
         self.inner.session_list(request)
     }

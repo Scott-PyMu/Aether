@@ -58,6 +58,35 @@ export interface RuntimeInfo {
   status_reason?: string | null;
   /** M7-01/ADR-015：在途会话/run 计数（禁用二次确认 `data-count` 依据；0 为合法值）。 */
   active_sessions?: number;
+  /** ADR-046：Grok Build 登录态（仅 `grok-build` 行返回）。 */
+  auth_state?: RuntimeAuthState;
+}
+
+/** ADR-046：Grok Build 登录态。 */
+export type RuntimeAuthState = "authenticated" | "unauthenticated" | "cli_missing" | "unknown";
+
+/** ADR-046：运行时模型条目。 */
+export interface RuntimeModel {
+  id: string;
+  display_name: string;
+  default: boolean;
+}
+
+/** ADR-046：`runtime_models_fetch` 响应。 */
+export interface RuntimeModelsResult {
+  models: RuntimeModel[];
+  source: string;
+  fetched_at: number;
+}
+
+/** ADR-046：`runtime_auth_login` 响应。 */
+export interface RuntimeAuthResult {
+  state: RuntimeAuthState | "pending";
+  account?: string;
+  login_url?: string;
+  device_code?: string;
+  expires_at?: number;
+  detail?: string;
 }
 
 /** 思考深度档位缺省值（ADR-010 决策 2：默认「高」= 2）。 */
@@ -314,6 +343,16 @@ export interface SessionReference {
  */
 export interface SessionIpc {
   listRuntimes(): Promise<RuntimeInfo[]>;
+  /** ADR-046：Grok Build 账号模型清单（本地/SSH 工作区）。 */
+  fetchRuntimeModels?(input: {
+    runtime_id: string;
+    workspace_id?: string;
+  }): Promise<RuntimeModelsResult>;
+  /** ADR-046：Grok Build 设备码登录（本地/SSH 工作区）。 */
+  loginRuntime?(input: {
+    runtime_id: string;
+    workspace_id?: string;
+  }): Promise<RuntimeAuthResult>;
   listSessions(filter?: SessionListFilter): Promise<SessionSummary[]>;
   /** M7-07/ADR-025：会话全文检索（标题 + 消息正文）。 */
   searchSessions(input: SessionSearchInput): Promise<SessionSearchHit[]>;
@@ -361,6 +400,12 @@ export interface SessionIpc {
 export const sessionIpc: SessionIpc = {
   async listRuntimes() {
     return client.runtimesList<RuntimeInfo[]>();
+  },
+  async fetchRuntimeModels(input) {
+    return client.runtimeModelsFetch<RuntimeModelsResult>(input);
+  },
+  async loginRuntime(input) {
+    return client.runtimeAuthLogin<RuntimeAuthResult>(input);
   },
   async listSessions(filter = {}) {
     return client.sessionList<SessionSummary[]>(filter);

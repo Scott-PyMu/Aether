@@ -78,6 +78,10 @@ export const METHOD_TIMEOUTS_MS = {
   "permission.resolve": 5_000,
   "health.ping": 5_000,
   shutdown: 5_000,
+  // ADR-046：Grok Build 运行时级模型/登录探测（可选方法；未知方法仍回 -32601）。
+  "models.list": 10_000,
+  "auth.status": 10_000,
+  "auth.login": 30_000,
 } as const;
 
 export type RpcMethod = keyof typeof METHOD_TIMEOUTS_MS;

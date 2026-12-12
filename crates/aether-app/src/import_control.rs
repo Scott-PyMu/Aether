@@ -632,6 +632,20 @@ impl IpcBackend for ImportControlBackend {
         self.inner.runtimes_list()
     }
 
+    fn runtime_auth_login(
+        &self,
+        request: &crate::ipc::dto::RuntimeAuthLoginRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_auth_login(request)
+    }
+
+    fn runtime_models_fetch(
+        &self,
+        request: &crate::ipc::dto::RuntimeModelsFetchRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_models_fetch(request)
+    }
+
     fn health(&self) -> Result<Value, IpcError> {
         self.inner.health()
     }

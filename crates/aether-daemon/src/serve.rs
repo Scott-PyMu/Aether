@@ -1166,11 +1166,11 @@ mod tests {
         }
     }
 
-    /// M9-04 DoD-2 / M10-04：业务码逐项经 `error.data.business_code` 承载（不占 32 枚举）。
+    /// M9-04 DoD-2 / M10-04 / ADR-046：业务码逐项经 `error.data.business_code` 承载（不占 32 枚举）。
     #[test]
     fn all_business_codes_are_carried_in_error_data() {
         use aether_app::ipc::BusinessCode;
-        assert_eq!(BusinessCode::ALL.len(), 40);
+        assert_eq!(BusinessCode::ALL.len(), 42);
         for business in BusinessCode::ALL {
             let failure =
                 map_ipc_error(IpcError::invalid_value("injected").with_business_code(business));

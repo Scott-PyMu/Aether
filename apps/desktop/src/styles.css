@@ -2306,6 +2306,34 @@ textarea::placeholder {
   background: transparent;
 }
 
+.grok-model-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.grok-model-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.grok-model-row select {
+  flex: 1;
+}
+
+.grok-auth-hint,
+.grok-model-error {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.grok-model-error {
+  color: var(--danger, #d9534f);
+}
+
 .session-create-runtime {
   margin: 0 0 2px;
   color: var(--tx3);

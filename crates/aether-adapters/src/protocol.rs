@@ -38,11 +38,18 @@ pub enum Method {
     PermissionResolve,
     HealthPing,
     Shutdown,
+    /// ADR-046：Grok Build 账号模型清单（可选方法）。
+    ModelsList,
+    /// ADR-046：Grok Build 登录态探测（可选方法）。
+    AuthStatus,
+    /// ADR-046：Grok Build 设备码登录启动（可选方法）。
+    AuthLogin,
 }
 
 impl Method {
-    /// D6 方法表全集（10 个；M7-03/ADR-017 净 +1 `session.pause`）。
-    pub const ALL: [Self; 10] = [
+    /// D6 方法表全集（13 个；M7-03/ADR-017 净 +1 `session.pause`；
+    /// ADR-046 可选 +3 `models.list`/`auth.status`/`auth.login`）。
+    pub const ALL: [Self; 13] = [
         Self::Initialize,
         Self::SessionCreate,
         Self::SessionSend,
@@ -53,6 +60,9 @@ impl Method {
         Self::PermissionResolve,
         Self::HealthPing,
         Self::Shutdown,
+        Self::ModelsList,
+        Self::AuthStatus,
+        Self::AuthLogin,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -67,6 +77,9 @@ impl Method {
             Self::PermissionResolve => "permission.resolve",
             Self::HealthPing => "health.ping",
             Self::Shutdown => "shutdown",
+            Self::ModelsList => "models.list",
+            Self::AuthStatus => "auth.status",
+            Self::AuthLogin => "auth.login",
         }
     }
 
@@ -84,6 +97,8 @@ impl Method {
             Self::PermissionResolve => Duration::from_secs(5),
             Self::HealthPing => Duration::from_secs(5),
             Self::Shutdown => Duration::from_secs(5),
+            Self::ModelsList | Self::AuthStatus => Duration::from_secs(10),
+            Self::AuthLogin => Duration::from_secs(30),
         }
     }
 
@@ -316,7 +331,7 @@ mod tests {
 
     #[test]
     fn method_table_matches_d6_and_timeouts_are_frozen() {
-        let expected: [(&str, u64); 10] = [
+        let expected: [(&str, u64); 13] = [
             ("initialize", 10),
             ("session.create", 30),
             ("session.send", 30),
@@ -328,6 +343,10 @@ mod tests {
             ("permission.resolve", 5),
             ("health.ping", 5),
             ("shutdown", 5),
+            // ADR-046：Grok Build 模型/登录探测（10 → 13）。
+            ("models.list", 10),
+            ("auth.status", 10),
+            ("auth.login", 30),
         ];
         assert_eq!(Method::ALL.len(), expected.len());
         for (method, (name, secs)) in Method::ALL.into_iter().zip(expected) {

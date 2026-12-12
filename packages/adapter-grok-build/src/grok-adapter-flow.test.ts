@@ -1,0 +1,321 @@
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { GrokBuildAdapter } from "./grok-adapter";
+
+const FAKE_ACP = fileURLToPath(new URL("./__fixtures__/fake-acp.mjs", import.meta.url));
+
+class AsyncQueue {
+  private readonly values: string[] = [];
+  private readonly waiters: Array<(value: string | undefined) => void> = [];
+  private closed = false;
+
+  push(value: string): void {
+    if (this.closed) return;
+    const waiter = this.waiters.shift();
+    if (waiter) waiter(value);
+    else this.values.push(value);
+  }
+
+  close(): void {
+    this.closed = true;
+    for (const waiter of this.waiters.splice(0)) waiter(undefined);
+  }
+
+  async *lines(): AsyncIterable<string> {
+    for (;;) {
+      if (this.values.length > 0) {
+        yield this.values.shift() as string;
+        continue;
+      }
+      if (this.closed) return;
+      const next = await new Promise<string | undefined>((resolve) => {
+        this.waiters.push(resolve);
+      });
+      if (next === undefined) return;
+      yield next;
+    }
+  }
+}
+
+function wrapperForFakeGrok(dir: string): string {
+  if (process.platform === "win32") {
+    const file = join(dir, "fake-grok.cmd");
+    writeFileSync(file, `@echo off\r\n"${process.execPath}" "${FAKE_ACP}"\r\n`, "utf8");
+    return file;
+  }
+  const file = join(dir, "fake-grok.sh");
+  writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_ACP}"\n`, "utf8");
+  chmodSync(file, 0o755);
+  return file;
+}
+
+function waitFor<T>(
+  read: () => T | undefined,
+  timeoutMs = 8_000,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const value = read();
+      if (value !== undefined) {
+        clearInterval(timer);
+        resolve(value);
+      } else if (Date.now() - started > timeoutMs) {
+        clearInterval(timer);
+        reject(new Error("等待适配器输出超时"));
+      }
+    }, 10);
+  });
+}
+
+describe("GrokBuildAdapter 端到端（假 ACP）", () => {
+  const tempDirs: string[] = [];
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      try {
+        // Windows 上假 ACP 子进程退出/杀毒扫描可能短暂占用目录；重试并忽略
+        // 临时目录清理的 EPERM/EBUSY，避免并行测试把清洁失败误报为用例失败。
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "EPERM" && code !== "EBUSY" && code !== "ENOTEMPTY") throw error;
+      }
+    }
+  });
+
+  it("session.create/send + permission 回环 + 终止事件", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aether-grok-adapter-"));
+    tempDirs.push(dir);
+    const logPath = join(dir, "fake.log");
+    const previousLog = process.env.AETHER_FAKE_ACP_LOG;
+    process.env.AETHER_FAKE_ACP_LOG = logPath;
+    const bin = wrapperForFakeGrok(dir);
+    const queue = new AsyncQueue();
+    const messages: Array<Record<string, unknown>> = [];
+    const adapter = new GrokBuildAdapter({
+      lines: queue.lines(),
+      writeLine: async (line) => {
+        messages.push(JSON.parse(line) as Record<string, unknown>);
+      },
+      cli: { bin, workspace: dir },
+      sessionStorePath: join(dir, "sessions.json"),
+      skipProbe: true,
+    });
+    const running = adapter.run();
+    try {
+      await waitFor(() => messages.find((message) => message["method"] === "hello"));
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 1));
+
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "session.create",
+          params: { title: "t", model: "auto" },
+        })}\n`,
+      );
+      const created = await waitFor(() =>
+        messages.find(
+          (message) =>
+            message["id"] === 2 &&
+            (message["result"] !== undefined || message["error"] !== undefined),
+        ),
+      );
+      const sessionId = (created["result"] as { session_id?: string }).session_id ?? "";
+      expect(sessionId.length).toBeGreaterThan(0);
+
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "session.send",
+          params: { session_id: sessionId, text: "hi", client_msg_id: "c1" },
+        })}\n`,
+      );
+      await waitFor(() =>
+        messages.find(
+          (message) =>
+            message["id"] === 3 &&
+            (message["result"] !== undefined || message["error"] !== undefined),
+        ),
+      );
+      const permission = await waitFor(() =>
+        messages.find((message) => message["method"] === "permission.request"),
+      );
+      const requestId =
+        (permission["params"] as { request_id?: string }).request_id ?? "";
+      expect(requestId.length).toBeGreaterThan(0);
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 4,
+          method: "permission.resolve",
+          params: { request_id: requestId, decision: "once" },
+        })}\n`,
+      );
+      const completed = await waitFor(() =>
+        messages.find(
+          (message) =>
+            message["method"] === "event" &&
+            (message["params"] as { type?: string }).type === "message.completed",
+        ),
+      );
+      const payload = (completed["params"] as { payload?: { message?: { content?: string } } })
+        .payload;
+      expect(payload?.message?.content).toBe("hello");
+      const runCompleted = await waitFor(() =>
+        messages.find(
+          (message) =>
+            message["method"] === "event" &&
+            (message["params"] as { type?: string }).type === "run.completed",
+        ),
+      );
+      expect(runCompleted).toBeDefined();
+      expect(adapter.sessionCount).toBe(1);
+      const logLines = readFileSync(logPath, "utf8")
+        .trim()
+        .split(/\r?\n/)
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as { kind?: string; optionId?: string | null });
+      expect(logLines.find((entry) => entry.kind === "permission")?.optionId).toBe("allow-once");
+
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 5,
+          method: "shutdown",
+          params: {},
+        })}\n`,
+      );
+      await waitFor(() => messages.find((message) => message["id"] === 5));
+    } finally {
+      if (previousLog === undefined) delete process.env.AETHER_FAKE_ACP_LOG;
+      else process.env.AETHER_FAKE_ACP_LOG = previousLog;
+      queue.close();
+      await running.catch(() => undefined);
+    }
+  });
+
+  it("deny → reject-once；interrupt 的 session/cancel 使用真实 ACP id", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aether-grok-adapter-"));
+    tempDirs.push(dir);
+    const logPath = join(dir, "fake.log");
+    const previousLog = process.env.AETHER_FAKE_ACP_LOG;
+    process.env.AETHER_FAKE_ACP_LOG = logPath;
+    const bin = wrapperForFakeGrok(dir);
+    const queue = new AsyncQueue();
+    const messages: Array<Record<string, unknown>> = [];
+    const debug: string[] = [];
+    const adapter = new GrokBuildAdapter({
+      lines: queue.lines(),
+      writeLine: async (line) => {
+        messages.push(JSON.parse(line) as Record<string, unknown>);
+      },
+      stderr: (line) => debug.push(line),
+      cli: { bin, workspace: dir },
+      sessionStorePath: join(dir, "sessions.json"),
+      skipProbe: true,
+    });
+    const running = adapter.run();
+    const readLog = () =>
+      readFileSync(logPath, "utf8")
+        .trim()
+        .split(/\r?\n/)
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as { kind?: string; optionId?: string | null; sessionId?: string });
+    try {
+      await waitFor(() => messages.find((message) => message["method"] === "hello"));
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 1));
+      queue.push(
+        `${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session.create", params: { model: "auto" } })}\n`,
+      );
+      const created = await waitFor(() =>
+        messages.find((message) => message["id"] === 2 && message["result"] !== undefined),
+      );
+      const sid = (created["result"] as { session_id?: string }).session_id ?? "";
+      expect(sid.length).toBeGreaterThan(0);
+
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "session.send",
+          params: { session_id: sid, text: "hi", client_msg_id: "deny-1" },
+        })}\n`,
+      );
+      const permission = await waitFor(() =>
+        messages.find((message) => message["method"] === "permission.request"),
+      );
+      const requestId =
+        (permission["params"] as { request_id?: string }).request_id ?? "";
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 4,
+          method: "permission.resolve",
+          params: { request_id: requestId, decision: "deny" },
+        })}\n`,
+      );
+      await waitFor(() =>
+        messages.find(
+          (message) =>
+            message["method"] === "event" &&
+            (message["params"] as { type?: string }).type === "run.completed",
+        ),
+      );
+      expect(readLog().find((entry) => entry.kind === "permission")?.optionId).toBe("reject-once");
+
+      const permissionCount = messages.filter(
+        (message) => message["method"] === "permission.request",
+      ).length;
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 5,
+          method: "session.send",
+          params: { session_id: sid, text: "again", client_msg_id: "cancel-1" },
+        })}\n`,
+      );
+      await waitFor(() => messages.find((message) => message["id"] === 5));
+      await waitFor(
+        () =>
+          messages.filter((message) => message["method"] === "permission.request").length >
+            permissionCount
+            ? messages[messages.length - 1]
+            : undefined,
+      );
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 6,
+          method: "session.interrupt",
+          params: { session_id: sid },
+        })}\n`,
+      );
+      await waitFor(() =>
+        messages.find(
+          (message) =>
+            message["method"] === "event" &&
+            (message["params"] as { type?: string }).type === "run.cancelled",
+        ),
+      );
+      expect(debug.join("\n")).toContain("acp_session=sess-1");
+      expect(readLog().find((entry) => entry.kind === "cancel")?.sessionId).toBe("sess-1");
+
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 7, method: "shutdown", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 7));
+    } finally {
+      if (previousLog === undefined) delete process.env.AETHER_FAKE_ACP_LOG;
+      else process.env.AETHER_FAKE_ACP_LOG = previousLog;
+      queue.close();
+      await running.catch(() => undefined);
+    }
+  }, 15_000);
+});

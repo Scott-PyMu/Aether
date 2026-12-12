@@ -549,6 +549,15 @@ export type RunRetryRequest = {
 };
 
 /**
+ *  `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
+ *  `workspace_id`（核心解析派生运行时并在远端执行）。
+ */
+export type RuntimeAuthLoginRequest = {
+	runtime_id: string,
+	workspace_id?: string | null,
+};
+
+/**
  *  `runtime_disable`（M7-01/ADR-015）：`runtime_id` 命中注册表（存在性由后端判定）；
  *  存在在途会话且未带 `confirm_terminate: true` → `runtime_busy`（不转移、不写偏好）。
  */
@@ -564,6 +573,12 @@ export type RuntimeDisableRequest = {
  */
 export type RuntimeEnableRequest = {
 	runtime_id: string,
+};
+
+/**  `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区）获取 Grok 模型清单。 */
+export type RuntimeModelsFetchRequest = {
+	runtime_id: string,
+	workspace_id?: string | null,
 };
 
 /**

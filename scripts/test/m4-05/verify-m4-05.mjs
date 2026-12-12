@@ -3,7 +3,7 @@
  *
  * 覆盖 DoD：
  *   1) Tauri 产出 MSI/DMG（cargo-dist 编排上传）+ 安装产物内置官方运行时注册
- *      （三官方集合，ADR-008；Mock 仅测试构建）+ 真实 WebView 内联权限回环 E2E；
+ *      （四官方集合，ADR-008；Mock 仅测试构建）+ 真实 WebView 内联权限回环 E2E；
  *   2) WebView2 引导安装配置（embedBootstrapper）；
  *   3) 签名步骤挂接流水线（MVP 空签可执行）+ 产物哈希记录。
  *
@@ -11,7 +11,7 @@
  *   - 静态检查：`tauri.conf.json`（targets/resources/webviewInstallMode）、
  *     `build-desktop-installer.mjs`（哈希清单）、`release-desktop-installers.yml`
  *     （签名挂接 + 产物上传 + 哈希）、ADR-016 能力登记；
- *   - 发布形态注册包（三官方、无 Mock）构建 + 清单 schema + 摘要校验；
+ *   - 发布形态注册包（四官方、无 Mock）构建 + 清单 schema + 摘要校验；
  *   - 真实 WebView 内联权限回环 E2E（`e2e-inline-permission-loop.mjs`）；
  *   - 安装产物冒烟（`installer-smoke.mjs`；`--with-installer` 时执行，夜跑包含）。
  *
@@ -113,7 +113,7 @@ mkdirSync(evidenceDir, { recursive: true });
   );
 }
 
-// ===== 2. 发布形态注册包（三官方、无 Mock）=====
+// ===== 2. 发布形态注册包（四官方、无 Mock）=====
 
 {
   const releaseBundle = path.join(evidenceDir, "release-runtime-bundle");
@@ -134,10 +134,10 @@ mkdirSync(evidenceDir, { recursive: true });
   const digestsPath = path.join(releaseBundle, "digests.json");
   const digests = existsSync(digestsPath) ? JSON.parse(readFileSync(digestsPath, "utf8")) : null;
   const ids = manifest?.runtimes?.map((entry) => entry.id) ?? [];
-  const expectedIds = ["claude-code", "codex", "deepseek-harness"];
+  const expectedIds = ["claude-code", "codex", "deepseek-harness", "grok-build"];
   const officialOk =
     manifest?.schema_version === 1 &&
-    ids.length === 3 &&
+    ids.length === 4 &&
     expectedIds.every((id) => ids.includes(id)) &&
     !ids.includes("mock");
   let digestOk = Boolean(digests);
@@ -161,7 +161,7 @@ mkdirSync(evidenceDir, { recursive: true });
     "utf8",
   );
   record(
-    "发布形态注册包：三官方集合（无 Mock）+ ADR-015 schema + 摘要一致",
+    "发布形态注册包：四官方集合（无 Mock）+ ADR-015 schema + 摘要一致",
     build.status === 0 && officialOk && digestOk,
     `ids=${ids.join(",")}`,
   );

@@ -4,7 +4,7 @@
  *
  * 不要求先安装到系统：优先解包 AppImage（`--appimage-extract`），否则 `dpkg-deb -x`
  * 解包 deb；在 `xvfb-run` 下启动打包后的 Electron 应用，断言：
- *  - `resources/bin/aetherd` + `runtime-bundle`（共享宿主 + 三官方运行时）；
+ *  - `resources/bin/aetherd` + `runtime-bundle`（共享宿主 + 四官方运行时）；
  *  - 首窗/daemon ready/UI ready（shell.log 计时）；
  *  - 数据目录 DB 初始化；进程树可回收。
  *
@@ -215,8 +215,8 @@ async function main() {
         (entry) => entry.id,
       );
       record(
-        "runtime-bundle 含三官方运行时",
-        ["claude-code", "codex", "deepseek-harness"].every((id) => ids.includes(id)),
+        "runtime-bundle 含四官方运行时",
+        ["claude-code", "codex", "deepseek-harness", "grok-build"].every((id) => ids.includes(id)),
         ids.join(","),
       );
     }

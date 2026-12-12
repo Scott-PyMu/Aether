@@ -111,20 +111,20 @@ mustContain("migrations/0013_scheduler_queue.sql", [
 
 // ---------- 2) 命令面 / 业务码 ----------
 const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
-check("COMMANDS = 88", /COMMANDS\.len\(\),\s*88/.test(dispatch));
-check("daemon = 83", /daemon\.len\(\),\s*84/.test(dispatch));
+check("COMMANDS = 90", /COMMANDS\.len\(\),\s*90/.test(dispatch));
+check("daemon = 86", /daemon\.len\(\),\s*86/.test(dispatch));
 check("命令面含 queue_list", dispatch.includes('"queue_list"'));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest 87 条", manifest.counts?.total === 88, String(manifest.counts?.total));
-check("command-manifest daemon=84", manifest.counts?.daemon === 84);
+check("command-manifest 90 条", manifest.counts?.total === 90, String(manifest.counts?.total));
+check("command-manifest daemon=86", manifest.counts?.daemon === 86);
 check("command-manifest shell=4", manifest.counts?.shell === 4);
-check("command-manifest ui=86", manifest.counts?.ui === 86);
+check("command-manifest ui=88", manifest.counts?.ui === 88);
 check(
   "scheduler 分组 = 1",
   manifest.groups?.some((group) => group.group === "scheduler" && group.count === 1),
 );
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
-check("business 码 = 35（0 新增）", errorCodes.business?.length === 40, String(errorCodes.business?.length));
+check("business 码 = 42（0 新增）", errorCodes.business?.length === 42, String(errorCodes.business?.length));
 
 // ---------- 3) 核心调度器 ----------
 mustContain("crates/aether-control/src/gate.rs", [

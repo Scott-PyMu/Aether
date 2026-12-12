@@ -2618,6 +2618,66 @@
           "$ref": "#/components/schemas/WorkspaceSshProbeRequest"
         }
       }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "method": {
+          "const": "runtime_auth_login"
+        },
+        "params": {
+          "$ref": "#/components/schemas/RuntimeAuthLoginRequest"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "method": {
+          "const": "runtime_models_fetch"
+        },
+        "params": {
+          "$ref": "#/components/schemas/RuntimeModelsFetchRequest"
+        }
+      }
     }
   ]
 }

@@ -78,6 +78,14 @@ const runtimes = [
     binaryName: "aether-dsh-adapter",
     extraArgs: [],
   },
+  {
+    id: "grok-build",
+    name: "Grok Build",
+    kind: "grok-build",
+    packageDir: "packages/adapter-grok-build",
+    binaryName: "aether-grok-build-adapter",
+    extraArgs: [],
+  },
 ];
 if (includeMock) {
   runtimes.push({
@@ -115,7 +123,7 @@ const hostName = `aether-adapter-host${exeSuffix}`;
 const hostPath = path.join(outDir, hostName);
 const hostArgs = ["build", hostEntry, "--compile", "--outfile", hostPath];
 if (target) hostArgs.push("--target", target);
-console.log(`$ ${bun} ${hostArgs.join(" ")}   # adapter-host（${includeMock ? "含 Mock" : "官方三运行时"}）`);
+console.log(`$ ${bun} ${hostArgs.join(" ")}   # adapter-host（${includeMock ? "含 Mock" : "官方四运行时"}）`);
 const hostCode = run(bun, hostArgs, { cwd: repoRoot });
 if (hostCode !== 0) {
   console.error("[runtime-bundle] 适配器宿主编译失败");

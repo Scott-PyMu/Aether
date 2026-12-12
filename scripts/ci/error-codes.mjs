@@ -80,6 +80,9 @@ const BUSINESS_CODES = [
   { code: "workspace_ssh_host_key_mismatch", owner: "M14-01", first_adr: "ADR-045" },
   { code: "workspace_ssh_root_missing", owner: "M14-01", first_adr: "ADR-045" },
   { code: "workspace_ssh_runtime_missing", owner: "M14-01", first_adr: "ADR-045" },
+  // ADR-046：Grok Build 运行时业务码（2 项）。
+  { code: "runtime_cli_missing", owner: "M14-02", first_adr: "ADR-046" },
+  { code: "runtime_auth_required", owner: "M14-02", first_adr: "ADR-046" },
 ];
 
 const MODE = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "check";

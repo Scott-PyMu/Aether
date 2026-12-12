@@ -4,7 +4,7 @@
  *
  * 检查面：
  *  1. ADR-034 已接受；迁移 0001–0011 未修改、无 0012；
- *  2. 命令面 +4（当时 83/79/4；当前基线随 M10-05 升为 86/82/4；import 分组 4）；业务码 +7（当时 31）；
+ *  2. 命令面 +4（当时 83/79/4；当前基线随 ADR-046 升为 90/86/4；import 分组 4）；业务码 +7（当时 31）；
  *  3. store 导入常量/函数（20GiB/2MiB/64KiB/1MiB/1000/staging/原子切换/预导入）；
  *  4. app 后端（异步 job/维护窗口/审计 import 与 export 动作、backup_restore 互斥）；
  *  5. CLI 导入 status/cancel/watch；UI 导入入口/状态/警告/取消/重启；
@@ -83,19 +83,19 @@ const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of ["session_import", "archive_import", "import_status", "import_cancel"]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("COMMANDS = 87", /COMMANDS\.len\(\),\s*88/.test(dispatch));
+check("COMMANDS = 90", /COMMANDS\.len\(\),\s*90/.test(dispatch));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("manifest total=86", manifest.counts?.total === 88);
-check("manifest daemon=82", manifest.counts?.daemon === 84);
+check("manifest total=90", manifest.counts?.total === 90);
+check("manifest daemon=86", manifest.counts?.daemon === 86);
 check("manifest shell=4", manifest.counts?.shell === 4);
-check("manifest ui=85", manifest.counts?.ui === 86);
+check("manifest ui=88", manifest.counts?.ui === 88);
 check(
   "manifest import 分组=4",
   (manifest.groups ?? []).some((group) => group.group === "import" && group.count === 4),
 );
 const errors = readJson("packages/protocol/src/error_codes.json");
 check("ipc 仍 32", errors.ipc?.length === 32);
-check("business=35", errors.business?.length === 40, `实际 ${errors.business?.length}`);
+check("business=42", errors.business?.length === 42, `实际 ${errors.business?.length}`);
 for (const code of [
   "import_invalid_format",
   "import_checksum_mismatch",
@@ -256,5 +256,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `[m10-04] OK：${checks.length}/${checks.length} 项通过（ADR-034；86 命令 / 35 业务码；导入 staging/原子切换/脱敏）`,
+  `[m10-04] OK：${checks.length}/${checks.length} 项通过（ADR-034；90 命令 / 42 业务码；导入 staging/原子切换/脱敏）`,
 );

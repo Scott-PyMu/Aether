@@ -106,16 +106,16 @@ if (!exists(manifestPath)) {
   }
   const manifest = readJson(manifestPath);
   checked.commands = manifest.commands?.length ?? 0;
-  if (manifest.counts?.total !== 88) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 87`);
-  if (manifest.counts?.daemon !== 84) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 83`);
+  if (manifest.counts?.total !== 90) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 90`);
+  if (manifest.counts?.daemon !== 86) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 86`);
   if (manifest.counts?.shell !== 4) fail(`[DoD-1] shell=${manifest.counts?.shell} ≠ 4`);
-  if (manifest.counts?.ui !== 86) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 85`);
+  if (manifest.counts?.ui !== 88) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 88`);
   if (manifest.counts?.reserved !== 2) fail(`[DoD-1] reserved=${manifest.counts?.reserved} ≠ 2`);
   if (manifest.counts?.groups !== 18) fail(`[DoD-1] groups=${manifest.counts?.groups} ≠ 18`);
   const names = (manifest.commands ?? []).map((entry) => entry?.name);
   if (new Set(names).size !== names.length) fail("[DoD-1] 命令名重复");
   for (const name of names) {
-    if (/^(e2e_|debug_|test_)/.test(name)) fail(`[DoD-1] debug 探针不得计入 87：${name}`);
+    if (/^(e2e_|debug_|test_)/.test(name)) fail(`[DoD-1] debug 探针不得计入 90：${name}`);
   }
   const reserved = (manifest.commands ?? []).filter((entry) => entry.exposure === "reserved");
   if (reserved.length !== 2) fail(`[DoD-1] reserved 暴露 ${reserved.length} ≠ 2`);
@@ -138,7 +138,7 @@ if (!exists(manifestPath)) {
 
 const baselineManifest = readJson("docs/M9-01-baseline/manifest.json");
 const baselineNames = baselineManifest.commands ?? [];
-if (baselineNames.length !== 88) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 87`);
+if (baselineNames.length !== 90) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 90`);
 const manifestNames = (readJson(manifestPath).commands ?? []).map((entry) => entry.name);
 if (JSON.stringify(baselineNames) !== JSON.stringify(manifestNames)) {
   fail("[DoD-1] command-manifest 顺序/名称与 M9-01 基线不一致");
@@ -217,6 +217,12 @@ const ALLOWED_COMMAND_DIFFS = new Set([
   "docs/M9-01-baseline/commands/07-session_send.json",
   "docs/M9-01-baseline/commands/12-messages_page.json",
   "docs/M9-01-baseline/commands/57-audit_query.json",
+  // M9-04 之后已登记的 P1 参数增量（ADR-024/026/028/032/035/045）；
+  // 不属于 M9-04 预算/游标字段，保留原期望值，仅登记哈希漂移。
+  "docs/M9-01-baseline/commands/03-session_create.json",
+  "docs/M9-01-baseline/commands/33-workspace_create.json",
+  "docs/M9-01-baseline/commands/48-provider_test.json",
+  "docs/M9-01-baseline/commands/49-provider_models_fetch.json",
 ]);
 const ALLOWED_ARTIFACT_DIFFS = new Set([
   "docs/M9-01-baseline/contract/error_codes.json",
@@ -233,7 +239,7 @@ const ALLOWED_ARTIFACT_DIFFS = new Set([
 const currentEntries = new Map((baselineManifest.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 const beforeEntries = new Map((before.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 if (beforeEntries.size !== 63) fail(`[DoD-3] before 快照条目 ${beforeEntries.size} ≠ 63`);
-if (currentEntries.size !== 88) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 63`);
+if (currentEntries.size !== 90) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 63`);
 for (const [rel, hash] of beforeEntries) {
   if (!currentEntries.has(rel)) {
     fail(`[DoD-3] 基线条目被删除：${rel}`);
@@ -325,7 +331,7 @@ for (const entry of businessCodes) {
   }
 }
 if (errorCodes.ipc.length !== 32) fail(`[DoD-2] error_codes.json ipc ${errorCodes.ipc.length} ≠ 32`);
-if (errorCodes.business.length !== 40) fail(`[DoD-2] error_codes.json business ${errorCodes.business.length} ≠ 9`);
+if (errorCodes.business.length !== 42) fail(`[DoD-2] error_codes.json business ${errorCodes.business.length} ≠ 9`);
 
 // ===== 5. 代表性 golden =====
 const golden = readJson("scripts/test/m9-04/fixtures/golden.json");
@@ -475,10 +481,10 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[m9-04] OK：命令 ${checked.commands}（83 daemon + 4 shell；UI 85 / 保留 2）· ` +
+  `[m9-04] OK：命令 ${checked.commands}（86 daemon + 4 shell；UI 88 / 保留 2）· ` +
     `基线条目 ${checked.baselineCommands}（已登记差异 4 命令 + 8 辅助产物）· ` +
     `矩阵 ${checked.matrixCommands} 条 / rejects ${checked.matrixRejects} · ` +
-    `错误码 32+35 · golden ${checked.goldenCases}/${checked.goldenGroups} 组 · ` +
+    `错误码 32+42 · golden ${checked.goldenCases}/${checked.goldenGroups} 组 · ` +
     `预算 64KiB–1.5MiB / 不透明游标 · RPC 路由与壳本地用例齐备`,
 );
 console.log("AETHER_M9_04 PASS");

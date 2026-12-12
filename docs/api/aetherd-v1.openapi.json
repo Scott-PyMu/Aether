@@ -1604,6 +1604,30 @@
           "run_id"
         ]
       },
+      "RuntimeAuthLoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "runtime_id"
+        ]
+      },
       "RuntimeDisableRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -1633,6 +1657,30 @@
         "properties": {
           "runtime_id": {
             "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "runtime_id"
+        ]
+      },
+      "RuntimeModelsFetchRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runtime_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           }
         },
@@ -5972,6 +6020,66 @@
                 "$ref": "#/components/schemas/WorkspaceSshProbeRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "runtime_auth_login"
+              },
+              "params": {
+                "$ref": "#/components/schemas/RuntimeAuthLoginRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "runtime_models_fetch"
+              },
+              "params": {
+                "$ref": "#/components/schemas/RuntimeModelsFetchRequest"
+              }
+            }
           }
         ]
       },
@@ -6104,7 +6212,9 @@
                       "workspace_ssh_auth_failed",
                       "workspace_ssh_host_key_mismatch",
                       "workspace_ssh_root_missing",
-                      "workspace_ssh_runtime_missing"
+                      "workspace_ssh_runtime_missing",
+                      "runtime_cli_missing",
+                      "runtime_auth_required"
                     ]
                   },
                   {
@@ -6793,6 +6903,22 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "WorkspaceSshProbeRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "runtime_auth_login",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "RuntimeAuthLoginRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "runtime_models_fetch",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "RuntimeModelsFetchRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

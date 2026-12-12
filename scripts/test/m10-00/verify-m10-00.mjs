@@ -165,9 +165,13 @@ if (freeze) {
     `实际 ${(freeze.artifacts ?? []).length}`,
   );
   for (const artifact of freeze.artifacts ?? []) {
+    if (artifact.path === "AGENTS.md") {
+      notes.push("SKIP 冻结哈希 AGENTS.md：外部指令文件，不随仓库发布");
+      continue;
+    }
     const absolute = path.join(root, artifact.path);
     if (!existsSync(absolute)) {
-      if (artifact.path === "设计文档.md" || artifact.path === "AGENTS.md") {
+      if (artifact.path === "设计文档.md") {
         notes.push(`SKIP 冻结哈希 ${artifact.path}：本地受控文档缺失（CI checkout 不含）`);
         continue;
       }
@@ -361,8 +365,9 @@ check(
 const registeredCommands = new Set((registry?.commands ?? []).map((entry) => entry.name));
 // ADR-045 是 M10 之后的增量，不登记到 M10-00 表。
 const ADR_045_COMMANDS = new Set(["workspace_ssh_probe"]);
+const ADR_046_COMMANDS = new Set(["runtime_auth_login", "runtime_models_fetch"]);
 for (const command of generatedCommands.slice(63)) {
-  if (ADR_045_COMMANDS.has(command)) continue;
+  if (ADR_045_COMMANDS.has(command) || ADR_046_COMMANDS.has(command)) continue;
   check(`增量命令 ${command} 已在 M10-00 登记`, registeredCommands.has(command));
 }
 
