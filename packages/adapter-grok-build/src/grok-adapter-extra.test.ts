@@ -350,7 +350,9 @@ describe("GrokBuildAdapter：初始化 / 会话 / 运行时命令（ADR-046）",
     await runCli({
       argv: ["--grok-bin", "grok", "--grok-skip-probe"],
       lines: (async function* () {})(),
-      writeLine: async (line: string) => writes.push(line),
+      writeLine: async (line: string) => {
+        writes.push(line);
+      },
       stderr: (line: string) => stderr.push(line),
       exit: (code: number) => exits.push(code),
     });
