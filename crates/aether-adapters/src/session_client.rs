@@ -188,6 +188,8 @@ pub struct SessionCreateParams<'a> {
     /// `submit_task_result`）。仅对声明 `supports_dynamic_tools` 的适配器下发；
     /// 旧适配器忽略未知字段。
     pub tools: Option<&'a [ToolDefinition]>,
+    /// ADR-047：核心会话 id（工具回环时原样回传，避免适配器/核心 id 双映射）。
+    pub aether_session_id: Option<&'a str>,
 }
 
 impl AdapterSessionClient {
@@ -322,6 +324,7 @@ impl AdapterSessionClient {
             provider_id: None,
             workspace: None,
             tools: None,
+            aether_session_id: None,
         })
         .await
     }
@@ -341,6 +344,7 @@ impl AdapterSessionClient {
             provider_id,
             workspace,
             tools,
+            aether_session_id,
         } = options;
         let mut params = json!({});
         if let Some(title) = title {
@@ -366,6 +370,9 @@ impl AdapterSessionClient {
         }
         if let Some(workspace) = workspace {
             params["workspace"] = Value::String(workspace.to_owned());
+        }
+        if let Some(aether_session_id) = aether_session_id {
+            params["aether_session_id"] = Value::String(aether_session_id.to_owned());
         }
         if let Some(tools) = tools {
             params["tools"] = Value::Array(

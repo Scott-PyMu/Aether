@@ -1081,6 +1081,7 @@ impl AdapterRunExecutor {
                 provider_id: provider_id.as_deref(),
                 workspace: workspace.as_deref(),
                 tools: (!injected_tools.is_empty()).then_some(injected_tools.as_slice()),
+                aether_session_id: Some(session.id.as_str()),
             })
             .await
             .map_err(request_error_info)?;

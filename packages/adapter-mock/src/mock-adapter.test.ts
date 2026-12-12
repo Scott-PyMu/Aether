@@ -142,6 +142,48 @@ function toolEventTypes(types: string[]): string[] {
   return types.filter((type) => type.startsWith("tool.") || type.startsWith("permission."));
 }
 
+describe("Mock 适配器：ADR-047 注入工具回环", () => {
+  it("session.create 注入工具后，session.send 发 tool.request 并等待 tool.resolve", async () => {
+    const harness = new Harness();
+    await harness.start();
+    const created = await harness.requestResult("session.create", {
+      title: "injected",
+      aether_session_id: "01J00000000000000000000S01",
+      tools: [
+        {
+          name: "delegate_to_01J00000",
+          description: "【目标角色：审查】",
+          input_schema: { type: "object" },
+        },
+      ],
+    });
+    const sessionId = created.session_id as string;
+    await harness.sendMessage(
+      sessionId,
+      'injected-tool:delegate_to_01J00000|{"intent":"review","prompt":"check"}',
+    );
+    const request = await harness.waitForFrame(
+      (frame) => frame.method === "tool.request",
+      "tool.request",
+    );
+    expect(request.params?.["tool_name"]).toBe("delegate_to_01J00000");
+    expect(request.params?.["session_id"]).toBe("01J00000000000000000000S01");
+    expect(request.params?.["arguments"]).toEqual({ intent: "review", prompt: "check" });
+
+    harness.request(
+      "tool.resolve",
+      {
+        tool_call_id: request.params?.["tool_call_id"],
+        ok: true,
+        result: { status: "success", conclusion: "ok" },
+      },
+      900_001,
+    );
+    await harness.waitForEvent("tool.call_completed");
+    await harness.waitForEvent("run.completed");
+  });
+});
+
 describe("Mock 适配器：基础协议路径", () => {
   it("hello + initialize + tools.list", async () => {
     const harness = new Harness();

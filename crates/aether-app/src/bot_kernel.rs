@@ -337,6 +337,12 @@ pub async fn extract_envelope(
             return envelope;
         }
     }
+    // 第二阶段确定性降级：末轮文本本身就是 JSON（或 ```json 围栏）时直接解析。
+    if let Some(value) = json_candidate(raw_final_text) {
+        if let Some(envelope) = parse_envelope(&value, caller, intent, status) {
+            return envelope;
+        }
+    }
     if let Some(extractor) = extractor {
         if let Some(value) = extractor.extract(raw_final_text, intent).await {
             if let Some(envelope) = parse_envelope(&value, caller, intent, status) {
@@ -345,6 +351,28 @@ pub async fn extract_envelope(
         }
     }
     fallback_envelope(caller, intent, status, raw_final_text)
+}
+
+/// 从末轮文本中提取 JSON 对象（支持纯 JSON 与 ```json 围栏）。
+fn json_candidate(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim();
+    let unfenced = trimmed
+        .strip_prefix("```json")
+        .or_else(|| trimmed.strip_prefix("```JSON"))
+        .or_else(|| trimmed.strip_prefix("```"))
+        .and_then(|rest| rest.strip_suffix("```"))
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    if let Ok(value) = serde_json::from_str::<Value>(unfenced) {
+        return value.is_object().then_some(value);
+    }
+    let start = unfenced.find('{')?;
+    let end = unfenced.rfind('}')?;
+    if end <= start {
+        return None;
+    }
+    let value: Value = serde_json::from_str(&unfenced[start..=end]).ok()?;
+    value.is_object().then_some(value)
 }
 
 /// 校验并归一化信封（缺 `caller/intent` 时以调用方上下文补齐）。
@@ -764,6 +792,11 @@ mod tests {
         .await;
         assert_eq!(envelope.conclusion, "model");
         assert_eq!(envelope.status, EnvelopeStatus::Failed);
+
+        let fenced = "```json\n{\"status\":\"success\",\"conclusion\":\"fenced-json\"}\n```";
+        let envelope =
+            extract_envelope("s1", "intent", EnvelopeStatus::Success, None, fenced, None).await;
+        assert_eq!(envelope.conclusion, "fenced-json");
 
         let long = "x".repeat(BOT_ENVELOPE_CONCLUSION_MAX_BYTES + 100);
         let envelope = extract_envelope(
