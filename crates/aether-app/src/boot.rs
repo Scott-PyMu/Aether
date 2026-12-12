@@ -373,11 +373,14 @@ pub fn build_backend(
                     }
                 });
                 let ssh_secrets = provider_control::boot_secret_store(&data_dir);
-                let gate = std::sync::Arc::new(bot_delegation::BotDelegationGate::new(
-                    reads.clone(),
-                    write.clone(),
-                    data_dir.clone(),
-                ));
+                let gate = std::sync::Arc::new(
+                    bot_delegation::BotDelegationGate::new(
+                        reads.clone(),
+                        write.clone(),
+                        data_dir.clone(),
+                    )
+                    .with_provider_env(std::sync::Arc::clone(&provider_env_hook)),
+                );
                 delegation_gate = Some(std::sync::Arc::clone(&gate));
                 let executor = supervisor.as_ref().map(|supervisor| {
                     std::sync::Arc::new(

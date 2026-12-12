@@ -354,7 +354,7 @@ pub async fn extract_envelope(
 }
 
 /// 从末轮文本中提取 JSON 对象（支持纯 JSON 与 ```json 围栏）。
-fn json_candidate(raw: &str) -> Option<Value> {
+pub(crate) fn json_candidate(raw: &str) -> Option<Value> {
     let trimmed = raw.trim();
     let unfenced = trimmed
         .strip_prefix("```json")
