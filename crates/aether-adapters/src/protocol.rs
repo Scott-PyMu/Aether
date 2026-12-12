@@ -36,6 +36,8 @@ pub enum Method {
     SessionDispose,
     ToolsList,
     PermissionResolve,
+    /// ADR-047：核心执行适配器注入工具后的结果回传。
+    ToolResolve,
     HealthPing,
     Shutdown,
     /// ADR-046：Grok Build 账号模型清单（可选方法）。
@@ -47,9 +49,9 @@ pub enum Method {
 }
 
 impl Method {
-    /// D6 方法表全集（13 个；M7-03/ADR-017 净 +1 `session.pause`；
-    /// ADR-046 可选 +3 `models.list`/`auth.status`/`auth.login`）。
-    pub const ALL: [Self; 13] = [
+    /// D6 方法表全集（14 个；M7-03/ADR-017 净 +1 `session.pause`；
+    /// ADR-046 可选 +3；ADR-047 工具回传 +1 `tool.resolve`）。
+    pub const ALL: [Self; 14] = [
         Self::Initialize,
         Self::SessionCreate,
         Self::SessionSend,
@@ -58,6 +60,7 @@ impl Method {
         Self::SessionDispose,
         Self::ToolsList,
         Self::PermissionResolve,
+        Self::ToolResolve,
         Self::HealthPing,
         Self::Shutdown,
         Self::ModelsList,
@@ -75,6 +78,7 @@ impl Method {
             Self::SessionDispose => "session.dispose",
             Self::ToolsList => "tools.list",
             Self::PermissionResolve => "permission.resolve",
+            Self::ToolResolve => "tool.resolve",
             Self::HealthPing => "health.ping",
             Self::Shutdown => "shutdown",
             Self::ModelsList => "models.list",
@@ -94,7 +98,7 @@ impl Method {
             Self::SessionPause => Duration::from_secs(10),
             Self::SessionDispose => Duration::from_secs(15),
             Self::ToolsList => Duration::from_secs(10),
-            Self::PermissionResolve => Duration::from_secs(5),
+            Self::PermissionResolve | Self::ToolResolve => Duration::from_secs(5),
             Self::HealthPing => Duration::from_secs(5),
             Self::Shutdown => Duration::from_secs(5),
             Self::ModelsList | Self::AuthStatus => Duration::from_secs(10),
@@ -121,6 +125,9 @@ pub mod notify {
     pub const EVENT: &str = "event";
     /// 权限请求（D9 回环的适配器侧入口）。
     pub const PERMISSION_REQUEST: &str = "permission.request";
+    /// ADR-047：适配器请求核心执行注入工具（`delegate_to_*` / `memory.*` /
+    /// `submit_task_result`）。
+    pub const TOOL_REQUEST: &str = "tool.request";
     /// 日志/诊断通知（持久化样本走 stderr，协议 log 走本通知）。
     pub const LOG: &str = "log";
     /// 附件引用帧（D6：路径 + 元数据；数据体不进入线协议，存 artifacts 文件）。
@@ -331,7 +338,7 @@ mod tests {
 
     #[test]
     fn method_table_matches_d6_and_timeouts_are_frozen() {
-        let expected: [(&str, u64); 13] = [
+        let expected: [(&str, u64); 14] = [
             ("initialize", 10),
             ("session.create", 30),
             ("session.send", 30),
@@ -341,9 +348,11 @@ mod tests {
             ("session.dispose", 15),
             ("tools.list", 10),
             ("permission.resolve", 5),
+            // ADR-047：注入工具结果回传（14）。
+            ("tool.resolve", 5),
             ("health.ping", 5),
             ("shutdown", 5),
-            // ADR-046：Grok Build 模型/登录探测（10 → 13）。
+            // ADR-046：Grok Build 模型/登录探测（10 → 13）；ADR-047 tool.resolve → 14。
             ("models.list", 10),
             ("auth.status", 10),
             ("auth.login", 30),

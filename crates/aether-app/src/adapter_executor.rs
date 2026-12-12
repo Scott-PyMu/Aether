@@ -991,6 +991,7 @@ impl AdapterRunExecutor {
                 permission_mode: Some(session.permission_mode.as_str()),
                 provider_id: provider_id.as_deref(),
                 workspace: workspace.as_deref(),
+                tools: None,
             })
             .await
             .map_err(request_error_info)?;

@@ -1,0 +1,231 @@
+/**
+ * Bot 模式 IPC 客户端（ADR-047 §6）。
+ *
+ * 与 Rust `bot_control.rs` 的 JSON 形状一一对应（snake_case）；命令名与
+ * `packages/protocol/src/client.ts` 的生成方法保持一致。
+ */
+import { client } from "@aether/protocol";
+
+export type BotCallSource = "general_assistant" | "workflow";
+
+export interface BotModelFallbackEntry {
+  runtime_id: string;
+  model_id?: string | null;
+}
+
+export interface BotPermissionEntry {
+  full_access: boolean;
+  rules: Record<string, "allow" | "ask" | "deny">;
+}
+
+export interface BotAvailability {
+  available: boolean;
+  missing_dependencies: string[];
+  isolation_level: "enforced" | "prompt_only";
+}
+
+export interface BotEntry {
+  id: string;
+  name: string;
+  description: string;
+  avatar_ref: string | null;
+  runtime_id: string;
+  model_id: string | null;
+  thinking_depth: number | null;
+  model_fallback: BotModelFallbackEntry[];
+  system_prompt: string;
+  permission: BotPermissionEntry;
+  tool_allowlist: string[];
+  delegate_limit: number;
+  accepts_from: BotCallSource[];
+  can_delegate_to: string[];
+  memory_enabled: boolean;
+  archived_at: number | null;
+  is_builtin: boolean;
+  created_at: number;
+  updated_at: number;
+  availability: BotAvailability;
+}
+
+export interface BotSaveInput {
+  bot_id?: string;
+  name: string;
+  description?: string;
+  runtime_id: string;
+  model_id?: string | null;
+  thinking_depth?: number | null;
+  model_fallback?: BotModelFallbackEntry[];
+  system_prompt?: string;
+  permission?: BotPermissionEntry;
+  tool_allowlist?: string[];
+  delegate_limit?: number;
+  accepts_from?: BotCallSource[];
+  memory_enabled?: boolean;
+}
+
+export interface BotMemorySnapshot {
+  content: string;
+  archive: string;
+  bytes: number;
+  hash: string;
+  limit_bytes?: number;
+}
+
+export interface BotMemorySaved {
+  bytes: number;
+  hash: string;
+  undo_available: boolean;
+}
+
+export interface BotImportPreview {
+  schema_version: number;
+  bot: {
+    name: string;
+    description?: string;
+    runtime_id: string;
+    model_id?: string | null;
+    thinking_depth?: number | null;
+    system_prompt?: string;
+    tool_allowlist?: string[];
+    delegate_limit?: number;
+    accepts_from?: BotCallSource[];
+    memory_enabled?: boolean;
+  };
+  high_risk: {
+    full_access: boolean;
+    tools: string[];
+    has_warning: boolean;
+  };
+  dependencies: {
+    runtime_installed: boolean;
+    runtime_ready: boolean;
+    model_available: boolean;
+    missing: string[];
+  };
+  name_conflict: boolean;
+  suggested_name: string;
+}
+
+export interface RuntimeToolEntry {
+  canonical_id: string;
+  native_name: string;
+  display_name: string;
+}
+
+export interface RuntimeTools {
+  runtime_id: string;
+  tools: RuntimeToolEntry[];
+  isolation_level: "enforced" | "prompt_only";
+  supports_dynamic_tools: boolean;
+  is_cached: boolean;
+  installed: boolean;
+  ready: boolean;
+}
+
+export interface BotsIpc {
+  listBots(includeArchived?: boolean): Promise<BotEntry[]>;
+  saveBot(input: BotSaveInput): Promise<BotEntry>;
+  duplicateBot(botId: string, newName?: string): Promise<BotEntry>;
+  archiveBot(botId: string): Promise<BotEntry>;
+  restoreBot(botId: string): Promise<BotEntry>;
+  deleteBot(botId: string, confirmName: string): Promise<{ bot_id: string; deleted: boolean }>;
+  exportBot(botId: string): Promise<{ file_path: string; schema_version: number }>;
+  previewImport(filePath: string): Promise<BotImportPreview>;
+  confirmImport(filePath: string): Promise<{ bot: BotEntry; renamed: boolean }>;
+  getMemory(botId: string): Promise<BotMemorySnapshot>;
+  updateMemory(
+    botId: string,
+    content: string,
+    archive: string,
+    expectedHash: string | null,
+  ): Promise<BotMemorySaved>;
+  undoMemory(botId: string): Promise<BotMemorySnapshot>;
+  listRuntimeTools(runtimeId: string, forceRefresh?: boolean): Promise<RuntimeTools>;
+}
+
+export const botsIpc: BotsIpc = {
+  async listBots(includeArchived = false) {
+    const result = await client.botsList<{ bots: BotEntry[] }>({
+      include_archived: includeArchived,
+    });
+    return result.bots;
+  },
+  async saveBot(input) {
+    return client.botSave<BotEntry>(input);
+  },
+  async duplicateBot(botId, newName) {
+    return client.botDuplicate<BotEntry>({
+      bot_id: botId,
+      ...(newName ? { new_name: newName } : {}),
+    });
+  },
+  async archiveBot(botId) {
+    return client.botArchive<BotEntry>({ bot_id: botId });
+  },
+  async restoreBot(botId) {
+    return client.botRestore<BotEntry>({ bot_id: botId });
+  },
+  async deleteBot(botId, confirmName) {
+    return client.botDelete<{ bot_id: string; deleted: boolean }>({
+      bot_id: botId,
+      confirm_name: confirmName,
+    });
+  },
+  async exportBot(botId) {
+    return client.botExport<{ file_path: string; schema_version: number }>({
+      bot_id: botId,
+    });
+  },
+  async previewImport(filePath) {
+    return client.botImportPreview<BotImportPreview>({ file_path: filePath });
+  },
+  async confirmImport(filePath) {
+    return client.botImportConfirm<{ bot: BotEntry; renamed: boolean }>({
+      file_path: filePath,
+    });
+  },
+  async getMemory(botId) {
+    return client.botMemoryGet<BotMemorySnapshot>({ bot_id: botId });
+  },
+  async updateMemory(botId, content, archive, expectedHash) {
+    return client.botMemoryUpdate<BotMemorySaved>({
+      bot_id: botId,
+      content,
+      archive,
+      ...(expectedHash ? { expected_hash: expectedHash } : {}),
+    });
+  },
+  async undoMemory(botId) {
+    return client.botMemoryUndo<BotMemorySnapshot>({ bot_id: botId });
+  },
+  async listRuntimeTools(runtimeId, forceRefresh = false) {
+    return client.runtimeListTools<RuntimeTools>({
+      runtime_id: runtimeId,
+      force_refresh: forceRefresh,
+    });
+  },
+};
+
+export const BOT_NAME_MAX_CHARS = 64;
+export const BOT_MEMORY_MAX_BYTES = 8 * 1024;
+export const BOT_TOOL_IDS = [
+  "fs.read",
+  "fs.write",
+  "exec",
+  "net",
+  "memory.read",
+  "memory.append",
+  "memory.write",
+] as const;
+
+export function botNameTooLong(name: string): boolean {
+  return [...name].length > BOT_NAME_MAX_CHARS;
+}
+
+export function memoryTooLarge(content: string): boolean {
+  return new TextEncoder().encode(content).length > BOT_MEMORY_MAX_BYTES;
+}
+
+export function hasHighRiskToolAllowlist(tools: readonly string[]): boolean {
+  return tools.some((tool) => tool === "exec" || tool === "fs.write" || tool === "net");
+}

@@ -1,0 +1,788 @@
+/**
+ * Bot 编辑器（ADR-047 / WBS T4-1/T4-3）。
+ *
+ * - 列表：内置/自定义、归档过滤、可用性（缺失运行时/模型）与隔离等级；
+ * - 编辑：名称/描述/运行时/模型/降级链/提示词/工具白名单/权限/记忆/派遣限额；
+ * - 记忆：`memory.md` + `archive.md` 双栏、实时字节计数（≤8 KiB）、哈希乐观锁与撤销；
+ * - 导入：两阶段预览（高危权限高亮）→ 确认落库。
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import {
+  BOT_MEMORY_MAX_BYTES,
+  BOT_TOOL_IDS,
+  botsIpc as productionBotsIpc,
+  botNameTooLong,
+  hasHighRiskToolAllowlist,
+  memoryTooLarge,
+  type BotEntry,
+  type BotImportPreview,
+  type BotsIpc,
+} from "./bots";
+import { describeIpcError } from "./startup";
+import { t } from "./i18n";
+
+export interface BotsPageProps {
+  ipc?: BotsIpc;
+  onChanged?: () => void;
+}
+
+interface EditorState {
+  botId: string | null;
+  name: string;
+  description: string;
+  runtimeId: string;
+  modelId: string;
+  thinkingDepth: string;
+  systemPrompt: string;
+  tools: string[];
+  customTool: string;
+  fullAccess: boolean;
+  permissionRules: Record<string, "allow" | "ask" | "deny">;
+  memoryEnabled: boolean;
+  delegateLimit: string;
+  acceptsGeneral: boolean;
+  acceptsWorkflow: boolean;
+}
+
+const EMPTY_EDITOR: EditorState = {
+  botId: null,
+  name: "",
+  description: "",
+  runtimeId: "",
+  modelId: "",
+  thinkingDepth: "",
+  systemPrompt: "",
+  tools: [],
+  customTool: "",
+  fullAccess: false,
+  permissionRules: {},
+  memoryEnabled: true,
+  delegateLimit: "5",
+  acceptsGeneral: true,
+  acceptsWorkflow: true,
+};
+
+function editorFromBot(bot: BotEntry): EditorState {
+  return {
+    botId: bot.id,
+    name: bot.name,
+    description: bot.description,
+    runtimeId: bot.runtime_id,
+    modelId: bot.model_id ?? "",
+    thinkingDepth: bot.thinking_depth === null ? "" : String(bot.thinking_depth),
+    systemPrompt: bot.system_prompt,
+    tools: bot.tool_allowlist.filter((tool) => (BOT_TOOL_IDS as readonly string[]).includes(tool)),
+    customTool: bot.tool_allowlist
+      .filter((tool) => !(BOT_TOOL_IDS as readonly string[]).includes(tool))
+      .join(","),
+    fullAccess: bot.permission.full_access,
+    permissionRules: bot.permission.rules,
+    memoryEnabled: bot.memory_enabled,
+    delegateLimit: String(bot.delegate_limit),
+    acceptsGeneral: bot.accepts_from.includes("general_assistant"),
+    acceptsWorkflow: bot.accepts_from.includes("workflow"),
+  };
+}
+
+export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) {
+  const [bots, setBots] = useState<BotEntry[] | null>(null);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [editor, setEditor] = useState<EditorState>(EMPTY_EDITOR);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [memory, setMemory] = useState("");
+  const [archive, setArchive] = useState("");
+  const [memoryHash, setMemoryHash] = useState<string | null>(null);
+  const [memoryBytes, setMemoryBytes] = useState(0);
+  const [importPath, setImportPath] = useState("");
+  const [preview, setPreview] = useState<BotImportPreview | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
+  const [confirmName, setConfirmName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const selected = useMemo(
+    () => bots?.find((bot) => bot.id === selectedId) ?? null,
+    [bots, selectedId],
+  );
+
+  const refresh = useCallback(async () => {
+    try {
+      const list = await ipc.listBots(includeArchived);
+      setBots(list);
+      setError(null);
+    } catch (failure) {
+      setBots([]);
+      setError(describeIpcError(failure));
+    }
+  }, [includeArchived, ipc]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const loadMemory = useCallback(
+    async (botId: string) => {
+      try {
+        const snapshot = await ipc.getMemory(botId);
+        setMemory(snapshot.content);
+        setArchive(snapshot.archive);
+        setMemoryHash(snapshot.hash);
+        setMemoryBytes(snapshot.bytes);
+        setError(null);
+      } catch (failure) {
+        setError(describeIpcError(failure));
+      }
+    },
+    [ipc],
+  );
+
+  useEffect(() => {
+    if (selectedId) {
+      void loadMemory(selectedId);
+    } else {
+      setMemory("");
+      setArchive("");
+      setMemoryHash(null);
+      setMemoryBytes(0);
+    }
+  }, [loadMemory, selectedId]);
+
+  const selectBot = useCallback((bot: BotEntry) => {
+    setSelectedId(bot.id);
+    setEditor(editorFromBot(bot));
+    setNotice(null);
+    setError(null);
+  }, []);
+
+  const startCreate = useCallback(() => {
+    setSelectedId(null);
+    setEditor({ ...EMPTY_EDITOR });
+    setNotice(null);
+    setError(null);
+  }, []);
+
+  const report = useCallback((failure: unknown) => {
+    setError(describeIpcError(failure));
+    setNotice(null);
+  }, []);
+
+  const onSave = useCallback(async () => {
+    if (editor.name.trim().length === 0 || botNameTooLong(editor.name)) {
+      setError(t("bots.name_invalid"));
+      return;
+    }
+    if (editor.runtimeId.trim().length === 0) {
+      setError(t("bots.runtime_required"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const customTools = editor.customTool
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      const saved = await ipc.saveBot({
+        ...(editor.botId ? { bot_id: editor.botId } : {}),
+        name: editor.name.trim(),
+        description: editor.description,
+        runtime_id: editor.runtimeId.trim(),
+        model_id: editor.modelId.trim() ? editor.modelId.trim() : null,
+        thinking_depth: editor.thinkingDepth === "" ? null : Number(editor.thinkingDepth),
+        system_prompt: editor.systemPrompt,
+        tool_allowlist: [...editor.tools, ...customTools],
+        permission: { full_access: editor.fullAccess, rules: editor.permissionRules },
+        memory_enabled: editor.memoryEnabled,
+        delegate_limit: Number(editor.delegateLimit || "5"),
+        accepts_from: [
+          ...(editor.acceptsGeneral ? (["general_assistant"] as const) : []),
+          ...(editor.acceptsWorkflow ? (["workflow"] as const) : []),
+        ],
+      });
+      setSelectedId(saved.id);
+      setEditor(editorFromBot(saved));
+      setNotice(t("bots.saved"));
+      await refresh();
+      onChanged?.();
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [editor, ipc, onChanged, refresh, report]);
+
+  const onDuplicate = useCallback(async () => {
+    if (!selected) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const copy = await ipc.duplicateBot(selected.id);
+      setSelectedId(copy.id);
+      setEditor(editorFromBot(copy));
+      setNotice(t("bots.duplicated"));
+      await refresh();
+      onChanged?.();
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [ipc, onChanged, refresh, report, selected]);
+
+  const onArchiveToggle = useCallback(
+    async (bot: BotEntry) => {
+      setBusy(true);
+      try {
+        if (bot.archived_at === null) {
+          await ipc.archiveBot(bot.id);
+          setNotice(t("bots.archived"));
+        } else {
+          await ipc.restoreBot(bot.id);
+          setNotice(t("bots.restored"));
+        }
+        await refresh();
+        onChanged?.();
+      } catch (failure) {
+        report(failure);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [ipc, onChanged, refresh, report],
+  );
+
+  const onDelete = useCallback(async () => {
+    if (!confirmDelete) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await ipc.deleteBot(confirmDelete.id, confirmName);
+      setConfirmDelete(null);
+      setConfirmName("");
+      if (selectedId === confirmDelete.id) {
+        startCreate();
+      }
+      setNotice(t("bots.deleted"));
+      await refresh();
+      onChanged?.();
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [confirmDelete, confirmName, ipc, onChanged, refresh, report, selectedId, startCreate]);
+
+  const onExport = useCallback(async () => {
+    if (!selected) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await ipc.exportBot(selected.id);
+      setNotice(t("bots.exported", { p0: result.file_path }));
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [ipc, report, selected]);
+
+  const onPreviewImport = useCallback(async () => {
+    if (!importPath.trim()) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await ipc.previewImport(importPath.trim());
+      setPreview(result);
+      setError(null);
+    } catch (failure) {
+      setPreview(null);
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [importPath, ipc, report]);
+
+  const onConfirmImport = useCallback(async () => {
+    if (!preview) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await ipc.confirmImport(importPath.trim());
+      setPreview(null);
+      setImportPath("");
+      setNotice(result.renamed ? t("bots.imported_renamed") : t("bots.imported"));
+      await refresh();
+      onChanged?.();
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [importPath, ipc, onChanged, preview, refresh, report]);
+
+  const onSaveMemory = useCallback(async () => {
+    if (!selectedId) {
+      return;
+    }
+    if (memoryTooLarge(memory)) {
+      setError(t("bots.memory_too_large"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await ipc.updateMemory(selectedId, memory, archive, memoryHash);
+      setMemoryHash(saved.hash);
+      setMemoryBytes(saved.bytes);
+      setNotice(t("bots.memory_saved"));
+      setError(null);
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [archive, ipc, memory, memoryHash, report, selectedId]);
+
+  const onUndoMemory = useCallback(async () => {
+    if (!selectedId) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const snapshot = await ipc.undoMemory(selectedId);
+      setMemory(snapshot.content);
+      setArchive(snapshot.archive);
+      setMemoryHash(snapshot.hash);
+      setMemoryBytes(snapshot.bytes);
+      setNotice(t("bots.memory_undone"));
+      setError(null);
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setBusy(false);
+    }
+  }, [ipc, report, selectedId]);
+
+  const isolation = selected?.availability.isolation_level ?? "prompt_only";
+  const execAndMemory = editor.memoryEnabled && editor.tools.includes("exec");
+  const highRisk = hasHighRiskToolAllowlist(editor.tools);
+
+  const toggleTool = useCallback((tool: string) => {
+    setEditor((current) => ({
+      ...current,
+      tools: current.tools.includes(tool)
+        ? current.tools.filter((item) => item !== tool)
+        : [...current.tools, tool],
+    }));
+  }, []);
+
+  return (
+    <section className="settings-section" data-testid="bots-page">
+      <div className="settings-auto-row">
+        <h3>{t("bots.title")}</h3>
+        <label className="settings-toggle">
+          <input
+            type="checkbox"
+            data-testid="bots-include-archived"
+            checked={includeArchived}
+            onChange={(event) => setIncludeArchived(event.target.checked)}
+          />
+          {t("bots.include_archived")}
+        </label>
+      </div>
+      <p className="settings-note">{t("bots.description_hint")}</p>
+
+      <div className="bots-layout">
+        <div className="bots-list">
+          <button type="button" data-testid="bot-create" onClick={startCreate} disabled={busy}>
+            {t("bots.create")}
+          </button>
+          {bots === null ? <p>{t("bots.loading")}</p> : null}
+          {bots?.map((bot) => (
+            <button
+              type="button"
+              key={bot.id}
+              data-testid="bot-item"
+              data-bot-id={bot.id}
+              data-builtin={String(bot.is_builtin)}
+              data-archived={String(bot.archived_at !== null)}
+              data-active={String(bot.id === selectedId)}
+              className={bot.id === selectedId ? "bot-item on" : "bot-item"}
+              onClick={() => selectBot(bot)}
+            >
+              <span>
+                {bot.name}
+                {bot.is_builtin ? ` · ${t("bots.builtin")}` : ""}
+                {bot.archived_at !== null ? ` · ${t("bots.archived_label")}` : ""}
+              </span>
+              {!bot.availability.available ? (
+                <small data-testid="bot-missing-dependency">
+                  {bot.availability.missing_dependencies.join("; ")}
+                </small>
+              ) : null}
+              <small>{bot.runtime_id || t("bots.unbound_runtime")}</small>
+            </button>
+          ))}
+          {bots && bots.length === 0 ? <p>{t("bots.empty")}</p> : null}
+        </div>
+
+        <div className="bots-editor">
+          <h4>{editor.botId ? t("bots.edit") : t("bots.create")}</h4>
+          {selected ? (
+            <p className="settings-note" data-testid="bot-isolation" data-level={isolation}>
+              {isolation === "enforced" ? t("bots.enforced") : t("bots.prompt_only")}
+            </p>
+          ) : null}
+          {execAndMemory ? (
+            <p className="settings-error" data-testid="bot-exec-memory-warning">
+              {t("bots.exec_memory_warning")}
+            </p>
+          ) : null}
+
+          <label className="settings-auto-row">
+            {t("bots.name")}
+            <input
+              data-testid="bot-edit-name"
+              value={editor.name}
+              maxLength={64}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, name: event.target.value })}
+            />
+          </label>
+          <label className="settings-auto-row">
+            {t("bots.description")}
+            <input
+              data-testid="bot-edit-description"
+              value={editor.description}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, description: event.target.value })}
+            />
+          </label>
+          <label className="settings-auto-row">
+            {t("bots.runtime")}
+            <input
+              data-testid="bot-edit-runtime"
+              value={editor.runtimeId}
+              placeholder="claude-code / codex / deepseek-harness / grok-build"
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, runtimeId: event.target.value })}
+            />
+          </label>
+          <label className="settings-auto-row">
+            {t("bots.model")}
+            <input
+              data-testid="bot-edit-model"
+              value={editor.modelId}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, modelId: event.target.value })}
+            />
+          </label>
+          <label className="settings-auto-row">
+            {t("bots.thinking_depth")}
+            <input
+              data-testid="bot-edit-depth"
+              type="number"
+              min={0}
+              max={4}
+              value={editor.thinkingDepth}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, thinkingDepth: event.target.value })}
+            />
+          </label>
+          <label className="settings-auto-row">
+            {t("bots.system_prompt")}
+            <textarea
+              data-testid="bot-edit-prompt"
+              rows={5}
+              value={editor.systemPrompt}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, systemPrompt: event.target.value })}
+            />
+          </label>
+
+          <fieldset className="settings-section" data-testid="bot-tools">
+            <legend>{t("bots.tools")}</legend>
+            {BOT_TOOL_IDS.map((tool) => (
+              <label key={tool} className="settings-toggle">
+                <input
+                  type="checkbox"
+                  data-tool={tool}
+                  checked={editor.tools.includes(tool)}
+                  disabled={busy}
+                  onChange={() => toggleTool(tool)}
+                />
+                {tool}
+              </label>
+            ))}
+            <label className="settings-auto-row">
+              {t("bots.custom_tools")}
+              <input
+                data-testid="bot-edit-custom-tools"
+                value={editor.customTool}
+                placeholder="native.tool, another.tool"
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, customTool: event.target.value })}
+              />
+            </label>
+            {highRisk ? (
+              <p className="settings-error" data-testid="bot-high-risk-tool">
+                {t("bots.high_risk_tools")}
+              </p>
+            ) : null}
+          </fieldset>
+
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              data-testid="bot-edit-full-access"
+              checked={editor.fullAccess}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, fullAccess: event.target.checked })}
+            />
+            {t("bots.full_access")}
+          </label>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              data-testid="bot-edit-memory"
+              checked={editor.memoryEnabled}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, memoryEnabled: event.target.checked })}
+            />
+            {t("bots.memory_enabled")}
+          </label>
+          <label className="settings-auto-row">
+            {t("bots.delegate_limit")}
+            <input
+              data-testid="bot-edit-delegate-limit"
+              type="number"
+              min={0}
+              max={100}
+              value={editor.delegateLimit}
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, delegateLimit: event.target.value })}
+            />
+          </label>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              data-testid="bot-accepts-general"
+              checked={editor.acceptsGeneral}
+              disabled={busy}
+              onChange={(event) =>
+                setEditor({ ...editor, acceptsGeneral: event.target.checked })
+              }
+            />
+            {t("bots.accepts_general")}
+          </label>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              data-testid="bot-accepts-workflow"
+              checked={editor.acceptsWorkflow}
+              disabled={busy}
+              onChange={(event) =>
+                setEditor({ ...editor, acceptsWorkflow: event.target.checked })
+              }
+            />
+            {t("bots.accepts_workflow")}
+          </label>
+
+          <div className="settings-auto-row">
+            <button type="button" data-testid="bot-save" onClick={() => void onSave()} disabled={busy}>
+              {t("bots.save")}
+            </button>
+            {selected ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="bot-duplicate"
+                  onClick={() => void onDuplicate()}
+                  disabled={busy}
+                >
+                  {t("bots.duplicate")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="bot-export"
+                  onClick={() => void onExport()}
+                  disabled={busy}
+                >
+                  {t("bots.export")}
+                </button>
+                {!selected.is_builtin ? (
+                  <button
+                    type="button"
+                    data-testid="bot-archive"
+                    onClick={() => void onArchiveToggle(selected)}
+                    disabled={busy}
+                  >
+                    {selected.archived_at === null ? t("bots.archive") : t("bots.restore")}
+                  </button>
+                ) : null}
+                {!selected.is_builtin && selected.archived_at !== null ? (
+                  <button
+                    type="button"
+                    data-testid="bot-delete"
+                    onClick={() => {
+                      setConfirmDelete({ id: selected.id, name: selected.name });
+                      setConfirmName("");
+                    }}
+                    disabled={busy}
+                  >
+                    {t("bots.delete")}
+                  </button>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+
+          {confirmDelete ? (
+            <div className="settings-section" data-testid="bot-delete-confirm">
+              <p>{t("bots.delete_confirm_hint", { p0: confirmDelete.name })}</p>
+              <input
+                data-testid="bot-delete-confirm-name"
+                value={confirmName}
+                placeholder={confirmDelete.name}
+                onChange={(event) => setConfirmName(event.target.value)}
+              />
+              <button type="button" onClick={() => void onDelete()} disabled={busy}>
+                {t("bots.delete")}
+              </button>
+              <button type="button" onClick={() => setConfirmDelete(null)} disabled={busy}>
+                {t("bots.cancel")}
+              </button>
+            </div>
+          ) : null}
+
+          {selectedId ? (
+            <div className="settings-section" data-testid="bot-memory">
+              <h4>{t("bots.memory_title")}</h4>
+              <p className="settings-note">
+                {t("bots.memory_bytes", {
+                  p0: String(memoryBytes),
+                  p1: String(BOT_MEMORY_MAX_BYTES),
+                })}
+              </p>
+              <label className="settings-auto-row">
+                memory.md
+                <textarea
+                  data-testid="bot-memory-content"
+                  rows={8}
+                  value={memory}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setMemory(event.target.value);
+                    setMemoryBytes(new TextEncoder().encode(event.target.value).length);
+                  }}
+                />
+              </label>
+              <label className="settings-auto-row">
+                archive.md
+                <textarea
+                  data-testid="bot-memory-archive"
+                  rows={4}
+                  value={archive}
+                  disabled={busy}
+                  onChange={(event) => setArchive(event.target.value)}
+                />
+              </label>
+              <div className="settings-auto-row">
+                <button
+                  type="button"
+                  data-testid="bot-memory-save"
+                  onClick={() => void onSaveMemory()}
+                  disabled={busy || memoryTooLarge(memory)}
+                >
+                  {t("bots.memory_save")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="bot-memory-undo"
+                  onClick={() => void onUndoMemory()}
+                  disabled={busy}
+                >
+                  {t("bots.memory_undo")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="settings-section" data-testid="bot-import">
+            <h4>{t("bots.import_title")}</h4>
+            <p className="settings-note">{t("bots.import_hint")}</p>
+            <input
+              data-testid="bot-import-path"
+              value={importPath}
+              placeholder="C:\\path\\review.bot.json"
+              onChange={(event) => setImportPath(event.target.value)}
+            />
+            <button
+              type="button"
+              data-testid="bot-import-preview"
+              onClick={() => void onPreviewImport()}
+              disabled={busy || importPath.trim().length === 0}
+            >
+              {t("bots.import_preview")}
+            </button>
+            {preview ? (
+              <div data-testid="bot-import-preview-panel">
+                <p data-testid="bot-import-name">
+                  {preview.bot.name} → {preview.suggested_name}
+                </p>
+                <p data-testid="bot-import-dependency">
+                  {preview.dependencies.missing.length === 0
+                    ? t("bots.dependencies_ok")
+                    : preview.dependencies.missing.join("; ")}
+                </p>
+                {preview.dependencies.missing.length > 0 ? (
+                  <p className="settings-note">{t("bots.import_unavailable_allowed")}</p>
+                ) : null}
+                {preview.high_risk.has_warning ? (
+                  <p
+                    className="settings-error"
+                    data-testid="bot-import-high-risk"
+                    data-risk={String(preview.high_risk.full_access)}
+                  >
+                    {t("bots.import_high_risk", {
+                      p0: [
+                        preview.high_risk.full_access ? "full_access" : "",
+                        ...preview.high_risk.tools,
+                      ]
+                        .filter(Boolean)
+                        .join(", "),
+                    })}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  data-testid="bot-import-confirm"
+                  onClick={() => void onConfirmImport()}
+                  disabled={busy}
+                >
+                  {t("bots.import_confirm")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {notice ? (
+        <p className="settings-notice" data-testid="bots-notice">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="settings-error" data-testid="bots-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}

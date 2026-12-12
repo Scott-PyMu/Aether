@@ -181,6 +181,8 @@ interface MockSession {
   systemPrompt?: string;
   /** M3-10/ADR-010：`session.create` 收到的思考深度（观测用；未收到为 undefined）。 */
   thinkingDepth?: number;
+  /** ADR-047：核心注入的工具目录（`delegate_to_*` / `memory.*` / `submit_task_result`）。 */
+  tools?: Array<{ name?: string; description?: string; input_schema?: unknown }>;
 }
 
 function emptyUsage(): Record<string, number> {
@@ -269,6 +271,7 @@ export class MockAdapter {
         "session.dispose",
         "tools.list",
         "permission.resolve",
+        "tool.resolve",
         // M3-10/ADR-010：能力项声明（存在即支持；`--no-thinking-depth` 省略）。
         ...(this.options.thinkingDepthUnsupported ? [] : ["thinking_depth"]),
         // M7-03/ADR-017：pause/resume 能力项（`--no-pause-resume` 省略 → 负向夹具）。
@@ -450,7 +453,11 @@ export class MockAdapter {
       }))
       .handle("session.create", (params) => {
         this.sessionCounter += 1;
-        const input = params as { system_prompt?: string; thinking_depth?: number };
+        const input = params as {
+          system_prompt?: string;
+          thinking_depth?: number;
+          tools?: Array<{ name?: string; description?: string; input_schema?: unknown }>;
+        };
         const session: MockSession = {
           id: `mock-sess-${this.sessionCounter}`,
           disposed: false,
@@ -461,6 +468,7 @@ export class MockAdapter {
           ...(typeof input.thinking_depth === "number"
             ? { thinkingDepth: input.thinking_depth }
             : {}),
+          ...(Array.isArray(input.tools) ? { tools: input.tools } : {}),
         };
         this.sessions.set(session.id, session);
         // M3-08/D14：记忆注入观测记录（JSON Lines；跨会话注入断言）。
@@ -472,6 +480,8 @@ export class MockAdapter {
           has_system_prompt: session.systemPrompt !== undefined,
           thinking_depth: session.thinkingDepth ?? null,
           has_thinking_depth: session.thinkingDepth !== undefined,
+          tools: session.tools ?? [],
+          has_tools: (session.tools?.length ?? 0) > 0,
         });
         return { session_id: session.id, created_at: Date.now() };
       })
@@ -606,6 +616,19 @@ export class MockAdapter {
           decision === "allow" ? (input.scope === "session" ? "session" : "once") : null;
         waiter({ decision, scope, ...(input.reason !== undefined ? { reason: input.reason } : {}) });
         return { resolved: true, request_id: requestId, decision, scope };
+      })
+      .handle("tool.resolve", (params) => {
+        // ADR-047：工具回环结果。真实等待者接线在后续阶段；未知 call id 明确回 false。
+        const input = params as {
+          tool_call_id?: string;
+          ok?: boolean;
+          result?: unknown;
+          error?: unknown;
+        };
+        if (!input.tool_call_id) {
+          throw new RpcError(-32602, "tool.resolve 缺少 tool_call_id");
+        }
+        return { resolved: false, tool_call_id: input.tool_call_id };
       })
       .handle("health.ping", () => {
         if (this.options.injections.includes("hang")) {

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // 本工程不使用 NEX 系列技能：在策略层统一禁用（skill.use 按技能 ID 匹配）。
+  // 说明：策略只有 allow/deny、从不弹窗；更宽的配置优先，若全局配置对 nex-* 写了 allow，
+  // 会覆盖本文件的 deny（此时需在全局侧调整）。拒绝后技能会被移除，无论它来自哪里。
+  "policies": [
+    { "action": "skill.use", "resource": "nex-*", "effect": "deny" }
+  ]
+}

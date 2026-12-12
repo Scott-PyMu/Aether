@@ -181,6 +181,10 @@ pub struct SessionCreateParams<'a> {
     /// 会话工作区根（绝对路径；适配器投影为 CLI 工作目录——Claude `cwd` /
     /// Codex `--cd` / DSH ACP `session/new.cwd`）。缺省 = 适配器自身 cwd。
     pub workspace: Option<&'a str>,
+    /// ADR-047：核心注入的工具目录（`delegate_to_*` / `memory.*` /
+    /// `submit_task_result`）。仅对声明 `supports_dynamic_tools` 的适配器下发；
+    /// 旧适配器忽略未知字段。
+    pub tools: Option<&'a [ToolDefinition]>,
 }
 
 impl AdapterSessionClient {
@@ -304,6 +308,7 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id: None,
             workspace: None,
+            tools: None,
         })
         .await
     }
@@ -322,6 +327,7 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id,
             workspace,
+            tools,
         } = options;
         let mut params = json!({});
         if let Some(title) = title {
@@ -347,6 +353,20 @@ impl AdapterSessionClient {
         }
         if let Some(workspace) = workspace {
             params["workspace"] = Value::String(workspace.to_owned());
+        }
+        if let Some(tools) = tools {
+            params["tools"] = Value::Array(
+                tools
+                    .iter()
+                    .map(|tool| {
+                        json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "input_schema": tool.input_schema,
+                        })
+                    })
+                    .collect(),
+            );
         }
         let response = self
             .connection
@@ -538,6 +558,45 @@ impl AdapterSessionClient {
         Ok(self
             .connection
             .request(Method::PermissionResolve, params)
+            .await?)
+    }
+
+    /// `tool.resolve`（ADR-047：核心执行注入工具后的成功回传）。
+    pub async fn resolve_tool(
+        &self,
+        tool_call_id: &str,
+        result: Value,
+    ) -> Result<Value, SessionClientError> {
+        Ok(self
+            .connection
+            .request(
+                Method::ToolResolve,
+                json!({
+                    "tool_call_id": tool_call_id,
+                    "ok": true,
+                    "result": result,
+                }),
+            )
+            .await?)
+    }
+
+    /// `tool.resolve` 失败回传（核心拒绝/执行异常）。
+    pub async fn fail_tool(
+        &self,
+        tool_call_id: &str,
+        code: &str,
+        message: &str,
+    ) -> Result<Value, SessionClientError> {
+        Ok(self
+            .connection
+            .request(
+                Method::ToolResolve,
+                json!({
+                    "tool_call_id": tool_call_id,
+                    "ok": false,
+                    "error": { "code": code, "message": message },
+                }),
+            )
             .await?)
     }
 
@@ -836,6 +895,9 @@ async fn pump_notifications(
                                     runtime_id,
                                 );
                             }
+                        }
+                        AdapterNotification::ToolRequest(_) => {
+                            // ADR-047：工具回环在核心侧接线（后续阶段）。
                         }
                         AdapterNotification::Log(params) => guard.logs.push(params),
                         AdapterNotification::ArtifactRef(_) => {
