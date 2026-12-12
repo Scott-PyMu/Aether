@@ -4,9 +4,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildClaudeArgs,
+  cleanupMcpConfigFile,
   cleanupSystemPromptFile,
   claudePermissionMode,
+  claudeToolsForAllowlist,
   ensureIsolatedSettings,
+  materializeEmptyMcpConfig,
   materializeSystemPromptFile,
   normalizeCommand,
   type ClaudeCliConfig,
@@ -82,6 +85,28 @@ describe("buildClaudeArgs（接入笔记固定参数形状）", () => {
     expect(defaultMode).toEqual(expect.arrayContaining(["--permission-mode", "default"]));
     expect(defaultMode).not.toContain("--settings");
     expect(defaultMode).not.toContain("--tools");
+  });
+
+  it("ADR-047 T0-1：canonical 白名单 → --tools 硬移除；空 MCP 配置同时下发", () => {
+    expect(claudeToolsForAllowlist(["fs.read", "exec"])).toBe("Read,Glob,Grep,Bash");
+    expect(claudeToolsForAllowlist([])).toBe("none");
+    expect(claudeToolsForAllowlist(["memory.read"])).toBe("none");
+
+    const mcpConfig = materializeEmptyMcpConfig();
+    try {
+      expect(readFileSync(mcpConfig, "utf8")).toContain('"mcpServers"');
+      const args = buildClaudeArgs(
+        baseConfig({ tools: "Read,Glob,Grep", mcpConfigFile: mcpConfig }),
+        { nativeId: "11111111-2222-3333-4444-555555555555", resume: false, prompt: "hi", timeoutMs: 1 },
+      );
+      expect(args).toEqual(
+        expect.arrayContaining(["--strict-mcp-config", "--mcp-config", mcpConfig]),
+      );
+      expect(args).toContain("Read,Glob,Grep");
+    } finally {
+      cleanupMcpConfigFile(mcpConfig);
+    }
+    expect(existsSync(mcpConfig)).toBe(false);
   });
 });
 

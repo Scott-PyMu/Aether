@@ -34,6 +34,7 @@ import {
 } from "@aether/adapter-sdk";
 
 import { GrokAcpClient, type AcpUpdateParams } from "./grok-acp-client";
+import { cleanupGrokHome, prepareGrokHome } from "./grok-tool-policy";
 import {
   GrokProbeError,
   detectNoAutoUpdate,
@@ -169,6 +170,8 @@ interface GrokSession {
   systemPrompt?: string;
   systemPromptFile?: string;
   systemPromptApplied: boolean;
+  /** ADR-047 T0-1：会话级 Grok home（原生工具白名单）；`undefined` = 未下发白名单。 */
+  grokHome?: string;
   observedTools: Set<string>;
   clientMsgIds: Map<string, string>;
   runs: Map<string, GrokRunState>;
@@ -558,6 +561,15 @@ export class GrokBuildAdapter {
       typeof input["system_prompt"] === "string" && input["system_prompt"].length > 0
         ? input["system_prompt"]
         : undefined;
+    const toolAllowlist = Array.isArray(input["tool_allowlist"])
+      ? (input["tool_allowlist"] as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : undefined;
+    const aetherSessionId =
+      typeof input["aether_session_id"] === "string" && input["aether_session_id"].length > 0
+        ? input["aether_session_id"]
+        : undefined;
 
     // 新会话使用别名作为 Aether native_id；ACP 会话在首个 run 的 session/new
     // 才真正创建并持久化（旧 Cursor CLI 的 create-only session 不会被 session/load）。
@@ -605,6 +617,27 @@ export class GrokBuildAdapter {
       !resumed && systemPrompt !== undefined && this.systemPromptMode === "file"
         ? this.materializeSystemPrompt(systemPrompt)
         : undefined;
+    // ADR-047 T0-1：Bot 原生白名单 → 会话级 GROK_HOME（失败 fail-closed，
+    // 不把未隔离的会话交给 Bot）。
+    let grokHome: string | undefined;
+    if (toolAllowlist !== undefined) {
+      try {
+        // 以 Aether 会话 id 作为稳定 key：适配器重启后 Mode R 仍能 `session/load`
+        // 到同一 GROK_HOME 下的 ACP 会话；`session.dispose` 才删除。
+        const key = aetherSessionId ?? alias;
+        const homeDir = join(this.sessionStorePath, "..", "bot-homes", key);
+        grokHome = prepareGrokHome(toolAllowlist, undefined, homeDir);
+      } catch (error) {
+        throw new RpcError(
+          ERROR_CODES.CAPABILITY_MISSING,
+          error instanceof Error ? error.message : String(error),
+          {
+            aether_code: "core_not_ready",
+            business_code: "bot_tool_policy_unavailable",
+          },
+        );
+      }
+    }
     const session: GrokSession = {
       id: alias,
       nativeId: alias,
@@ -616,6 +649,7 @@ export class GrokBuildAdapter {
       ...(workspace !== undefined ? { workspace } : {}),
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
+      ...(grokHome !== undefined ? { grokHome } : {}),
       // 恢复会话不重复应用；新会话在首个 send 应用。
       systemPromptApplied: resumed,
       observedTools: new Set(),
@@ -832,6 +866,9 @@ export class GrokBuildAdapter {
           !session.systemPromptApplied && this.systemPromptMode === "append"
             ? session.systemPrompt
             : undefined,
+        ...(session.grokHome !== undefined
+          ? { env: { ...process.env, GROK_HOME: session.grokHome } }
+          : {}),
       },
       (params) => this.onAcpUpdate(run, params),
       (params) => this.onPermissionRequest(session, run, params),
@@ -844,6 +881,7 @@ export class GrokBuildAdapter {
       model?: string;
       systemPromptFile?: string;
       systemPrompt?: string;
+      env?: NodeJS.ProcessEnv;
     },
     onUpdate: (params: AcpUpdateParams) => void,
     onPermissionRequest: (params: unknown, requestId: number | string) => Promise<unknown> | unknown,
@@ -852,6 +890,7 @@ export class GrokBuildAdapter {
       bin: this.options.cli.bin,
       args: this.buildArgs(config),
       cwd: config.workspace ?? this.options.cli.workspace,
+      ...(config.env !== undefined ? { env: config.env } : {}),
       onUpdate,
       onPermissionRequest,
       onStderr: (line) => this.options.stderr?.(line),
@@ -1231,6 +1270,7 @@ export class GrokBuildAdapter {
       void run.client?.kill();
     }
     this.cleanupSystemPrompt(session);
+    cleanupGrokHome(session.grokHome);
     this.sessions.delete(sessionId);
     return { disposed: true };
   }

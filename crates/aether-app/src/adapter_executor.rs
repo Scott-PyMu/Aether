@@ -941,14 +941,42 @@ impl AdapterRunExecutor {
         }
     }
 
-    /// 确保核心会话在适配器侧存在（Mode R：携带 `native_id` 恢复）。
+    /// ADR-047 T0-1：单 Bot 会话的运行时原生工具白名单。
     ///
-    /// `thinking_depth` 为已过能力门的会话级生效值（`None` = 运行时未声明该能力，
-    /// 不透传；ADR-010）。
-    ///
-    /// ADR-028 v0.9：`selection` 为旧会话补选目标（provider + 可选 model）；
-    /// `force_create=true` 时即使已有适配器会话映射也重新下发 `session.create`
-    /// （携带同一 `native_id`，由适配器复制/采用原生状态；不静默重建）。
+    /// 仅 `isolation_level=enforced` 的运行时返回 `Some`；`prompt_only` 返回 `None`
+    /// （不做硬过滤，全部放行）。Bot 记录缺失/读取失败时降级为 `None`，权限门仍
+    /// 按会话基准收口。
+    async fn bot_tool_allowlist(&self, session: &Session) -> Option<Vec<String>> {
+        if session.session_type != aether_core::SessionType::SingleBot {
+            return None;
+        }
+        let bot_id = session.bot_id.as_ref()?;
+        match self.reads.bot(bot_id).await {
+            Ok(Some(bot)) => aether_security::bot_gate::native_tool_allowlist(
+                session.runtime_id.as_str(),
+                &bot.tool_allowlist,
+                bot.memory_enabled,
+            ),
+            Ok(None) => {
+                tracing::warn!(
+                    session_id = %session.id,
+                    bot_id = %bot_id,
+                    "Bot 记录缺失：不下发原生工具白名单（权限门仍按会话基准收口）"
+                );
+                None
+            }
+            Err(error) => {
+                tracing::warn!(
+                    session_id = %session.id,
+                    bot_id = %bot_id,
+                    error = %error,
+                    "Bot 读取失败：不下发原生工具白名单（权限门仍按会话基准收口）"
+                );
+                None
+            }
+        }
+    }
+
     /// ADR-047 T3-2：普通助手会话的 `delegate_to_*` 工具注入目录。
     ///
     /// 只对普通助手会话计算；单 Bot/子 Bot 会话为空（深度 1）。运行期熔断开关
@@ -1011,6 +1039,14 @@ impl AdapterRunExecutor {
         .collect()
     }
 
+    /// 确保核心会话在适配器侧存在（Mode R：携带 `native_id` 恢复）。
+    ///
+    /// `thinking_depth` 为已过能力门的会话级生效值（`None` = 运行时未声明该能力，
+    /// 不透传；ADR-010）。
+    ///
+    /// ADR-028 v0.9：`selection` 为旧会话补选目标（provider + 可选 model）；
+    /// `force_create=true` 时即使已有适配器会话映射也重新下发 `session.create`
+    /// （携带同一 `native_id`，由适配器复制/采用原生状态；不静默重建）。
     async fn ensure_adapter_session(
         &self,
         client: &AdapterSessionClient,
@@ -1070,6 +1106,17 @@ impl AdapterRunExecutor {
                 "session.create 下发 Bot 派遣工具"
             );
         }
+        // ADR-047 T0-1：单 Bot 会话把规范化白名单投影为运行时原生工具策略；
+        // `prompt_only` 运行时返回 `None`（不做硬过滤，按裁决全部放行）。
+        let tool_allowlist = self.bot_tool_allowlist(session).await;
+        if let Some(allowlist) = tool_allowlist.as_deref() {
+            tracing::debug!(
+                session_id = %session.id,
+                runtime = %session.runtime_id,
+                tools = allowlist.len(),
+                "session.create 下发 Bot 原生工具白名单"
+            );
+        }
         let created = client
             .create_session_with_all_options(SessionCreateParams {
                 title: Some(&session.title),
@@ -1082,6 +1129,7 @@ impl AdapterRunExecutor {
                 workspace: workspace.as_deref(),
                 tools: (!injected_tools.is_empty()).then_some(injected_tools.as_slice()),
                 aether_session_id: Some(session.id.as_str()),
+                tool_allowlist: tool_allowlist.as_deref(),
             })
             .await
             .map_err(request_error_info)?;

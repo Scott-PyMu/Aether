@@ -190,6 +190,9 @@ pub struct SessionCreateParams<'a> {
     pub tools: Option<&'a [ToolDefinition]>,
     /// ADR-047：核心会话 id（工具回环时原样回传，避免适配器/核心 id 双映射）。
     pub aether_session_id: Option<&'a str>,
+    /// ADR-047 T0-1：Bot 原生工具白名单（canonical id；`Some(空)` = 移除全部）。
+    /// 仅对 `isolation_level=enforced` 的运行时下发；`None` = 不做硬过滤。
+    pub tool_allowlist: Option<&'a [String]>,
 }
 
 impl AdapterSessionClient {
@@ -325,6 +328,7 @@ impl AdapterSessionClient {
             workspace: None,
             tools: None,
             aether_session_id: None,
+            tool_allowlist: None,
         })
         .await
     }
@@ -345,6 +349,7 @@ impl AdapterSessionClient {
             workspace,
             tools,
             aether_session_id,
+            tool_allowlist,
         } = options;
         let mut params = json!({});
         if let Some(title) = title {
@@ -373,6 +378,14 @@ impl AdapterSessionClient {
         }
         if let Some(aether_session_id) = aether_session_id {
             params["aether_session_id"] = Value::String(aether_session_id.to_owned());
+        }
+        if let Some(tool_allowlist) = tool_allowlist {
+            params["tool_allowlist"] = Value::Array(
+                tool_allowlist
+                    .iter()
+                    .map(|id| Value::String(id.clone()))
+                    .collect(),
+            );
         }
         if let Some(tools) = tools {
             params["tools"] = Value::Array(
@@ -1598,5 +1611,64 @@ mod tests {
         )
         .await;
         assert_eq!(task.await.unwrap().unwrap().session_id, "s-no-ws");
+    }
+
+    #[tokio::test]
+    async fn create_session_includes_tool_allowlist_only_when_provided() {
+        let (client, mut peer) = setup();
+        let client = Arc::new(client);
+        let allowlist = vec!["fs.read".to_owned(), "exec".to_owned()];
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move {
+                client
+                    .create_session_with_all_options(SessionCreateParams {
+                        title: Some("bot"),
+                        tool_allowlist: Some(&allowlist),
+                        ..SessionCreateParams::default()
+                    })
+                    .await
+            }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create with tool_allowlist");
+        assert_eq!(
+            request["params"]["tool_allowlist"],
+            json!(["fs.read", "exec"])
+        );
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-bot"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-bot");
+
+        // 空白名单必须下发空数组（= 移除全部工具），不能省略。
+        let empty: Vec<String> = Vec::new();
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move {
+                client
+                    .create_session_with_all_options(SessionCreateParams {
+                        title: Some("bot"),
+                        tool_allowlist: Some(&empty),
+                        ..SessionCreateParams::default()
+                    })
+                    .await
+            }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create with empty tool_allowlist");
+        assert_eq!(request["params"]["tool_allowlist"], json!([]));
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-bot-empty"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-bot-empty");
     }
 }

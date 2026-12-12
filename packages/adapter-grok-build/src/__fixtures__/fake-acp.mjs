@@ -15,6 +15,8 @@ function log(entry) {
   if (LOG) appendFileSync(LOG, `${JSON.stringify(entry)}\n`, "utf8");
 }
 
+log({ kind: "spawn", grokHome: process.env.GROK_HOME ?? null });
+
 function send(message) {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 }

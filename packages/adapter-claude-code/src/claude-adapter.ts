@@ -39,8 +39,11 @@ import { randomUUID } from "node:crypto";
 
 import {
   ClaudeCliRun,
+  cleanupMcpConfigFile,
   cleanupSystemPromptFile,
   claudePermissionMode,
+  claudeToolsForAllowlist,
+  materializeEmptyMcpConfig,
   materializeSystemPromptFile,
   thinkingBudgetForDepth,
   type ClaudeCliConfig,
@@ -175,6 +178,13 @@ interface ClaudeSession {
    * 每次 CLI 调用以 `--append-system-prompt-file` 下发（`undefined` = 无系统提示词）。
    */
   systemPromptFile?: string;
+  /**
+   * ADR-047 T0-1：Bot 原生工具白名单投影后的 `--tools` 值（`none` = 关闭全部）。
+   * `undefined` = 未下发白名单（普通会话沿用适配器 CLI 配置）。
+   */
+  tools?: string;
+  /** ADR-047 T0-1：空 MCP 配置（移除全部 MCP 工具）；`undefined` = 未下发白名单。 */
+  mcpConfigFile?: string;
   /** ADR-028：会话选中的供应商 id（broker 按需取凭据；缺省 = 旧单供应商 env）。 */
   providerId?: string;
   /**
@@ -305,6 +315,8 @@ export class ClaudeCodeAdapter {
           }
           // M7-09/ADR-026：适配器退出清理全部系统提示词临时文件。
           cleanupSystemPromptFile(session.systemPromptFile);
+          // ADR-047 T0-1：清理空 MCP 配置临时文件。
+          cleanupMcpConfigFile(session.mcpConfigFile);
         }
         this.sessions.clear();
         this.adapter.stop();
@@ -323,6 +335,7 @@ export class ClaudeCodeAdapter {
       permission_mode?: unknown;
       system_prompt?: unknown;
       provider_id?: unknown;
+      tool_allowlist?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && !isUuid(requested)) {
@@ -355,9 +368,17 @@ export class ClaudeCodeAdapter {
       typeof input.workspace === "string" && input.workspace.length > 0
         ? input.workspace
         : undefined;
+    // ADR-047 T0-1：Bot 原生工具白名单 → `--tools` 硬移除 + 空 MCP 配置。
+    const toolAllowlist = Array.isArray(input.tool_allowlist)
+      ? input.tool_allowlist.filter((item): item is string => typeof item === "string")
+      : undefined;
     if (providerId !== undefined) {
       await this.ensureCatalogSelection(providerId, model);
     }
+    const tools =
+      toolAllowlist !== undefined ? claudeToolsForAllowlist(toolAllowlist) : undefined;
+    const mcpConfigFile =
+      toolAllowlist !== undefined ? materializeEmptyMcpConfig() : undefined;
     const session: ClaudeSession = {
       id: nativeId,
       nativeId,
@@ -367,6 +388,8 @@ export class ClaudeCodeAdapter {
       ...(thinkingDepth !== undefined ? { thinkingDepth } : {}),
       ...(permissionMode !== undefined ? { permissionMode } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
+      ...(tools !== undefined ? { tools } : {}),
+      ...(mcpConfigFile !== undefined ? { mcpConfigFile } : {}),
       ...(providerId !== undefined ? { providerId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
       lastInit: null,
@@ -495,6 +518,10 @@ export class ClaudeCodeAdapter {
         ...(session.permissionMode !== undefined
           ? { permissionMode: session.permissionMode }
           : {}),
+        ...(session.tools !== undefined ? { tools: session.tools } : {}),
+        ...(session.mcpConfigFile !== undefined
+          ? { mcpConfigFile: session.mcpConfigFile }
+          : {}),
         // 会话工作区根覆盖适配器 CLI 缺省（核心 `session.create.workspace`）。
         ...(session.workspace !== undefined ? { workspace: session.workspace } : {}),
       },
@@ -607,6 +634,8 @@ export class ClaudeCodeAdapter {
     }
     // M7-09/ADR-026：会话销毁即清理系统提示词临时文件（不保留用户提示词副本）。
     cleanupSystemPromptFile(session.systemPromptFile);
+    // ADR-047 T0-1：清理空 MCP 配置临时文件。
+    cleanupMcpConfigFile(session.mcpConfigFile);
     this.sessions.delete(sessionId);
     return { disposed: true };
   }

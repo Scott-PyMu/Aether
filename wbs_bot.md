@@ -13,7 +13,7 @@
 
 | 任务 ID | 端侧 | 任务名称与关键实现细节 | 前置依赖 | 验收标准（DoD） |
 | --- | --- | --- | --- | --- |
-| **T0-1** | Core / Runtime | **四大 Runtime 工具拦截实测**：实测 `claude-code`、`codex`、`deepseek-harness`、`grok-build` 的工具白名单参数（如 `--allowedTools`、`--strict-mcp-config`）及收尾工具注入能力，在适配器元数据中硬编码声明 `isolation_level`（`enforced` 或 `prompt_only`）。 | 无 | 产出实测矩阵，4 个适配器均完成 `isolation_level` 与收尾工具支持度标记。 |
+| **T0-1** | Core / Runtime | **四大 Runtime 工具拦截实测**：实测 `claude-code`、`codex`、`deepseek-harness`、`grok-build` 的工具白名单参数（如 `--allowedTools`、`--strict-mcp-config`）及收尾工具注入能力，在适配器元数据中硬编码声明 `isolation_level`（`enforced` 或 `prompt_only`）。 | 无 | 产出实测矩阵，4 个适配器均完成 `isolation_level` 与收尾工具支持度标记（矩阵：`docs/T0-1-工具拦截实测矩阵.md`）。 |
 | **T0-2** | Core / Security | **规范化工具 ID 映射表（Canonical Tool IDs）**：在 Runtime Adapter 层建立标准能力名（`fs.read`、`fs.write`、`exec`、`memory.*` 等）与各 Runtime 原生工具名的双向映射，解决跨 Runtime 降级时的工具命名空间不一致问题。 | T0-1 | 同一份 `tool_allowlist_json` 在不同 Runtime 间降级切换时能正确映射出交集工具列表。 |
 | **T0-3** | Core / Config | **运行期熔断开关**：在系统配置中接入隐藏开关 `enable_session_bot_delegation`（默认 `true`），支持热关闭会话内自主派遣能力而不影响单 Bot 会话与工作流。 | 无 | 修改配置为 `false` 后，普通助手会话不再注册 `delegate_to_*` 工具且拦截已有派遣请求。 |
 

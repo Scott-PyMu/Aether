@@ -273,6 +273,11 @@ export interface PatchOptions {
   /** 会话权限模式；缺省不覆写 DSH profile 的 sandbox/approval。 */
   permissionMode?: DshPermissionMode;
   /**
+   * ADR-047 T0-1：Bot 原生工具白名单（canonical id）。提供时在 profile 层
+   * 关闭/裁剪工具插件（硬移除，不依赖模型自觉）。
+   */
+  toolAllowlist?: readonly string[];
+  /**
    * `llm-pi-ai` 行的 composition base 配置（官方分层：插件行 config 为 base，
    * `settings.yaml` 为用户覆盖层）。声明 `{providers: {...}}` 使 provider 路由在
    * 插件 apply 时**同步注册**（与 `deepseek-official` 同路径），消除
@@ -283,6 +288,55 @@ export interface PatchOptions {
   providerConfig?: Record<string, unknown>;
   /** overlay 文件路径（缺省由 `writePatchFile` 生成到 DSH_HOME 下）。 */
   patchPath?: string;
+}
+
+/**
+ * ADR-047 T0-1：canonical 白名单 → DSH 工具插件 patch 行。
+ *
+ * 实测（DSH 0.2.1-rc.2）：`session/new` 无 allowlist 字段；profile patch
+ * `tool-bash.disabled` / `tool-fs.config.write=false` 会在模型侧真正移除工具。
+ * 这里对所有高风险工具插件做硬裁剪；只读辅助工具（todo / ask_user 等）保留。
+ */
+export function dshToolPolicyPatchLines(allowlist: readonly string[]): string[] {
+  const allowed = new Set(allowlist);
+  const fsRead = allowed.has("fs.read");
+  const fsWrite = allowed.has("fs.write");
+  const exec = allowed.has("exec");
+  const net = allowed.has("net");
+  const lines: string[] = [
+    "- id: tool-fs",
+    "  config:",
+    `    read: ${fsRead}`,
+    `    write: ${fsWrite}`,
+    `    edit: ${fsWrite}`,
+  ];
+  if (!fsRead) lines.push("- id: tool-fs-search", "  disabled: true");
+  if (!exec) {
+    lines.push("- id: tool-bash", "  disabled: true");
+    lines.push("- id: tool-pwsh", "  disabled: true");
+  }
+  lines.push(
+    "- id: tool-web",
+    "  config:",
+    `    search: ${net}`,
+    `    fetch: ${net}`,
+    "- id: tool-subagent",
+    "  disabled: true",
+    "- id: tool-subagent-fork",
+    "  disabled: true",
+    "- id: tool-subagent-control",
+    "  disabled: true",
+    "- id: tool-subagent-list-agents",
+    "  disabled: true",
+    "- id: tool-workflow",
+    "  disabled: true",
+    "- id: tool-jobs",
+    "  disabled: true",
+    "- id: tool-terminal",
+    "  disabled: true",
+    "",
+  );
+  return lines;
 }
 
 /** 生成 overlay patch 文本（覆写 acp 行 + llm-pi-ai base 层 + insert 插件行）。 */
@@ -318,6 +372,9 @@ export function buildPatchText(options: PatchOptions): string {
       `        approval: ${permission.approval}`,
       "",
     );
+  }
+  if (options.toolAllowlist !== undefined) {
+    lines.push(...dshToolPolicyPatchLines(options.toolAllowlist));
   }
   const streamPlugin = options.pluginName ?? PLUGIN_PACKAGE_NAME;
   const promptPlugin = options.promptPluginName ?? PROMPT_PLUGIN_PACKAGE_NAME;

@@ -609,6 +609,33 @@ describe("ClaudeCodeAdapter：档位投影与引用注入（M7-06 / ADR-024）",
     }
   });
 
+  it("session.create.tool_allowlist 投影为 --tools + 空 --mcp-config（T0-1）", { timeout: 60_000 }, async () => {
+    const invocationFile = join(mkdtempSync(join(tmpdir(), "fake-claude-t01-")), "invocations.jsonl");
+    const previous = process.env.FAKE_CLAUDE_INVOCATION_FILE;
+    process.env.FAKE_CLAUDE_INVOCATION_FILE = invocationFile;
+    try {
+      const harness = new Harness();
+      await harness.start();
+      const created = await harness.createSession({
+        tool_allowlist: ["fs.read", "exec"],
+      });
+      const runId = await harness.sendMessage(String(created["session_id"]), "chat");
+      expect(await harness.waitTerminal(runId)).toBe("run.completed");
+      const record = JSON.parse(
+        readFileSync(invocationFile, "utf8").trim().split(/\r?\n/)[0] ?? "{}",
+      ) as { argv: string[] };
+      const toolsFlag = record.argv.indexOf("--tools");
+      expect(toolsFlag).toBeGreaterThanOrEqual(0);
+      expect(record.argv[toolsFlag + 1]).toBe("Read,Glob,Grep,Bash");
+      const mcpFlag = record.argv.indexOf("--mcp-config");
+      expect(mcpFlag).toBeGreaterThanOrEqual(0);
+      expect(record.argv[mcpFlag + 1]).toMatch(/mcp\.json$/);
+    } finally {
+      if (previous === undefined) delete process.env.FAKE_CLAUDE_INVOCATION_FILE;
+      else process.env.FAKE_CLAUDE_INVOCATION_FILE = previous;
+    }
+  });
+
   it("session.send.references → 提示词前缀引用块（逐字形态）", { timeout: 40_000 }, async () => {
     const invocationFile = join(mkdtempSync(join(tmpdir(), "fake-claude-ref-")), "invocations.jsonl");
     const previous = process.env.FAKE_CLAUDE_INVOCATION_FILE;

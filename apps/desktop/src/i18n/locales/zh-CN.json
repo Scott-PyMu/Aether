@@ -959,7 +959,7 @@
   "bots.builtin": "内置",
   "bots.archived_label": "已归档",
   "bots.unbound_runtime": "未绑定运行时（不可用）",
-  "bots.enforced": "工具级强制：运行时由 Aether 移除不在白名单内的工具。",
+  "bots.enforced": "工具级强制：Aether 在运行时硬移除或硬拒绝白名单外的工具。",
   "bots.prompt_only": "仅提示词约束，并非硬隔离：该运行时无法由 Aether 强制限制。",
   "bots.exec_memory_warning": "跨会话记忆与 exec 同时开启：Shell 命令受操作系统沙箱约束，可能绕过应用层路径隔离。",
   "bots.name": "名称",

@@ -8,8 +8,11 @@
 //! 3. **权限交集**：`EffectivePolicy = min(BotPolicy, SessionPolicy)`，宽松度
 //!    `allow > ask > deny`（Bot 永远不能比所属会话更宽松）。
 //!
-//! 隔离分级诚实声明：A1（工具级强制实测）完成前，官方四运行时一律
-//! `prompt_only`；只有能由 Aether 真正关闭名单外工具的适配器才可标 `enforced`。
+//! 隔离分级诚实声明（T0-1 实测矩阵见 `docs/T0-1-工具拦截实测矩阵.md`）：
+//! - `claude-code`：`--tools` 硬移除内置工具 + 空 MCP 配置 → `enforced`；
+//! - `deepseek-harness`：会话级 profile 关闭工具插件 → `enforced`；
+//! - `grok-build`：会话级 `GROK_HOME` 权限规则硬拒绝 → `enforced`；
+//! - `codex`：无工具级白名单参数（仅 sandbox/approval/web-search）→ `prompt_only`。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -103,10 +106,11 @@ impl RuntimeToolCatalog {
     }
 }
 
-/// 解析运行时工具目录（A1 实测矩阵的代码化基线）。
+/// 解析运行时工具目录（T0-1 实测矩阵的代码化基线）。
 ///
-/// 官方四运行时当前全部 `prompt_only`（ADR-047 D-047-6「未完成实测前先按
-/// 仅提示词约束登记」）；`mock` 为测试适配器，按注入清单硬过滤 → `enforced`。
+/// 能由 Aether 在运行时硬移除/硬拒绝名单外工具的适配器标 `enforced`；
+/// `codex` 无工具级白名单参数，诚实登记为 `prompt_only`（不放行任何硬过滤）。
+/// `mock` 为测试适配器，按注入清单硬过滤 → `enforced`。
 pub fn runtime_catalog(runtime_id: &str) -> RuntimeToolCatalog {
     let mapping = |pairs: &[(&'static str, &'static str)]| {
         pairs
@@ -138,6 +142,7 @@ pub fn runtime_catalog(runtime_id: &str) -> RuntimeToolCatalog {
             (canonical::FS_READ, "read"),
             (canonical::FS_WRITE, "edit"),
             (canonical::EXEC, "execute"),
+            (canonical::NET, "web_search"),
         ]),
         "grok-build" => mapping(&[
             (canonical::FS_READ, "Read"),
@@ -153,7 +158,10 @@ pub fn runtime_catalog(runtime_id: &str) -> RuntimeToolCatalog {
         ]),
     };
     tools.extend(memory);
-    let enforced = runtime_id == "mock";
+    let enforced = matches!(
+        runtime_id,
+        "mock" | "claude-code" | "deepseek-harness" | "grok-build"
+    );
     RuntimeToolCatalog {
         runtime_id: runtime_id.to_owned(),
         isolation_level: if enforced {
@@ -161,8 +169,9 @@ pub fn runtime_catalog(runtime_id: &str) -> RuntimeToolCatalog {
         } else {
             IsolationLevel::PromptOnly
         },
-        // 官方适配器尚未实现动态工具注入（A1/收尾工具支持度实测项）。
-        supports_dynamic_tools: enforced,
+        // 官方适配器尚未实现动态工具注入（A1/收尾工具支持度实测项）；
+        // 原生工具白名单由 `session.create.tool_allowlist` 独立下发。
+        supports_dynamic_tools: runtime_id == "mock",
         tools,
     }
 }
@@ -231,6 +240,40 @@ pub fn effective_tools(
         canonical,
         native,
     }
+}
+
+/// 原生工具白名单（`session.create.tool_allowlist` 的唯一生成口径）。
+///
+/// - `prompt_only` 运行时：返回 `None` = 不做硬过滤（按用户裁决「先全部放行」）；
+/// - `enforced` 运行时：返回 `Some(canonical ids)`；空数组表示移除全部工具；
+/// - 剔除 `submit_task_result`（仅编排注入，不属于 Bot 原生白名单）与
+///   `memory_enabled=false` 时的 `memory.*`；
+/// - 未知/重复 id 去重后丢弃。
+pub fn native_tool_allowlist(
+    runtime_id: &str,
+    allowlist: &[String],
+    memory_enabled: bool,
+) -> Option<Vec<String>> {
+    let catalog = runtime_catalog(runtime_id);
+    if !catalog.isolation_level.is_enforced() {
+        return None;
+    }
+    let mut seen = BTreeSet::new();
+    let mut canonical = Vec::new();
+    for requested in allowlist {
+        let requested = requested.trim();
+        if requested.is_empty()
+            || requested == canonical::SUBMIT_TASK_RESULT
+            || (!memory_enabled && requested.starts_with("memory."))
+            || !canonical::ALL.contains(&requested)
+        {
+            continue;
+        }
+        if seen.insert(requested.to_owned()) {
+            canonical.push(requested.to_owned());
+        }
+    }
+    Some(canonical)
 }
 
 /// 权限交集（ADR-047 D-047-5）。宽松度：`allow > ask > deny`。
@@ -332,7 +375,7 @@ mod tests {
         assert_eq!(claude.canonical, vec!["fs.read", "fs.write", "exec", "net"]);
         assert_eq!(claude.native.get("fs.read"), Some(&"Read"));
         assert_eq!(claude.native.get("exec"), Some(&"Bash"));
-        assert_eq!(claude.isolation_level, IsolationLevel::PromptOnly);
+        assert_eq!(claude.isolation_level, IsolationLevel::Enforced);
 
         // 同一份白名单在 codex 下降级：不支持的 fs.read 被剔除，其余映射为原生名。
         let codex = effective_tools(
@@ -364,11 +407,68 @@ mod tests {
             .canonical
             .contains(&canonical::SUBMIT_TASK_RESULT));
 
-        // prompt_only 运行时不支持动态注入 → 不豁免收尾工具。
-        let prompt_only = effective_tools("claude-code", &allowlist(&["fs.read"]), true, true);
-        assert!(!prompt_only
-            .canonical
-            .contains(&canonical::SUBMIT_TASK_RESULT));
+        // 非 mock 运行时不支持动态注入 → 不豁免收尾工具。
+        let dynamic = effective_tools("claude-code", &allowlist(&["fs.read"]), true, true);
+        assert!(!dynamic.canonical.contains(&canonical::SUBMIT_TASK_RESULT));
+    }
+
+    #[test]
+    fn isolation_matrix_matches_t0_1_measurements() {
+        // `docs/T0-1-工具拦截实测矩阵.md` 的代码化断言。
+        for runtime in ["claude-code", "deepseek-harness", "grok-build", "mock"] {
+            assert_eq!(
+                runtime_catalog(runtime).isolation_level,
+                IsolationLevel::Enforced,
+                "{runtime} 应登记为 enforced"
+            );
+        }
+        assert_eq!(
+            runtime_catalog("codex").isolation_level,
+            IsolationLevel::PromptOnly,
+            "codex 无工具级白名单，保持 prompt_only"
+        );
+        assert!(runtime_catalog("deepseek-harness")
+            .native_name(canonical::NET)
+            .is_some());
+    }
+
+    #[test]
+    fn native_allowlist_is_only_emitted_for_enforced_runtimes() {
+        let requested = allowlist(&[
+            "fs.read",
+            "fs.read",
+            "exec",
+            "submit_task_result",
+            "unknown.tool",
+        ]);
+        assert_eq!(
+            native_tool_allowlist("claude-code", &requested, true),
+            Some(vec!["fs.read".to_owned(), "exec".to_owned()])
+        );
+        assert_eq!(
+            native_tool_allowlist("deepseek-harness", &requested, true),
+            Some(vec!["fs.read".to_owned(), "exec".to_owned()])
+        );
+        assert_eq!(
+            native_tool_allowlist("grok-build", &requested, true),
+            Some(vec!["fs.read".to_owned(), "exec".to_owned()])
+        );
+        // codex 无工具级白名单：不放行任何硬过滤（全部放行）。
+        assert_eq!(native_tool_allowlist("codex", &requested, true), None);
+
+        // 空白名单 = 移除全部工具；记忆关闭时剔除 memory.*。
+        assert_eq!(
+            native_tool_allowlist("claude-code", &[], true),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            native_tool_allowlist(
+                "claude-code",
+                &allowlist(&["fs.read", "memory.read"]),
+                false
+            ),
+            Some(vec!["fs.read".to_owned()])
+        );
     }
 
     #[test]

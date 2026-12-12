@@ -882,6 +882,7 @@ export class DshAdapter {
     copyState: boolean,
     workspace?: string,
     permissionMode?: DshPermissionMode,
+    toolAllowlist?: readonly string[],
   ): Promise<ProviderServer> {
     const existing = this.providerByHome.get(sessionKey) ?? this.providerServers.get(sessionKey);
     if (existing !== undefined) {
@@ -978,6 +979,7 @@ export class DshAdapter {
       ...(model !== undefined ? { model } : {}),
       providerConfig,
       ...(permissionMode !== undefined ? { permissionMode } : {}),
+      ...(toolAllowlist !== undefined ? { toolAllowlist } : {}),
     });
     const deltaDir = join(home, "aether-bridge");
     const promptDir = join(deltaDir, "prompts");
@@ -1053,6 +1055,7 @@ export class DshAdapter {
       system_prompt?: unknown;
       provider_id?: unknown;
       permission_mode?: unknown;
+      tool_allowlist?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && (typeof requested !== "string" || requested.length === 0)) {
@@ -1071,6 +1074,22 @@ export class DshAdapter {
       typeof input.provider_id === "string" && input.provider_id.length > 0
         ? input.provider_id
         : undefined;
+    // ADR-047 T0-1：Bot 原生白名单 → 会话级 profile patch（关闭工具插件）。
+    const toolAllowlist = Array.isArray(input.tool_allowlist)
+      ? (input.tool_allowlist as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : undefined;
+    if (toolAllowlist !== undefined && providerId === undefined) {
+      throw new RpcError(
+        ERROR_CODES.CAPABILITY_MISSING,
+        "DSH Bot 会话缺少 provider_id：无法物化会话级工具白名单（fail-closed）",
+        {
+          aether_code: "core_not_ready",
+          business_code: "bot_tool_policy_unavailable",
+        },
+      );
+    }
     if (providerId !== undefined) {
       await this.ensureCatalogSelection(providerId, model);
     }
@@ -1101,6 +1120,7 @@ export class DshAdapter {
             typeof requested === "string",
             workspace,
             permissionMode,
+            toolAllowlist,
           )
         : null;
     // 旧路径（无 provider_id）：按需启动默认 profile，不在 initialize 阶段提前启动。

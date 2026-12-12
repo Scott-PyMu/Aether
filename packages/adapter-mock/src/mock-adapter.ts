@@ -487,6 +487,7 @@ export class MockAdapter {
           thinking_depth?: number;
           tools?: Array<{ name?: string; description?: string; input_schema?: unknown }>;
           aether_session_id?: string;
+          tool_allowlist?: string[];
         };
         const session: MockSession = {
           id: `mock-sess-${this.sessionCounter}`,
@@ -516,6 +517,7 @@ export class MockAdapter {
           tools: session.tools ?? [],
           has_tools: (session.tools?.length ?? 0) > 0,
           aether_session_id: session.coreSessionId ?? null,
+          tool_allowlist: Array.isArray(input.tool_allowlist) ? input.tool_allowlist : null,
         });
         return { session_id: session.id, created_at: Date.now() };
       })

@@ -959,7 +959,7 @@
   "bots.builtin": "built-in",
   "bots.archived_label": "archived",
   "bots.unbound_runtime": "No runtime bound (unavailable)",
-  "bots.enforced": "Tool-level enforcement: Aether removes non-allowlisted tools at runtime.",
+  "bots.enforced": "Tool-level enforcement: Aether removes or hard-denies non-allowlisted tools at runtime.",
   "bots.prompt_only": "Prompt-only constraint, not hard isolation: this runtime cannot be force-restricted by Aether.",
   "bots.exec_memory_warning": "Cross-session memory and exec are both enabled: shell commands are bounded by the OS sandbox and may bypass application path isolation.",
   "bots.name": "Name",

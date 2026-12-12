@@ -703,8 +703,10 @@ impl BotControl {
                 })
             })
             .collect();
-        let mut isolation = catalog.isolation_level.as_str().to_owned();
-        let mut supports_dynamic = catalog.supports_dynamic_tools;
+        // 隔离等级/动态注入能力是代码内实测矩阵的静态事实，离线缓存只回退工具名，
+        // 不覆盖 `isolation_level`（避免升级后旧缓存继续声称 prompt_only）。
+        let isolation = catalog.isolation_level.as_str().to_owned();
+        let supports_dynamic = catalog.supports_dynamic_tools;
         let mut is_cached = false;
         if installed && ready {
             self.write_tool_cache(&request.runtime_id, &tools, &isolation, supports_dynamic);
@@ -712,13 +714,6 @@ impl BotControl {
             if let Some(items) = entry.get("tools").and_then(Value::as_array) {
                 tools = items.clone();
             }
-            if let Some(cached_isolation) = entry.get("isolation_level").and_then(Value::as_str) {
-                isolation = cached_isolation.to_owned();
-            }
-            supports_dynamic = entry
-                .get("supports_dynamic_tools")
-                .and_then(Value::as_bool)
-                .unwrap_or(supports_dynamic);
             is_cached = true;
         } else {
             is_cached = true;
