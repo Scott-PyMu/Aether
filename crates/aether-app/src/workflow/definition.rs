@@ -195,6 +195,39 @@ pub struct ContextRef {
     pub path: String,
 }
 
+/// ADR-047：节点/边失败策略。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FailurePolicy {
+    Abort,
+    Continue,
+    Skip,
+    Retry(u32),
+    Branch(String),
+}
+
+/// 解析 `on_failure`（`abort` / `continue` / `skip` / `retry(n)` / `branch(node_id)`）。
+pub fn parse_failure_policy(raw: &str) -> Option<FailurePolicy> {
+    match raw {
+        "abort" => Some(FailurePolicy::Abort),
+        "continue" => Some(FailurePolicy::Continue),
+        "skip" => Some(FailurePolicy::Skip),
+        other => {
+            if let Some(rest) = other.strip_prefix("retry(") {
+                let value = rest.strip_suffix(')')?;
+                let attempts = value.parse::<u32>().ok()?;
+                (1..=MAX_ATTEMPTS)
+                    .contains(&attempts)
+                    .then_some(FailurePolicy::Retry(attempts))
+            } else if let Some(target) = other.strip_prefix("branch(") {
+                let target = target.strip_suffix(')')?;
+                (!target.is_empty()).then(|| FailurePolicy::Branch(target.to_owned()))
+            } else {
+                None
+            }
+        }
+    }
+}
+
 /// 节点重试策略。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -224,6 +257,9 @@ pub struct WorkflowEdge {
     pub when: Option<Value>,
     #[serde(default)]
     pub label: Option<String>,
+    /// ADR-047：源节点失败时的边级策略（`abort` / `retry(n)` / `branch(target)`）。
+    #[serde(default)]
+    pub on_failure: Option<String>,
     /// ADR-047：节点流转前的边载荷产物契约（路径 + 可选 Schema）。
     #[serde(default)]
     pub artifacts: Option<Vec<EdgeArtifact>>,
@@ -430,6 +466,25 @@ pub fn validate(definition: &WorkflowDefinition) -> Result<(), DefinitionError> 
         if let Some(when) = &edge.when {
             validate_expression(when, &format!("{path}/when"), &mut push);
         }
+        if let Some(on_failure) = edge.on_failure.as_deref() {
+            match parse_failure_policy(on_failure) {
+                Some(FailurePolicy::Branch(target)) => {
+                    if !ids.contains(&target) {
+                        push(
+                            format!("{path}/on_failure"),
+                            "dangling_edge",
+                            format!("on_failure branch 目标不存在：{target}"),
+                        );
+                    }
+                }
+                Some(_) => {}
+                None => push(
+                    format!("{path}/on_failure"),
+                    "invalid_enum",
+                    format!("on_failure 非法：{on_failure}"),
+                ),
+            }
+        }
         if let Some(artifacts) = &edge.artifacts {
             if artifacts.len() > MAX_EDGE_ARTIFACTS {
                 push(
@@ -560,13 +615,25 @@ pub fn validate(definition: &WorkflowDefinition) -> Result<(), DefinitionError> 
                     "join 节点缺少 mode".to_owned(),
                 ),
             }
-            if let Some(on_failure) = node.on_failure.as_deref() {
-                if !matches!(on_failure, "fail" | "continue" | "skip") {
-                    push(
+        }
+        if let Some(on_failure) = node.on_failure.as_deref() {
+            if on_failure != "fail" {
+                match parse_failure_policy(on_failure) {
+                    Some(FailurePolicy::Branch(target)) => {
+                        if !ids.contains(&target) {
+                            push(
+                                format!("/nodes/{}/on_failure", node.id),
+                                "dangling_edge",
+                                format!("on_failure branch 目标不存在：{target}"),
+                            );
+                        }
+                    }
+                    Some(_) => {}
+                    None => push(
                         format!("/nodes/{}/on_failure", node.id),
                         "invalid_enum",
                         format!("on_failure 非法：{on_failure}"),
-                    );
+                    ),
                 }
             }
         }

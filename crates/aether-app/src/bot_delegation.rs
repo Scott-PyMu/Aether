@@ -352,7 +352,7 @@ impl BotDelegationGate {
                 updated_at: now_ms(),
             })
             .await;
-        let raw = self.wait_child(&run_id, &child).await;
+        let raw = self.wait_child(&run_id, &child, &caller.id).await;
         let submitted = lock(&self.submitted).remove(child.as_str());
         let status = if raw.is_ok() {
             EnvelopeStatus::Success
@@ -457,7 +457,22 @@ impl BotDelegationGate {
             .ok_or_else(|| ToolGateError::new("internal", "子 Bot 发送响应缺少 run_id"))
     }
 
-    async fn wait_child(&self, run_id: &str, child: &str) -> Result<String, String> {
+    async fn cancel_child(&self, child: &SessionId) {
+        let Ok(backend) = self.backend() else {
+            return;
+        };
+        let request = crate::ipc::dto::SessionIdRequest {
+            session_id: child.as_str().to_owned(),
+        };
+        let _ = tokio::task::spawn_blocking(move || backend.session_interrupt(&request)).await;
+    }
+
+    async fn wait_child(
+        &self,
+        run_id: &str,
+        child: &str,
+        caller: &SessionId,
+    ) -> Result<String, String> {
         let run_id =
             aether_core::RunId::new(run_id.to_owned()).map_err(|error| error.to_string())?;
         let child = SessionId::new(child.to_owned()).map_err(|error| error.to_string())?;
@@ -465,7 +480,18 @@ impl BotDelegationGate {
             + Duration::from_millis(u64::try_from(DELEGATION_TIMEOUT_MS).unwrap_or(u64::MAX));
         loop {
             if tokio::time::Instant::now() >= deadline {
+                self.cancel_child(&child).await;
                 return Err("子 Bot 执行超时".to_owned());
+            }
+            // T3-1：父会话取消/失败时级联中断子 Bot。
+            if let Ok(Some(parent)) = self.reads.session(caller).await {
+                if matches!(
+                    parent.status,
+                    aether_core::SessionStatus::Cancelled | aether_core::SessionStatus::Failed
+                ) {
+                    self.cancel_child(&child).await;
+                    return Err("父会话已取消，子 Bot 已级联中断".to_owned());
+                }
             }
             let run = self
                 .reads

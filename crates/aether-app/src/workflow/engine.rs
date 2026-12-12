@@ -25,8 +25,8 @@ use tokio::sync::{watch, Semaphore};
 use super::artifact;
 use super::definition::{
     clamp_result, definition_hash, eval_expression, parse_and_validate, parse_expression, truthy,
-    ContextRef, DefinitionError, EdgeArtifact, EvalContext, NodeType, WorkflowDefinition,
-    WorkflowNode,
+    ContextRef, DefinitionError, EdgeArtifact, EvalContext, FailurePolicy, NodeType,
+    WorkflowDefinition, WorkflowNode,
 };
 
 /// 全局工作流并发上限（ADR-031 D-031-7：10 并发工作流）。
@@ -818,6 +818,7 @@ impl WorkflowEngine {
             .run_timeout_ms()
             .map(|timeout| now.saturating_add(timeout));
         let mut running: tokio::task::JoinSet<NodeOutcome> = tokio::task::JoinSet::new();
+        let mut forced: BTreeSet<String> = BTreeSet::new();
         let mut started_count = 0usize;
         let mut cancelled = false;
         let mut timed_out = false;
@@ -861,6 +862,9 @@ impl WorkflowEngine {
                     .get(&node.id)
                     .is_some_and(|state| state.status == "pending")
                 {
+                    continue;
+                }
+                if forced.contains(&node.id) {
                     continue;
                 }
                 let incoming = definition.incoming(&node.id);
@@ -908,6 +912,10 @@ impl WorkflowEngine {
                     continue;
                 };
                 if state.status != "pending" {
+                    continue;
+                }
+                if forced.remove(&node.id) {
+                    ready.push(node.id.clone());
                     continue;
                 }
                 let incoming = definition.incoming(&node.id);
@@ -979,6 +987,7 @@ impl WorkflowEngine {
                             &context,
                             &mut fail_fast_abort,
                             &mut storage_error,
+                            &mut forced,
                         )
                         .await
                     {
@@ -1151,6 +1160,7 @@ impl WorkflowEngine {
                                     &context,
                                     &mut fail_fast_abort,
                                     &mut storage_error,
+                                    &mut forced,
                                 )
                                 .await
                             {
@@ -1844,6 +1854,7 @@ impl WorkflowEngine {
         context: &Arc<tokio::sync::Mutex<Value>>,
         fail_fast_abort: &mut bool,
         storage_error: &mut Option<String>,
+        forced: &mut BTreeSet<String>,
     ) -> Result<(), StoreError> {
         let Some(node) = definition.node(&outcome.node_id).cloned() else {
             return Ok(());
@@ -1907,13 +1918,16 @@ impl WorkflowEngine {
                 state.error = Some(error.message.clone());
                 state.retryable = error.retryable;
                 state.finished_at = Some(now);
-                let retry = error.retryable
-                    && state.attempt
-                        < node
-                            .retry
-                            .as_ref()
-                            .map(|retry| retry.max_attempts)
-                            .unwrap_or(1);
+                let policy = failure_policy(&node, definition);
+                let retry_limit = match &policy {
+                    Some(FailurePolicy::Retry(attempts)) => *attempts,
+                    _ => node
+                        .retry
+                        .as_ref()
+                        .map(|retry| retry.max_attempts)
+                        .unwrap_or(1),
+                };
+                let retry = error.retryable && state.attempt < retry_limit;
                 let failure_status = if error.code == "timeout" {
                     "timeout"
                 } else {
@@ -2020,8 +2034,24 @@ impl WorkflowEngine {
                         })
                         .await?;
                     state.task_id = task_id;
-                } else if definition.fail_fast() {
-                    *fail_fast_abort = true;
+                } else {
+                    match policy {
+                        Some(FailurePolicy::Abort) => *fail_fast_abort = true,
+                        Some(FailurePolicy::Branch(target)) => {
+                            if states
+                                .get(&target)
+                                .is_some_and(|state| state.status == "pending")
+                            {
+                                forced.insert(target);
+                            }
+                        }
+                        Some(FailurePolicy::Continue | FailurePolicy::Skip) => {}
+                        Some(FailurePolicy::Retry(_)) | None => {
+                            if definition.fail_fast() {
+                                *fail_fast_abort = true;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2446,6 +2476,22 @@ fn set_status(slot: &Arc<std::sync::Mutex<String>>, value: &str) {
         Ok(mut guard) => *guard = value.to_owned(),
         Err(poisoned) => *poisoned.into_inner() = value.to_owned(),
     }
+}
+
+/// ADR-047：节点失败策略（节点优先；否则第一条声明了 `on_failure` 的出边）。
+fn failure_policy(node: &WorkflowNode, definition: &WorkflowDefinition) -> Option<FailurePolicy> {
+    if let Some(raw) = node.on_failure.as_deref() {
+        if raw != "fail" {
+            if let Some(policy) = super::definition::parse_failure_policy(raw) {
+                return Some(policy);
+            }
+        }
+    }
+    definition
+        .outgoing(&node.id)
+        .into_iter()
+        .find_map(|edge| edge.on_failure.as_deref())
+        .and_then(super::definition::parse_failure_policy)
 }
 
 /// 校验单个边载荷产物：路径边界 + 可选 Schema。
