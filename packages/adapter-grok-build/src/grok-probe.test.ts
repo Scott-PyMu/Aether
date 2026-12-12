@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   GROK_ENV_STRIP,
   GrokProbeError,
+  parseAuthFile,
   parseAuthJson,
   parseAuthText,
   parseLoginOutput,
+  probeAuthFile,
   parseModelsOutput,
   parseVersionOutput,
   resolveBinary,
@@ -111,5 +113,51 @@ Tip: use --model <id>
   it("GrokProbeError 携带业务码", () => {
     const error = new GrokProbeError("未登录", "runtime_auth_required");
     expect(error.businessCode).toBe("runtime_auth_required");
+  });
+
+  it("本地 auth.json：token 未过期 → authenticated（不泄漏 token）", () => {
+    const raw = JSON.stringify({
+      "cursor::session": {
+        key: "secret-access-token",
+        refresh_token: "secret-refresh-token",
+        expires_at: "2099-01-01T00:00:00Z",
+        email: "user@example.com",
+      },
+    });
+    const result = parseAuthFile(raw);
+    expect(result.state).toBe("authenticated");
+    expect(result.account).toBe("user@example.com");
+    expect(JSON.stringify(result)).not.toContain("secret-access-token");
+    expect(JSON.stringify(result)).not.toContain("secret-refresh-token");
+  });
+
+  it("本地 auth.json：过期 token → unknown（交由 CLI 刷新）", () => {
+    const raw = JSON.stringify({
+      "cursor::session": {
+        key: "x",
+        expires_at: "2000-01-01T00:00:00Z",
+      },
+    });
+    expect(parseAuthFile(raw).state).toBe("unknown");
+  });
+
+  it("本地 auth.json：缺失/损坏/无 token → unknown", () => {
+    expect(parseAuthFile("{")).toEqual({ state: "unknown" });
+    expect(parseAuthFile("{}")).toEqual({ state: "unknown" });
+    expect(probeAuthFile({ home: "C:/missing", readFile: () => "" })).toEqual({
+      state: "unknown",
+    });
+  });
+
+  it("probeAuthFile 支持 AETHER_GROK_AUTH_FILE 覆盖", () => {
+    const raw = JSON.stringify({ "cursor::session": { key: "x" } });
+    const result = probeAuthFile({
+      env: { AETHER_GROK_AUTH_FILE: "/tmp/custom-auth.json" },
+      readFile: (path) => {
+        expect(path).toBe("/tmp/custom-auth.json");
+        return raw;
+      },
+    });
+    expect(result.state).toBe("authenticated");
   });
 });

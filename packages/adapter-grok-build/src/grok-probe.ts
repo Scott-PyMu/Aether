@@ -6,7 +6,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
@@ -348,13 +348,88 @@ export function parseAuthText(raw: string): { authenticated?: boolean; account?:
   return {};
 }
 
-/** 探测登录态；`about --format json` 优先，`whoami` 兜底。 */
+/**
+ * 快速读取 CLI 本地登录缓存（`~/.grok/auth.json`），避免新 CLI 的
+ * `grok about` 网络探测（实测 10–17s）阻塞 initialize / auth.status。
+ *
+ * 只读取 `email` / `expires_at` / token 是否存在；**不记录 token 值**。
+ */
+export function parseAuthFile(raw: string): GrokAuthProbe {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { state: "unknown" };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { state: "unknown" };
+  }
+  const root = parsed as Record<string, unknown>;
+  const session =
+    typeof root["cursor::session"] === "object" && root["cursor::session"] !== null
+      ? (root["cursor::session"] as Record<string, unknown>)
+      : root;
+  const tokenKeys = ["key", "access_token", "accessToken", "refresh_token", "refreshToken"];
+  const hasToken = tokenKeys.some((key) => {
+    const value = session[key];
+    return typeof value === "string" && value.trim().length > 0;
+  });
+  if (!hasToken) {
+    return { state: "unknown" };
+  }
+  const expiresRaw = session["expires_at"] ?? session["expiresAt"];
+  if (expiresRaw !== undefined && expiresRaw !== null) {
+    const expires =
+      typeof expiresRaw === "number"
+        ? expiresRaw
+        : typeof expiresRaw === "string"
+          ? Date.parse(expiresRaw)
+          : Number.NaN;
+    if (Number.isFinite(expires) && expires <= Date.now()) {
+      // 过期交由 CLI 刷新（whoami/about），不直接判未登录。
+      return { state: "unknown", detail: "本地登录缓存已过期" };
+    }
+  }
+  const account =
+    readString(session["email"]) ??
+    readString(session["userEmail"]) ??
+    readString(session["account"]);
+  return { state: "authenticated", ...(account !== undefined ? { account } : {}) };
+}
+
+/** 读取本地 auth.json；不存在/不可读返回 unknown（由 CLI 探测兜底）。 */
+export function probeAuthFile(options: {
+  env?: NodeJS.ProcessEnv;
+  home?: string;
+  readFile?: (path: string) => string;
+} = {}): GrokAuthProbe {
+  const env = options.env ?? process.env;
+  const home = options.home ?? env.HOME ?? env.USERPROFILE ?? homedir();
+  const explicit = env.AETHER_GROK_AUTH_FILE;
+  const path =
+    typeof explicit === "string" && explicit.trim().length > 0
+      ? explicit
+      : join(home, ".grok", "auth.json");
+  try {
+    const raw = (options.readFile ?? ((file: string) => readFileSync(file, "utf8")))(path);
+    return parseAuthFile(raw);
+  } catch {
+    return { state: "unknown" };
+  }
+}
+
+/** 探测登录态；本地 auth.json 优先，`about --format json` / `whoami` 兜底。 */
 export async function probeAuth(
   bin: string,
   options: RunCaptureOptions = {},
 ): Promise<GrokAuthProbe> {
+  const local = probeAuthFile({ env: options.env });
+  if (local.state === "authenticated") return local;
+
+  // 新 Grok Build 的 `about` 会访问远端账号信息，实测 10–17s；旧 Cursor CLI
+  // 通常更快。20s 预算覆盖慢网，避免把网络延迟误判为未登录。
   const about = await runCapture(bin, ["about", "--format", "json"], {
-    timeoutMs: 10_000,
+    timeoutMs: 20_000,
     ...options,
   });
   if (about.spawnError !== null) {
@@ -371,7 +446,7 @@ export async function probeAuth(
     return { state: "unauthenticated", ...(account !== undefined ? { account } : {}) };
   }
   const whoami = await runCapture(bin, ["whoami", "--format", "json"], {
-    timeoutMs: 10_000,
+    timeoutMs: 20_000,
     ...options,
   });
   if (whoami.spawnError !== null) {
