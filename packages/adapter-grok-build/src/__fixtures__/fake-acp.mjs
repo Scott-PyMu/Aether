@@ -52,6 +52,7 @@ rl.on("line", (line) => {
       send({ id, result: { authenticated: true } });
       return;
     case "session/new":
+      log({ kind: "session/new", mcpServers: message.params?.mcpServers ?? [] });
       send({ id, result: { sessionId: "sess-1" } });
       return;
     case "session/load":

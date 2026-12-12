@@ -193,6 +193,9 @@ pub struct SessionCreateParams<'a> {
     /// ADR-047 T0-1：Bot 原生工具白名单（canonical id；`Some(空)` = 移除全部）。
     /// 仅对 `isolation_level=enforced` 的运行时下发；`None` = 不做硬过滤。
     pub tool_allowlist: Option<&'a [String]>,
+    /// ADR-047 T2-3：Bot 记忆工具（canonical `memory.*`；通过运行时原生 MCP 暴露）。
+    /// `None` = 本会话不暴露记忆工具。
+    pub memory_tools: Option<&'a [String]>,
 }
 
 impl AdapterSessionClient {
@@ -329,6 +332,7 @@ impl AdapterSessionClient {
             tools: None,
             aether_session_id: None,
             tool_allowlist: None,
+            memory_tools: None,
         })
         .await
     }
@@ -350,6 +354,7 @@ impl AdapterSessionClient {
             tools,
             aether_session_id,
             tool_allowlist,
+            memory_tools,
         } = options;
         let mut params = json!({});
         if let Some(title) = title {
@@ -382,6 +387,14 @@ impl AdapterSessionClient {
         if let Some(tool_allowlist) = tool_allowlist {
             params["tool_allowlist"] = Value::Array(
                 tool_allowlist
+                    .iter()
+                    .map(|id| Value::String(id.clone()))
+                    .collect(),
+            );
+        }
+        if let Some(memory_tools) = memory_tools {
+            params["memory_tools"] = Value::Array(
+                memory_tools
                     .iter()
                     .map(|id| Value::String(id.clone()))
                     .collect(),
@@ -1670,5 +1683,38 @@ mod tests {
         )
         .await;
         assert_eq!(task.await.unwrap().unwrap().session_id, "s-bot-empty");
+    }
+
+    #[tokio::test]
+    async fn create_session_includes_memory_tools_only_when_provided() {
+        let (client, mut peer) = setup();
+        let client = Arc::new(client);
+        let memory_tools = vec!["memory.read".to_owned(), "memory.append".to_owned()];
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move {
+                client
+                    .create_session_with_all_options(SessionCreateParams {
+                        title: Some("bot"),
+                        memory_tools: Some(&memory_tools),
+                        ..SessionCreateParams::default()
+                    })
+                    .await
+            }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create with memory_tools");
+        assert_eq!(
+            request["params"]["memory_tools"],
+            json!(["memory.read", "memory.append"])
+        );
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-memory"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-memory");
     }
 }

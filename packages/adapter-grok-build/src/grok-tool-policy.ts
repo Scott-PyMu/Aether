@@ -45,16 +45,18 @@ function tomlArray(values: readonly string[]): string {
  * `dontAsk`：只有显式 allow 的类 + 内置只读工具可执行；其余一律拒绝。
  * `MCPTool(*)` 始终拒绝：Bot canonical 白名单不含 MCP，避免用户 MCP 工具绕过。
  */
-export function renderGrokToolPolicy(allowlist: readonly string[]): string {
+export function renderGrokToolPolicy(
+  allowlist: readonly string[],
+  memoryMcp = false,
+): string {
   const allowed = new Set<string>();
   for (const canonical of allowlist) {
     for (const className of GROK_TOOL_CLASSES[canonical] ?? []) allowed.add(className);
   }
   const allow = ALL_CLASSES.filter((className) => allowed.has(className));
-  const deny = [
-    ...ALL_CLASSES.filter((className) => !allowed.has(className)),
-    "MCPTool(*)",
-  ];
+  if (memoryMcp) allow.push("MCPTool(aether-memory__*)");
+  const deny = ALL_CLASSES.filter((className) => !allowed.has(className));
+  if (!memoryMcp) deny.push("MCPTool(*)");
   return [
     "[ui]",
     'permission_mode = "dontAsk"',
@@ -79,6 +81,7 @@ export function prepareGrokHome(
   allowlist: readonly string[],
   sourceHome: string = process.env.GROK_HOME ?? join(homedir(), ".grok"),
   targetDir?: string,
+  memoryMcp = false,
 ): string {
   const authSource = join(sourceHome, "auth.json");
   if (!existsSync(authSource)) {
@@ -109,7 +112,7 @@ export function prepareGrokHome(
       copyFileSync(source, target);
     }
   }
-  writeFileSync(join(home, "config.toml"), renderGrokToolPolicy(allowlist), {
+  writeFileSync(join(home, "config.toml"), renderGrokToolPolicy(allowlist, memoryMcp), {
     encoding: "utf8",
     mode: 0o600,
   });

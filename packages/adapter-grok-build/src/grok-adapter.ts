@@ -23,7 +23,9 @@ import { join } from "node:path";
 
 import {
   Adapter,
+  createMemoryToolBridge,
   ERROR_CODES,
+  MEMORY_MCP_SERVER_NAME,
   RpcError,
   composePromptWithReferences,
   parseReferences,
@@ -31,6 +33,7 @@ import {
   ulid,
   type AdapterRuntimeInfo,
   type EnvelopeContext,
+  type MemoryToolBridge,
 } from "@aether/adapter-sdk";
 
 import { GrokAcpClient, type AcpUpdateParams } from "./grok-acp-client";
@@ -172,6 +175,8 @@ interface GrokSession {
   systemPromptApplied: boolean;
   /** ADR-047 T0-1：会话级 Grok home（原生工具白名单）；`undefined` = 未下发白名单。 */
   grokHome?: string;
+  /** ADR-047 T2-3：记忆工具 MCP 桥（会话级；dispose 关闭）。 */
+  memoryBridge?: MemoryToolBridge;
   observedTools: Set<string>;
   clientMsgIds: Map<string, string>;
   runs: Map<string, GrokRunState>;
@@ -487,6 +492,7 @@ export class GrokBuildAdapter {
       .handle("session.dispose", (params) => this.onDispose(params))
       .handle("tools.list", (params) => this.onToolsList(params))
       .handle("permission.resolve", (params) => this.onPermissionResolve(params))
+      .handle("tool.resolve", (params) => this.resolveMemoryTool(params))
       .handle("models.list", () => this.onModelsList())
       .handle("auth.status", () => this.onAuthStatus())
       .handle("auth.login", () => this.onAuthLogin())
@@ -566,6 +572,11 @@ export class GrokBuildAdapter {
           (item): item is string => typeof item === "string",
         )
       : undefined;
+    const memoryTools = Array.isArray(input["memory_tools"])
+      ? (input["memory_tools"] as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : [];
     const aetherSessionId =
       typeof input["aether_session_id"] === "string" && input["aether_session_id"].length > 0
         ? input["aether_session_id"]
@@ -617,17 +628,37 @@ export class GrokBuildAdapter {
       !resumed && systemPrompt !== undefined && this.systemPromptMode === "file"
         ? this.materializeSystemPrompt(systemPrompt)
         : undefined;
-    // ADR-047 T0-1：Bot 原生白名单 → 会话级 GROK_HOME（失败 fail-closed，
-    // 不把未隔离的会话交给 Bot）。
+    // ADR-047 T0-1/T2-3：Bot 原生白名单 + 记忆 MCP（会话级 GROK_HOME）。
+    let memoryBridge: MemoryToolBridge | undefined;
+    if (memoryTools.length > 0) {
+      try {
+        memoryBridge = await createMemoryToolBridge({
+          tools: memoryTools,
+          sessionId: aetherSessionId ?? alias,
+          emitToolRequest: (params) => this.adapter.emitToolRequest(params),
+        });
+      } catch (error) {
+        throw new RpcError(
+          ERROR_CODES.INTERNAL_ERROR,
+          `记忆工具 MCP 桥启动失败：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     let grokHome: string | undefined;
-    if (toolAllowlist !== undefined) {
+    if (toolAllowlist !== undefined || memoryBridge !== undefined) {
       try {
         // 以 Aether 会话 id 作为稳定 key：适配器重启后 Mode R 仍能 `session/load`
         // 到同一 GROK_HOME 下的 ACP 会话；`session.dispose` 才删除。
         const key = aetherSessionId ?? alias;
         const homeDir = join(this.sessionStorePath, "..", "bot-homes", key);
-        grokHome = prepareGrokHome(toolAllowlist, undefined, homeDir);
+        grokHome = prepareGrokHome(
+          toolAllowlist ?? [],
+          undefined,
+          homeDir,
+          memoryBridge !== undefined,
+        );
       } catch (error) {
+        await memoryBridge?.close();
         throw new RpcError(
           ERROR_CODES.CAPABILITY_MISSING,
           error instanceof Error ? error.message : String(error),
@@ -650,6 +681,7 @@ export class GrokBuildAdapter {
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
       ...(grokHome !== undefined ? { grokHome } : {}),
+      ...(memoryBridge !== undefined ? { memoryBridge } : {}),
       // 恢复会话不重复应用；新会话在首个 send 应用。
       systemPromptApplied: resumed,
       observedTools: new Set(),
@@ -757,6 +789,16 @@ export class GrokBuildAdapter {
     try {
       client = await this.openClient(session, run);
       run.client = client;
+      const mcpServers = session.memoryBridge
+        ? [
+            {
+              type: "http",
+              name: MEMORY_MCP_SERVER_NAME,
+              url: session.memoryBridge.url,
+              headers: [],
+            },
+          ]
+        : [];
       let acpSessionId = session.nativeRealId;
       if (session.needsCreate || acpSessionId === null) {
         // 旧 Cursor CLI 的 create-only session 不会持久化；首个 run 必须 session/new。
@@ -764,7 +806,7 @@ export class GrokBuildAdapter {
           "session/new",
           {
             cwd: session.workspace ?? this.options.cli.workspace,
-            mcpServers: [],
+            mcpServers,
           },
           SESSION_LOAD_TIMEOUT_MS,
         )) as { sessionId?: unknown } | null;
@@ -781,7 +823,7 @@ export class GrokBuildAdapter {
           {
             sessionId: acpSessionId,
             cwd: session.workspace ?? this.options.cli.workspace,
-            mcpServers: [],
+            mcpServers,
           },
           SESSION_LOAD_TIMEOUT_MS,
         );
@@ -1257,6 +1299,24 @@ export class GrokBuildAdapter {
     return { paused: true, session_id: session.id, cancelled_runs: cancelled };
   }
 
+  private resolveMemoryTool(params: unknown): Record<string, unknown> {
+    const input = asRecord(params);
+    const toolCallId = typeof input["tool_call_id"] === "string" ? input["tool_call_id"] : "";
+    if (!toolCallId) return { resolved: false, reason: "缺少 tool_call_id" };
+    for (const session of this.sessions.values()) {
+      if (
+        session.memoryBridge?.resolve(toolCallId, {
+          ok: input["ok"] === true,
+          result: input["result"],
+          error: input["error"],
+        })
+      ) {
+        return { resolved: true };
+      }
+    }
+    return { resolved: false, reason: "未知/已关闭的 tool_call_id" };
+  }
+
   private onDispose(params: unknown): Record<string, unknown> {
     const input = asRecord(params);
     const sessionId = typeof input["session_id"] === "string" ? input["session_id"] : "";
@@ -1271,6 +1331,7 @@ export class GrokBuildAdapter {
     }
     this.cleanupSystemPrompt(session);
     cleanupGrokHome(session.grokHome);
+    void session.memoryBridge?.close();
     this.sessions.delete(sessionId);
     return { disposed: true };
   }
@@ -1286,6 +1347,7 @@ export class GrokBuildAdapter {
         void run.client?.kill();
       }
       this.cleanupSystemPrompt(session);
+      void session.memoryBridge?.close();
     }
     this.sessions.clear();
     this.pendingPermissions.clear();

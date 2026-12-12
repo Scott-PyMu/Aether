@@ -19,7 +19,9 @@
 import {
   Adapter,
   CredentialClient,
+  createMemoryToolBridge,
   ERROR_CODES,
+  MEMORY_MCP_SERVER_NAME,
   RpcError,
   composePromptWithReferences,
   isUlid,
@@ -32,6 +34,7 @@ import {
   type BrokerCredential,
   type EnvelopeContext,
   type JsonRpcPeer,
+  type MemoryToolBridge,
   type ProviderCatalog,
   type ProviderCatalogClient,
 } from "@aether/adapter-sdk";
@@ -44,6 +47,7 @@ import {
   claudePermissionMode,
   claudeToolsForAllowlist,
   materializeEmptyMcpConfig,
+  materializeMcpConfig,
   materializeSystemPromptFile,
   thinkingBudgetForDepth,
   type ClaudeCliConfig,
@@ -183,8 +187,12 @@ interface ClaudeSession {
    * `undefined` = 未下发白名单（普通会话沿用适配器 CLI 配置）。
    */
   tools?: string;
+  /** ADR-047 T2-3：记忆 MCP 工具自动放行列表。 */
+  allowedTools?: string;
   /** ADR-047 T0-1：空 MCP 配置（移除全部 MCP 工具）；`undefined` = 未下发白名单。 */
   mcpConfigFile?: string;
+  /** ADR-047 T2-3：会话级记忆工具 MCP 桥。 */
+  memoryBridge?: MemoryToolBridge;
   /** ADR-028：会话选中的供应商 id（broker 按需取凭据；缺省 = 旧单供应商 env）。 */
   providerId?: string;
   /**
@@ -302,6 +310,7 @@ export class ClaudeCodeAdapter {
         resolved: false,
         reason: "claude-print-mode（D9 边界：CLI 进程内行为不经权限门）",
       }))
+      .handle("tool.resolve", (params) => this.resolveMemoryTool(params))
       .handle("health.ping", () => ({
         status: "ok",
         uptime_ms: Date.now() - this.startedAt,
@@ -317,6 +326,7 @@ export class ClaudeCodeAdapter {
           cleanupSystemPromptFile(session.systemPromptFile);
           // ADR-047 T0-1：清理空 MCP 配置临时文件。
           cleanupMcpConfigFile(session.mcpConfigFile);
+          void session.memoryBridge?.close();
         }
         this.sessions.clear();
         this.adapter.stop();
@@ -336,6 +346,8 @@ export class ClaudeCodeAdapter {
       system_prompt?: unknown;
       provider_id?: unknown;
       tool_allowlist?: unknown;
+      memory_tools?: unknown;
+      aether_session_id?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && !isUuid(requested)) {
@@ -368,17 +380,56 @@ export class ClaudeCodeAdapter {
       typeof input.workspace === "string" && input.workspace.length > 0
         ? input.workspace
         : undefined;
-    // ADR-047 T0-1：Bot 原生工具白名单 → `--tools` 硬移除 + 空 MCP 配置。
+    // ADR-047 T0-1/T2-3：Bot 原生白名单 + 记忆工具（运行时原生 MCP）。
     const toolAllowlist = Array.isArray(input.tool_allowlist)
       ? input.tool_allowlist.filter((item): item is string => typeof item === "string")
       : undefined;
+    const memoryTools = Array.isArray(input.memory_tools)
+      ? input.memory_tools.filter((item): item is string => typeof item === "string")
+      : [];
+    const aetherSessionId =
+      typeof input.aether_session_id === "string" && input.aether_session_id.length > 0
+        ? input.aether_session_id
+        : undefined;
     if (providerId !== undefined) {
       await this.ensureCatalogSelection(providerId, model);
     }
     const tools =
       toolAllowlist !== undefined ? claudeToolsForAllowlist(toolAllowlist) : undefined;
-    const mcpConfigFile =
-      toolAllowlist !== undefined ? materializeEmptyMcpConfig() : undefined;
+    let memoryBridge: MemoryToolBridge | undefined;
+    if (memoryTools.length > 0) {
+      try {
+        memoryBridge = await createMemoryToolBridge({
+          tools: memoryTools,
+          sessionId: aetherSessionId ?? nativeId,
+          emitToolRequest: (params) => this.adapter.emitToolRequest(params),
+        });
+      } catch (error) {
+        throw new RpcError(
+          ERROR_CODES.INTERNAL_ERROR,
+          `记忆工具 MCP 桥启动失败：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    let mcpConfigFile: string | undefined;
+    try {
+      if (memoryBridge !== undefined) {
+        mcpConfigFile = materializeMcpConfig({
+          [MEMORY_MCP_SERVER_NAME]: { type: "http", url: memoryBridge.url },
+        });
+      } else if (toolAllowlist !== undefined) {
+        mcpConfigFile = materializeEmptyMcpConfig();
+      }
+    } catch (error) {
+      await memoryBridge?.close();
+      throw new RpcError(
+        ERROR_CODES.INTERNAL_ERROR,
+        `MCP 配置物化失败：${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    const allowedTools = memoryBridge?.toolNames
+      .map((name) => `mcp__${MEMORY_MCP_SERVER_NAME}__${name}`)
+      .join(",");
     const session: ClaudeSession = {
       id: nativeId,
       nativeId,
@@ -389,7 +440,9 @@ export class ClaudeCodeAdapter {
       ...(permissionMode !== undefined ? { permissionMode } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
       ...(tools !== undefined ? { tools } : {}),
+      ...(allowedTools !== undefined && allowedTools.length > 0 ? { allowedTools } : {}),
       ...(mcpConfigFile !== undefined ? { mcpConfigFile } : {}),
+      ...(memoryBridge !== undefined ? { memoryBridge } : {}),
       ...(providerId !== undefined ? { providerId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
       lastInit: null,
@@ -519,6 +572,7 @@ export class ClaudeCodeAdapter {
           ? { permissionMode: session.permissionMode }
           : {}),
         ...(session.tools !== undefined ? { tools: session.tools } : {}),
+        ...(session.allowedTools !== undefined ? { allowedTools: session.allowedTools } : {}),
         ...(session.mcpConfigFile !== undefined
           ? { mcpConfigFile: session.mcpConfigFile }
           : {}),
@@ -620,6 +674,29 @@ export class ClaudeCodeAdapter {
     return { interrupted: true, run_id: active[0]?.runId ?? null };
   }
 
+  private resolveMemoryTool(params: unknown): Record<string, unknown> {
+    const input = (params ?? {}) as {
+      tool_call_id?: unknown;
+      ok?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
+    const toolCallId = typeof input.tool_call_id === "string" ? input.tool_call_id : "";
+    if (!toolCallId) return { resolved: false, reason: "缺少 tool_call_id" };
+    for (const session of this.sessions.values()) {
+      if (
+        session.memoryBridge?.resolve(toolCallId, {
+          ok: input.ok === true,
+          result: input.result,
+          error: input.error,
+        })
+      ) {
+        return { resolved: true };
+      }
+    }
+    return { resolved: false, reason: "未知/已关闭的 tool_call_id" };
+  }
+
   private onDispose(params: unknown): Record<string, unknown> {
     const input = (params ?? {}) as { session_id?: unknown };
     const sessionId = typeof input.session_id === "string" ? input.session_id : "";
@@ -636,6 +713,7 @@ export class ClaudeCodeAdapter {
     cleanupSystemPromptFile(session.systemPromptFile);
     // ADR-047 T0-1：清理空 MCP 配置临时文件。
     cleanupMcpConfigFile(session.mcpConfigFile);
+    void session.memoryBridge?.close();
     this.sessions.delete(sessionId);
     return { disposed: true };
   }

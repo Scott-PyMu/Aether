@@ -30,9 +30,11 @@ export interface ClaudeCliConfig {
   model?: string;
   /** 工具策略：`none` → `--tools ""`；其它值原样透传；缺省不透传。 */
   tools?: string;
+  /** ADR-047 T2-3：自动放行的记忆 MCP 工具（`mcp__aether-memory__*`）。 */
+  allowedTools?: string;
   /**
-   * ADR-047 T0-1：空 MCP 配置路径。与 `--strict-mcp-config` 组合时移除全部
-   * 用户/项目 MCP 工具（Bot 原生白名单生效的会话必须无 MCP 工具）。
+   * ADR-047 T0-1：空/会话级 MCP 配置路径。与 `--strict-mcp-config` 组合时移除
+   * 用户/项目 MCP 工具，仅保留 Aether 注入的记忆 MCP 服务。
    */
   mcpConfigFile?: string;
   /** 权限模式（透传 `--permission-mode`；缺省 `default`）。 */
@@ -124,15 +126,20 @@ export function claudeToolsForAllowlist(allowlist: readonly string[]): string {
 }
 
 /**
- * 物化空 MCP 配置（ADR-047 T0-1）：配合 `--strict-mcp-config` 移除全部 MCP 工具。
+ * 物化 MCP 配置（ADR-047 T0-1/T2-3）：配合 `--strict-mcp-config` 只保留显式服务。
  *
  * 每个 Bot 会话独占临时文件；会话销毁时由 [`cleanupMcpConfigFile`] 清理。
  */
-export function materializeEmptyMcpConfig(): string {
+export function materializeMcpConfig(servers: Record<string, unknown>): string {
   const dir = mkdtempSync(join(tmpdir(), "aether-claude-mcp-"));
   const file = join(dir, "mcp.json");
-  writeFileSync(file, '{"mcpServers":{}}\n', "utf8");
+  writeFileSync(file, `${JSON.stringify({ mcpServers: servers })}\n`, "utf8");
   return file;
+}
+
+/** 空 MCP 配置（移除全部 MCP 工具）。 */
+export function materializeEmptyMcpConfig(): string {
+  return materializeMcpConfig({});
 }
 
 /** 清理空 MCP 配置（尽力而为）。 */
@@ -189,6 +196,9 @@ export function buildClaudeArgs(config: ClaudeCliConfig, spec: ClaudeRunSpec): s
     args.push("--mcp-config", config.mcpConfigFile);
   }
   args.push("--strict-mcp-config");
+  if (config.allowedTools) {
+    args.push("--allowedTools", config.allowedTools);
+  }
   args.push("--permission-mode", config.permissionMode ?? "default");
   if (config.tools === "none") {
     args.push("--tools", "");

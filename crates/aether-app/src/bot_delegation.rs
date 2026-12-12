@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use aether_adapters::tool_loop::{ToolGate, ToolGateError, ToolGateFuture, ToolLoopRequest};
 use aether_core::{
-    truncate_utf8, Bot, Session, SessionId, SessionType, ENABLE_SESSION_BOT_DELEGATION_KEY,
+    truncate_utf8, Bot, PermissionDecision, Session, SessionId, SessionType,
+    ENABLE_SESSION_BOT_DELEGATION_KEY,
 };
 use aether_store::{ReadPool, StoreCommand, WriteQueue};
 use serde_json::{json, Value};
@@ -277,6 +278,26 @@ impl BotDelegationGate {
             return Err(ToolGateError::new(
                 "memory_disabled",
                 "该 Bot 已关闭记忆（memory_enabled=false）",
+            ));
+        }
+        // T2-3：MCP 暴露层只是入口；工具门再做一次白名单/权限校验（防御纵深）。
+        if !bot
+            .tool_allowlist
+            .iter()
+            .any(|item| item.trim() == request.tool_name)
+        {
+            return Err(ToolGateError::new(
+                "memory_tool_not_allowed",
+                format!("记忆工具未列入 Bot 白名单：{}", request.tool_name),
+            ));
+        }
+        if matches!(
+            bot.permission.rule(&request.tool_name),
+            Some(PermissionDecision::Deny)
+        ) {
+            return Err(ToolGateError::new(
+                "memory_permission_denied",
+                format!("Bot 权限规则拒绝记忆工具：{}", request.tool_name),
             ));
         }
         let store = BotMemoryStore::new(self.data_dir.clone());

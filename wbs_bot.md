@@ -35,7 +35,7 @@
 | --- | --- | --- | --- | --- |
 | **T2-1** | Core / Control | **降级链解析与可用性校验**：按 `[主配置] + model_fallback_json` 顺序检测 Runtime、API 凭据与模型；命中降级项时返回状态供前端常驻展示；全不可用时直接拒绝启动并返回结构化缺失列表（严禁静默回退默认助手）；子代理强制继承父级生效 `runtime_id`。 | T0-2, T1-1 | 模拟主模型凭据失效可平滑降级并返回降级标识；全失效时阻断启动并明确报错。 |
 | **T2-2** | Core / Security | **能力白名单与权限合成引擎**：计算 `tool_allowlist_json ∩ CanonicalTools`；实现 `EffectivePolicy = min(BotPolicy, SessionPolicy)`（`allow > ask > deny`）；当 `memory_enabled == 0` 时自动剔除 `memory.*` 工具并拦截写入（返回 `MEMORY_DISABLED`）；为内核 `submit_task_result` 开设白名单豁免通道（仅限编排上下文可见）。 | T0-2, T1-1 | 关闭记忆的 Bot 无法调用任何记忆工具；独立单 Bot 会话中看不到 `submit_task_result`。 |
-| **T2-3** | Core / Security | **记忆路由重定向与边界拦截**：工具路由层将 `memory.*` 强制重定向至 `bots/<bot_id>/memory.md`；拦截针对工作区记忆（`AGENTS.md / AETHER.md / CLAUDE.md`）及跨 Bot 目录的读写请求。 | T1-3, T2-2 | Bot 尝试读取或修改工作区 `AGENTS.md` 时被工具门禁直接拒绝。 |
+| **T2-3** | Core / Security | **记忆路由重定向与边界拦截**：工具路由层将 `memory.*` 强制重定向至 `bots/<bot_id>/memory.md`；拦截针对工作区记忆（`AGENTS.md / AETHER.md / CLAUDE.md`）及跨 Bot 目录的读写请求。 | T1-3, T2-2 | Bot 尝试读取或修改工作区 `AGENTS.md` 时被工具门禁直接拒绝（证据：`docs/T2-3-证据.md`）。 |
 | **T2-4** | Core / IPC | **运行时工具目录拉取与缓存**：实现 `runtime.list_tools` IPC，拉取 adapter 工具清单并写入本地缓存，离线时返回缓存并标记 `is_cached: true`。 | T0-2 | 断网状态下打开 Bot 编辑器仍可加载上次缓存的工具列表。 |
 
 ---

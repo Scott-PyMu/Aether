@@ -281,6 +281,131 @@ describe("GrokBuildAdapter 端到端（假 ACP）", () => {
     }
   });
 
+  it("T2-3：memory_tools → session/new.mcpServers + 记忆 MCP 回环", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aether-grok-mem-"));
+    tempDirs.push(dir);
+    const sourceHome = join(dir, "source-home");
+    mkdirSync(sourceHome, { recursive: true });
+    writeFileSync(join(sourceHome, "auth.json"), '{"token":"unit"}', "utf8");
+    const previousHome = process.env.GROK_HOME;
+    process.env.GROK_HOME = sourceHome;
+    const logPath = join(dir, "fake.log");
+    const previousLog = process.env.AETHER_FAKE_ACP_LOG;
+    process.env.AETHER_FAKE_ACP_LOG = logPath;
+    const bin = wrapperForFakeGrok(dir);
+    const queue = new AsyncQueue();
+    const messages: Array<Record<string, unknown>> = [];
+    const adapter = new GrokBuildAdapter({
+      lines: queue.lines(),
+      writeLine: async (line) => {
+        messages.push(JSON.parse(line) as Record<string, unknown>);
+      },
+      cli: { bin, workspace: dir },
+      sessionStorePath: join(dir, "sessions.json"),
+      skipProbe: true,
+    });
+    const running = adapter.run();
+    try {
+      await waitFor(() => messages.find((message) => message["method"] === "hello"));
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 1));
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "session.create",
+          params: {
+            title: "t",
+            tool_allowlist: ["fs.read"],
+            memory_tools: ["memory.read"],
+            aether_session_id: "01J00000000000000000000S01",
+          },
+        })}\n`,
+      );
+      const created = await waitFor(() =>
+        messages.find(
+          (message) =>
+            message["id"] === 2 &&
+            (message["result"] !== undefined || message["error"] !== undefined),
+        ),
+      );
+      expect(created["error"]).toBeUndefined();
+      const sessionId = (created["result"] as Record<string, unknown>)["session_id"] as string;
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "session.send",
+          params: { session_id: sessionId, client_msg_id: "t23-1", text: "chat" },
+        })}\n`,
+      );
+      await waitFor(() => messages.find((message) => message["id"] === 3));
+      const sessionNew = await waitFor(() => {
+        try {
+          return readFileSync(logPath, "utf8")
+            .trim()
+            .split(/\r?\n/)
+            .map((line) => JSON.parse(line) as Record<string, unknown>)
+            .find((entry) => entry["kind"] === "session/new");
+        } catch {
+          return undefined;
+        }
+      });
+      const servers = sessionNew["mcpServers"] as Array<{ name?: string; url?: string }>;
+      expect(servers[0]?.name).toBe("aether-memory");
+      expect(servers[0]?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp\//);
+
+      const pending = fetch(String(servers[0]?.url), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "memory_read", arguments: {} },
+        }),
+      });
+      const request = await waitFor(() =>
+        messages.find((message) => message["method"] === "tool.request"),
+      );
+      const params = request["params"] as Record<string, unknown>;
+      expect(params["tool_name"]).toBe("memory.read");
+      expect(params["session_id"]).toBe("01J00000000000000000000S01");
+      queue.push(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 5,
+          method: "tool.resolve",
+          params: {
+            tool_call_id: params["tool_call_id"],
+            ok: true,
+            result: { content: "hello", archive: "", bytes: 5, hash: "h" },
+          },
+        })}\n`,
+      );
+      await waitFor(() => messages.find((message) => message["id"] === 5));
+      const reply = (await (await pending).json()) as {
+        result: { content: Array<{ text: string }>; isError: boolean };
+      };
+      expect(reply.result.isError).toBe(false);
+      expect(JSON.parse(reply.result.content[0]?.text ?? "null")).toMatchObject({
+        content: "hello",
+      });
+
+      const config = readFileSync(join(dir, "bot-homes", "01J00000000000000000000S01", "config.toml"), "utf8");
+      expect(config).toContain('"MCPTool(aether-memory__*)"');
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 4, method: "shutdown", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 4));
+    } finally {
+      if (previousHome === undefined) delete process.env.GROK_HOME;
+      else process.env.GROK_HOME = previousHome;
+      if (previousLog === undefined) delete process.env.AETHER_FAKE_ACP_LOG;
+      else process.env.AETHER_FAKE_ACP_LOG = previousLog;
+      queue.close();
+      await running.catch(() => undefined);
+    }
+  });
+
   it("deny → reject-once；interrupt 的 session/cancel 使用真实 ACP id", async () => {
     const dir = mkdtempSync(join(tmpdir(), "aether-grok-adapter-"));
     tempDirs.push(dir);

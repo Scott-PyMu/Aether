@@ -27,6 +27,13 @@ describe("ADR-047 T0-1：Grok 原生工具策略", () => {
     );
   });
 
+  it("记忆 MCP 开启时仅放行 aether-memory，其余 MCP 仍由 dontAsk 拒绝", () => {
+    const config = renderGrokToolPolicy(["fs.read"], true);
+    expect(config).toContain('"MCPTool(aether-memory__*)"');
+    expect(config).not.toContain('"MCPTool(*)"');
+    expect(config).toContain('permission_mode = "dontAsk"');
+  });
+
   it("物化会话 home 时复制登录态与 config.toml，清理只删临时目录", () => {
     const source = mkdtempSync(join(tmpdir(), "aether-grok-source-"));
     writeFileSync(join(source, "auth.json"), '{"token":"unit"}', "utf8");

@@ -480,6 +480,12 @@ pub struct AdapterRunExecutor {
     remote_supervisors: Arc<AsyncMutex<HashMap<String, Arc<Supervisor>>>>,
 }
 
+#[derive(Default)]
+struct BotToolPlan {
+    native: Option<Vec<String>>,
+    memory: Option<Vec<String>>,
+}
+
 impl AdapterRunExecutor {
     pub fn new(
         supervisor: Arc<Supervisor>,
@@ -941,38 +947,52 @@ impl AdapterRunExecutor {
         }
     }
 
-    /// ADR-047 T0-1：单 Bot 会话的运行时原生工具白名单。
+    /// ADR-047 T0-1/T2-3：单 Bot 会话的运行时原生工具计划。
     ///
-    /// 仅 `isolation_level=enforced` 的运行时返回 `Some`；`prompt_only` 返回 `None`
-    /// （不做硬过滤，全部放行）。Bot 记录缺失/读取失败时降级为 `None`，权限门仍
-    /// 按会话基准收口。
-    async fn bot_tool_allowlist(&self, session: &Session) -> Option<Vec<String>> {
+    /// - `native`：原生工具白名单（仅 `enforced` 运行时；`prompt_only` 为 `None`）；
+    /// - `memory`：通过运行时原生 MCP 暴露的记忆工具（所有运行时；空白名单不暴露）。
+    ///
+    /// Bot 记录缺失/读取失败时降级为空计划，权限门仍按会话基准收口。
+    async fn bot_tool_plan(&self, session: &Session) -> BotToolPlan {
         if session.session_type != aether_core::SessionType::SingleBot {
-            return None;
+            return BotToolPlan::default();
         }
-        let bot_id = session.bot_id.as_ref()?;
+        let Some(bot_id) = session.bot_id.as_ref() else {
+            return BotToolPlan::default();
+        };
         match self.reads.bot(bot_id).await {
-            Ok(Some(bot)) => aether_security::bot_gate::native_tool_allowlist(
-                session.runtime_id.as_str(),
-                &bot.tool_allowlist,
-                bot.memory_enabled,
-            ),
+            Ok(Some(bot)) => {
+                let native = aether_security::bot_gate::native_tool_allowlist(
+                    session.runtime_id.as_str(),
+                    &bot.tool_allowlist,
+                    bot.memory_enabled,
+                );
+                let memory = aether_security::bot_gate::memory_tool_allowlist(
+                    &bot.tool_allowlist,
+                    bot.memory_enabled,
+                    &bot.permission,
+                );
+                BotToolPlan {
+                    native,
+                    memory: (!memory.is_empty()).then_some(memory),
+                }
+            }
             Ok(None) => {
                 tracing::warn!(
                     session_id = %session.id,
                     bot_id = %bot_id,
-                    "Bot 记录缺失：不下发原生工具白名单（权限门仍按会话基准收口）"
+                    "Bot 记录缺失：不下发原生工具白名单/记忆工具"
                 );
-                None
+                BotToolPlan::default()
             }
             Err(error) => {
                 tracing::warn!(
                     session_id = %session.id,
                     bot_id = %bot_id,
                     error = %error,
-                    "Bot 读取失败：不下发原生工具白名单（权限门仍按会话基准收口）"
+                    "Bot 读取失败：不下发原生工具白名单/记忆工具"
                 );
-                None
+                BotToolPlan::default()
             }
         }
     }
@@ -1106,15 +1126,23 @@ impl AdapterRunExecutor {
                 "session.create 下发 Bot 派遣工具"
             );
         }
-        // ADR-047 T0-1：单 Bot 会话把规范化白名单投影为运行时原生工具策略；
-        // `prompt_only` 运行时返回 `None`（不做硬过滤，按裁决全部放行）。
-        let tool_allowlist = self.bot_tool_allowlist(session).await;
-        if let Some(allowlist) = tool_allowlist.as_deref() {
+        // ADR-047 T0-1/T2-3：单 Bot 会话把规范化白名单投影为运行时原生工具策略；
+        // 记忆工具通过运行时原生 MCP 暴露（不依赖动态注入能力）。
+        let tool_plan = self.bot_tool_plan(session).await;
+        if let Some(allowlist) = tool_plan.native.as_deref() {
             tracing::debug!(
                 session_id = %session.id,
                 runtime = %session.runtime_id,
                 tools = allowlist.len(),
                 "session.create 下发 Bot 原生工具白名单"
+            );
+        }
+        if let Some(memory) = tool_plan.memory.as_deref() {
+            tracing::debug!(
+                session_id = %session.id,
+                runtime = %session.runtime_id,
+                tools = memory.len(),
+                "session.create 下发 Bot 记忆工具（MCP）"
             );
         }
         let created = client
@@ -1129,7 +1157,8 @@ impl AdapterRunExecutor {
                 workspace: workspace.as_deref(),
                 tools: (!injected_tools.is_empty()).then_some(injected_tools.as_slice()),
                 aether_session_id: Some(session.id.as_str()),
-                tool_allowlist: tool_allowlist.as_deref(),
+                tool_allowlist: tool_plan.native.as_deref(),
+                memory_tools: tool_plan.memory.as_deref(),
             })
             .await
             .map_err(request_error_info)?;

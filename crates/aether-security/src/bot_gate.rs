@@ -276,6 +276,36 @@ pub fn native_tool_allowlist(
     Some(canonical)
 }
 
+/// Bot 记忆工具白名单（`session.create.memory_tools` 的唯一生成口径）。
+///
+/// 仅当 `memory_enabled` 为真、Bot 白名单显式包含对应 `memory.*`，且 Bot 权限
+/// 规则未拒绝时返回；顺序固定为 read → append → write。
+pub fn memory_tool_allowlist(
+    allowlist: &[String],
+    memory_enabled: bool,
+    permission: &BotPermission,
+) -> Vec<String> {
+    if !memory_enabled {
+        return Vec::new();
+    }
+    let requested: BTreeSet<&str> = allowlist
+        .iter()
+        .map(|item| item.trim())
+        .filter(|item| !item.is_empty())
+        .collect();
+    [
+        canonical::MEMORY_READ,
+        canonical::MEMORY_APPEND,
+        canonical::MEMORY_WRITE,
+    ]
+    .into_iter()
+    .filter(|tool| {
+        requested.contains(tool) && !matches!(permission.rule(tool), Some(PermissionDecision::Deny))
+    })
+    .map(str::to_owned)
+    .collect()
+}
+
 /// 权限交集（ADR-047 D-047-5）。宽松度：`allow > ask > deny`。
 pub fn effective_permission(
     bot: &BotPermission,
@@ -430,6 +460,42 @@ mod tests {
         assert!(runtime_catalog("deepseek-harness")
             .native_name(canonical::NET)
             .is_some());
+    }
+
+    #[test]
+    fn memory_tool_allowlist_honors_switch_allowlist_and_deny_rules() {
+        let memory_allowlist =
+            allowlist(&["memory.read", "memory.append", "memory.write", "fs.read"]);
+        assert_eq!(
+            memory_tool_allowlist(&memory_allowlist, true, &BotPermission::default()),
+            vec![
+                "memory.read".to_owned(),
+                "memory.append".to_owned(),
+                "memory.write".to_owned()
+            ]
+        );
+        assert!(
+            memory_tool_allowlist(&memory_allowlist, false, &BotPermission::default()).is_empty()
+        );
+
+        let mut permission = BotPermission::default();
+        permission
+            .rules
+            .insert("memory.write".to_owned(), PermissionDecision::Deny);
+        assert_eq!(
+            memory_tool_allowlist(&memory_allowlist, true, &permission),
+            vec!["memory.read".to_owned(), "memory.append".to_owned()]
+        );
+
+        // 未显式列入白名单的记忆工具不得下发。
+        assert_eq!(
+            memory_tool_allowlist(
+                &allowlist(&["memory.read"]),
+                true,
+                &BotPermission::default()
+            ),
+            vec!["memory.read".to_owned()]
+        );
     }
 
     #[test]
