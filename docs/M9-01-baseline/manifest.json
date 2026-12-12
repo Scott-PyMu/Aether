@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-12T15:39:14+08:00",
-  "head_commit": "5ca55ffc974703580ee663f844580c0792b46f4b",
+  "recorded_at": "2026-12-12T15:54:37+08:00",
+  "head_commit": "280ffe1bfb4ca57ceea2b9bf6f001a9282bc125d",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -711,7 +711,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/stats.json",
-      "sha256": "4505a19a91deaf455ad12117592234a230be7b36e254ac90f047cedf7f779039"
+      "sha256": "930b55fa26f4ca69f73e63a8d09eeebafb263d29a6e1d6e18efef3e450868ede"
     },
     {
       "path": "docs/M9-01-baseline/contract/risks.json",
