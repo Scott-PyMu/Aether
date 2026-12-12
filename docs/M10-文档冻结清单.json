@@ -2,7 +2,7 @@
   "schema": "aether.m10.doc-freeze.v1",
   "task": "M10-00",
   "frozen_at": "2026-11-05",
-  "amended_at": "2026-12-07",
+  "amended_at": "2026-12-12",
   "amendments": [
     {
       "task": "M10-01",
@@ -107,11 +107,19 @@
       "status": "approved",
       "approved_at": "2026-12-07",
       "reason": "macOS stable 暂不支持（Windows/Linux only；DMG 不发布）；README 支持矩阵更新，按 UTF-8+LF 重录 README 哈希。"
+    },
+    {
+      "task": "ADR-046",
+      "adr": "ADR-046",
+      "field": "README.md / docs/UI-UX-设计规格.md",
+      "status": "approved",
+      "approved_at": "2026-12-12",
+      "reason": "ADR-046 文档同步：README 官方适配器列表增 grok-build；UI-UX v0.24 增 Grok Build 模型/登录锚点；按 UTF-8+LF 重录 README/UI-UX 哈希，不改 M10 决策/命令/事件/业务码/设置键/迁移。"
     }
   ],
   "design_version": "v1.39",
   "p2_plan_version": "v0.18",
-  "uiux_version": "v0.23",
+  "uiux_version": "v0.24",
   "artifacts": [
     {
       "path": "设计文档.md",
@@ -123,7 +131,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "3593b358e834f923482ef9ea411c4ff726e386e1ba28ed6b7ea61b889f0fc381"
+      "sha256": "0179c24664284d66b0ecce37a9af9f51e65918ff0312193ba007d09bec5119bd"
     },
     {
       "path": "docs/P2-架构迁移-实施计划与验收标准.md",
@@ -131,7 +139,7 @@
     },
     {
       "path": "docs/UI-UX-设计规格.md",
-      "sha256": "7d61f16ec032477ca181e445dd9d7e1ae66533074e66ef34ab465fbd628053cd"
+      "sha256": "493623d78ce9e2747d56a146e551078e548aa3140e515338d0d79c21548412e0"
     },
     {
       "path": "docs/adr/ADR-031-m10-orchestration-dsl-state-machine.md",

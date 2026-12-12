@@ -174,7 +174,7 @@ check(
   (openapi.components?.schemas?.RpcRequest?.oneOf ?? []).length === 86,
   `实际 ${(openapi.components?.schemas?.RpcRequest?.oneOf ?? []).length}`,
 );
-check("schema 数 = 106", Object.keys(openapi.components?.schemas ?? {}).length === 109);
+check("schema 数 = 111", Object.keys(openapi.components?.schemas ?? {}).length === 111);
 
 // 3) 契约计数不变（M10-03 +0）
 const manifest = readJson("packages/protocol/src/command-manifest.json");
@@ -218,4 +218,4 @@ if (failures.length > 0) {
   console.error(`[m10-03] ${failures.length} 项失败（${passed}/${checks.length} 通过）`);
   process.exit(1);
 }
-console.log(`[m10-03] OK：${checks.length}/${checks.length} 项通过（ADR-033 v1.1；83 daemon 命令；OpenAPI diff=0）`);
+console.log(`[m10-03] OK：${checks.length}/${checks.length} 项通过（ADR-033 v1.1；86 daemon 命令；OpenAPI diff=0）`);
