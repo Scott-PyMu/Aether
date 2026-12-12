@@ -100,12 +100,13 @@ Tip: use --model <id>
     const existing = new Set(["C:\\bin\\grok.exe", "C:\\bin\\cursor-agent.exe"]);
     const exists = (path: string) => existing.has(path);
     expect(
-      resolveBinary("grok", { PATH: "C:\\bin", PATHEXT: ".EXE;.CMD" }, exists),
+      resolveBinary("grok", { PATH: "C:\\bin", PATHEXT: ".EXE;.CMD" }, exists, "win32"),
     ).toBe("C:\\bin\\grok.exe");
     expect(
       resolveGrokBinary(
         { PATH: "C:\\bin", PATHEXT: ".EXE;.CMD", AETHER_GROK_BIN: "C:\\bin\\grok.exe" },
         exists,
+        "win32",
       ),
     ).toBe("C:\\bin\\grok.exe");
   });

@@ -56,8 +56,8 @@ export function resolveBinary(
   name: string,
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
+  platform: NodeJS.Platform = process.platform,
 ): string | null {
-  const platform = process.platform;
   const extensions =
     platform === "win32"
       ? ["", ...windowsExtensions(env)]
@@ -87,6 +87,7 @@ export function resolveBinary(
 export function resolveGrokBinary(
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
+  platform: NodeJS.Platform = process.platform,
 ): string | null {
   const explicit = env.AETHER_GROK_BIN;
   if (typeof explicit === "string" && explicit.trim().length > 0) {
@@ -94,7 +95,10 @@ export function resolveGrokBinary(
       ? explicit
       : null;
   }
-  return resolveBinary("grok", env, exists) ?? resolveBinary("cursor-agent", env, exists);
+  return (
+    resolveBinary("grok", env, exists, platform) ??
+    resolveBinary("cursor-agent", env, exists, platform)
+  );
 }
 
 /** 短命令执行结果。 */
