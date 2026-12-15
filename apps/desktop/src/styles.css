@@ -647,6 +647,7 @@ textarea::placeholder {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 0;
   background: radial-gradient(
     ellipse 58% 42% at 50% 36%,
     color-mix(in srgb, var(--ac) 9%, transparent),
@@ -657,11 +658,6 @@ textarea::placeholder {
 
 .workbench-main[data-new-session="true"] > * {
   position: relative;
-  z-index: 1;
-}
-
-.workbench-main[data-new-session="true"] > .new-session-hero {
-  z-index: 2;
 }
 
 .new-session-hero {
@@ -8706,7 +8702,7 @@ select.form-input {
 .new-session-hero-brand,
 .new-session-hero-meta,
 .workbench-main[data-new-session="true"] .composer {
-  animation: rise-in 260ms var(--ease-out) both;
+  animation: rise-in 260ms var(--ease-out) backwards;
 }
 
 .new-session-hero-meta {
