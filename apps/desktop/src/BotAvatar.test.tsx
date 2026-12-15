@@ -2,8 +2,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  BOT_AVATAR_SHAPES,
   BotAvatar,
   botIconKind,
+  botShapePath,
   encodeBotAvatarConfig,
   parseBotAvatarConfig,
 } from "./BotAvatar";
@@ -12,7 +14,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe("BotAvatar（ADR-047 角色图标头像）", () => {
+describe("BotAvatar（ADR-047 Grok Bot 风格团子头像）", () => {
   it("按内置 Bot 与职责描述映射对应图标", () => {
     expect(
       botIconKind({
@@ -49,7 +51,7 @@ describe("BotAvatar（ADR-047 角色图标头像）", () => {
     expect(first).toBe(second);
   });
 
-  it("渲染圆形机器人与状态属性，不依赖 avatar_ref 图片", () => {
+  it("渲染彩色团子与眼睛，不依赖 avatar_ref 图片", () => {
     const { container, rerender } = render(
       <BotAvatar
         bot={{ id: "custom", name: "代码专家", description: "实现功能" }}
@@ -59,14 +61,18 @@ describe("BotAvatar（ADR-047 角色图标头像）", () => {
     );
     const avatar = screen.getByTestId("bot-avatar");
     expect(avatar.getAttribute("data-icon")).toBe("code");
-    expect(avatar.getAttribute("data-style")).toBe("classic");
+    expect(avatar.getAttribute("data-style")).toBe("hexagon");
     expect(avatar.getAttribute("data-color")).toBe("auto");
     expect(avatar.getAttribute("data-state")).toBe("working");
     expect(avatar.getAttribute("data-size")).toBe("lg");
     expect(avatar.getAttribute("data-animated")).toBe("true");
+    expect(avatar.style.getPropertyValue("--bot-avatar-accent")).toBe("#1084fe");
     expect(container.querySelector("img")).toBeNull();
-    expect(avatar.querySelector(".bot-robot-head")).toBeTruthy();
-    expect(avatar.querySelector(".bot-robot-eye")).toBeTruthy();
+    expect(avatar.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
+      botShapePath("hexagon"),
+    );
+    expect(avatar.querySelectorAll(".bot-eye")).toHaveLength(2);
+    expect(avatar.querySelector(".bot-avatar-exclamation")).toBeNull();
 
     rerender(
       <BotAvatar
@@ -74,37 +80,88 @@ describe("BotAvatar（ADR-047 角色图标头像）", () => {
           id: "custom",
           name: "代码专家",
           description: "实现功能",
-          avatar_ref: "icon://robot/visor/2f6fbf",
+          avatar_ref: "icon://robot/triangle/ff263c",
         }}
         state="idle"
         size="sm"
         animated={false}
       />,
     );
-    expect(screen.getByTestId("bot-avatar").getAttribute("data-style")).toBe("visor");
-    expect(screen.getByTestId("bot-avatar").getAttribute("data-color")).toBe("#2f6fbf");
-    expect(screen.getByTestId("bot-avatar").getAttribute("data-animated")).toBe("false");
-    expect(screen.getByTestId("bot-avatar").querySelector(".bot-robot-visor")).toBeTruthy();
+    const custom = screen.getByTestId("bot-avatar");
+    expect(custom.getAttribute("data-style")).toBe("triangle");
+    expect(custom.getAttribute("data-color")).toBe("#ff263c");
+    expect(custom.getAttribute("data-animated")).toBe("false");
+    expect(custom.style.getPropertyValue("--bot-avatar-accent")).toBe("#ff263c");
+    expect(custom.style.getPropertyValue("--bot-avatar-eye")).toBe("#ffffff");
+    expect(custom.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
+      botShapePath("triangle"),
+    );
   });
 
-  it("解析与编码机器人样式和颜色，旧文件路径回退默认圆润样式", () => {
+  it("等待批准时切换为 ! 形态，浅色底使用深色眼睛", () => {
+    const { rerender } = render(
+      <BotAvatar
+        bot={{ id: "custom", name: "审查", description: "风险审查", avatar_ref: "icon://robot/star/f4f4f4" }}
+        state="waiting_permission"
+        size="md"
+      />,
+    );
+    const avatar = screen.getByTestId("bot-avatar");
+    expect(avatar.getAttribute("data-style")).toBe("star");
+    expect(avatar.style.getPropertyValue("--bot-avatar-eye")).toBe("#1a1a1a");
+    expect(avatar.querySelector(".bot-avatar-exclamation")).toBeTruthy();
+    expect(avatar.querySelector(".bot-eye")).toBeNull();
+
+    rerender(
+      <BotAvatar
+        bot={{ id: "custom", name: "审查", description: "风险审查" }}
+        state="idle"
+        size="md"
+      />,
+    );
+    expect(screen.getByTestId("bot-avatar").querySelectorAll(".bot-eye")).toHaveLength(2);
+  });
+
+  it("解析与编码形状和颜色，旧文件路径与旧样式名兼容", () => {
     expect(parseBotAvatarConfig("C:/avatars/a.png")).toEqual({
-      style: "classic",
+      style: "circle",
       color: null,
+      custom: false,
     });
-    expect(parseBotAvatarConfig("icon://robot/bolt")).toEqual({
-      style: "bolt",
+    expect(parseBotAvatarConfig("icon://robot/visor/2f6fbf")).toEqual({
+      style: "hexagon",
+      color: "#2f6fbf",
+      custom: true,
+    });
+    expect(parseBotAvatarConfig("icon://robot/gear")).toEqual({
+      style: "gear",
       color: null,
+      custom: true,
     });
-    expect(parseBotAvatarConfig("icon://robot/mini/d97706")).toEqual({
-      style: "mini",
+    expect(parseBotAvatarConfig("icon://robot/flower/d97706")).toEqual({
+      style: "flower",
       color: "#d97706",
+      custom: true,
     });
-    expect(encodeBotAvatarConfig({ style: "visor", color: "#2F6FBF" })).toBe(
-      "icon://robot/visor/2f6fbf",
+    expect(parseBotAvatarConfig("icon://robot/unknown/123456")).toEqual({
+      style: "circle",
+      color: null,
+      custom: false,
+    });
+    expect(encodeBotAvatarConfig({ style: "triangle", color: "#FF263C" })).toBe(
+      "icon://robot/triangle/ff263c",
     );
-    expect(encodeBotAvatarConfig({ style: "classic", color: null })).toBe(
-      "icon://robot/classic",
+    expect(encodeBotAvatarConfig({ style: "circle", color: null })).toBe(
+      "icon://robot/circle",
     );
+  });
+
+  it("22 种 Grok Bot 形状都能生成不同轮廓", () => {
+    expect(BOT_AVATAR_SHAPES).toHaveLength(22);
+    const paths = BOT_AVATAR_SHAPES.map((shape) => botShapePath(shape));
+    expect(
+      paths.every((d) => d.startsWith("M") && d.endsWith("Z") && d.length > 1000),
+    ).toBe(true);
+    expect(new Set(paths).size).toBe(BOT_AVATAR_SHAPES.length);
   });
 });

@@ -6,7 +6,7 @@
  * - 记忆：`memory.md` + `archive.md` 双栏、实时字节计数（≤8 KiB）、哈希乐观锁与撤销；
  * - 导入：两阶段预览（高危权限高亮）→ 确认落库。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import {
   BOT_MEMORY_MAX_BYTES,
@@ -20,15 +20,20 @@ import {
   type BotsIpc,
 } from "./bots";
 import {
-  BOT_AVATAR_COLOR_PRESETS,
-  BOT_ROBOT_STYLES,
+  BOT_AVATAR_EXTRA_COLORS,
+  BOT_AVATAR_EXTRA_SHAPES,
+  BOT_AVATAR_PICKER_COLORS,
+  BOT_AVATAR_PICKER_SHAPES,
   BotAvatar,
+  BotShapeIcon,
   botIconKind,
   defaultBotAvatarColor,
+  defaultBotAvatarShape,
   encodeBotAvatarConfig,
   normalizeBotAvatarColor,
   parseBotAvatarConfig,
-  type BotRobotStyle,
+  type BotAvatarColorOption,
+  type BotAvatarShape,
 } from "./BotAvatar";
 import { describeIpcError } from "./startup";
 import { t } from "./i18n";
@@ -43,7 +48,7 @@ interface EditorState {
   botId: string | null;
   name: string;
   description: string;
-  iconStyle: BotRobotStyle;
+  iconStyle: BotAvatarShape;
   iconColor: string;
   runtimeId: string;
   modelId: string;
@@ -63,7 +68,7 @@ const EMPTY_EDITOR: EditorState = {
   botId: null,
   name: "",
   description: "",
-  iconStyle: "classic",
+  iconStyle: "circle",
   iconColor: "",
   runtimeId: "",
   modelId: "",
@@ -79,12 +84,62 @@ const EMPTY_EDITOR: EditorState = {
   acceptsWorkflow: true,
 };
 
-const ROBOT_STYLE_LABEL_KEYS: Record<BotRobotStyle, string> = {
-  classic: "bots.avatar_style_classic",
-  visor: "bots.avatar_style_visor",
-  bolt: "bots.avatar_style_bolt",
-  mini: "bots.avatar_style_mini",
-};
+function AvatarShapeOption({
+  shape,
+  selected,
+  disabled,
+  onSelect,
+}: {
+  shape: BotAvatarShape;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  const label = t(`bots.avatar_style_${shape}`);
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      aria-label={label}
+      title={label}
+      className="bot-avatar-style-option"
+      data-testid={`bot-avatar-style-${shape}`}
+      disabled={disabled}
+      onClick={onSelect}
+    >
+      <BotShapeIcon shape={shape} />
+    </button>
+  );
+}
+
+function AvatarColorSwatch({
+  option,
+  selected,
+  disabled,
+  onSelect,
+}: {
+  option: BotAvatarColorOption;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  const label = t(`bots.avatar_color_${option.name}`);
+  return (
+    <button
+      type="button"
+      className="bot-avatar-color-swatch"
+      data-testid="bot-avatar-color-preset"
+      data-color={option.value}
+      aria-label={`${t("bots.avatar_color")} ${label}`}
+      title={label}
+      aria-pressed={selected}
+      disabled={disabled}
+      style={{ background: option.value }}
+      onClick={onSelect}
+    />
+  );
+}
 
 function editorFromBot(bot: BotEntry): EditorState {
   const avatar = parseBotAvatarConfig(bot.avatar_ref);
@@ -92,7 +147,7 @@ function editorFromBot(bot: BotEntry): EditorState {
     botId: bot.id,
     name: bot.name,
     description: bot.description,
-    iconStyle: avatar.style,
+    iconStyle: avatar.custom ? avatar.style : defaultBotAvatarShape(botIconKind(bot)),
     iconColor: avatar.color ?? "",
     runtimeId: bot.runtime_id,
     modelId: bot.model_id ?? "",
@@ -642,77 +697,118 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
             </label>
             <div className="bot-field bot-field-full">
               <span className="bot-field-label">{t("bots.avatar_style")}</span>
-              <div className="bot-avatar-editor" data-testid="bot-edit-avatar">
-                <BotAvatar
-                  bot={editorBotIdentity}
-                  size="md"
-                  animated={false}
-                  state={
-                    selected && !selected.availability.available ? "unavailable" : "idle"
-                  }
-                />
+              <div
+                className="bot-avatar-editor"
+                data-testid="bot-edit-avatar"
+                style={{ "--bot-option-color": editorSelectedColor } as CSSProperties}
+              >
+                <div className="bot-avatar-preview" data-testid="bot-avatar-preview">
+                  <BotAvatar
+                    bot={editorBotIdentity}
+                    size="lg"
+                    animated={false}
+                    state={
+                      selected && !selected.availability.available ? "unavailable" : "idle"
+                    }
+                  />
+                </div>
                 <div className="bot-avatar-editor-controls">
                   <div
                     className="bot-avatar-style-options"
                     role="radiogroup"
                     aria-label={t("bots.avatar_style")}
                   >
-                    {BOT_ROBOT_STYLES.map((style) => (
-                      <button
-                        key={style}
-                        type="button"
-                        role="radio"
-                        aria-checked={editor.iconStyle === style}
-                        className="bot-avatar-style-option"
-                        data-testid={`bot-avatar-style-${style}`}
+                    {BOT_AVATAR_PICKER_SHAPES.map((shape) => (
+                      <AvatarShapeOption
+                        key={shape}
+                        shape={shape}
+                        selected={editor.iconStyle === shape}
                         disabled={busy}
-                        onClick={() => setEditor({ ...editor, iconStyle: style })}
-                      >
-                        {t(ROBOT_STYLE_LABEL_KEYS[style])}
-                      </button>
+                        onSelect={() => setEditor({ ...editor, iconStyle: shape })}
+                      />
                     ))}
                   </div>
-                  <div
-                    className="bot-avatar-color-options"
-                    role="group"
-                    aria-label={t("bots.avatar_color")}
-                  >
-                    <button
-                      type="button"
-                      className="bot-avatar-color-auto"
-                      data-testid="bot-avatar-color-auto"
-                      aria-pressed={editor.iconColor === ""}
-                      disabled={busy}
-                      onClick={() => setEditor({ ...editor, iconColor: "" })}
+                  <details className="bot-avatar-more">
+                    <summary>{t("bots.avatar_more_shapes")}</summary>
+                    <div
+                      className="bot-avatar-style-options"
+                      role="radiogroup"
+                      aria-label={t("bots.avatar_more_shapes")}
                     >
-                      {t("bots.avatar_color_auto")}
-                    </button>
-                    {BOT_AVATAR_COLOR_PRESETS.map((color) => (
+                      {BOT_AVATAR_EXTRA_SHAPES.map((shape) => (
+                        <AvatarShapeOption
+                          key={shape}
+                          shape={shape}
+                          selected={editor.iconStyle === shape}
+                          disabled={busy}
+                          onSelect={() => setEditor({ ...editor, iconStyle: shape })}
+                        />
+                      ))}
+                    </div>
+                  </details>
+                  <div className="bot-avatar-color-row">
+                    <span className="bot-avatar-editor-label">{t("bots.avatar_color")}</span>
+                    <div
+                      className="bot-avatar-color-options"
+                      role="group"
+                      aria-label={t("bots.avatar_color")}
+                    >
                       <button
-                        key={color}
                         type="button"
-                        className="bot-avatar-color-swatch"
-                        data-testid="bot-avatar-color-preset"
-                        data-color={color}
-                        aria-label={`${t("bots.avatar_color")} ${color}`}
-                        aria-pressed={normalizeBotAvatarColor(editor.iconColor) === color}
+                        className="bot-avatar-color-auto"
+                        data-testid="bot-avatar-color-auto"
+                        aria-pressed={editor.iconColor === ""}
                         disabled={busy}
-                        style={{ background: color }}
-                        onClick={() => setEditor({ ...editor, iconColor: color })}
-                      />
-                    ))}
-                    <label className="bot-avatar-color-custom">
-                      <input
-                        type="color"
-                        data-testid="bot-edit-avatar-color"
-                        value={editorSelectedColor}
-                        disabled={busy}
-                        onChange={(event) =>
-                          setEditor({ ...editor, iconColor: event.target.value })
-                        }
-                      />
-                      <span>{t("bots.avatar_color_custom")}</span>
-                    </label>
+                        onClick={() => setEditor({ ...editor, iconColor: "" })}
+                      >
+                        {t("bots.avatar_color_auto")}
+                      </button>
+                      {BOT_AVATAR_PICKER_COLORS.map((option) => (
+                        <AvatarColorSwatch
+                          key={option.value}
+                          option={option}
+                          selected={
+                            normalizeBotAvatarColor(editor.iconColor) === option.value
+                          }
+                          disabled={busy}
+                          onSelect={() => setEditor({ ...editor, iconColor: option.value })}
+                        />
+                      ))}
+                      <label className="bot-avatar-color-custom">
+                        <input
+                          type="color"
+                          data-testid="bot-edit-avatar-color"
+                          value={editorSelectedColor}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setEditor({ ...editor, iconColor: event.target.value })
+                          }
+                        />
+                        <span>{t("bots.avatar_color_custom")}</span>
+                      </label>
+                    </div>
+                    <details className="bot-avatar-more">
+                      <summary>{t("bots.avatar_more_colors")}</summary>
+                      <div
+                        className="bot-avatar-color-options"
+                        role="group"
+                        aria-label={t("bots.avatar_more_colors")}
+                      >
+                        {BOT_AVATAR_EXTRA_COLORS.map((option) => (
+                          <AvatarColorSwatch
+                            key={option.value}
+                            option={option}
+                            selected={
+                              normalizeBotAvatarColor(editor.iconColor) === option.value
+                            }
+                            disabled={busy}
+                            onSelect={() =>
+                              setEditor({ ...editor, iconColor: option.value })
+                            }
+                          />
+                        ))}
+                      </div>
+                    </details>
                   </div>
                 </div>
               </div>

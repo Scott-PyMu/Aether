@@ -7782,76 +7782,55 @@ select.form-input {
 .tool-call-artifact-ref { font-size: 11px; color: inherit; margin: 6px 0 0; }
 
 /* ADR-047 Bot 编辑器 */
-/* ADR-047：Bot 角色图标头像（设置静态 / Bot 界面动态头像） */
+/* ADR-047：Bot 头像（Grok Bot 风格：彩色变形团子 + 眼睛；设置静态 / Bot 界面动态） */
 .bot-avatar {
   --bot-avatar-accent: var(--ac);
+  --bot-avatar-eye: #ffffff;
   position: relative;
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--bot-avatar-accent) 36%, var(--bd2));
   border-radius: 50%;
-  background:
-    radial-gradient(
-      circle at 32% 24%,
-      color-mix(in srgb, var(--bot-avatar-accent) 24%, var(--card)),
-      color-mix(in srgb, var(--bot-avatar-accent) 8%, var(--card)) 72%
-    );
+  background: color-mix(in srgb, var(--bot-avatar-accent) 16%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bot-avatar-accent) 22%, transparent);
   color: var(--bot-avatar-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bot-avatar-accent) 10%, transparent);
   isolation: isolate;
-}
-.bot-avatar[data-icon="code"] {
-  --bot-avatar-accent: var(--bl);
-}
-.bot-avatar[data-icon="review"] {
-  --bot-avatar-accent: var(--ok);
-}
-.bot-avatar[data-icon="plan"] {
-  --bot-avatar-accent: var(--wn);
-}
-.bot-avatar[data-icon="research"] {
-  --bot-avatar-accent: var(--brand-opencode);
 }
 .bot-avatar[data-size="xs"] {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
 }
 .bot-avatar[data-size="sm"] {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
 }
 .bot-avatar[data-size="md"] {
   width: 46px;
   height: 46px;
-  border-radius: 50%;
 }
 .bot-avatar[data-size="lg"] {
   width: 68px;
   height: 68px;
-  border-radius: 50%;
 }
 .bot-avatar-halo {
   position: absolute;
-  inset: -1px;
+  inset: -2px;
   z-index: 0;
   border-radius: inherit;
   background: radial-gradient(
-    circle at 30% 25%,
-    color-mix(in srgb, var(--bot-avatar-accent) 34%, transparent),
-    transparent 72%
+    circle at 32% 28%,
+    color-mix(in srgb, var(--bot-avatar-accent) 38%, transparent),
+    transparent 68%
   );
-  opacity: 0.46;
+  opacity: 0.4;
   pointer-events: none;
 }
 .bot-avatar-ring {
   position: absolute;
   inset: -4px;
   z-index: -1;
-  border: 1px solid color-mix(in srgb, var(--bot-avatar-accent) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bot-avatar-accent) 28%, transparent);
   border-radius: inherit;
   opacity: 0.45;
   pointer-events: none;
@@ -7859,29 +7838,25 @@ select.form-input {
 .bot-avatar-glyph {
   position: relative;
   z-index: 1;
-  width: 74%;
-  height: 74%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.55;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: 78%;
+  height: 78%;
   overflow: visible;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.18));
 }
-.bot-avatar-glyph .bot-robot-head {
-  fill: color-mix(in srgb, currentColor 12%, transparent);
-}
-.bot-avatar-glyph .bot-robot-eye,
-.bot-avatar-glyph .bot-robot-fill {
+.bot-avatar-shape {
   fill: currentColor;
   stroke: none;
 }
-.bot-avatar-glyph .bot-robot-visor {
-  fill: color-mix(in srgb, currentColor 22%, transparent);
-  stroke: currentColor;
+.bot-eye {
+  fill: var(--bot-avatar-eye);
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .bot-avatar[data-animated="true"][data-state="idle"] .bot-avatar-glyph {
   animation: bot-avatar-breathe 1.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"][data-state="idle"] .bot-eye {
+  animation: bot-avatar-blink 5.2s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-glyph,
 .bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-glyph {
@@ -7910,6 +7885,9 @@ select.form-input {
 .bot-avatar[data-state="paused"] {
   opacity: 0.84;
 }
+.bot-avatar[data-state="paused"] .bot-eye {
+  transform: scaleY(0.26);
+}
 .bot-avatar[data-state="paused"] .bot-avatar-ring {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--tx3) 55%, transparent);
@@ -7925,7 +7903,7 @@ select.form-input {
   0%,
   100% {
     transform: translateY(0) scale(1);
-    opacity: 0.92;
+    opacity: 0.94;
   }
   50% {
     transform: translateY(-1.5px) scale(1.045);
@@ -7952,10 +7930,22 @@ select.form-input {
     transform: rotate(5deg);
   }
 }
+@keyframes bot-avatar-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  93%,
+  96% {
+    transform: scaleY(0.12);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .bot-avatar-glyph,
   .bot-avatar-halo,
-  .bot-avatar-ring {
+  .bot-avatar-ring,
+  .bot-eye {
     animation: none !important;
   }
 }
@@ -8257,19 +8247,30 @@ select.form-input {
 .bot-avatar-editor {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 10px;
+  gap: 16px;
+  padding: 14px;
   border: 1px solid var(--bd);
-  border-radius: 10px;
+  border-radius: 14px;
   background: color-mix(in srgb, var(--bg) 45%, var(--card));
+}
+
+.bot-avatar-preview {
+  display: grid;
+  place-items: center;
+  padding-top: 4px;
 }
 
 .bot-avatar-editor-controls {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
-  min-width: 180px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bot-avatar-editor-label {
+  color: var(--tx3);
+  font-size: 11px;
 }
 
 .bot-avatar-style-options,
@@ -8280,9 +8281,94 @@ select.form-input {
   gap: 6px;
 }
 
-.bot-avatar-style-option,
+.bot-avatar-style-option {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tx3);
+  cursor: pointer;
+  transition: var(--transition-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bot-avatar-style-option:hover {
+    background: var(--hover);
+    color: var(--tx2);
+  }
+}
+
+.bot-avatar-style-option[aria-checked="true"] {
+  border-color: color-mix(in srgb, var(--bot-option-color, var(--ac)) 58%, transparent);
+  background: color-mix(in srgb, var(--bot-option-color, var(--ac)) 14%, var(--card));
+  color: var(--bot-option-color, var(--ac));
+}
+
+.bot-avatar-style-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bot-shape-icon {
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+}
+
+.bot-shape-icon path {
+  fill: currentColor;
+}
+
+.bot-shape-icon .bot-shape-icon-eye {
+  fill: var(--card);
+}
+
+.bot-avatar-more {
+  color: var(--tx3);
+  font-size: 11px;
+}
+
+.bot-avatar-more > summary {
+  width: fit-content;
+  padding: 2px 0;
+  border-radius: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.bot-avatar-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bot-avatar-more > summary::after {
+  content: " ▾";
+}
+
+.bot-avatar-more[open] > summary::after {
+  content: " ▴";
+}
+
+.bot-avatar-more > summary:hover {
+  color: var(--tx);
+}
+
+.bot-avatar-more .bot-avatar-style-options,
+.bot-avatar-more .bot-avatar-color-options {
+  margin-top: 6px;
+}
+
+.bot-avatar-color-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .bot-avatar-color-auto {
-  padding: 5px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--bd2);
   border-radius: var(--radius-pill);
   background: var(--card);
@@ -8292,13 +8378,13 @@ select.form-input {
   transition: var(--transition-surface);
 }
 
-.bot-avatar-style-option:hover,
-.bot-avatar-color-auto:hover {
-  background: var(--hover);
-  color: var(--tx);
+@media (hover: hover) and (pointer: fine) {
+  .bot-avatar-color-auto:hover {
+    background: var(--hover);
+    color: var(--tx);
+  }
 }
 
-.bot-avatar-style-option[aria-checked="true"],
 .bot-avatar-color-auto[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--ac) 55%, var(--bd2));
   background: color-mix(in srgb, var(--ac) 12%, var(--card));
@@ -8335,8 +8421,8 @@ select.form-input {
 }
 
 .bot-avatar-color-custom input[type="color"] {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--bd2);
   border-radius: 50%;

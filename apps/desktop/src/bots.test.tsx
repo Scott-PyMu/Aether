@@ -149,7 +149,7 @@ describe("BotsPage", () => {
     expect(updateMemory).toHaveBeenCalledWith(expect.any(String), "updated", "", "h1");
   });
 
-  it("customizes robot style and color in settings and saves icon avatar_ref", async () => {
+  it("customizes avatar shape and color in settings and saves icon avatar_ref", async () => {
     const saveBot = vi.fn(async (input: Parameters<BotsIpc["saveBot"]>[0]) =>
       bot({
         id: "01J00000000000000000000B02",
@@ -158,22 +158,27 @@ describe("BotsPage", () => {
       }),
     );
     const ipc = fakeIpc({ saveBot });
-    render(<BotsPage ipc={ipc} />);
+    const { container } = render(<BotsPage ipc={ipc} />);
     fireEvent.click(await screen.findByTestId("bot-item"));
     await screen.findByTestId("bot-edit-avatar");
-    fireEvent.click(screen.getByTestId("bot-avatar-style-bolt"));
-    fireEvent.click(
-      screen.getAllByTestId("bot-avatar-color-preset")[3] as HTMLElement,
-    );
-    const preview = within(screen.getByTestId("bot-edit-avatar")).getByTestId(
+    const preview = within(screen.getByTestId("bot-avatar-preview")).getByTestId(
       "bot-avatar",
     );
-    expect(preview.getAttribute("data-style")).toBe("bolt");
-    expect(preview.getAttribute("data-color")).toBe("#2f6fbf");
+    expect(screen.getAllByTestId(/^bot-avatar-style-/).length).toBeGreaterThanOrEqual(22);
+    fireEvent.click(screen.getByTestId("bot-avatar-style-heart"));
+    expect(preview.getAttribute("data-style")).toBe("heart");
+    fireEvent.click(screen.getByTestId("bot-avatar-style-triangle"));
+    const swatch = container.querySelector(
+      '[data-testid="bot-avatar-color-preset"][data-color="#1084fe"]',
+    ) as HTMLElement | null;
+    expect(swatch).toBeTruthy();
+    fireEvent.click(swatch!);
+    expect(preview.getAttribute("data-style")).toBe("triangle");
+    expect(preview.getAttribute("data-color")).toBe("#1084fe");
     fireEvent.click(screen.getByTestId("bot-save"));
     await screen.findByTestId("bots-notice");
     expect(saveBot).toHaveBeenCalledWith(
-      expect.objectContaining({ avatar_ref: "icon://robot/bolt/2f6fbf" }),
+      expect.objectContaining({ avatar_ref: "icon://robot/triangle/1084fe" }),
     );
   });
 
@@ -192,6 +197,7 @@ describe("BotsPage", () => {
     const avatars = screen.getAllByTestId("bot-avatar");
     expect(avatars.length).toBeGreaterThan(0);
     expect(avatars[0]?.getAttribute("data-icon")).toBe("code");
+    expect(avatars[0]?.getAttribute("data-style")).toBe("hexagon");
     expect(avatars.every((node) => node.getAttribute("data-animated") === "false")).toBe(
       true,
     );

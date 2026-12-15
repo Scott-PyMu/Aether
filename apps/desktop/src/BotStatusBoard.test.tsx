@@ -169,7 +169,9 @@ describe("BotSidebarList（T4-2 左侧状态列表）", () => {
 
 describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
   it("展示选中 Bot 的模块、工具步骤、子任务与进展", async () => {
-    const selected = bot("01J00000000000000000000B01", "审查");
+    const selected = bot("01J00000000000000000000B01", "审查", {
+      avatar_ref: "icon://robot/flower/ff2f9a",
+    });
     const worker = bot("01J00000000000000000000B02", "实现");
     const modules = [
       session("01J00000000000000000000S01", selected.id, "running", "审查 PR", 30),
@@ -236,6 +238,10 @@ describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
     );
     const avatar = screen.getByTestId("bot-avatar");
     expect(avatar.getAttribute("data-icon")).toBe("review");
+    expect(avatar.getAttribute("data-style")).toBe("flower");
+    expect(avatar.getAttribute("data-color")).toBe("#ff2f9a");
+    expect(avatar.querySelector(".bot-avatar-shape")).toBeTruthy();
+    expect(avatar.querySelectorAll(".bot-eye")).toHaveLength(2);
     expect(avatar.getAttribute("data-size")).toBe("lg");
     expect(avatar.getAttribute("data-animated")).toBe("true");
     const cards = screen.getAllByTestId("bot-module-card");

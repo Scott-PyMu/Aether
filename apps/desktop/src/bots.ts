@@ -51,7 +51,7 @@ export interface BotSaveInput {
   bot_id?: string;
   name: string;
   description?: string;
-  /** `icon://robot/<style>/<rrggbb>` 圆形机器人的样式与颜色；不读取头像文件。 */
+  /** `icon://robot/<shape>/<rrggbb>` Grok Bot 风格团子形状与颜色；不读取头像文件。 */
   avatar_ref?: string | null;
   runtime_id: string;
   model_id?: string | null;
