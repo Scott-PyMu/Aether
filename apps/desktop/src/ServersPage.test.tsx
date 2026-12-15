@@ -228,9 +228,6 @@ describe("ServersPage（设置 → 服务器）", () => {
     );
     expect(await screen.findByTestId("servers-path-empty", {}, WAIT)).toBeTruthy();
 
-    fireEvent.change(screen.getByTestId("servers-path-name"), {
-      target: { value: "api" },
-    });
     fireEvent.click(screen.getByTestId("servers-path-submit"));
     await waitFor(() => expect(serversIpc.addWorkspace).toHaveBeenCalledTimes(1), WAIT);
     expect(serversIpc.addWorkspace).toHaveBeenCalledWith({

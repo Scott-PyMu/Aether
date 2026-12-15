@@ -1157,8 +1157,6 @@
   "servers.workspace_empty": "暂无工作路径",
   "servers.add_workspace": "添加工作路径",
   "servers.workspace_form_title": "在 {p0} 下添加工作路径",
-  "servers.workspace_name": "工作区名称（可选）",
-  "servers.workspace_name_placeholder": "默认使用目录名",
   "servers.workspace_root": "远端路径",
   "servers.workspace_root_placeholder": "例如 /srv/app",
   "servers.workspace_submit": "添加工作路径",

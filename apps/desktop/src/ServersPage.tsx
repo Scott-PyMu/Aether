@@ -69,7 +69,6 @@ export function ServersPage({
   const [formError, setFormError] = useState<WorkspaceIpcError | null>(null);
 
   const [pathServerId, setPathServerId] = useState<string | null>(null);
-  const [pathName, setPathName] = useState("");
   const [pathRoot, setPathRoot] = useState("");
   const [pathBusy, setPathBusy] = useState(false);
   const [pathError, setPathError] = useState<WorkspaceIpcError | null>(null);
@@ -219,7 +218,6 @@ export function ServersPage({
   const closePathForm = () => {
     browseSeq.current += 1;
     setPathServerId(null);
-    setPathName("");
     setPathRoot("");
     setPathError(null);
     setPathListing(false);
@@ -232,7 +230,6 @@ export function ServersPage({
 
   const openPathForm = (server: SshServerSummary) => {
     setPathServerId(server.server_id);
-    setPathName("");
     setPathRoot("");
     setPathError(null);
     setPathListingError(null);
@@ -254,7 +251,7 @@ export function ServersPage({
     try {
       const workspace = await serversIpcProp.addWorkspace({
         server_id: server.server_id,
-        name: pathName.trim() || basenameOfRemotePath(root),
+        name: basenameOfRemotePath(root),
         root_path: root,
       });
       setWorkspaces((previous) => [
@@ -645,21 +642,6 @@ export function ServersPage({
                 {pathServerId === server.server_id ? (
                   <div className="server-path-form" data-testid="servers-path-form">
                     <h4>{t("servers.workspace_form_title", { p0: server.name })}</h4>
-                    <div className="servers-row">
-                      <label className="workspace-field servers-field-grow">
-                        <span className="workspace-field-label">
-                          {t("servers.workspace_name")}
-                        </span>
-                        <input
-                          data-testid="servers-path-name"
-                          placeholder={t("servers.workspace_name_placeholder")}
-                          maxLength={64}
-                          value={pathName}
-                          disabled={pathBusy}
-                          onChange={(event) => setPathName(event.target.value)}
-                        />
-                      </label>
-                    </div>
                     <div className="workspace-field">
                       <span className="workspace-field-label">
                         {t("servers.workspace_root")}

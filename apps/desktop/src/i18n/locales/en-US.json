@@ -1157,8 +1157,6 @@
   "servers.workspace_empty": "No workspace paths",
   "servers.add_workspace": "Add workspace path",
   "servers.workspace_form_title": "Add workspace path under {p0}",
-  "servers.workspace_name": "Workspace name (optional)",
-  "servers.workspace_name_placeholder": "Defaults to folder name",
   "servers.workspace_root": "Remote path",
   "servers.workspace_root_placeholder": "e.g. /srv/app",
   "servers.workspace_submit": "Add workspace path",
