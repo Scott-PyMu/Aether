@@ -43,7 +43,11 @@ import { fetchHealth, STORAGE_L2_THRESHOLD } from "./health";
 import { publishHealthState, useStorageHealth } from "./healthBus";
 import { HistoryOverflowNotice } from "./HistoryOverflowNotice";
 import { MemoryWriteConfirm } from "./MemoryWriteConfirm";
-import { BotStatusBoard } from "./BotStatusBoard";
+import {
+  BotProcessPanel,
+  BotSidebarList,
+  computeBotRows,
+} from "./BotStatusBoard";
 import {
   activateTab,
   clampLayout,
@@ -526,6 +530,9 @@ export function SessionWorkbench({
   const [presets, setPresets] = useState<PresetEntry[]>([]);
   const [bots, setBots] = useState<BotEntry[]>([]);
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
+  /** ADR-047 T4-2：Bot 工作台包含子会话（派遣子任务），与普通会话列表分开。 */
+  const [botBoardSessions, setBotBoardSessions] = useState<SessionSummary[]>([]);
+  const [botBoardSelectedId, setBotBoardSelectedId] = useState<string | null>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [draft, setDraft] = useState("");
   /**
@@ -963,6 +970,8 @@ export function SessionWorkbench({
   errorCodeRef.current = errorCode;
   const refreshRuntimesRef = useRef<() => Promise<void>>(async () => {});
   const refreshSessionsRef = useRef<() => Promise<void>>(async () => {});
+  const refreshBotBoardSessionsRef = useRef<() => Promise<void>>(async () => {});
+  const modeRef = useRef(mode);
   const coreRetryRuntimes = useRef(0);
   const coreRetrySessions = useRef(0);
 
@@ -1083,6 +1092,16 @@ export function SessionWorkbench({
     ],
   );
 
+  /** ADR-047 T4-2：Bot 工作台会话（含派遣子会话）。 */
+  const refreshBotBoardSessions = useCallback(async () => {
+    try {
+      const list = await ipc.listSessions({ include_children: true, limit: 500 });
+      setBotBoardSessions(list.filter((session) => !archivedSessionIdSet.has(session.id)));
+    } catch {
+      /* 保留上次成功结果，下一轮事件/进入模式时重试 */
+    }
+  }, [archivedSessionIdSet, ipc]);
+
   // ADR-047 T4-2：进入 Bot 模式时刷新 Bot 清单与会话状态。
   useEffect(() => {
     if (mode !== "bot") return;
@@ -1095,11 +1114,23 @@ export function SessionWorkbench({
       .catch(() => {
         /* Bot 清单读取失败保留既有数据 */
       });
-    void refreshSessions();
+    void refreshBotBoardSessions();
     return () => {
       active = false;
     };
-  }, [botsIpcProp, mode, refreshSessions]);
+  }, [botsIpcProp, mode, refreshBotBoardSessions]);
+
+  const botBoardRows = useMemo(
+    () => computeBotRows(bots, botBoardSessions),
+    [bots, botBoardSessions],
+  );
+  const activeBotBoardId =
+    botBoardSelectedId !== null &&
+    bots.some((bot) => bot.id === botBoardSelectedId)
+      ? botBoardSelectedId
+      : botBoardRows[0]?.bot.id ?? null;
+  const activeBoardBot =
+    bots.find((bot) => bot.id === activeBotBoardId) ?? null;
 
   // M7-07/ADR-025 §2.1-2：搜索防抖（250ms）；空查询回到常规分组列表。
   useEffect(() => {
@@ -1430,6 +1461,8 @@ export function SessionWorkbench({
   // 角标（运行中/等待审批/失败）与 M3-12 分组口径同源（`sessionGroupOf`）。
   refreshRuntimesRef.current = refreshRuntimes;
   refreshSessionsRef.current = refreshSessions;
+  refreshBotBoardSessionsRef.current = refreshBotBoardSessions;
+  modeRef.current = mode;
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | null = null;
@@ -1441,6 +1474,9 @@ export function SessionWorkbench({
         event.type === "session.updated"
       ) {
         void refreshSessionsRef.current();
+        if (modeRef.current === "bot") {
+          void refreshBotBoardSessionsRef.current();
+        }
       }
     })
       .then((dispose) => {
@@ -2522,19 +2558,29 @@ export function SessionWorkbench({
                 </svg>
               </button>
             </div>
-            <button
-              type="button"
-              className={newSessionDraft !== null ? "newbtn active" : "newbtn"}
-              data-testid="new-session-open"
-              aria-expanded={newSessionDraft !== null}
-              title={t("session.new_session_hint")}
-              onClick={toggleCreateSessionPanel}
-            >
-              {t("session.new_session")}
-            </button>
+            {mode === "agent" ? (
+              <button
+                type="button"
+                className={newSessionDraft !== null ? "newbtn active" : "newbtn"}
+                data-testid="new-session-open"
+                aria-expanded={newSessionDraft !== null}
+                title={t("session.new_session_hint")}
+                onClick={toggleCreateSessionPanel}
+              >
+                {t("session.new_session")}
+              </button>
+            ) : null}
           </div>
 
           <div className="ws-list">
+            {mode === "bot" ? (
+              <BotSidebarList
+                bots={bots}
+                sessions={botBoardSessions}
+                selectedBotId={activeBotBoardId}
+                onSelectBot={(botId) => setBotBoardSelectedId(botId)}
+              />
+            ) : (
             <div className="workbench-sidebar side-sessions">
           {/* M7-08/ADR-026 §2.1：工作区树（分组/计数/折叠 + 创建/改名/删除/改派；
               锚点 `workspace-tree` / `workspace-item` / `workspace-create`）。 */}
@@ -2964,6 +3010,7 @@ export function SessionWorkbench({
             </button>
           </div>
             </div>
+            )}
           </div>
 
           {statusSlot ? <div className="side-status">{statusSlot}</div> : null}
@@ -3155,14 +3202,19 @@ export function SessionWorkbench({
           splitEnabled={splitEnabled}
         />
 
-        <BotStatusBoard
-          bots={bots}
-          sessions={sessions}
-          onOpenSession={(sessionId) => {
-            setMode("agent");
-            openSessionView(sessionId);
-          }}
-        />
+        {mode === "bot" ? (
+          <BotProcessPanel
+            bot={activeBoardBot}
+            bots={bots}
+            sessions={botBoardSessions}
+            store={store}
+            ipc={ipc}
+            onOpenSession={(sessionId) => {
+              setMode("agent");
+              openSessionView(sessionId);
+            }}
+          />
+        ) : null}
 
         <div className="workbench-main-pair" data-split={String(splitSession !== null)}>
           <div
