@@ -1176,7 +1176,7 @@
   "workspace.workspace_path": "Path",
   "servers.deleted": "Server deleted.",
   "servers.browse_title": "Choose a server folder",
-  "servers.browse_hint": "Pick a folder from the server, or type a path and click Browse.",
+  "servers.browse_hint": "Click to select a folder; double-click to open it. You can also type a path and click Browse.",
   "servers.browse_go": "Browse",
   "servers.browse_loading": "Loading folders from server…",
   "servers.browse_empty": "No subfolders here",

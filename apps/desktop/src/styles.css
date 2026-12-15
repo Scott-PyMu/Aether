@@ -9845,11 +9845,29 @@ select.form-input {
   stroke-linejoin: round;
 }
 
-.server-path-entry span {
+.server-path-entry.selected {
+  border-color: color-mix(in srgb, var(--ac) 52%, var(--bd2));
+  background: color-mix(in srgb, var(--ac) 10%, var(--hover));
+  color: var(--tx);
+}
+
+.server-path-entry.selected svg {
+  stroke: var(--ac);
+}
+
+.server-path-entry-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.server-path-entry-check {
+  flex-shrink: 0;
+  color: var(--ac);
+  font-size: 11px;
+  line-height: 1;
 }
 
 .server-path-current {

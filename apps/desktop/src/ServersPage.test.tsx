@@ -208,6 +208,16 @@ describe("ServersPage（设置 → 服务器）", () => {
     expect(entry.getAttribute("data-path")).toBe("/home/deploy/api");
 
     fireEvent.click(entry);
+    expect(entry.getAttribute("data-selected")).toBe("true");
+    expect(
+      (screen.getByTestId("servers-path-root") as HTMLInputElement).value,
+    ).toBe("/home/deploy/api");
+    expect(listDir).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByTestId("servers-path-current").querySelector("code")?.textContent,
+    ).toBe("/home/deploy");
+
+    fireEvent.doubleClick(entry);
     await waitFor(
       () =>
         expect(listDir).toHaveBeenLastCalledWith({
@@ -219,12 +229,9 @@ describe("ServersPage（设置 → 服务器）", () => {
     await waitFor(
       () =>
         expect(
-          (screen.getByTestId("servers-path-root") as HTMLInputElement).value,
+          screen.getByTestId("servers-path-current").querySelector("code")?.textContent,
         ).toBe("/home/deploy/api"),
       WAIT,
-    );
-    expect(screen.getByTestId("servers-path-current").textContent).toContain(
-      "/home/deploy/api",
     );
     expect(await screen.findByTestId("servers-path-empty", {}, WAIT)).toBeTruthy();
 
@@ -238,6 +245,50 @@ describe("ServersPage（设置 → 服务器）", () => {
     const item = await screen.findByTestId("server-workspace-item", {}, WAIT);
     expect(item.textContent).toContain("api");
     expect(item.textContent).toContain("/home/deploy/api");
+  });
+
+  it("单击文件夹选中工作区路径但不进入下一级", async () => {
+    const target = server();
+    const created = workspace({
+      workspace_id: "01J0000000000000000000W03",
+      name: "app",
+      root_path: "/home/deploy/app",
+    });
+    const listDir = vi.fn().mockResolvedValue({
+      path: "/home/deploy",
+      home: "/home/deploy",
+      parent: "/home",
+      entries: [{ name: "app", path: "/home/deploy/app", is_dir: true }],
+    });
+    const serversIpc = fakeServersIpc({
+      list: vi.fn().mockResolvedValue({ servers: [target] }),
+      addWorkspace: vi.fn().mockResolvedValue(created),
+      listDir,
+    });
+    render(
+      <ServersPage sshServersIpc={serversIpc} workspacesIpc={fakeWorkspacesIpc()} />,
+    );
+    await screen.findByTestId("ssh-server-card", {}, WAIT);
+    fireEvent.click(screen.getByTestId("server-add-workspace"));
+    const entry = await screen.findByTestId("servers-path-entry", {}, WAIT);
+    fireEvent.click(entry);
+
+    expect(entry.getAttribute("data-selected")).toBe("true");
+    expect(
+      (screen.getByTestId("servers-path-root") as HTMLInputElement).value,
+    ).toBe("/home/deploy/app");
+    expect(
+      screen.getByTestId("servers-path-current").querySelector("code")?.textContent,
+    ).toBe("/home/deploy");
+    expect(listDir).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("servers-path-submit"));
+    await waitFor(() => expect(serversIpc.addWorkspace).toHaveBeenCalledTimes(1), WAIT);
+    expect(serversIpc.addWorkspace).toHaveBeenCalledWith({
+      server_id: target.server_id,
+      name: "app",
+      root_path: "/home/deploy/app",
+    });
   });
 
   it("目录浏览支持上一级、主目录、刷新与失败重试", async () => {

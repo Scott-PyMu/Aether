@@ -1176,7 +1176,7 @@
   "workspace.workspace_path": "路径",
   "servers.deleted": "服务器已删除。",
   "servers.browse_title": "选择服务器文件夹",
-  "servers.browse_hint": "从服务器目录中选择，或输入路径后点击“浏览”。",
+  "servers.browse_hint": "单击选中文件夹，双击进入下一级；也可输入路径后点击“浏览”。",
   "servers.browse_go": "浏览",
   "servers.browse_loading": "正在读取服务器目录…",
   "servers.browse_empty": "此目录下没有子文件夹",

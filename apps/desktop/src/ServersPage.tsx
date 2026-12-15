@@ -75,6 +75,7 @@ export function ServersPage({
   const [pathListing, setPathListing] = useState(false);
   const [pathListingError, setPathListingError] = useState<WorkspaceIpcError | null>(null);
   const [pathCurrent, setPathCurrent] = useState<string | null>(null);
+  const [pathSelected, setPathSelected] = useState<string | null>(null);
   const [pathHome, setPathHome] = useState<string | null>(null);
   const [pathParent, setPathParent] = useState<string | null>(null);
   const [pathEntries, setPathEntries] = useState<SshServerDirEntry[]>([]);
@@ -200,6 +201,7 @@ export function ServersPage({
       });
       if (seq !== browseSeq.current) return;
       setPathCurrent(result.path);
+      setPathSelected(result.path);
       setPathHome(result.home);
       setPathParent(result.parent ?? null);
       setPathEntries(result.entries ?? []);
@@ -223,6 +225,7 @@ export function ServersPage({
     setPathListing(false);
     setPathListingError(null);
     setPathCurrent(null);
+    setPathSelected(null);
     setPathHome(null);
     setPathParent(null);
     setPathEntries([]);
@@ -234,6 +237,7 @@ export function ServersPage({
     setPathError(null);
     setPathListingError(null);
     setPathCurrent(null);
+    setPathSelected(null);
     setPathHome(null);
     setPathParent(null);
     setPathEntries([]);
@@ -653,7 +657,11 @@ export function ServersPage({
                           value={pathRoot}
                           disabled={pathBusy || pathListing}
                           autoFocus
-                          onChange={(event) => setPathRoot(event.target.value)}
+                          onChange={(event) => {
+                            setPathRoot(event.target.value);
+                            setPathSelected(null);
+                            setPathError(null);
+                          }}
                           onKeyDown={(event) => {
                             if (event.key === "Enter") {
                               event.preventDefault();
@@ -757,16 +765,32 @@ export function ServersPage({
                             <li key={entry.path}>
                               <button
                                 type="button"
-                                className="server-path-entry"
+                                className={
+                                  entry.path === pathSelected
+                                    ? "server-path-entry selected"
+                                    : "server-path-entry"
+                                }
                                 data-testid="servers-path-entry"
                                 data-path={entry.path}
+                                data-selected={String(entry.path === pathSelected)}
+                                aria-pressed={entry.path === pathSelected}
                                 disabled={pathBusy || pathListing}
-                                onClick={() => void browseServerDir(server.server_id, entry.path)}
+                                onClick={() => {
+                                  setPathSelected(entry.path);
+                                  setPathRoot(entry.path);
+                                  setPathError(null);
+                                }}
+                                onDoubleClick={() => void browseServerDir(server.server_id, entry.path)}
                               >
                                 <svg viewBox="0 0 16 16" aria-hidden="true">
                                   <path d="M1.8 3.8h4l1.3 1.4h7.1v7H1.8v-8.4z" />
                                 </svg>
-                                <span>{entry.name}</span>
+                                <span className="server-path-entry-name">{entry.name}</span>
+                                {entry.path === pathSelected ? (
+                                  <span className="server-path-entry-check" aria-hidden="true">
+                                    ✓
+                                  </span>
+                                ) : null}
                               </button>
                             </li>
                           ))}
