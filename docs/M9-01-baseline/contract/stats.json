@@ -2,10 +2,10 @@
   "schema": "aether.m9-01.stats.v1",
   "unit_note": "行数按「以 \\n 分隔的行数」计（含空行，末尾换行不额外计一行）；调用点按正则匹配次数计。",
   "commands": {
-    "total": 113,
-    "daemon": 109,
+    "total": 114,
+    "daemon": 110,
     "shell": 4,
-    "reachable": 111,
+    "reachable": 112,
     "reserved": 2
   },
   "frontend": {
@@ -22,7 +22,7 @@
   "core": {
     "lines": 3285,
     "files": 9,
-    "rust_test_files": 134
+    "rust_test_files": 135
   },
   "method": {
     "commands": "crates/aether-app/src/ipc/dispatch.rs › pub const COMMANDS: &[&str]",

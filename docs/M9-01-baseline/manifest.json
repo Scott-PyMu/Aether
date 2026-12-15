@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-15T14:54:26+08:00",
-  "head_commit": "9ac87e72b415aac211bca7b8e2f4d95f8c086c09",
+  "recorded_at": "2026-12-15T16:06:28+08:00",
+  "head_commit": "3c2888dc86ebc5f1d7c6cedb5df04f0f20464e91",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -16,10 +16,10 @@
     "migrations": "migrations"
   },
   "counts": {
-    "commands": 113,
-    "reachable": 111,
+    "commands": 114,
+    "reachable": 112,
     "reserved": 2,
-    "daemon": 109,
+    "daemon": 110,
     "shell": 4,
     "ipc_error_codes": 32,
     "business_codes": 42,
@@ -143,7 +143,8 @@
     "bot_delegation_pending",
     "bot_delegation_confirm",
     "bot_memory_write_pending",
-    "bot_memory_write_confirm"
+    "bot_memory_write_confirm",
+    "ssh_server_list_dir"
   ],
   "entries": [
     {
@@ -710,6 +711,11 @@
       "path": "docs/M9-01-baseline/commands/113-bot_memory_write_confirm.json",
       "command": "bot_memory_write_confirm",
       "sha256": "70f89ccf88126df35983de652595d573c7b79cc9cf5a24dfe2b82b8aaf6cca66"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/114-ssh_server_list_dir.json",
+      "command": "ssh_server_list_dir",
+      "sha256": "209dffa3ca86a3a6543fceff9aa43b33f288996b73ac27a2fa9868f677f35822"
     }
   ],
   "artifacts": [
@@ -739,7 +745,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/responses.json",
-      "sha256": "71ec1e407a419bc3e654c4918f75fb4bda536c48b779ff99131c03099b42960e"
+      "sha256": "ade50940bcd86c0735070d8dc0d15a9550fc93e9cf49fcbf8c0abef4c712c8f5"
     },
     {
       "path": "docs/M9-01-baseline/contract/event_payloads.json",
@@ -747,7 +753,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/stats.json",
-      "sha256": "3c9640ed68853b85ce4f3d3a8c297d7154e3f12154aff7164ed9941b147335ce"
+      "sha256": "044ee2fb23cb3c9abf7f0a5a167f22026a72559d3d9f7d7b4bfdcff0b50ffa90"
     },
     {
       "path": "docs/M9-01-baseline/contract/risks.json",
@@ -770,7 +776,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "b027b94980922de9edbfaf105450ff70bf6c46421758d50f0b22e30e11900646",
+  "contract_digest": "39e151dc0a08345dfebc786b5ab870ee4e1b42fe5da817481f0d2f3349d9cd04",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

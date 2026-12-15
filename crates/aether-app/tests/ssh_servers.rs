@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use aether_app::ipc::backend::{IpcBackend, NotImplementedBackend};
 use aether_app::ipc::dto::{
-    SshServerIdRequest, SshServerListRequest, SshServerSaveRequest, SshServerWorkspaceAddRequest,
-    WorkspaceDeleteRequest, WorkspaceSshAuthRequest,
+    SshServerIdRequest, SshServerListDirRequest, SshServerListRequest, SshServerSaveRequest,
+    SshServerWorkspaceAddRequest, WorkspaceDeleteRequest, WorkspaceSshAuthRequest,
 };
 use aether_app::ipc::error::IpcErrorCode;
 use aether_app::session_backend::SessionBackend;
@@ -373,6 +373,20 @@ fn ssh_server_save_rejects_duplicate_identity_and_identity_change_with_linked_wo
         before,
         "rejected saves must not mutate registry"
     );
+}
+
+#[test]
+fn ssh_server_list_dir_rejects_unknown_server() {
+    let h = harness();
+    let missing = h
+        .backend
+        .ssh_server_list_dir(&SshServerListDirRequest {
+            server_id: ulid::Ulid::new().to_string(),
+            path: None,
+        })
+        .expect_err("unknown server must be rejected before connecting");
+    assert_eq!(missing.code, IpcErrorCode::InvalidValue);
+    assert!(missing.message.contains("不存在"));
 }
 
 #[test]

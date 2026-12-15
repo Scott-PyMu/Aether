@@ -27,8 +27,8 @@ use super::dto::{
     SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
     SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
-    SettingsSetRequest, SshServerIdRequest, SshServerListRequest, SshServerSaveRequest,
-    SshServerWorkspaceAddRequest, SubagentCancelRequest, SubagentListRequest,
+    SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest, SshServerListRequest,
+    SshServerSaveRequest, SshServerWorkspaceAddRequest, SubagentCancelRequest, SubagentListRequest,
     SubagentResolveRequest, SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest,
     WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest,
     WorkflowNodeRetryRequest, WorkflowRunCancelRequest, WorkflowRunGetRequest,
@@ -281,6 +281,14 @@ pub trait IpcBackend: Send + Sync + 'static {
         _request: &SshServerWorkspaceAddRequest,
     ) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("ssh_server_workspace_add"))
+    }
+
+    /// SSH server registry: browse remote directories under a saved server.
+    fn ssh_server_list_dir(
+        &self,
+        _request: &SshServerListDirRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_list_dir"))
     }
 
     /// ADR-045 内部辅助（**不是命令**）：SSH 工作区创建流程（探测 + 默认安装 + 落库）。

@@ -49,6 +49,19 @@ export interface SshServerListResult {
   servers: SshServerSummary[];
 }
 
+export interface SshServerDirEntry {
+  name: string;
+  path: string;
+  is_dir?: boolean;
+}
+
+export interface SshServerDirectoryResult {
+  path: string;
+  home: string;
+  parent: string | null;
+  entries: SshServerDirEntry[];
+}
+
 export interface SshServerIpc {
   list(): Promise<SshServerListResult>;
   save(input: SshServerSaveInput): Promise<SshServerSummary>;
@@ -58,6 +71,10 @@ export interface SshServerIpc {
     name: string;
     root_path: string;
   }): Promise<WorkspaceSummary>;
+  listDir(input: {
+    server_id: string;
+    path?: string;
+  }): Promise<SshServerDirectoryResult>;
 }
 
 export const sshServersIpc: SshServerIpc = {
@@ -74,6 +91,9 @@ export const sshServersIpc: SshServerIpc = {
   },
   async addWorkspace(input) {
     return client.sshServerWorkspaceAdd<WorkspaceSummary>(input);
+  },
+  async listDir(input) {
+    return client.sshServerListDir<SshServerDirectoryResult>(input);
   },
 };
 

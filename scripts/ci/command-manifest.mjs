@@ -26,10 +26,10 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 113;
-const EXPECTED_DAEMON = 109;
+const EXPECTED_TOTAL = 114;
+const EXPECTED_DAEMON = 110;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 111;
+const EXPECTED_UI = 112;
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */
 export const M10_WORKFLOW_COMMANDS = [
@@ -100,6 +100,7 @@ export const ADR045_SSH_SERVER_COMMANDS = [
   "ssh_server_save",
   "ssh_server_delete",
   "ssh_server_workspace_add",
+  "ssh_server_list_dir",
 ];
 
 const MODE = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "check";

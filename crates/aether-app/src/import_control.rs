@@ -809,6 +809,13 @@ impl IpcBackend for ImportControlBackend {
         self.inner.ssh_server_workspace_add(request)
     }
 
+    fn ssh_server_list_dir(
+        &self,
+        request: &crate::ipc::dto::SshServerListDirRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_list_dir(request)
+    }
+
     fn workspace_set(
         &self,
         request: &WorkspaceSetRequest,

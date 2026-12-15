@@ -214,6 +214,93 @@ impl SshControl {
         })
     }
 
+    /// List remote directories under a saved server (used by the remote workspace picker).
+    pub fn list_server_dir(
+        &self,
+        server: &StoredSshServer,
+        path: Option<&str>,
+    ) -> Result<Value, IpcError> {
+        let control = self.clone();
+        let server = server.clone();
+        let requested = path.map(normalize_remote_path);
+        self.call(async move {
+            control
+                .list_server_dir_inner(&server, requested.as_deref())
+                .await
+        })
+    }
+
+    async fn list_server_dir_inner(
+        &self,
+        server: &StoredSshServer,
+        requested: Option<&str>,
+    ) -> Result<Value, IpcError> {
+        let auth = self.server_auth_request(
+            server.auth_kind,
+            server.key_path.as_deref(),
+            server.credential_ref.as_deref(),
+        )?;
+        let config = WorkspaceSshConfig {
+            host: server.host.clone(),
+            port: server.port,
+            username: server.username.clone(),
+            auth,
+            host_key_policy: server.host_key_policy.clone(),
+        };
+        let target = build_target_from_config(&config)?;
+        let known_hosts_path = self.data_dir.join("ssh").join("known_hosts");
+        let known_hosts = Arc::new(
+            FileKnownHosts::open(&known_hosts_path, config.host_key_policy())
+                .map_err(map_ssh_error)?,
+        );
+        let session = SshSession::connect(target, known_hosts)
+            .await
+            .map_err(map_ssh_error)?;
+        let result = async {
+            let platform = session.probe_platform().await.map_err(map_ssh_error)?;
+            if platform.require_supported().is_err() {
+                return Err(IpcError::invalid_value(format!(
+                    "Unsupported remote platform: {} / {} (Linux/macOS only)",
+                    os_label(platform.os),
+                    arch_label(platform.arch)
+                )));
+            }
+            let home = session.home_dir().await.map_err(map_ssh_error)?;
+            let current = requested.unwrap_or(&home).to_owned();
+            let exists = session
+                .remote_directory_exists(&current)
+                .await
+                .map_err(map_ssh_error)?;
+            if !exists {
+                return Err(
+                    IpcError::invalid_value(format!("远端目录不存在：{current}"))
+                        .with_business_code(BusinessCode::WorkspaceSshRootMissing),
+                );
+            }
+            let entries = session.list_dir(&current).await.map_err(map_ssh_error)?;
+            let directories: Vec<Value> = entries
+                .into_iter()
+                .filter(|entry| entry.is_dir)
+                .map(|entry| {
+                    json!({
+                        "name": entry.name,
+                        "path": join_remote_path(&current, &entry.name),
+                        "is_dir": true,
+                    })
+                })
+                .collect();
+            Ok(json!({
+                "path": current,
+                "home": home,
+                "parent": parent_remote_path(&current),
+                "entries": directories,
+            }))
+        }
+        .await;
+        let _ = session.close().await;
+        result
+    }
+
     /// Server login: authenticate, probe platform, record host-key fingerprint, persist credential.
     pub fn login_server(
         &self,
@@ -565,6 +652,36 @@ enum CredentialTarget {
     None,
     Persist { service: &'static str, key: String },
     Reuse(Option<String>),
+}
+
+fn normalize_remote_path(path: &str) -> String {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        "/".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn join_remote_path(parent: &str, name: &str) -> String {
+    let base = normalize_remote_path(parent);
+    if base == "/" {
+        format!("/{name}")
+    } else {
+        format!("{base}/{name}")
+    }
+}
+
+fn parent_remote_path(path: &str) -> Option<String> {
+    let normalized = normalize_remote_path(path);
+    if normalized == "/" {
+        return None;
+    }
+    match normalized.rfind('/') {
+        Some(0) => Some("/".to_owned()),
+        Some(index) => Some(normalized[..index].to_owned()),
+        None => None,
+    }
 }
 
 fn build_target_from_config(config: &WorkspaceSshConfig) -> Result<SshTarget, IpcError> {
@@ -1157,5 +1274,19 @@ mod tests {
         assert!(control
             .server_auth_request(WorkspaceSshAuthKind::PrivateKey, None, None)
             .is_err());
+    }
+
+    #[test]
+    fn remote_directory_path_helpers_normalize_parent_and_join() {
+        assert_eq!(normalize_remote_path("/home/deploy/"), "/home/deploy");
+        assert_eq!(normalize_remote_path("///"), "/");
+        assert_eq!(join_remote_path("/", "srv"), "/srv");
+        assert_eq!(join_remote_path("/home/deploy/", "app"), "/home/deploy/app");
+        assert_eq!(parent_remote_path("/"), None);
+        assert_eq!(parent_remote_path("/home"), Some("/".to_owned()));
+        assert_eq!(
+            parent_remote_path("/home/deploy/"),
+            Some("/home".to_owned())
+        );
     }
 }

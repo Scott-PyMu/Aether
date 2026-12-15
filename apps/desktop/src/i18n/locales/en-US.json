@@ -1176,5 +1176,15 @@
   "servers.workspace_count": "{p0} workspace paths",
   "workspace.local_badge": "Local",
   "workspace.workspace_path": "Path",
-  "servers.deleted": "Server deleted."
+  "servers.deleted": "Server deleted.",
+  "servers.browse_title": "Choose a server folder",
+  "servers.browse_hint": "Pick a folder from the server, or type a path and click Browse.",
+  "servers.browse_go": "Browse",
+  "servers.browse_loading": "Loading folders from server…",
+  "servers.browse_empty": "No subfolders here",
+  "servers.browse_current": "Current folder",
+  "servers.browse_home": "Home",
+  "servers.browse_up": "Up",
+  "servers.browse_refresh": "Refresh",
+  "servers.browse_retry": "Retry"
 }

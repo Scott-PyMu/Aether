@@ -155,6 +155,7 @@ fn register_all(types: &mut Types) {
         SettingsGetRequest,
         SettingsSetRequest,
         SshServerIdRequest,
+        SshServerListDirRequest,
         SshServerListRequest,
         SshServerSaveRequest,
         SshServerWorkspaceAddRequest,

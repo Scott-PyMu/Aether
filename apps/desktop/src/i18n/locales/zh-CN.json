@@ -1176,5 +1176,15 @@
   "servers.workspace_count": "{p0} 个工作路径",
   "workspace.local_badge": "Local",
   "workspace.workspace_path": "路径",
-  "servers.deleted": "服务器已删除。"
+  "servers.deleted": "服务器已删除。",
+  "servers.browse_title": "选择服务器文件夹",
+  "servers.browse_hint": "从服务器目录中选择，或输入路径后点击“浏览”。",
+  "servers.browse_go": "浏览",
+  "servers.browse_loading": "正在读取服务器目录…",
+  "servers.browse_empty": "此目录下没有子文件夹",
+  "servers.browse_current": "当前目录",
+  "servers.browse_home": "主目录",
+  "servers.browse_up": "上一级",
+  "servers.browse_refresh": "刷新",
+  "servers.browse_retry": "重试"
 }

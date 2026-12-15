@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 113,
-    "daemon": 109,
+    "total": 114,
+    "daemon": 110,
     "shell": 4,
-    "ui": 111,
+    "ui": 112,
     "reserved": 2,
     "groups": 18
   },
@@ -128,7 +128,7 @@
     },
     {
       "group": "ssh-server",
-      "count": 4
+      "count": 5
     }
   ],
   "commands": [
@@ -1373,6 +1373,17 @@
       "params": {
         "style": "strict",
         "dto": "BotMemoryWriteConfirmRequest"
+      }
+    },
+    {
+      "index": 114,
+      "name": "ssh_server_list_dir",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerListDirRequest"
       }
     }
   ]

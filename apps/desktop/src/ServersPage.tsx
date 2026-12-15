@@ -2,7 +2,7 @@
  * 设置 → 服务器：先登录保存 SSH 服务器，再在服务器下添加远端工作路径。
  * 工作路径的移除复用 `workspacesIpc.remove`，仍被会话引用的会由核心拒绝。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { t } from "./i18n";
 import {
@@ -11,6 +11,7 @@ import {
   sshServersIpc as productionSshServersIpc,
   type SshServerAuthInput,
   type SshServerAuthKind,
+  type SshServerDirEntry,
   type SshServerIpc,
   type SshServerSummary,
 } from "./sshServers";
@@ -72,6 +73,13 @@ export function ServersPage({
   const [pathRoot, setPathRoot] = useState("");
   const [pathBusy, setPathBusy] = useState(false);
   const [pathError, setPathError] = useState<WorkspaceIpcError | null>(null);
+  const [pathListing, setPathListing] = useState(false);
+  const [pathListingError, setPathListingError] = useState<WorkspaceIpcError | null>(null);
+  const [pathCurrent, setPathCurrent] = useState<string | null>(null);
+  const [pathHome, setPathHome] = useState<string | null>(null);
+  const [pathParent, setPathParent] = useState<string | null>(null);
+  const [pathEntries, setPathEntries] = useState<SshServerDirEntry[]>([]);
+  const browseSeq = useRef(0);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [serverBusyId, setServerBusyId] = useState<string | null>(null);
@@ -182,13 +190,59 @@ export function ServersPage({
     }
   };
 
+  const browseServerDir = async (serverId: string, path?: string) => {
+    const seq = ++browseSeq.current;
+    setPathListing(true);
+    setPathListingError(null);
+    try {
+      const result = await serversIpcProp.listDir({
+        server_id: serverId,
+        ...(path !== undefined ? { path } : {}),
+      });
+      if (seq !== browseSeq.current) return;
+      setPathCurrent(result.path);
+      setPathHome(result.home);
+      setPathParent(result.parent ?? null);
+      setPathEntries(result.entries ?? []);
+      setPathRoot(result.path);
+      setPathError(null);
+    } catch (cause) {
+      if (seq !== browseSeq.current) return;
+      setPathListingError(workspaceErrorOf(cause));
+    } finally {
+      if (seq === browseSeq.current) {
+        setPathListing(false);
+      }
+    }
+  };
+
+  const closePathForm = () => {
+    browseSeq.current += 1;
+    setPathServerId(null);
+    setPathName("");
+    setPathRoot("");
+    setPathError(null);
+    setPathListing(false);
+    setPathListingError(null);
+    setPathCurrent(null);
+    setPathHome(null);
+    setPathParent(null);
+    setPathEntries([]);
+  };
+
   const openPathForm = (server: SshServerSummary) => {
     setPathServerId(server.server_id);
     setPathName("");
     setPathRoot("");
     setPathError(null);
+    setPathListingError(null);
+    setPathCurrent(null);
+    setPathHome(null);
+    setPathParent(null);
+    setPathEntries([]);
     setDeleteConfirmId(null);
     setNotice(null);
+    void browseServerDir(server.server_id);
   };
 
   const submitPath = async (server: SshServerSummary) => {
@@ -207,9 +261,7 @@ export function ServersPage({
         ...previous.filter((item) => item.workspace_id !== workspace.workspace_id),
         workspace,
       ]);
-      setPathServerId(null);
-      setPathName("");
-      setPathRoot("");
+      closePathForm();
       setNotice(t("servers.workspace_added"));
     } catch (cause) {
       setPathError(workspaceErrorOf(cause));
@@ -608,25 +660,149 @@ export function ServersPage({
                         />
                       </label>
                     </div>
-                    <label className="workspace-field">
+                    <div className="workspace-field">
                       <span className="workspace-field-label">
                         {t("servers.workspace_root")}
                       </span>
-                      <input
-                        data-testid="servers-path-root"
-                        placeholder={t("servers.workspace_root_placeholder")}
-                        value={pathRoot}
-                        disabled={pathBusy}
-                        autoFocus
-                        onChange={(event) => setPathRoot(event.target.value)}
-                      />
-                    </label>
+                      <div className="servers-path-input-row">
+                        <input
+                          data-testid="servers-path-root"
+                          placeholder={t("servers.workspace_root_placeholder")}
+                          value={pathRoot}
+                          disabled={pathBusy || pathListing}
+                          autoFocus
+                          onChange={(event) => setPathRoot(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void browseServerDir(server.server_id, pathRoot.trim() || undefined);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="servers-path-go"
+                          data-testid="servers-path-go"
+                          disabled={pathBusy || pathListing}
+                          onClick={() =>
+                            void browseServerDir(server.server_id, pathRoot.trim() || undefined)
+                          }
+                        >
+                          {t("servers.browse_go")}
+                        </button>
+                      </div>
+                      <span className="servers-path-hint">{t("servers.browse_hint")}</span>
+                    </div>
+                    <div className="server-path-browser" data-testid="servers-path-browser">
+                      <div className="server-path-browser-head">
+                        <span className="server-path-browser-title">
+                          {t("servers.browse_title")}
+                        </span>
+                        <div className="server-path-browser-actions">
+                          <button
+                            type="button"
+                            data-testid="servers-path-home"
+                            disabled={pathBusy || pathListing || !pathHome}
+                            onClick={() => {
+                              if (pathHome) void browseServerDir(server.server_id, pathHome);
+                            }}
+                          >
+                            {t("servers.browse_home")}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="servers-path-up"
+                            disabled={pathBusy || pathListing || !pathParent}
+                            onClick={() => {
+                              if (pathParent) void browseServerDir(server.server_id, pathParent);
+                            }}
+                          >
+                            {t("servers.browse_up")}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="servers-path-refresh"
+                            disabled={pathBusy || pathListing}
+                            onClick={() =>
+                              void browseServerDir(
+                                server.server_id,
+                                pathCurrent ?? (pathRoot.trim() || undefined),
+                              )
+                            }
+                          >
+                            {t("servers.browse_refresh")}
+                          </button>
+                        </div>
+                      </div>
+                      {pathListing ? (
+                        <p className="server-path-browser-status" data-testid="servers-path-loading">
+                          {t("servers.browse_loading")}
+                        </p>
+                      ) : null}
+                      {pathListingError ? (
+                        <div className="server-path-browser-error">
+                          <p
+                            className="settings-error"
+                            data-testid="servers-path-list-error"
+                            data-code={pathListingError.code}
+                            role="alert"
+                          >
+                            {pathListingError.message}
+                          </p>
+                          <button
+                            type="button"
+                            data-testid="servers-path-retry"
+                            disabled={pathBusy || pathListing}
+                            onClick={() =>
+                              void browseServerDir(
+                                server.server_id,
+                                pathCurrent ?? (pathRoot.trim() || undefined),
+                              )
+                            }
+                          >
+                            {t("servers.browse_retry")}
+                          </button>
+                        </div>
+                      ) : null}
+                      {!pathListing && !pathListingError && pathCurrent && pathEntries.length === 0 ? (
+                        <p className="server-path-browser-status" data-testid="servers-path-empty">
+                          {t("servers.browse_empty")}
+                        </p>
+                      ) : null}
+                      {pathEntries.length > 0 ? (
+                        <ul className="server-path-list" data-testid="servers-path-list">
+                          {pathEntries.map((entry) => (
+                            <li key={entry.path}>
+                              <button
+                                type="button"
+                                className="server-path-entry"
+                                data-testid="servers-path-entry"
+                                data-path={entry.path}
+                                disabled={pathBusy || pathListing}
+                                onClick={() => void browseServerDir(server.server_id, entry.path)}
+                              >
+                                <svg viewBox="0 0 16 16" aria-hidden="true">
+                                  <path d="M1.8 3.8h4l1.3 1.4h7.1v7H1.8v-8.4z" />
+                                </svg>
+                                <span>{entry.name}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {pathCurrent ? (
+                        <div className="server-path-current" data-testid="servers-path-current">
+                          <span>{t("servers.browse_current")}</span>
+                          <code title={pathCurrent}>{pathCurrent}</code>
+                        </div>
+                      ) : null}
+                    </div>
                     <div className="servers-form-actions">
                       <button
                         type="button"
                         className="btn-primary"
                         data-testid="servers-path-submit"
-                        disabled={pathBusy || pathRoot.trim().length === 0}
+                        disabled={pathBusy || pathListing || pathRoot.trim().length === 0}
                         onClick={() => void submitPath(server)}
                       >
                         {pathBusy ? t("servers.workspace_adding") : t("servers.workspace_submit")}
@@ -635,10 +811,7 @@ export function ServersPage({
                         type="button"
                         data-testid="servers-path-cancel"
                         disabled={pathBusy}
-                        onClick={() => {
-                          setPathServerId(null);
-                          setPathError(null);
-                        }}
+                        onClick={closePathForm}
                       >
                         {t("app.action.cancel")}
                       </button>

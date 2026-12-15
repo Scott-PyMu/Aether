@@ -67,10 +67,10 @@ use crate::ipc::dto::{
     RuntimeAuthLoginRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest,
     SessionCreateRequest, SessionDeleteRequest, SessionIdRequest, SessionListRequest,
     SessionPermissionModeSetRequest, SessionRenameRequest, SessionSearchRequest,
-    SessionSendRequest, SessionWorkspaceAssignRequest, SshServerIdRequest, SshServerListRequest,
-    SshServerSaveRequest, SshServerWorkspaceAddRequest, WorkspaceCreateRequest,
-    WorkspaceDeleteRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
-    WorkspacesListRequest,
+    SessionSendRequest, SessionWorkspaceAssignRequest, SshServerIdRequest, SshServerListDirRequest,
+    SshServerListRequest, SshServerSaveRequest, SshServerWorkspaceAddRequest,
+    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSshProbeRequest,
+    WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use crate::ipc::error::{IpcError, IpcErrorCode};
 use crate::ipc::path::ArtifactPath;
@@ -2448,6 +2448,17 @@ impl IpcBackend for SessionBackend {
                 aether_store::WorkspaceSessionCount::default(),
             ))
         })
+    }
+
+    fn ssh_server_list_dir(&self, request: &SshServerListDirRequest) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        let server = servers
+            .iter()
+            .find(|item| item.server_id == request.server_id)
+            .cloned()
+            .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?;
+        self.ssh_required()?
+            .list_server_dir(&server, request.path.as_deref())
     }
 
     fn workspace_ssh_probe(&self, request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {

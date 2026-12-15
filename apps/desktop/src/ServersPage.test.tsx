@@ -60,6 +60,12 @@ function fakeServersIpc(overrides: Partial<SshServerIpc> = {}): SshServerIpc {
     save: vi.fn().mockResolvedValue(server()),
     remove: vi.fn().mockResolvedValue({ server_id: server().server_id, deleted: true }),
     addWorkspace: vi.fn().mockResolvedValue(workspace()),
+    listDir: vi.fn().mockResolvedValue({
+      path: "/home/deploy",
+      home: "/home/deploy",
+      parent: "/home",
+      entries: [],
+    }),
     ...overrides,
   };
 }
@@ -161,12 +167,31 @@ describe("ServersPage（设置 → 服务器）", () => {
     expect(screen.getByTestId("servers-form")).toBeTruthy();
   });
 
-  it("在已连接服务器下添加远端工作路径", async () => {
+  it("添加工作路径时自动列出服务器文件夹并选择目录", async () => {
     const target = server();
-    const created = workspace({ workspace_id: "01J0000000000000000000W02", name: "api", root_path: "/srv/api" });
+    const created = workspace({
+      workspace_id: "01J0000000000000000000W02",
+      name: "api",
+      root_path: "/home/deploy/api",
+    });
+    const listDir = vi
+      .fn()
+      .mockResolvedValueOnce({
+        path: "/home/deploy",
+        home: "/home/deploy",
+        parent: "/home",
+        entries: [{ name: "api", path: "/home/deploy/api", is_dir: true }],
+      })
+      .mockResolvedValueOnce({
+        path: "/home/deploy/api",
+        home: "/home/deploy",
+        parent: "/home/deploy",
+        entries: [],
+      });
     const serversIpc = fakeServersIpc({
       list: vi.fn().mockResolvedValue({ servers: [target] }),
       addWorkspace: vi.fn().mockResolvedValue(created),
+      listDir,
     });
     render(
       <ServersPage sshServersIpc={serversIpc} workspacesIpc={fakeWorkspacesIpc()} />,
@@ -175,24 +200,130 @@ describe("ServersPage（设置 → 服务器）", () => {
     expect(screen.getByTestId("servers-workspace-empty")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("server-add-workspace"));
+    await waitFor(
+      () => expect(listDir).toHaveBeenCalledWith({ server_id: target.server_id }),
+      WAIT,
+    );
+    const entry = await screen.findByTestId("servers-path-entry", {}, WAIT);
+    expect(entry.getAttribute("data-path")).toBe("/home/deploy/api");
+
+    fireEvent.click(entry);
+    await waitFor(
+      () =>
+        expect(listDir).toHaveBeenLastCalledWith({
+          server_id: target.server_id,
+          path: "/home/deploy/api",
+        }),
+      WAIT,
+    );
+    await waitFor(
+      () =>
+        expect(
+          (screen.getByTestId("servers-path-root") as HTMLInputElement).value,
+        ).toBe("/home/deploy/api"),
+      WAIT,
+    );
+    expect(screen.getByTestId("servers-path-current").textContent).toContain(
+      "/home/deploy/api",
+    );
+    expect(await screen.findByTestId("servers-path-empty", {}, WAIT)).toBeTruthy();
+
     fireEvent.change(screen.getByTestId("servers-path-name"), {
       target: { value: "api" },
-    });
-    fireEvent.change(screen.getByTestId("servers-path-root"), {
-      target: { value: "/srv/api" },
     });
     fireEvent.click(screen.getByTestId("servers-path-submit"));
     await waitFor(() => expect(serversIpc.addWorkspace).toHaveBeenCalledTimes(1), WAIT);
     expect(serversIpc.addWorkspace).toHaveBeenCalledWith({
       server_id: target.server_id,
       name: "api",
-      root_path: "/srv/api",
+      root_path: "/home/deploy/api",
     });
     const item = await screen.findByTestId("server-workspace-item", {}, WAIT);
     expect(item.textContent).toContain("api");
-    expect(item.textContent).toContain("/srv/api");
+    expect(item.textContent).toContain("/home/deploy/api");
   });
 
+  it("目录浏览支持上一级、主目录、刷新与失败重试", async () => {
+    const target = server();
+    const listDir = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "internal", message: "list failed" })
+      .mockResolvedValueOnce({
+        path: "/home/deploy",
+        home: "/home/deploy",
+        parent: "/home",
+        entries: [{ name: "app", path: "/home/deploy/app", is_dir: true }],
+      })
+      .mockResolvedValueOnce({
+        path: "/home",
+        home: "/home/deploy",
+        parent: "/",
+        entries: [{ name: "deploy", path: "/home/deploy", is_dir: true }],
+      })
+      .mockResolvedValueOnce({
+        path: "/home/deploy",
+        home: "/home/deploy",
+        parent: "/home",
+        entries: [],
+      })
+      .mockResolvedValueOnce({
+        path: "/home/deploy",
+        home: "/home/deploy",
+        parent: "/home",
+        entries: [],
+      });
+    const serversIpc = fakeServersIpc({
+      list: vi.fn().mockResolvedValue({ servers: [target] }),
+      listDir,
+    });
+    render(
+      <ServersPage sshServersIpc={serversIpc} workspacesIpc={fakeWorkspacesIpc()} />,
+    );
+    await screen.findByTestId("ssh-server-card", {}, WAIT);
+    fireEvent.click(screen.getByTestId("server-add-workspace"));
+    const error = await screen.findByTestId("servers-path-list-error", {}, WAIT);
+    expect(error.getAttribute("data-code")).toBe("internal");
+    expect(error.textContent).toContain("list failed");
+
+    fireEvent.click(screen.getByTestId("servers-path-retry"));
+    await screen.findByTestId("servers-path-entry", {}, WAIT);
+    expect(
+      (screen.getByTestId("servers-path-root") as HTMLInputElement).value,
+    ).toBe("/home/deploy");
+
+    fireEvent.click(screen.getByTestId("servers-path-up"));
+    await waitFor(
+      () =>
+        expect(
+          (screen.getByTestId("servers-path-root") as HTMLInputElement).value,
+        ).toBe("/home"),
+      WAIT,
+    );
+    expect(listDir).toHaveBeenLastCalledWith({
+      server_id: target.server_id,
+      path: "/home",
+    });
+
+    fireEvent.click(screen.getByTestId("servers-path-home"));
+    await waitFor(
+      () =>
+        expect(
+          (screen.getByTestId("servers-path-root") as HTMLInputElement).value,
+        ).toBe("/home/deploy"),
+      WAIT,
+    );
+    expect(listDir).toHaveBeenLastCalledWith({
+      server_id: target.server_id,
+      path: "/home/deploy",
+    });
+
+    fireEvent.click(screen.getByTestId("servers-path-refresh"));
+    await waitFor(() => expect(listDir).toHaveBeenCalledTimes(5), WAIT);
+    expect(listDir).toHaveBeenLastCalledWith({
+      server_id: target.server_id,
+      path: "/home/deploy",
+    });
+  });
   it("有关联工作区时禁用删除服务器；移除工作区失败显示错误", async () => {
     const target = server();
     const linked = workspace();

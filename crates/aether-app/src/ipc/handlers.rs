@@ -26,14 +26,15 @@ use super::dto::{
     RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
-    SettingsGetRequest, SettingsSetRequest, SshServerIdRequest, SshServerListRequest,
-    SshServerSaveRequest, SshServerWorkspaceAddRequest, StartupGetRequest, StartupMigrateRequest,
-    StartupPickTargetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
-    SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
-    WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
-    WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
-    WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
-    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
+    SettingsGetRequest, SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest,
+    SshServerListRequest, SshServerSaveRequest, SshServerWorkspaceAddRequest, StartupGetRequest,
+    StartupMigrateRequest, StartupPickTargetRequest, SubagentCancelRequest, SubagentListRequest,
+    SubagentResolveRequest, SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest,
+    WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest,
+    WorkflowNodeRetryRequest, WorkflowRunCancelRequest, WorkflowRunGetRequest,
+    WorkflowRunListRequest, WorkflowRunRequest, WorkflowUpdateRequest, WorkspaceCreateRequest,
+    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
+    WorkspacesListRequest,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::validate::{parse_no_params, parse_strict};
@@ -439,6 +440,17 @@ pub(crate) fn ssh_server_workspace_add(
     state
         .backend_ready()?
         .ssh_server_workspace_add(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn ssh_server_list_dir(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: SshServerListDirRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .ssh_server_list_dir(&request)
         .map(JsonPayload)
 }
 

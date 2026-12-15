@@ -12,7 +12,7 @@
     "typed": false,
     "note": "63 条命令统一返回 JsonPayload（自由 JSON）；HEAD 没有按命令的响应 DTO，故 commands[].response.type 恒为 null，响应契约按『序列化类型清单』冻结。"
   },
-  "dto_note": "ipc/dto.rs 只有 106 个 *Request 请求 DTO、6 个非请求结构体（SubagentContextInput/ReferenceEntry/BotModelFallbackDto/BotPermissionDto/WorkspaceSshConfig/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
+  "dto_note": "ipc/dto.rs 只有 107 个 *Request 请求 DTO、6 个非请求结构体（SubagentContextInput/ReferenceEntry/BotModelFallbackDto/BotPermissionDto/WorkspaceSshConfig/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
   "commands": [
     {
       "command": "runtimes_list",
@@ -800,6 +800,13 @@
     },
     {
       "command": "bot_memory_write_confirm",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "ssh_server_list_dir",
       "response": {
         "kind": "json",
         "type": null
@@ -2987,7 +2994,7 @@
     }
   ],
   "counts": {
-    "commands": 113,
+    "commands": 114,
     "types": 42
   }
 }

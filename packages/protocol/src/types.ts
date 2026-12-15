@@ -1020,6 +1020,13 @@ export type SshServerIdRequest = {
 	server_id: string,
 };
 
+/**  `ssh_server_list_dir`：列出已保存服务器上的远端目录（用于选择工作路径）。 */
+export type SshServerListDirRequest = {
+	server_id: string,
+	/**  远端目录；缺省/省略时从服务器用户主目录开始。 */
+	path?: string | null,
+};
+
 /**  `ssh_server_list`（无参数）：返回已保存的服务器与连接状态。 */
 export type SshServerListRequest = Record<string, never>;
 

@@ -3147,6 +3147,29 @@
           "server_id"
         ]
       },
+      "SshServerListDirRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "server_id"
+        ]
+      },
       "SshServerListRequest": {
         "type": "object",
         "maxProperties": 0,
@@ -7425,6 +7448,36 @@
                 "$ref": "#/components/schemas/BotMemoryWriteConfirmRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "ssh_server_list_dir"
+              },
+              "params": {
+                "$ref": "#/components/schemas/SshServerListDirRequest"
+              }
+            }
           }
         ]
       },
@@ -8448,6 +8501,14 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "BotMemoryWriteConfirmRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "ssh_server_list_dir",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "SshServerListDirRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

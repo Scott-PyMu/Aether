@@ -3060,6 +3060,32 @@ impl CommandRequest for SshServerWorkspaceAddRequest {
     }
 }
 
+/// `ssh_server_list_dir`：列出已保存服务器上的远端目录（用于选择工作路径）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerListDirRequest {
+    pub server_id: String,
+    /// 远端目录；缺省/省略时从服务器用户主目录开始。
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+impl CommandRequest for SshServerListDirRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "server_id 必须是 26 位 ULID",
+            ));
+        }
+        if let Some(path) = &self.path {
+            aether_ssh::validate_remote_path(path)
+                .map_err(|error| IpcError::invalid_format("path", error.to_string()))?;
+        }
+        Ok(())
+    }
+}
+
 fn default_ssh_port() -> u16 {
     22
 }

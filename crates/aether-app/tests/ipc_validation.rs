@@ -31,9 +31,10 @@ use aether_app::ipc::dto::{
     RuntimeListToolsRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
-    SettingsSetRequest, SshServerIdRequest, SshServerListRequest, SshServerSaveRequest,
-    SshServerWorkspaceAddRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest,
-    WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
+    SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest, SshServerListRequest,
+    SshServerSaveRequest, SshServerWorkspaceAddRequest, WorkspaceCreateRequest,
+    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
+    WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcError;
 use aether_app::ipc::path::{
@@ -221,6 +222,10 @@ impl IpcBackend for RecordingBackend {
         _request: &SshServerWorkspaceAddRequest,
     ) -> Result<Value, IpcError> {
         self.record("ssh_server_workspace_add")
+    }
+
+    fn ssh_server_list_dir(&self, _request: &SshServerListDirRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_list_dir")
     }
 
     fn workspace_update(&self, _request: &WorkspaceUpdateRequest) -> Result<Value, IpcError> {
@@ -1281,6 +1286,30 @@ fn malformed_samples_return_structured_errors_and_do_not_reach_backend() {
             Some("name"),
         ),
         (
+            "ssh_server_list_dir",
+            json!({}),
+            "missing_field",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": "not-a-ulid" }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID, "path": "relative" }),
+            "invalid_format",
+            Some("path"),
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID, "unexpected": 1 }),
+            "unknown_field",
+            Some("unexpected"),
+        ),
+        (
             "workspace_update",
             json!({ "workspace_id": "not-a-ulid", "name": "x" }),
             "invalid_format",
@@ -1938,6 +1967,16 @@ fn valid_requests_reach_backend_exactly_once() {
             "ssh_server_workspace_add",
         ),
         (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID }),
+            "ssh_server_list_dir",
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID, "path": "/srv/app" }),
+            "ssh_server_list_dir",
+        ),
+        (
             "workspace_update",
             json!({ "workspace_id": ULID, "name": "改名" }),
             "workspace_update",
@@ -2189,6 +2228,8 @@ fn valid_requests_reach_backend_exactly_once() {
         "ssh_server_save",
         "ssh_server_delete",
         "ssh_server_workspace_add",
+        "ssh_server_list_dir",
+        "ssh_server_list_dir",
         "workspace_update",
         "workspace_delete",
         "session_workspace_assign",
@@ -2888,7 +2929,7 @@ fn commands_manifest_matches_frozen_baseline() {
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
     // + ADR-046 追加 2 条运行时命令 + ADR-047 追加 19 条 → 109（105 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 113, "命令面 113 条（109 daemon + 4 shell）");
+    assert_eq!(COMMANDS.len(), 114, "command surface: 110 daemon + 4 shell");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
@@ -2909,6 +2950,10 @@ fn commands_manifest_matches_frozen_baseline() {
     assert_eq!(COMMANDS[93], "runtime_models_fetch");
     assert_eq!(COMMANDS[94], "bots_list", "ADR-047 增量从第 95 条开始");
     assert_eq!(COMMANDS[106], "runtime_list_tools");
+    assert_eq!(
+        COMMANDS[113], "ssh_server_list_dir",
+        "server-first SSH directory browser appends to command surface"
+    );
     assert_eq!(
         &COMMANDS[..63],
         BASELINE,

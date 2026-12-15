@@ -148,6 +148,8 @@ pub const COMMANDS: &[&str] = &[
     // ADR-047 T4-3：Agent 记忆写入确认（追加到末尾）。
     "bot_memory_write_pending",
     "bot_memory_write_confirm",
+    // ADR-045 server-first SSH: remote directory browser (append to keep frozen indices).
+    "ssh_server_list_dir",
 ];
 
 /// 维护窗口允许的命令（M10-04/ADR-034 D-034-2/D-034-4）。
@@ -277,6 +279,7 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "ssh_server_save" => handlers::ssh_server_save(state, params),
         "ssh_server_delete" => handlers::ssh_server_delete(state, params),
         "ssh_server_workspace_add" => handlers::ssh_server_workspace_add(state, params),
+        "ssh_server_list_dir" => handlers::ssh_server_list_dir(state, params),
         "workspace_update" => handlers::workspace_update(state, params),
         "workspace_delete" => handlers::workspace_delete(state, params),
         "session_workspace_assign" => handlers::session_workspace_assign(state, params),
@@ -390,13 +393,9 @@ mod tests {
     #[test]
     fn shell_and_daemon_routes_partition_the_frozen_command_surface() {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
-        assert_eq!(
-            COMMANDS.len(),
-            113,
-            "命令面 109 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 19）"
-        );
+        assert_eq!(COMMANDS.len(), 114, "command surface: 110 daemon + 4 shell");
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 109, "daemon 路由 105 条");
+        assert_eq!(daemon.len(), 110, "daemon routes: 110");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));
