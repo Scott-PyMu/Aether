@@ -8218,6 +8218,31 @@ select.form-input {
   gap: 14px;
 }
 
+.bot-create-overlay {
+  z-index: 1100;
+}
+
+.bot-create-modal {
+  width: 760px;
+  height: auto;
+  max-height: 88vh;
+}
+
+.bot-create-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 18px 22px 20px;
+  overflow-y: auto;
+}
+
+.bot-create-body > .bot-group:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .bots-editor-head {
   padding-bottom: 2px;
 }
@@ -8535,6 +8560,7 @@ select.form-input {
 }
 
 .bot-field input,
+.bot-field select,
 .bot-field textarea,
 .bot-import-row input,
 .bot-delete-confirm input {
@@ -8551,6 +8577,22 @@ select.form-input {
   transition: var(--transition-surface);
 }
 
+.bot-field select {
+  cursor: pointer;
+}
+
+.bot-field select:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.bot-field-hint {
+  color: var(--color-danger-text);
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .bot-field textarea {
   min-height: 96px;
   resize: vertical;
@@ -8558,6 +8600,7 @@ select.form-input {
 }
 
 .bot-field input:focus,
+.bot-field select:focus,
 .bot-field textarea:focus,
 .bot-import-row input:focus,
 .bot-delete-confirm input:focus {

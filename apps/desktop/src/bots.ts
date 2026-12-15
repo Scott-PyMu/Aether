@@ -6,6 +6,9 @@
  */
 import { client } from "@aether/protocol";
 
+import { providersForRuntime, type ProviderEntry } from "./providers";
+import type { RuntimeInfo, RuntimeModelsResult } from "./session";
+
 export type BotCallSource = "general_assistant" | "workflow";
 
 export interface BotModelFallbackEntry {
@@ -124,8 +127,18 @@ export interface RuntimeTools {
   ready: boolean;
 }
 
+/** Bot 编辑器模型下拉项（来自当前运行时已支持的模型清单）。 */
+export interface BotModelOption {
+  id: string;
+  label: string;
+}
+
 export interface BotsIpc {
   listBots(includeArchived?: boolean): Promise<BotEntry[]>;
+  /** `runtimes_list`：当前已注册/支持的运行时。 */
+  listRuntimes(): Promise<RuntimeInfo[]>;
+  /** 当前运行时可选择的模型：Grok 用 `runtime_models_fetch`，其余取兼容供应商的启用模型。 */
+  listModelOptions(runtimeId: string): Promise<BotModelOption[]>;
   saveBot(input: BotSaveInput): Promise<BotEntry>;
   duplicateBot(botId: string, newName?: string): Promise<BotEntry>;
   archiveBot(botId: string): Promise<BotEntry>;
@@ -151,6 +164,34 @@ export const botsIpc: BotsIpc = {
       include_archived: includeArchived,
     });
     return result.bots;
+  },
+  async listRuntimes() {
+    return client.runtimesList<RuntimeInfo[]>();
+  },
+  async listModelOptions(runtimeId) {
+    if (runtimeId === "grok-build") {
+      const result = await client.runtimeModelsFetch<RuntimeModelsResult>({
+        runtime_id: "grok-build",
+      });
+      return dedupeBotModelOptions(
+        result.models
+          .filter((model) => model.id !== "auto")
+          .map((model) => ({ id: model.id, label: model.display_name || model.id })),
+      );
+    }
+    const result = await client.providersList<{ providers: ProviderEntry[] }>();
+    const options: BotModelOption[] = [];
+    for (const provider of providersForRuntime(result.providers, runtimeId)) {
+      for (const model of provider.models) {
+        if (model.enabled) {
+          options.push({
+            id: model.model_id,
+            label: model.display_name || model.model_id,
+          });
+        }
+      }
+    }
+    return dedupeBotModelOptions(options);
   },
   async saveBot(input) {
     return client.botSave<BotEntry>(input);
@@ -209,6 +250,18 @@ export const botsIpc: BotsIpc = {
 };
 
 export const BOT_NAME_MAX_CHARS = 64;
+
+/** 模型选项去重（同一模型出现在多个兼容供应商时保留首个）。 */
+export function dedupeBotModelOptions(options: BotModelOption[]): BotModelOption[] {
+  const seen = new Set<string>();
+  const out: BotModelOption[] = [];
+  for (const option of options) {
+    if (seen.has(option.id)) continue;
+    seen.add(option.id);
+    out.push(option);
+  }
+  return out;
+}
 export const BOT_MEMORY_MAX_BYTES = 8 * 1024;
 export const BOT_TOOL_IDS = [
   "fs.read",

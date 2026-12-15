@@ -1,11 +1,38 @@
 /**
  * ADR-047 Bot 编辑器 UI 回归：列表/编辑保存/记忆上限/两阶段导入预览。
  */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotsPage } from "./BotsPage";
-import type { BotEntry, BotsIpc, BotImportPreview } from "./bots";
+import type { BotEntry, BotsIpc, BotImportPreview, BotModelOption } from "./bots";
+import type { RuntimeInfo } from "./session";
+
+function runtimeInfo(id: string, name: string): RuntimeInfo {
+  return {
+    id,
+    name,
+    kind: id,
+    version: "1.0.0",
+    protocol: "v1",
+    capabilities: [],
+    enabled: true,
+    status: "ready",
+  };
+}
+
+function modelOptionsFor(runtimeId: string): BotModelOption[] {
+  if (runtimeId === "claude-code") {
+    return [
+      { id: "claude-opus", label: "Claude Opus" },
+      { id: "claude-sonnet", label: "Claude Sonnet" },
+    ];
+  }
+  if (runtimeId === "codex") {
+    return [{ id: "gpt-5", label: "GPT-5" }];
+  }
+  return [];
+}
 
 function bot(overrides: Partial<BotEntry> = {}): BotEntry {
   return {
@@ -41,6 +68,13 @@ function fakeIpc(overrides: Partial<BotsIpc> = {}): BotsIpc {
   const saveBot = vi.fn(async (input) => bot({ name: input.name, id: input.bot_id ?? "01J00000000000000000000B02" }));
   const base: BotsIpc = {
     listBots: vi.fn(async () => [bot()]),
+    listRuntimes: vi.fn(async () => [
+      runtimeInfo("claude-code", "Claude Code"),
+      runtimeInfo("codex", "Codex"),
+      runtimeInfo("deepseek-harness", "DeepSeek Harness"),
+      runtimeInfo("grok-build", "Grok Build"),
+    ]),
+    listModelOptions: vi.fn(async (runtimeId: string) => modelOptionsFor(runtimeId)),
     saveBot,
     duplicateBot: vi.fn(async () => bot({ id: "01J00000000000000000000B03", name: "代码审查 (克隆)" })),
     archiveBot: vi.fn(async () => bot({ archived_at: 2 })),
@@ -109,13 +143,133 @@ describe("BotsPage", () => {
     expect(await screen.findByTestId("bot-high-risk-tool")).toBeTruthy();
   });
 
+  it("shows the first configured bot on entry instead of a create form", async () => {
+    const ipc = fakeIpc({
+      listBots: vi.fn(async () => [
+        bot(),
+        bot({
+          id: "01J00000000000000000000B02",
+          name: "代码专家",
+          description: "实现功能",
+        }),
+      ]),
+    });
+    render(<BotsPage ipc={ipc} />);
+    const items = await screen.findAllByTestId("bot-item");
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe(
+        "代码审查",
+      );
+    });
+    expect(items[0]?.getAttribute("data-active")).toBe("true");
+    expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
+    expect(screen.getByTestId("bot-memory")).toBeTruthy();
+    expect(screen.queryByTestId("bots-editor-empty")).toBeNull();
+  });
+
+  it("opens the create dialog from New Bot and closes it on cancel", async () => {
+    const ipc = fakeIpc();
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe(
+        "代码审查",
+      );
+    });
+    fireEvent.click(screen.getByTestId("bot-create"));
+    const dialog = await screen.findByTestId("bot-create-dialog");
+    expect(dialog.getAttribute("role")).toBe("dialog");
+    expect(within(dialog).getByTestId("bot-edit-name")).toBeTruthy();
+    expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("");
+
+    fireEvent.click(screen.getByTestId("bot-create-cancel"));
+    expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
+    expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe(
+      "代码审查",
+    );
+  });
+
+  it("selects runtime and model from the supported options without manual input", async () => {
+    const saveBot = vi.fn(async (input: Parameters<BotsIpc["saveBot"]>[0]) =>
+      bot({
+        id: "01J00000000000000000000B02",
+        name: input.name,
+        runtime_id: input.runtime_id,
+        model_id: input.model_id ?? null,
+      }),
+    );
+    const ipc = fakeIpc({ saveBot });
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+
+    fireEvent.click(screen.getByTestId("bot-create"));
+    await screen.findByTestId("bot-create-dialog");
+    fireEvent.change(screen.getByTestId("bot-edit-name"), {
+      target: { value: "新 Bot" },
+    });
+    const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
+    const modelSelect = screen.getByTestId("bot-edit-model") as HTMLSelectElement;
+    expect(runtimeSelect.tagName).toBe("SELECT");
+    expect(modelSelect.tagName).toBe("SELECT");
+    expect(modelSelect.disabled).toBe(true);
+
+    await waitFor(() => {
+      expect(runtimeSelect.disabled).toBe(false);
+    });
+    expect(
+      within(runtimeSelect)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(["", "claude-code", "codex", "deepseek-harness", "grok-build"]);
+
+    fireEvent.change(runtimeSelect, { target: { value: "claude-code" } });
+    expect(modelSelect.disabled).toBe(true);
+    await waitFor(() => {
+      expect(modelSelect.disabled).toBe(false);
+    });
+    expect(
+      within(modelSelect)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(["", "claude-opus", "claude-sonnet"]);
+
+    fireEvent.change(modelSelect, { target: { value: "claude-opus" } });
+    expect(modelSelect.value).toBe("claude-opus");
+    fireEvent.change(runtimeSelect, { target: { value: "codex" } });
+    expect(modelSelect.value).toBe("");
+    await waitFor(() => {
+      expect(
+        within(modelSelect)
+          .getAllByRole("option")
+          .map((option) => option.getAttribute("value")),
+      ).toEqual(["", "gpt-5"]);
+    });
+    fireEvent.change(modelSelect, { target: { value: "gpt-5" } });
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await screen.findByTestId("bots-notice");
+    expect(saveBot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "新 Bot",
+        runtime_id: "codex",
+        model_id: "gpt-5",
+      }),
+    );
+    expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
+  });
+
   it("saves the editor payload and refreshes the list", async () => {
     const saveBot = vi.fn(async (input: unknown) => bot({ name: (input as { name: string }).name }));
     const ipc = fakeIpc({ saveBot });
     render(<BotsPage ipc={ipc} />);
 
     fireEvent.click(await screen.findByTestId("bot-create"));
+    await screen.findByTestId("bot-create-dialog");
     fireEvent.change(screen.getByTestId("bot-edit-name"), { target: { value: "新 Bot" } });
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-runtime") as HTMLSelectElement).disabled).toBe(
+        false,
+      );
+    });
     fireEvent.change(screen.getByTestId("bot-edit-runtime"), { target: { value: "codex" } });
     fireEvent.click(screen.getByTestId("bot-save"));
 
