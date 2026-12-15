@@ -362,6 +362,11 @@ export interface PendingAttachment {
   errorCode?: string;
 }
 
+/** `@` 提及菜单条目：文件引用动作 + 可用 Bot。 */
+export type MentionMenuItem =
+  | { key: string; kind: "file" }
+  | { key: string; kind: "bot"; bot: BotEntry };
+
 /**
  * 拖拽路径 → 引用类型（拖拽事件只携带路径，无类型信息）。
  *
@@ -537,7 +542,16 @@ export function SessionWorkbench({
   const [botBoardSessions, setBotBoardSessions] = useState<SessionSummary[]>([]);
   const [botBoardSelectedId, setBotBoardSelectedId] = useState<string | null>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
+  const [mentionIndex, setMentionIndex] = useState(0);
   const [draft, setDraft] = useState("");
+  const mentionMenuRef = useRef<HTMLDivElement | null>(null);
+  const mentionItems = useMemo<MentionMenuItem[]>(
+    () => [
+      { key: "file", kind: "file" },
+      ...bots.map((bot) => ({ key: `bot:${bot.id}`, kind: "bot" as const, bot })),
+    ],
+    [bots],
+  );
   /**
    * M7-06/ADR-024：随消息附带的文件引用（待发送；`@` 入口 + 拖拽添加，≤32 条；
    * 发送成功后清空；**引用 ≠ 预授权**——Agent 读取仍走 `fs.read` 权限门）。
@@ -2264,6 +2278,53 @@ export function SessionWorkbench({
     }
   }, [addReference, artifactsIpcProp, reportError]);
 
+  const openMentionMenu = useCallback(() => {
+    setMentionOpen(true);
+    setMentionIndex(0);
+    // 首次加载可能早于核心就绪；打开菜单时补刷一次，避免只看到文件项。
+    void botsIpcProp
+      .listBots(false)
+      .then((list) => setBots(list))
+      .catch(() => {
+        /* 保留既有 Bot 列表 */
+      });
+  }, [botsIpcProp]);
+
+  const activateMentionItem = useCallback(
+    (item: MentionMenuItem | undefined) => {
+      if (!item) return;
+      setMentionOpen(false);
+      if (item.kind === "file") {
+        void onPickReference();
+        return;
+      }
+      setSelectedBotId(item.bot.id);
+      setDraft(`@${item.bot.name} `);
+    },
+    [onPickReference],
+  );
+
+  useEffect(() => {
+    if (!mentionOpen) return;
+    setMentionIndex((current) =>
+      mentionItems.length === 0 ? 0 : Math.min(current, mentionItems.length - 1),
+    );
+    const active = mentionMenuRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    active?.scrollIntoView?.({ block: "nearest" });
+  }, [mentionIndex, mentionItems.length, mentionOpen]);
+
+  useEffect(() => {
+    if (!mentionOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const root = composerRef.current;
+      if (root !== null && !root.contains(event.target as Node)) {
+        setMentionOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [mentionOpen]);
+
   /**
    * M7-06/ADR-024：拖拽注入（DOM `drop` + preload `pathForFile`；ADR-029 §7）。
    * 命中输入区即接收；非 Electron 环境（vitest/jsdom）无 `window.aether` 时静默跳过。
@@ -3953,9 +4014,65 @@ export function SessionWorkbench({
                 activeSession?.status === "paused" ||
                 (!activeSessionId && !isNewSessionHero)
               }
-              onChange={(event) => setDraft(event.target.value)}
+              aria-haspopup="listbox"
+              aria-expanded={mentionOpen}
+              aria-controls={mentionOpen ? "composer-mention-menu" : undefined}
+              aria-activedescendant={
+                mentionOpen && mentionItems[mentionIndex]
+                  ? `composer-mention-${mentionItems[mentionIndex].key}`
+                  : undefined
+              }
+              onChange={(event) => {
+                const next = event.target.value;
+                if (draft.length === 0 && next === "@") {
+                  openMentionMenu();
+                  return;
+                }
+                setDraft(next);
+                if (mentionOpen) {
+                  setMentionOpen(false);
+                }
+              }}
               onPaste={onComposerPaste}
               onKeyDown={(event) => {
+                if (mentionOpen && !event.nativeEvent.isComposing) {
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setMentionIndex((current) =>
+                      mentionItems.length === 0 ? 0 : (current + 1) % mentionItems.length,
+                    );
+                    return;
+                  }
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setMentionIndex((current) =>
+                      mentionItems.length === 0
+                        ? 0
+                        : (current - 1 + mentionItems.length) % mentionItems.length,
+                    );
+                    return;
+                  }
+                  if (event.key === "Home") {
+                    event.preventDefault();
+                    setMentionIndex(0);
+                    return;
+                  }
+                  if (event.key === "End") {
+                    event.preventDefault();
+                    setMentionIndex(Math.max(0, mentionItems.length - 1));
+                    return;
+                  }
+                  if (event.key === "Enter" || event.key === "Tab") {
+                    event.preventDefault();
+                    activateMentionItem(mentionItems[mentionIndex]);
+                    return;
+                  }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    setMentionOpen(false);
+                    return;
+                  }
+                }
                 // DSH：Enter 发送，Shift+Enter 换行，Ctrl/Cmd+Enter 同样发送。
                 if (
                   event.key === "Enter" &&
@@ -3969,7 +4086,8 @@ export function SessionWorkbench({
                 // ADR-047 T4-2：空输入框 `@` 打开提及菜单（文件引用 / Bot）。
                 if (event.key === "@" && draft.length === 0 && !event.ctrlKey && !event.metaKey) {
                   event.preventDefault();
-                  setMentionOpen(true);
+                  openMentionMenu();
+                  return;
                 }
                 if (event.key === "Escape") {
                   setMentionOpen(false);
@@ -3977,32 +4095,63 @@ export function SessionWorkbench({
               }}
             />
             {mentionOpen ? (
-              <div className="composer-mention-menu" data-testid="composer-mention-menu">
-                <button
-                  type="button"
-                  data-testid="mention-file"
-                  onClick={() => {
-                    setMentionOpen(false);
-                    void onPickReference();
-                  }}
-                >
-                  {t("session.mention_file")}
-                </button>
-                {bots.map((bot) => (
-                  <button
-                    key={bot.id}
-                    type="button"
-                    data-testid="mention-bot"
-                    data-bot-id={bot.id}
-                    onClick={() => {
-                      setMentionOpen(false);
-                      setSelectedBotId(bot.id);
-                      setDraft(`@${bot.name} `);
-                    }}
-                  >
-                    {t("session.mention_bot", { p0: bot.name })}
-                  </button>
-                ))}
+              <div
+                className="composer-mention-menu"
+                data-testid="composer-mention-menu"
+                id="composer-mention-menu"
+                role="listbox"
+                aria-label={t("session.mention_menu_title")}
+                ref={mentionMenuRef}
+              >
+                <div className="composer-mention-head" aria-hidden="true">
+                  <span>{t("session.mention_menu_title")}</span>
+                  <span className="composer-mention-keys">
+                    {t("session.mention_menu_keys")}
+                  </span>
+                </div>
+                {mentionItems.map((item, index) => {
+                  const active = index === mentionIndex;
+                  return (
+                    <button
+                      key={item.key}
+                      id={`composer-mention-${item.key}`}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      tabIndex={-1}
+                      className={
+                        active
+                          ? "composer-mention-item active"
+                          : "composer-mention-item"
+                      }
+                      data-testid={item.kind === "file" ? "mention-file" : "mention-bot"}
+                      data-bot-id={item.kind === "bot" ? item.bot.id : undefined}
+                      data-active={String(active)}
+                      onMouseEnter={() => setMentionIndex(index)}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => activateMentionItem(item)}
+                    >
+                      <span className="composer-mention-icon" aria-hidden="true">
+                        {item.kind === "file" ? "@" : [...item.bot.name][0] ?? "B"}
+                      </span>
+                      <span className="composer-mention-copy">
+                        <span className="composer-mention-title">
+                          {item.kind === "file"
+                            ? t("session.mention_file")
+                            : t("session.mention_bot", { p0: item.bot.name })}
+                        </span>
+                        {item.kind === "bot" && item.bot.description.trim().length > 0 ? (
+                          <span className="composer-mention-meta">
+                            {item.bot.description}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="composer-mention-enter" aria-hidden="true">
+                        ↵
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
             <div className="input-bar composer-toolbar">

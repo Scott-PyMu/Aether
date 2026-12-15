@@ -1034,6 +1034,8 @@
   "delegation.deny": "Deny",
   "session.mention_file": "Reference a file…",
   "session.mention_bot": "Use Bot \"{p0}\"",
+  "session.mention_menu_title": "Choose a file reference or Bot",
+  "session.mention_menu_keys": "↑↓ Select · Enter Confirm · Esc Close",
   "bots.memory_diff_title": "Confirm memory changes",
   "bots.memory_diff_confirm": "Write changes",
   "bots.memory_conflict_refresh": "Memory changed by another writer; refreshed to the latest content. Review and save again.",

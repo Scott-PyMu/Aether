@@ -1034,6 +1034,8 @@
   "delegation.deny": "拒绝",
   "session.mention_file": "引用文件…",
   "session.mention_bot": "使用 Bot「{p0}」",
+  "session.mention_menu_title": "选择文件引用或 Bot",
+  "session.mention_menu_keys": "↑↓ 选择 · Enter 确认 · Esc 关闭",
   "bots.memory_diff_title": "记忆变更确认",
   "bots.memory_diff_confirm": "确认写入",
   "bots.memory_conflict_refresh": "记忆文件已被其他写入修改，已刷新为最新内容；请检查后重新保存。",

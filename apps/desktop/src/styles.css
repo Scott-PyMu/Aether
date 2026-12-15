@@ -3208,6 +3208,7 @@ textarea::placeholder {
 }
 
 .composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -8557,30 +8558,95 @@ select.form-input {
   justify-content: flex-end;
 }
 
-/* ADR-047 T4-2：输入框 @ 提及菜单 */
+/* ADR-047 T4-2：输入框 @ 提及菜单（浮层 + 键盘上下选择） */
 .composer-mention-menu {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  z-index: 120;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 4px 0 8px;
+  max-height: 300px;
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--bd2);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--dropdown-bg);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-3);
   animation: menu-in 160ms var(--ease-out);
 }
+.composer-mention-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px 6px;
+  color: var(--tx3);
+  font-size: 11px;
+}
+.composer-mention-keys {
+  white-space: nowrap;
+  font-size: 10px;
+  opacity: 0.8;
+}
 .composer-mention-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: 8px;
   color: var(--tx2);
   font-size: 12px;
   text-align: left;
   transition: var(--transition-surface);
 }
-.composer-mention-menu button:hover {
+.composer-mention-menu button:hover,
+.composer-mention-menu button[data-active="true"] {
   background: var(--hover);
   color: var(--tx);
+}
+.composer-mention-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--tx2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.composer-mention-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.composer-mention-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-mention-meta {
+  overflow: hidden;
+  color: var(--tx3);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-mention-enter {
+  color: var(--tx3);
+  font-size: 11px;
+  opacity: 0;
+}
+.composer-mention-item[data-active="true"] .composer-mention-enter {
+  opacity: 1;
 }
 
 /* ADR-047 T4-3：Bot 记忆 Diff 确认 */

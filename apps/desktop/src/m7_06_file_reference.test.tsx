@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ArtifactsIpc } from "./artifacts";
+import type { BotEntry, BotsIpc } from "./bots";
 import { EventStore } from "./eventStore";
 import { SessionWorkbench } from "./SessionWorkbench";
 import type {
@@ -141,7 +142,93 @@ async function openSession(ipc: SessionIpc, artifacts: ArtifactsIpc): Promise<vo
   await screen.findByTestId("composer-input");
 }
 
+function mentionBot(): BotEntry {
+  return {
+    id: "01J00000000000000000000B01",
+    name: "代码专家",
+    description: "代码实现与调试",
+    avatar_ref: null,
+    runtime_id: "claude-code",
+    model_id: null,
+    thinking_depth: null,
+    model_fallback: [],
+    system_prompt: "",
+    permission: { full_access: false, rules: {} },
+    tool_allowlist: [],
+    delegate_limit: 5,
+    accepts_from: [],
+    can_delegate_to: [],
+    memory_enabled: false,
+    archived_at: null,
+    is_builtin: false,
+    created_at: 1,
+    updated_at: 1,
+    availability: {
+      available: true,
+      missing_dependencies: [],
+      isolation_level: "prompt_only",
+    },
+  };
+}
+
+function fakeBotsIpc(list: BotEntry[]): BotsIpc {
+  return {
+    listBots: vi.fn(async () => list),
+  } as unknown as BotsIpc;
+}
+
 describe("M7-06 引用注入输入区（ADR-024 A-3 / UI-UX §7.3 file-reference）", () => {
+  it("@ 菜单支持键盘上下选择：Enter 确认文件与 Bot 项", async () => {
+    const artifacts = fakeArtifactsIpc("C:\\ws\\note.txt");
+    const bots = fakeBotsIpc([mentionBot()]);
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={fakeIpc()}
+        artifactsIpc={artifacts}
+        botsIpc={bots}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId("session-item"));
+    const input = await screen.findByTestId("composer-input");
+    fireEvent.keyDown(input, { key: "@" });
+    await screen.findByTestId("composer-mention-menu");
+    await waitFor(() =>
+      expect(screen.getByTestId("mention-file").getAttribute("data-active")).toBe("true"),
+    );
+    const botItem = await screen.findByTestId("mention-bot");
+    expect(botItem.getAttribute("data-active")).toBe("false");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    await waitFor(() => {
+      expect(screen.getByTestId("mention-file").getAttribute("data-active")).toBe("false");
+      expect(screen.getByTestId("mention-bot").getAttribute("data-active")).toBe("true");
+    });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    await waitFor(() =>
+      expect(screen.getByTestId("mention-file").getAttribute("data-active")).toBe("true"),
+    );
+
+    // Enter 确认当前项（文件）并关闭菜单。
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => {
+      expect(screen.queryByTestId("composer-mention-menu")).toBeNull();
+    });
+    await waitFor(() => expect(artifacts.pick).toHaveBeenCalledWith("file"));
+
+    // 再次 @，ArrowDown 选 Bot，Enter 写入 Bot 选择。
+    fireEvent.keyDown(input, { key: "@" });
+    await screen.findByTestId("composer-mention-menu");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => {
+      expect(screen.queryByTestId("composer-mention-menu")).toBeNull();
+      expect((screen.getByTestId("composer-input") as HTMLTextAreaElement).value).toBe(
+        "@代码专家 ",
+      );
+    });
+  });
+
   it("空输入框按 @ 触发选择器并添加 chip（data-path/data-kind）；发送携带 references；成功后清空", async () => {
     const sendMessage = vi.fn(async (input: Parameters<SessionIpc["sendMessage"]>[0]) => ({
       session_id: input.session_id,
