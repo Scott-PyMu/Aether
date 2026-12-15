@@ -43,6 +43,7 @@ import { fetchHealth, STORAGE_L2_THRESHOLD } from "./health";
 import { publishHealthState, useStorageHealth } from "./healthBus";
 import { HistoryOverflowNotice } from "./HistoryOverflowNotice";
 import { MemoryWriteConfirm } from "./MemoryWriteConfirm";
+import { BotStatusBoard } from "./BotStatusBoard";
 import {
   activateTab,
   clampLayout,
@@ -573,8 +574,8 @@ export function SessionWorkbench({
   const [retryingRunId, setRetryingRunId] = useState<string | null>(null);
   /** 右栏默认折叠（启动不展开）；由顶栏按钮按需展开。 */
   const [rightOpen, setRightOpen] = useState(false);
-  /** 原型版式：Agent / Chat 双模式（Chat 为 P2 占位，仅切换展示）。 */
-  const [mode, setMode] = useState<"agent" | "chat">("agent");
+  /** 原型版式：Agent / Bot 双模式；Bot 模式展示各 Bot 工作状态看板。 */
+  const [mode, setMode] = useState<"agent" | "bot">("agent");
   /** 原型版式：左栏折叠 / 新建会话展开 / 用户菜单。 */
   const [sideCollapsed, setSideCollapsed] = useState(false);
   /** 原型版式：左栏宽度可拖拽调整（默认 280px，仅内存状态）。 */
@@ -1081,6 +1082,24 @@ export function SessionWorkbench({
       workspacesIpcProp,
     ],
   );
+
+  // ADR-047 T4-2：进入 Bot 模式时刷新 Bot 清单与会话状态。
+  useEffect(() => {
+    if (mode !== "bot") return;
+    let active = true;
+    void botsIpcProp
+      .listBots(false)
+      .then((list) => {
+        if (active) setBots(list);
+      })
+      .catch(() => {
+        /* Bot 清单读取失败保留既有数据 */
+      });
+    void refreshSessions();
+    return () => {
+      active = false;
+    };
+  }, [botsIpcProp, mode, refreshSessions]);
 
   // M7-07/ADR-025 §2.1-2：搜索防抖（250ms）；空查询回到常规分组列表。
   useEffect(() => {
@@ -2481,12 +2500,12 @@ export function SessionWorkbench({
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={mode === "chat"}
-                  className={mode === "chat" ? "on" : ""}
-                  data-testid="mode-chat"
-                  onClick={() => setMode("chat")}
+                  aria-selected={mode === "bot"}
+                  className={mode === "bot" ? "on" : ""}
+                  data-testid="mode-bot"
+                  onClick={() => setMode("bot")}
                 >
-                  {t("session.mode.chat")}
+                  {t("session.mode.bot")}
                 </button>
               </div>
               <button
@@ -3136,17 +3155,14 @@ export function SessionWorkbench({
           splitEnabled={splitEnabled}
         />
 
-        <div className="chat-ph" data-testid="chat-placeholder">
-          <div className="chat-card">
-            <div className="em">◫</div>
-            <h3>{t("session.multi_agent_chat")}</h3>
-            <p>{t("session.talk_to_multiple_agents_route")}</p>
-            <p>
-              {t("session.current_stage")}<b className="chat-phase">{t("session.p2_roadmap")}</b> {t("session.not_yet_available")}
-            </p>
-            <div className="tag">{t("session.p0_placeholder_switch_back_to")}</div>
-          </div>
-        </div>
+        <BotStatusBoard
+          bots={bots}
+          sessions={sessions}
+          onOpenSession={(sessionId) => {
+            setMode("agent");
+            openSessionView(sessionId);
+          }}
+        />
 
         <div className="workbench-main-pair" data-split={String(splitSession !== null)}>
           <div

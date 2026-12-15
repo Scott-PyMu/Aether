@@ -259,7 +259,7 @@ for (const rel of ["apps/desktop/src/health.test.ts", "apps/desktop/src/startup.
 // ===== 5. 46 前端测试文件 / UI-UX v0.20 =====
 const testFiles = walk("apps/desktop/src", (rel) => /\.test\.(ts|tsx)$/.test(rel));
 checked.testFiles = testFiles.length;
-expect(testFiles.length === 69, `[DoD-5] src 测试文件 ${testFiles.length} ≠ 69`);
+expect(testFiles.length === 70, `[DoD-5] src 测试文件 ${testFiles.length} ≠ 70`);
 
 const uiux = read("docs/UI-UX-设计规格.md");
 expect(uiux.includes("设计规格 v0.23"), "[DoD-5] UI-UX 必须 v0.23");
