@@ -472,7 +472,7 @@ function BotModuleCard({
         >
           <span
             className="bot-module-progress-fill"
-            style={{ width: `${progressPercent}%` }}
+            style={{ transform: `scaleX(${progressPercent / 100})` }}
           />
         </div>
         <span
