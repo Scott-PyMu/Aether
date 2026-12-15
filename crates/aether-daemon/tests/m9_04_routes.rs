@@ -218,3 +218,50 @@ fn budget_and_cursor_failures_do_not_restart_the_daemon() {
     let code = daemon.shutdown();
     assert_eq!(code, 0);
 }
+
+/// ADR-047 的 Bot 派遣/记忆写入命令必须穿过最外层装饰器到达会话后端；
+/// 否则 UI 轮询会收到 trait 默认的 `not_implemented`。
+#[test]
+fn bot_memory_and_delegation_commands_survive_decorators() {
+    let _serial = harness::serial_guard();
+    let dirs = TestDirs::new();
+    let mut daemon = Daemon::spawn(&dirs);
+    daemon.initialize(1);
+    daemon.wait_ready();
+
+    let memory_pending = daemon.request(601, "bot_memory_write_pending", json!({}));
+    assert_eq!(
+        memory_pending["result"]["count"],
+        json!(0),
+        "{memory_pending}"
+    );
+    let delegation_pending = daemon.request(602, "bot_delegation_pending", json!({}));
+    assert_eq!(
+        delegation_pending["result"]["count"],
+        json!(0),
+        "{delegation_pending}"
+    );
+
+    for (id, method, params) in [
+        (
+            603,
+            "bot_memory_write_confirm",
+            json!({ "request_id": ULID, "allow": true }),
+        ),
+        (
+            604,
+            "bot_delegation_confirm",
+            json!({ "request_id": ULID, "allow": true, "remember": false }),
+        ),
+    ] {
+        let response = daemon.request(id, method, params);
+        assert_eq!(
+            response["error"]["data"]["aether_code"],
+            json!("invalid_value"),
+            "{method} 应到达后端并返回未命中待确认项，而不是被装饰器吞掉：{response}"
+        );
+    }
+
+    let code = daemon.shutdown();
+    assert_eq!(code, 0);
+}

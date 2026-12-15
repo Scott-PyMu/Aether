@@ -3896,8 +3896,11 @@ export function SessionWorkbench({
               )}
             </div>
             )}
-            {/* ADR-047 T4-3：对话流内 Agent 记忆写入确认（按当前会话过滤）。 */}
-            {activeSessionId ? <MemoryWriteConfirm sessionId={activeSessionId} /> : null}
+            {/* ADR-047 T4-3：仅单 Bot 会话可能存在 Agent 记忆写入确认；普通助手会话不轮询。 */}
+            {activeSessionId &&
+            (activeSession?.session_type === "single_bot" || activeSession?.bot_id) ? (
+              <MemoryWriteConfirm sessionId={activeSessionId} />
+            ) : null}
             {/* M7-06/ADR-024 A-3：随消息附带的文件引用（拖拽 / `@` 入口；锚点
                 `file-reference`）。**引用 ≠ 预授权**：Agent 读取仍走 fs.read 权限门。 */}
             <div
