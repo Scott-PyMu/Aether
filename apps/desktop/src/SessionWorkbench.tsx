@@ -42,6 +42,7 @@ import { FilePanel } from "./FilePanel";
 import { fetchHealth, STORAGE_L2_THRESHOLD } from "./health";
 import { publishHealthState, useStorageHealth } from "./healthBus";
 import { HistoryOverflowNotice } from "./HistoryOverflowNotice";
+import { BotAvatar } from "./BotAvatar";
 import { MemoryWriteConfirm } from "./MemoryWriteConfirm";
 import {
   BotProcessPanel,
@@ -4131,9 +4132,18 @@ export function SessionWorkbench({
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => activateMentionItem(item)}
                     >
-                      <span className="composer-mention-icon" aria-hidden="true">
-                        {item.kind === "file" ? "@" : [...item.bot.name][0] ?? "B"}
-                      </span>
+                      {item.kind === "file" ? (
+                        <span className="composer-mention-icon" aria-hidden="true">
+                          @
+                        </span>
+                      ) : (
+                        <BotAvatar
+                          bot={item.bot}
+                          size="xs"
+                          animated={false}
+                          state={item.bot.availability.available ? "idle" : "unavailable"}
+                        />
+                      )}
                       <span className="composer-mention-copy">
                         <span className="composer-mention-title">
                           {item.kind === "file"

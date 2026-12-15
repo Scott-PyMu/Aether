@@ -149,6 +149,9 @@ describe("BotSidebarList（T4-2 左侧状态列表）", () => {
     expect(items[1]?.getAttribute("data-status")).toBe("working");
     expect(items[1]?.getAttribute("aria-pressed")).toBe("true");
     expect(items[2]?.getAttribute("data-status")).toBe("unavailable");
+    const avatars = screen.getAllByTestId("bot-avatar");
+    expect(avatars).toHaveLength(3);
+    expect(avatars.every((node) => node.getAttribute("data-animated") === "true")).toBe(true);
     expect(screen.getByTestId("bot-status-missing").textContent).toContain(
       "缺失运行时: codex",
     );
@@ -231,6 +234,10 @@ describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
     expect(screen.getByTestId("bot-process-panel").getAttribute("data-bot-id")).toBe(
       selected.id,
     );
+    const avatar = screen.getByTestId("bot-avatar");
+    expect(avatar.getAttribute("data-icon")).toBe("review");
+    expect(avatar.getAttribute("data-size")).toBe("lg");
+    expect(avatar.getAttribute("data-animated")).toBe("true");
     const cards = screen.getAllByTestId("bot-module-card");
     expect(cards).toHaveLength(2);
     expect(cards[0]?.getAttribute("data-session-id")).toBe(modules[0]!.id);

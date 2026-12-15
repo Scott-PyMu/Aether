@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 
+import { BotAvatar } from "./BotAvatar";
 import type { BotEntry } from "./bots";
 import type { EventStore } from "./eventStore";
 import { formatTime, t } from "./i18n";
@@ -152,6 +153,7 @@ export function BotSidebarList({
                 onClick={() => onSelectBot(bot.id)}
               >
                 <span className="bot-side-item-head">
+                  <BotAvatar bot={bot} state={state} size="sm" />
                   <span className="bot-side-item-name">{bot.name}</span>
                   <span
                     className={`bot-status-badge state-${state}`}
@@ -600,7 +602,10 @@ export function BotProcessPanel({
       <header className="bot-process-head">
         <div className="bot-process-title-row">
           <div className="bot-process-title">
-            <h2>{t("bot_board.process_title", { p0: bot.name })}</h2>
+            <div className="bot-process-profile">
+              <BotAvatar bot={bot} state={state} size="lg" />
+              <h2>{t("bot_board.process_title", { p0: bot.name })}</h2>
+            </div>
             <p>{bot.description || t("bot_board.process_subtitle")}</p>
           </div>
           <span

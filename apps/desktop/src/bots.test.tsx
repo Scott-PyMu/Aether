@@ -149,6 +149,27 @@ describe("BotsPage", () => {
     expect(updateMemory).toHaveBeenCalledWith(expect.any(String), "updated", "", "h1");
   });
 
+  it("uses role icons in settings and ignores avatar files", async () => {
+    const ipc = fakeIpc({
+      listBots: vi.fn(async () => [
+        bot({
+          name: "代码实现",
+          description: "实现功能",
+          avatar_ref: "C:/avatars/ignored.png",
+        }),
+      ]),
+    });
+    const { container } = render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+    const avatars = screen.getAllByTestId("bot-avatar");
+    expect(avatars.length).toBeGreaterThan(0);
+    expect(avatars[0]?.getAttribute("data-icon")).toBe("code");
+    expect(avatars.every((node) => node.getAttribute("data-animated") === "false")).toBe(
+      true,
+    );
+    expect(container.querySelector("img")).toBeNull();
+  });
+
   it("previews high-risk imports and confirms explicitly", async () => {
     const previewImport = vi.fn(async () => preview());
     const confirmImport = vi.fn(async () => ({ bot: bot(), renamed: true }));

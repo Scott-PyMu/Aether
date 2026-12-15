@@ -4210,12 +4210,12 @@ button.model-menu-row:hover {
 .bot-side-item-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
 }
 
 .bot-side-item-name {
+  flex: 1;
   min-width: 0;
   color: var(--tx);
   font-size: 13px;
@@ -4345,6 +4345,14 @@ button.model-menu-row:hover {
   min-width: 0;
 }
 
+.bot-process-profile {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  margin-bottom: 8px;
+}
+
 .bot-process-title h2 {
   margin: 0 0 6px;
   color: var(--tx);
@@ -4352,6 +4360,10 @@ button.model-menu-row:hover {
   font-weight: 600;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+}
+
+.bot-process-profile h2 {
+  margin: 0;
 }
 
 .bot-process-title p {
@@ -7770,6 +7782,166 @@ select.form-input {
 .tool-call-artifact-ref { font-size: 11px; color: inherit; margin: 6px 0 0; }
 
 /* ADR-047 Bot 编辑器 */
+/* ADR-047：Bot 角色图标头像（设置静态 / Bot 界面动态头像） */
+.bot-avatar {
+  --bot-avatar-accent: var(--ac);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--bot-avatar-accent) 32%, var(--bd2));
+  border-radius: 30%;
+  background: color-mix(in srgb, var(--bot-avatar-accent) 9%, var(--card));
+  color: var(--bot-avatar-accent);
+  isolation: isolate;
+}
+.bot-avatar[data-icon="code"] {
+  --bot-avatar-accent: var(--bl);
+}
+.bot-avatar[data-icon="review"] {
+  --bot-avatar-accent: var(--ok);
+}
+.bot-avatar[data-icon="plan"] {
+  --bot-avatar-accent: var(--wn);
+}
+.bot-avatar[data-icon="research"] {
+  --bot-avatar-accent: var(--brand-opencode);
+}
+.bot-avatar[data-size="xs"] {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.bot-avatar[data-size="sm"] {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+.bot-avatar[data-size="md"] {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+}
+.bot-avatar[data-size="lg"] {
+  width: 66px;
+  height: 66px;
+  border-radius: 20px;
+}
+.bot-avatar-halo {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at 30% 25%,
+    color-mix(in srgb, var(--bot-avatar-accent) 34%, transparent),
+    transparent 72%
+  );
+  opacity: 0.46;
+  pointer-events: none;
+}
+.bot-avatar-ring {
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border: 1px solid color-mix(in srgb, var(--bot-avatar-accent) 30%, transparent);
+  border-radius: inherit;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.bot-avatar-glyph {
+  position: relative;
+  z-index: 1;
+  width: 62%;
+  height: 62%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.bot-avatar[data-animated="true"][data-state="idle"] .bot-avatar-glyph {
+  animation: bot-avatar-breathe 1.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-glyph,
+.bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-glyph {
+  animation: bot-avatar-breathe 1.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-halo,
+.bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-halo {
+  animation: bot-avatar-halo 1.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-ring {
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  animation: bot-avatar-halo 1.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-glyph {
+  animation: bot-avatar-rock 1.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-halo {
+  animation: bot-avatar-halo 1.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-ring {
+  border-color: color-mix(in srgb, var(--wn) 60%, transparent);
+}
+.bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-ring {
+  border-color: color-mix(in srgb, var(--bl) 60%, transparent);
+}
+.bot-avatar[data-state="paused"] {
+  opacity: 0.84;
+}
+.bot-avatar[data-state="paused"] .bot-avatar-ring {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tx3) 55%, transparent);
+}
+.bot-avatar[data-state="unavailable"] {
+  filter: saturate(0.35);
+  opacity: 0.64;
+}
+.bot-avatar[data-state="unavailable"] .bot-avatar-ring {
+  border-color: color-mix(in srgb, var(--er) 40%, transparent);
+}
+@keyframes bot-avatar-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translateY(-1.5px) scale(1.045);
+    opacity: 1;
+  }
+}
+@keyframes bot-avatar-halo {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.68;
+  }
+}
+@keyframes bot-avatar-rock {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-avatar-glyph,
+  .bot-avatar-halo,
+  .bot-avatar-ring {
+    animation: none !important;
+  }
+}
+
 .bots-page {
   display: flex;
   flex-direction: column;
@@ -8040,6 +8212,28 @@ select.form-input {
 
 .bots-editor-head {
   padding-bottom: 2px;
+}
+
+.bots-editor-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bot-item-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bot-item-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
 
 .bot-isolation-pill {

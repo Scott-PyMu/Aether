@@ -19,6 +19,7 @@ import {
   type BotImportPreview,
   type BotsIpc,
 } from "./bots";
+import { BotAvatar } from "./BotAvatar";
 import { describeIpcError } from "./startup";
 import { t } from "./i18n";
 import { memoryDiffLines } from "./memoryDiff";
@@ -487,21 +488,35 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
                   className={bot.id === selectedId ? "bot-item on" : "bot-item"}
                   onClick={() => selectBot(bot)}
                 >
-                  <span className="bot-item-head">
-                    <span className="bot-item-name">{bot.name}</span>
-                    <span className="bot-item-badges">
-                      {bot.is_builtin ? (
-                        <span className="bot-badge">{t("bots.builtin")}</span>
-                      ) : null}
-                      {bot.archived_at !== null ? (
-                        <span className="bot-badge bot-badge-archived">
-                          {t("bots.archived_label")}
+                  <span className="bot-item-main">
+                    <BotAvatar
+                      bot={bot}
+                      size="sm"
+                      animated={false}
+                      state={
+                        bot.archived_at !== null || !bot.availability.available
+                          ? "unavailable"
+                          : "idle"
+                      }
+                    />
+                    <span className="bot-item-copy">
+                      <span className="bot-item-head">
+                        <span className="bot-item-name">{bot.name}</span>
+                        <span className="bot-item-badges">
+                          {bot.is_builtin ? (
+                            <span className="bot-badge">{t("bots.builtin")}</span>
+                          ) : null}
+                          {bot.archived_at !== null ? (
+                            <span className="bot-badge bot-badge-archived">
+                              {t("bots.archived_label")}
+                            </span>
+                          ) : null}
                         </span>
-                      ) : null}
+                      </span>
+                      <span className="bot-item-description">
+                        {bot.description || t("bots.no_description")}
+                      </span>
                     </span>
-                  </span>
-                  <span className="bot-item-description">
-                    {bot.description || t("bots.no_description")}
                   </span>
                   <span className="bot-item-meta">
                     <span className="bot-item-runtime">
@@ -522,7 +537,20 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
 
       <section className="bots-panel bots-editor">
         <div className="bots-panel-head bots-editor-head">
-          <h4>{editor.botId ? t("bots.edit") : t("bots.create")}</h4>
+          <div className="bots-editor-title">
+            <BotAvatar
+              bot={{
+                id: editor.botId ?? "",
+                name: editor.name || selected?.name || t("bots.create"),
+                description: editor.description,
+                is_builtin: selected?.is_builtin ?? false,
+              }}
+              size="md"
+              animated={false}
+              state={selected && !selected.availability.available ? "unavailable" : "idle"}
+            />
+            <h4>{editor.botId ? t("bots.edit") : t("bots.create")}</h4>
+          </div>
           {selected ? (
             <span className={`bot-isolation-pill level-${isolation}`}>
               {isolation === "enforced" ? t("bots.enforced_short") : t("bots.prompt_only_short")}
