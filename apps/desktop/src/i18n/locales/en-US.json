@@ -1184,5 +1184,12 @@
   "servers.browse_home": "Home",
   "servers.browse_up": "Up",
   "servers.browse_refresh": "Refresh",
-  "servers.browse_retry": "Retry"
+  "servers.browse_retry": "Retry",
+  "bots.list_title": "Configured Bots",
+  "bots.no_description": "No description",
+  "bots.section_basic": "Basics",
+  "bots.section_tools": "Tools & permissions",
+  "bots.section_delegation": "Delegation",
+  "bots.enforced_short": "Tool-enforced",
+  "bots.prompt_only_short": "Prompt-only"
 }

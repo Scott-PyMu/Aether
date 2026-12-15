@@ -422,354 +422,456 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
   }, []);
 
   return (
-    <section className="settings-section" data-testid="bots-page">
-      <div className="settings-auto-row">
-        <h3>{t("bots.title")}</h3>
-        <label className="settings-toggle">
-          <input
-            type="checkbox"
-            data-testid="bots-include-archived"
-            checked={includeArchived}
-            onChange={(event) => setIncludeArchived(event.target.checked)}
-          />
-          {t("bots.include_archived")}
-        </label>
-      </div>
-      <p className="settings-note">{t("bots.description_hint")}</p>
-
-      <div className="bots-layout">
-        <div className="bots-list">
-          <button type="button" data-testid="bot-create" onClick={startCreate} disabled={busy}>
-            {t("bots.create")}
-          </button>
-          {bots === null ? <p>{t("bots.loading")}</p> : null}
-          {bots?.map((bot) => (
-            <button
-              type="button"
-              key={bot.id}
-              data-testid="bot-item"
-              data-bot-id={bot.id}
-              data-builtin={String(bot.is_builtin)}
-              data-archived={String(bot.archived_at !== null)}
-              data-active={String(bot.id === selectedId)}
-              className={bot.id === selectedId ? "bot-item on" : "bot-item"}
-              onClick={() => selectBot(bot)}
-            >
-              <span>
-                {bot.name}
-                {bot.is_builtin ? ` · ${t("bots.builtin")}` : ""}
-                {bot.archived_at !== null ? ` · ${t("bots.archived_label")}` : ""}
-              </span>
-              {!bot.availability.available ? (
-                <small data-testid="bot-missing-dependency">
-                  {bot.availability.missing_dependencies.join("; ")}
-                </small>
-              ) : null}
-              <small>{bot.runtime_id || t("bots.unbound_runtime")}</small>
-            </button>
-          ))}
-          {bots && bots.length === 0 ? <p>{t("bots.empty")}</p> : null}
+    <section className="bots-page" data-testid="bots-page">
+      <header className="bots-header">
+        <div className="bots-header-copy">
+          <h3>{t("bots.title")}</h3>
+          <p className="settings-note">{t("bots.description_hint")}</p>
         </div>
+        <div className="bots-header-actions">
+          <label className="bots-toggle-chip">
+            <input
+              type="checkbox"
+              data-testid="bots-include-archived"
+              checked={includeArchived}
+              onChange={(event) => setIncludeArchived(event.target.checked)}
+            />
+            <span>{t("bots.include_archived")}</span>
+          </label>
+          <button
+            type="button"
+            className="btn-add bots-create-button"
+            data-testid="bot-create"
+            onClick={startCreate}
+            disabled={busy}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+            <span>{t("bots.create")}</span>
+          </button>
+        </div>
+      </header>
 
-        <div className="bots-editor">
+      {notice ? (
+        <p className="settings-notice bots-status" data-testid="bots-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="settings-error bots-status" data-testid="bots-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <section className="bots-panel bots-library">
+        <div className="bots-panel-head">
+          <h4>{t("bots.list_title")}</h4>
+          {bots ? <span className="bots-count">{bots.length}</span> : null}
+        </div>
+        {bots === null ? <p className="bots-placeholder">{t("bots.loading")}</p> : null}
+        {bots && bots.length === 0 ? (
+          <p className="bots-placeholder">{t("bots.empty")}</p>
+        ) : null}
+        {bots && bots.length > 0 ? (
+          <ul className="bots-list">
+            {bots.map((bot) => (
+              <li key={bot.id} className="bots-list-item">
+                <button
+                  type="button"
+                  data-testid="bot-item"
+                  data-bot-id={bot.id}
+                  data-builtin={String(bot.is_builtin)}
+                  data-archived={String(bot.archived_at !== null)}
+                  data-active={String(bot.id === selectedId)}
+                  className={bot.id === selectedId ? "bot-item on" : "bot-item"}
+                  onClick={() => selectBot(bot)}
+                >
+                  <span className="bot-item-head">
+                    <span className="bot-item-name">{bot.name}</span>
+                    <span className="bot-item-badges">
+                      {bot.is_builtin ? (
+                        <span className="bot-badge">{t("bots.builtin")}</span>
+                      ) : null}
+                      {bot.archived_at !== null ? (
+                        <span className="bot-badge bot-badge-archived">
+                          {t("bots.archived_label")}
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                  <span className="bot-item-description">
+                    {bot.description || t("bots.no_description")}
+                  </span>
+                  <span className="bot-item-meta">
+                    <span className="bot-item-runtime">
+                      {bot.runtime_id || t("bots.unbound_runtime")}
+                    </span>
+                    {!bot.availability.available ? (
+                      <small className="bot-item-warning" data-testid="bot-missing-dependency">
+                        {bot.availability.missing_dependencies.join("; ")}
+                      </small>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <section className="bots-panel bots-editor">
+        <div className="bots-panel-head bots-editor-head">
           <h4>{editor.botId ? t("bots.edit") : t("bots.create")}</h4>
           {selected ? (
-            <p className="settings-note" data-testid="bot-isolation" data-level={isolation}>
-              {isolation === "enforced" ? t("bots.enforced") : t("bots.prompt_only")}
-            </p>
+            <span className={`bot-isolation-pill level-${isolation}`}>
+              {isolation === "enforced" ? t("bots.enforced_short") : t("bots.prompt_only_short")}
+            </span>
           ) : null}
-          {execAndMemory ? (
-            <p className="settings-error" data-testid="bot-exec-memory-warning">
-              {t("bots.exec_memory_warning")}
-            </p>
-          ) : null}
+        </div>
+        {selected ? (
+          <p
+            className={`bot-callout ${isolation === "enforced" ? "bot-callout-info" : "bot-callout-warn"}`}
+            data-testid="bot-isolation"
+            data-level={isolation}
+          >
+            {isolation === "enforced" ? t("bots.enforced") : t("bots.prompt_only")}
+          </p>
+        ) : null}
+        {execAndMemory ? (
+          <p className="bot-callout bot-callout-danger" data-testid="bot-exec-memory-warning">
+            {t("bots.exec_memory_warning")}
+          </p>
+        ) : null}
 
-          <label className="settings-auto-row">
-            {t("bots.name")}
-            <input
-              data-testid="bot-edit-name"
-              value={editor.name}
-              maxLength={64}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, name: event.target.value })}
-            />
-          </label>
-          <label className="settings-auto-row">
-            {t("bots.description")}
-            <input
-              data-testid="bot-edit-description"
-              value={editor.description}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, description: event.target.value })}
-            />
-          </label>
-          <label className="settings-auto-row">
-            {t("bots.runtime")}
-            <input
-              data-testid="bot-edit-runtime"
-              value={editor.runtimeId}
-              placeholder="claude-code / codex / deepseek-harness / grok-build"
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, runtimeId: event.target.value })}
-            />
-          </label>
-          <label className="settings-auto-row">
-            {t("bots.model")}
-            <input
-              data-testid="bot-edit-model"
-              value={editor.modelId}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, modelId: event.target.value })}
-            />
-          </label>
-          <label className="settings-auto-row">
-            {t("bots.thinking_depth")}
-            <input
-              data-testid="bot-edit-depth"
-              type="number"
-              min={0}
-              max={4}
-              value={editor.thinkingDepth}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, thinkingDepth: event.target.value })}
-            />
-          </label>
-          <label className="settings-auto-row">
-            {t("bots.system_prompt")}
-            <textarea
-              data-testid="bot-edit-prompt"
-              rows={5}
-              value={editor.systemPrompt}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, systemPrompt: event.target.value })}
-            />
-          </label>
-
-          <fieldset className="settings-section" data-testid="bot-tools">
-            <legend>{t("bots.tools")}</legend>
-            {BOT_TOOL_IDS.map((tool) => (
-              <label key={tool} className="settings-toggle">
-                <input
-                  type="checkbox"
-                  data-tool={tool}
-                  checked={editor.tools.includes(tool)}
-                  disabled={busy}
-                  onChange={() => toggleTool(tool)}
-                />
-                {tool}
-              </label>
-            ))}
-            <label className="settings-auto-row">
-              {t("bots.custom_tools")}
+        <section className="bot-group">
+          <h5>{t("bots.section_basic")}</h5>
+          <div className="bot-form-grid">
+            <label className="bot-field">
+              <span className="bot-field-label">{t("bots.name")}</span>
               <input
-                data-testid="bot-edit-custom-tools"
-                value={editor.customTool}
-                placeholder="native.tool, another.tool"
+                data-testid="bot-edit-name"
+                value={editor.name}
+                maxLength={64}
                 disabled={busy}
-                onChange={(event) => setEditor({ ...editor, customTool: event.target.value })}
+                onChange={(event) => setEditor({ ...editor, name: event.target.value })}
               />
             </label>
-            {highRisk ? (
-              <p className="settings-error" data-testid="bot-high-risk-tool">
-                {t("bots.high_risk_tools")}
-              </p>
-            ) : null}
-          </fieldset>
-
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              data-testid="bot-edit-full-access"
-              checked={editor.fullAccess}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, fullAccess: event.target.checked })}
-            />
-            {t("bots.full_access")}
-          </label>
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              data-testid="bot-edit-memory"
-              checked={editor.memoryEnabled}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, memoryEnabled: event.target.checked })}
-            />
-            {t("bots.memory_enabled")}
-          </label>
-          <label className="settings-auto-row">
-            {t("bots.delegate_limit")}
-            <input
-              data-testid="bot-edit-delegate-limit"
-              type="number"
-              min={0}
-              max={100}
-              value={editor.delegateLimit}
-              disabled={busy}
-              onChange={(event) => setEditor({ ...editor, delegateLimit: event.target.value })}
-            />
-          </label>
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              data-testid="bot-accepts-general"
-              checked={editor.acceptsGeneral}
-              disabled={busy}
-              onChange={(event) =>
-                setEditor({ ...editor, acceptsGeneral: event.target.checked })
-              }
-            />
-            {t("bots.accepts_general")}
-          </label>
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              data-testid="bot-accepts-workflow"
-              checked={editor.acceptsWorkflow}
-              disabled={busy}
-              onChange={(event) =>
-                setEditor({ ...editor, acceptsWorkflow: event.target.checked })
-              }
-            />
-            {t("bots.accepts_workflow")}
-          </label>
-
-          <div className="settings-auto-row">
-            <button type="button" data-testid="bot-save" onClick={() => void onSave()} disabled={busy}>
-              {t("bots.save")}
-            </button>
-            {selected ? (
-              <>
-                <button
-                  type="button"
-                  data-testid="bot-duplicate"
-                  onClick={() => void onDuplicate()}
-                  disabled={busy}
-                >
-                  {t("bots.duplicate")}
-                </button>
-                <button
-                  type="button"
-                  data-testid="bot-export"
-                  onClick={() => void onExport()}
-                  disabled={busy}
-                >
-                  {t("bots.export")}
-                </button>
-                {!selected.is_builtin ? (
-                  <button
-                    type="button"
-                    data-testid="bot-archive"
-                    onClick={() => void onArchiveToggle(selected)}
-                    disabled={busy}
-                  >
-                    {selected.archived_at === null ? t("bots.archive") : t("bots.restore")}
-                  </button>
-                ) : null}
-                {!selected.is_builtin && selected.archived_at !== null ? (
-                  <button
-                    type="button"
-                    data-testid="bot-delete"
-                    onClick={() => {
-                      setConfirmDelete({ id: selected.id, name: selected.name });
-                      setConfirmName("");
-                    }}
-                    disabled={busy}
-                  >
-                    {t("bots.delete")}
-                  </button>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-
-          {confirmDelete ? (
-            <div className="settings-section" data-testid="bot-delete-confirm">
-              <p>{t("bots.delete_confirm_hint", { p0: confirmDelete.name })}</p>
+            <label className="bot-field">
+              <span className="bot-field-label">{t("bots.runtime")}</span>
               <input
-                data-testid="bot-delete-confirm-name"
-                value={confirmName}
-                placeholder={confirmDelete.name}
-                onChange={(event) => setConfirmName(event.target.value)}
+                data-testid="bot-edit-runtime"
+                value={editor.runtimeId}
+                placeholder="claude-code / codex / deepseek-harness / grok-build"
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, runtimeId: event.target.value })}
               />
-              <button type="button" onClick={() => void onDelete()} disabled={busy}>
+            </label>
+            <label className="bot-field bot-field-full">
+              <span className="bot-field-label">{t("bots.description")}</span>
+              <input
+                data-testid="bot-edit-description"
+                value={editor.description}
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, description: event.target.value })}
+              />
+            </label>
+            <label className="bot-field">
+              <span className="bot-field-label">{t("bots.model")}</span>
+              <input
+                data-testid="bot-edit-model"
+                value={editor.modelId}
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, modelId: event.target.value })}
+              />
+            </label>
+            <label className="bot-field">
+              <span className="bot-field-label">{t("bots.thinking_depth")}</span>
+              <input
+                data-testid="bot-edit-depth"
+                type="number"
+                min={0}
+                max={4}
+                value={editor.thinkingDepth}
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, thinkingDepth: event.target.value })}
+              />
+            </label>
+            <label className="bot-field bot-field-full">
+              <span className="bot-field-label">{t("bots.system_prompt")}</span>
+              <textarea
+                data-testid="bot-edit-prompt"
+                rows={5}
+                value={editor.systemPrompt}
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, systemPrompt: event.target.value })}
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="bot-group">
+          <h5>{t("bots.section_tools")}</h5>
+          <fieldset className="bot-fieldset" data-testid="bot-tools">
+            <legend>{t("bots.tools")}</legend>
+            <div className="bot-tool-grid">
+              {BOT_TOOL_IDS.map((tool) => (
+                <label key={tool} className="bot-tool-option">
+                  <input
+                    type="checkbox"
+                    data-tool={tool}
+                    checked={editor.tools.includes(tool)}
+                    disabled={busy}
+                    onChange={() => toggleTool(tool)}
+                  />
+                  <span>{tool}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="bot-field">
+            <span className="bot-field-label">{t("bots.custom_tools")}</span>
+            <input
+              data-testid="bot-edit-custom-tools"
+              value={editor.customTool}
+              placeholder="native.tool, another.tool"
+              disabled={busy}
+              onChange={(event) => setEditor({ ...editor, customTool: event.target.value })}
+            />
+          </label>
+          {highRisk ? (
+            <p className="bot-callout bot-callout-danger" data-testid="bot-high-risk-tool">
+              {t("bots.high_risk_tools")}
+            </p>
+          ) : null}
+          <div className="bot-option-grid">
+            <label className="bot-check-card">
+              <input
+                type="checkbox"
+                data-testid="bot-edit-full-access"
+                checked={editor.fullAccess}
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, fullAccess: event.target.checked })}
+              />
+              <span>{t("bots.full_access")}</span>
+            </label>
+            <label className="bot-check-card">
+              <input
+                type="checkbox"
+                data-testid="bot-edit-memory"
+                checked={editor.memoryEnabled}
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, memoryEnabled: event.target.checked })}
+              />
+              <span>{t("bots.memory_enabled")}</span>
+            </label>
+          </div>
+        </section>
+
+        <section className="bot-group">
+          <h5>{t("bots.section_delegation")}</h5>
+          <div className="bot-form-grid">
+            <label className="bot-field">
+              <span className="bot-field-label">{t("bots.delegate_limit")}</span>
+              <input
+                data-testid="bot-edit-delegate-limit"
+                type="number"
+                min={0}
+                max={100}
+                value={editor.delegateLimit}
+                disabled={busy}
+                onChange={(event) => setEditor({ ...editor, delegateLimit: event.target.value })}
+              />
+            </label>
+          </div>
+          <div className="bot-option-grid">
+            <label className="bot-check-card">
+              <input
+                type="checkbox"
+                data-testid="bot-accepts-general"
+                checked={editor.acceptsGeneral}
+                disabled={busy}
+                onChange={(event) =>
+                  setEditor({ ...editor, acceptsGeneral: event.target.checked })
+                }
+              />
+              <span>{t("bots.accepts_general")}</span>
+            </label>
+            <label className="bot-check-card">
+              <input
+                type="checkbox"
+                data-testid="bot-accepts-workflow"
+                checked={editor.acceptsWorkflow}
+                disabled={busy}
+                onChange={(event) =>
+                  setEditor({ ...editor, acceptsWorkflow: event.target.checked })
+                }
+              />
+              <span>{t("bots.accepts_workflow")}</span>
+            </label>
+          </div>
+        </section>
+
+        <div className="bots-action-bar">
+          <button
+            type="button"
+            className="btn-primary"
+            data-testid="bot-save"
+            onClick={() => void onSave()}
+            disabled={busy}
+          >
+            {t("bots.save")}
+          </button>
+          {selected ? (
+            <>
+              <button
+                type="button"
+                data-testid="bot-duplicate"
+                onClick={() => void onDuplicate()}
+                disabled={busy}
+              >
+                {t("bots.duplicate")}
+              </button>
+              <button
+                type="button"
+                data-testid="bot-export"
+                onClick={() => void onExport()}
+                disabled={busy}
+              >
+                {t("bots.export")}
+              </button>
+              {!selected.is_builtin ? (
+                <button
+                  type="button"
+                  data-testid="bot-archive"
+                  onClick={() => void onArchiveToggle(selected)}
+                  disabled={busy}
+                >
+                  {selected.archived_at === null ? t("bots.archive") : t("bots.restore")}
+                </button>
+              ) : null}
+              {!selected.is_builtin && selected.archived_at !== null ? (
+                <button
+                  type="button"
+                  className="bot-danger-button"
+                  data-testid="bot-delete"
+                  onClick={() => {
+                    setConfirmDelete({ id: selected.id, name: selected.name });
+                    setConfirmName("");
+                  }}
+                  disabled={busy}
+                >
+                  {t("bots.delete")}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+
+        {confirmDelete ? (
+          <div className="bot-callout bot-callout-danger bot-delete-confirm" data-testid="bot-delete-confirm">
+            <p>{t("bots.delete_confirm_hint", { p0: confirmDelete.name })}</p>
+            <input
+              data-testid="bot-delete-confirm-name"
+              value={confirmName}
+              placeholder={confirmDelete.name}
+              onChange={(event) => setConfirmName(event.target.value)}
+            />
+            <div className="bots-action-row">
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => void onDelete()}
+                disabled={busy}
+              >
                 {t("bots.delete")}
               </button>
-              <button type="button" onClick={() => setConfirmDelete(null)} disabled={busy}>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                disabled={busy}
+              >
                 {t("bots.cancel")}
               </button>
             </div>
-          ) : null}
+          </div>
+        ) : null}
 
-          {selectedId ? (
-            <div className="settings-section" data-testid="bot-memory">
-              <h4>{t("bots.memory_title")}</h4>
-              <p className="settings-note">
+        {selectedId ? (
+          <section className="bot-group" data-testid="bot-memory">
+            <div className="bot-group-head">
+              <h5>{t("bots.memory_title")}</h5>
+              <span className="bots-memory-bytes">
                 {t("bots.memory_bytes", {
                   p0: String(memoryBytes),
                   p1: String(BOT_MEMORY_MAX_BYTES),
                 })}
-              </p>
-              <label className="settings-auto-row">
-                memory.md
-                <textarea
-                  data-testid="bot-memory-content"
-                  rows={8}
-                  value={memory}
-                  disabled={busy}
-                  onChange={(event) => {
-                    setMemory(event.target.value);
-                    setMemoryBytes(new TextEncoder().encode(event.target.value).length);
-                  }}
-                />
-              </label>
-              <label className="settings-auto-row">
-                archive.md
-                <textarea
-                  data-testid="bot-memory-archive"
-                  rows={4}
-                  value={archive}
-                  disabled={busy}
-                  onChange={(event) => setArchive(event.target.value)}
-                />
-              </label>
-              <div className="settings-auto-row">
-                <button
-                  type="button"
-                  data-testid="bot-memory-save"
-                  onClick={() => void onSaveMemory()}
-                  disabled={busy || memoryTooLarge(memory)}
-                >
-                  {t("bots.memory_save")}
-                </button>
-                <button
-                  type="button"
-                  data-testid="bot-memory-undo"
-                  onClick={() => void onUndoMemory()}
-                  disabled={busy}
-                >
-                  {t("bots.memory_undo")}
-                </button>
-              </div>
-              {memoryDiff ? (
-                <div className="bot-memory-diff" data-testid="bot-memory-diff">
-                  <h5>{t("bots.memory_diff_title")}</h5>
-                  <pre>
-                    {memoryDiffLines(memoryDiff.before, memoryDiff.after)
-                      .filter((line) => line.kind !== "same")
-                      .slice(0, 200)
-                      .map((line, index) => (
-                        <div
-                          key={`${line.kind}-${index}`}
-                          data-kind={line.kind}
-                          className={`bot-memory-diff-line ${line.kind}`}
-                        >
-                          {line.kind === "added" ? "+ " : "- "}
-                          {line.text}
-                        </div>
-                      ))}
-                  </pre>
+              </span>
+            </div>
+            <label className="bot-field">
+              <span className="bot-field-label">memory.md</span>
+              <textarea
+                data-testid="bot-memory-content"
+                rows={8}
+                value={memory}
+                disabled={busy}
+                onChange={(event) => {
+                  setMemory(event.target.value);
+                  setMemoryBytes(new TextEncoder().encode(event.target.value).length);
+                }}
+              />
+            </label>
+            <label className="bot-field">
+              <span className="bot-field-label">archive.md</span>
+              <textarea
+                data-testid="bot-memory-archive"
+                rows={4}
+                value={archive}
+                disabled={busy}
+                onChange={(event) => setArchive(event.target.value)}
+              />
+            </label>
+            <div className="bots-action-row">
+              <button
+                type="button"
+                className="btn-primary"
+                data-testid="bot-memory-save"
+                onClick={() => void onSaveMemory()}
+                disabled={busy || memoryTooLarge(memory)}
+              >
+                {t("bots.memory_save")}
+              </button>
+              <button
+                type="button"
+                data-testid="bot-memory-undo"
+                onClick={() => void onUndoMemory()}
+                disabled={busy}
+              >
+                {t("bots.memory_undo")}
+              </button>
+            </div>
+            {memoryDiff ? (
+              <div className="bot-memory-diff" data-testid="bot-memory-diff">
+                <h5>{t("bots.memory_diff_title")}</h5>
+                <pre>
+                  {memoryDiffLines(memoryDiff.before, memoryDiff.after)
+                    .filter((line) => line.kind !== "same")
+                    .slice(0, 200)
+                    .map((line, index) => (
+                      <div
+                        key={`${line.kind}-${index}`}
+                        data-kind={line.kind}
+                        className={`bot-memory-diff-line ${line.kind}`}
+                      >
+                        {line.kind === "added" ? "+ " : "- "}
+                        {line.text}
+                      </div>
+                    ))}
+                </pre>
+                <div className="bots-action-row">
                   <button
                     type="button"
+                    className="btn-primary"
                     data-testid="bot-memory-diff-confirm"
                     disabled={busy}
                     onClick={() => void onSaveMemory()}
@@ -785,80 +887,76 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
                     {t("bots.cancel")}
                   </button>
                 </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="settings-section" data-testid="bot-import">
-            <h4>{t("bots.import_title")}</h4>
-            <p className="settings-note">{t("bots.import_hint")}</p>
-            <input
-              data-testid="bot-import-path"
-              value={importPath}
-              placeholder="C:\\path\\review.bot.json"
-              onChange={(event) => setImportPath(event.target.value)}
-            />
-            <button
-              type="button"
-              data-testid="bot-import-preview"
-              onClick={() => void onPreviewImport()}
-              disabled={busy || importPath.trim().length === 0}
-            >
-              {t("bots.import_preview")}
-            </button>
-            {preview ? (
-              <div data-testid="bot-import-preview-panel">
-                <p data-testid="bot-import-name">
-                  {preview.bot.name} → {preview.suggested_name}
-                </p>
-                <p data-testid="bot-import-dependency">
-                  {preview.dependencies.missing.length === 0
-                    ? t("bots.dependencies_ok")
-                    : preview.dependencies.missing.join("; ")}
-                </p>
-                {preview.dependencies.missing.length > 0 ? (
-                  <p className="settings-note">{t("bots.import_unavailable_allowed")}</p>
-                ) : null}
-                {preview.high_risk.has_warning ? (
-                  <p
-                    className="settings-error"
-                    data-testid="bot-import-high-risk"
-                    data-risk={String(preview.high_risk.full_access)}
-                  >
-                    {t("bots.import_high_risk", {
-                      p0: [
-                        preview.high_risk.full_access ? "full_access" : "",
-                        ...preview.high_risk.tools,
-                      ]
-                        .filter(Boolean)
-                        .join(", "),
-                    })}
-                  </p>
-                ) : null}
-                <button
-                  type="button"
-                  data-testid="bot-import-confirm"
-                  onClick={() => void onConfirmImport()}
-                  disabled={busy}
-                >
-                  {t("bots.import_confirm")}
-                </button>
               </div>
             ) : null}
-          </div>
-        </div>
-      </div>
+          </section>
+        ) : null}
+      </section>
 
-      {notice ? (
-        <p className="settings-notice" data-testid="bots-notice">
-          {notice}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="settings-error" data-testid="bots-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <section className="bots-panel bots-import-panel" data-testid="bot-import">
+        <div className="bots-panel-head">
+          <h4>{t("bots.import_title")}</h4>
+        </div>
+        <p className="settings-note">{t("bots.import_hint")}</p>
+        <div className="bot-import-row">
+          <input
+            data-testid="bot-import-path"
+            aria-label={t("bots.import_title")}
+            value={importPath}
+            placeholder="C:\\path\\review.bot.json"
+            onChange={(event) => setImportPath(event.target.value)}
+          />
+          <button
+            type="button"
+            className="btn-primary"
+            data-testid="bot-import-preview"
+            onClick={() => void onPreviewImport()}
+            disabled={busy || importPath.trim().length === 0}
+          >
+            {t("bots.import_preview")}
+          </button>
+        </div>
+        {preview ? (
+          <div className="bot-import-preview" data-testid="bot-import-preview-panel">
+            <p data-testid="bot-import-name">
+              {preview.bot.name} → {preview.suggested_name}
+            </p>
+            <p data-testid="bot-import-dependency">
+              {preview.dependencies.missing.length === 0
+                ? t("bots.dependencies_ok")
+                : preview.dependencies.missing.join("; ")}
+            </p>
+            {preview.dependencies.missing.length > 0 ? (
+              <p className="settings-note">{t("bots.import_unavailable_allowed")}</p>
+            ) : null}
+            {preview.high_risk.has_warning ? (
+              <p
+                className="settings-error"
+                data-testid="bot-import-high-risk"
+                data-risk={String(preview.high_risk.full_access)}
+              >
+                {t("bots.import_high_risk", {
+                  p0: [
+                    preview.high_risk.full_access ? "full_access" : "",
+                    ...preview.high_risk.tools,
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                })}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="btn-primary"
+              data-testid="bot-import-confirm"
+              onClick={() => void onConfirmImport()}
+              disabled={busy}
+            >
+              {t("bots.import_confirm")}
+            </button>
+          </div>
+        ) : null}
+      </section>
     </section>
   );
 }

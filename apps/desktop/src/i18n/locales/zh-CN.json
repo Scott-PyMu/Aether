@@ -1184,5 +1184,12 @@
   "servers.browse_home": "主目录",
   "servers.browse_up": "上一级",
   "servers.browse_refresh": "刷新",
-  "servers.browse_retry": "重试"
+  "servers.browse_retry": "重试",
+  "bots.list_title": "已配置 Bot",
+  "bots.no_description": "未填写描述",
+  "bots.section_basic": "基本信息",
+  "bots.section_tools": "工具与权限",
+  "bots.section_delegation": "委派设置",
+  "bots.enforced_short": "工具级强制",
+  "bots.prompt_only_short": "仅提示约束"
 }
