@@ -153,6 +153,42 @@ function EyeIcon({ active }: { active: boolean }) {
   );
 }
 
+function ServerIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="server-icon">
+      <rect x="2" y="2.2" width="12" height="4.7" rx="1.4" />
+      <rect x="2" y="9.1" width="12" height="4.7" rx="1.4" />
+      <path d="M4.4 4.55h.01M4.4 11.45h.01M8.2 4.55h3.6M8.2 11.45h3.6" />
+    </svg>
+  );
+}
+
+function ServerPlusIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="2" y="2.2" width="9.2" height="4.3" rx="1.3" />
+      <rect x="2" y="8.8" width="9.2" height="4.3" rx="1.3" />
+      <path d="M4.2 4.35h.01M4.2 10.95h.01M12.2 9.4v4.2M10.1 11.5h4.2" />
+    </svg>
+  );
+}
+
+function PlugIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6.1 2.4v3.2M9.9 2.4v3.2M4.4 5.6h7.2v2.2a3.6 3.6 0 0 1-3.6 3.6 3.6 3.6 0 0 1-3.6-3.6V5.6zM8 11.4v2.2" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 3v10M3 8h10" />
+    </svg>
+  );
+}
+
 /** 提示文案（ADR-026 §2.1-1/2：R15 基准固定）。 */
 export const WORKSPACE_BASELINE_NOTICE = "workspace.the_permission_baseline_is_unchanged";
 
@@ -456,6 +492,46 @@ export function WorkspaceTree({
     host_key_policy: sshPolicy,
   });
 
+  const sshAuthValid =
+    sshAuthKind === "agent" ||
+    (sshAuthKind === "password" && sshPassword.length > 0) ||
+    (sshAuthKind === "private_key" && sshKeyPath.trim().length > 0);
+  const sshFormValid =
+    sshHost.trim().length > 0 &&
+    sshUsername.trim().length > 0 &&
+    sshRoot.trim().length > 0 &&
+    sshAuthValid;
+
+  // 连接参数变化后旧的探测结果失效，避免用户基于过期结果创建。
+  useEffect(() => {
+    setSshProbeResult(null);
+  }, [
+    sshHost,
+    sshPort,
+    sshUsername,
+    sshAuthKind,
+    sshPassword,
+    sshKeyPath,
+    sshPassphrase,
+    sshRoot,
+    sshPolicy,
+  ]);
+
+  useEffect(() => {
+    if (!createOpen && !sshOpen) {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        setCreateOpen(false);
+        setSshOpen(false);
+        setError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, createOpen, sshOpen]);
+
   const resetSshForm = () => {
     setSshOpen(false);
     setSshName("");
@@ -469,6 +545,7 @@ export function WorkspaceTree({
     setSshRoot("/");
     setSshPolicy("tofu");
     setSshProbeResult(null);
+    setError(null);
   };
 
   const handleSshProbe = async () => {
@@ -477,7 +554,8 @@ export function WorkspaceTree({
     }
     try {
       if (!ipc.sshProbe) {
-        throw new Error("SSH IPC 未接线");
+        setError({ code: "not_implemented", message: t("workspace.ssh_unavailable") });
+        return;
       }
       const result = await ipc.sshProbe({
         root_path: sshRoot.trim(),
@@ -614,7 +692,18 @@ export function WorkspaceTree({
     rootPath: string | null,
     active: number,
     total: number,
-    options: { workspaceId: string | null; manageable: boolean },
+    options: {
+      workspaceId: string | null;
+      manageable: boolean;
+      transport?: "local" | "ssh";
+      sshHost?: string | null;
+      sshPort?: number | null;
+      sshUsername?: string | null;
+      sshLastStatus?: string | null;
+      remoteOs?: string | null;
+      remoteArch?: string | null;
+      remoteRuntimeVersion?: string | null;
+    },
   ) => {
     const nodeSessions = sessionsByWorkspace.get(key) ?? [];
     const visibleSessions = showArchived
@@ -627,13 +716,50 @@ export function WorkspaceTree({
       activeSession !== undefined &&
       activeSession.workspace_id !== options.workspaceId &&
       !busy;
+    const transport = options.transport ?? "local";
+    const isSsh = transport === "ssh";
+    const sshUser = options.sshUsername?.trim() || "";
+    const sshHost = options.sshHost?.trim() || "";
+    const sshPort = options.sshPort ?? 22;
+    const sshEndpoint =
+      sshUser || sshHost
+        ? `${sshUser}${sshUser && sshHost ? "@" : ""}${sshHost}${
+            sshPort !== 22 ? `:${sshPort}` : ""
+          }`
+        : "";
+    const sshStatus = options.sshLastStatus ?? "unknown";
+    const sshStatusKey =
+      sshStatus === "reachable"
+        ? "workspace.ssh_status.reachable"
+        : sshStatus === "unreachable"
+          ? "workspace.ssh_status.unreachable"
+          : "workspace.ssh_status.unknown";
+    const sshTooltip = isSsh
+      ? [
+          `${t("workspace.ssh_badge")} ${sshEndpoint}${rootPath ? `:${rootPath}` : ""}`,
+          options.remoteOs || options.remoteArch
+            ? `${options.remoteOs ?? ""}/${options.remoteArch ?? ""}`
+            : "",
+          options.remoteRuntimeVersion
+            ? `${t("workspace.ssh_probe_success", {
+                p0: options.remoteOs ?? "",
+                p1: options.remoteArch ?? "",
+                p2: options.remoteRuntimeVersion,
+              })}`
+            : "",
+        ]
+          .filter((part) => part.length > 0)
+          .join(" · ")
+      : undefined;
     return (
       <li
         key={key === "" ? "__unassigned__" : key}
-        className="workspace-item ws"
+        className={isSsh ? "workspace-item ws transport-ssh" : "workspace-item ws"}
         data-testid="workspace-item"
         data-workspace-id={key}
         data-manageable={String(options.manageable)}
+        data-transport={transport}
+        data-ssh-status={isSsh ? sshStatus : undefined}
       >
         <div
           className="workspace-item-row ws-h"
@@ -647,18 +773,30 @@ export function WorkspaceTree({
           >
             <ChevronIcon open={!isCollapsed} />
           </button>
-          <span className="workspace-folder" aria-hidden="true">
-            <FolderIcon open={!isCollapsed} />
+          <span
+            className={isSsh ? "workspace-folder ssh" : "workspace-folder"}
+            aria-hidden="true"
+          >
+            {isSsh ? <ServerIcon /> : <FolderIcon open={!isCollapsed} />}
           </span>
           <button
             type="button"
             className="workspace-item-name nm"
             data-testid="workspace-item-name"
             data-workspace-id={key}
-            title={rootPath ?? undefined}
+            title={sshTooltip ?? rootPath ?? undefined}
           >
             {key === UNASSIGNED_WORKSPACE_KEY ? t(DEFAULT_WORKSPACE_LABEL_KEY) : name}
           </button>
+          {isSsh ? (
+            <span
+              className="workspace-transport-badge"
+              data-testid="workspace-ssh-badge"
+              title={sshTooltip}
+            >
+              {t("workspace.ssh_badge")}
+            </span>
+          ) : null}
           {key === UNASSIGNED_WORKSPACE_KEY ? (
             <span hidden data-workspace-default-label>
               {name}
@@ -743,6 +881,25 @@ export function WorkspaceTree({
             </span>
           ) : null}
         </div>
+        {isSsh ? (
+          <div
+            className="workspace-ssh-meta"
+            data-testid="workspace-ssh-meta"
+            data-status={sshStatus}
+            title={sshTooltip}
+          >
+            <span className="workspace-ssh-endpoint">
+              {sshEndpoint || "—"}
+              {rootPath ? ` · ${rootPath}` : ""}
+            </span>
+            <span
+              className={`workspace-ssh-status status-${sshStatus}`}
+              data-testid="workspace-ssh-status"
+            >
+              {t(sshStatusKey)}
+            </span>
+          </div>
+        ) : null}
         {options.manageable ? (
           // 旧行内操作仅保留 DOM 锚点（DSH 已改为行尾「…」菜单 + 新建会话图标）。
           <div className="workspace-item-actions workspace-legacy-actions" aria-hidden="true">
@@ -1050,15 +1207,245 @@ export function WorkspaceTree({
           className="workspace-add"
           data-testid="workspace-add"
           disabled={busy}
-          aria-label={t("workspace.add_workspace")}
-          title={t("workspace.add_workspace")}
+          aria-label={t("workspace.add_local_workspace")}
+          title={t("workspace.add_local_workspace")}
           onClick={() => void handleAddWorkspace()}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
+          <PlusIcon />
+        </button>
+        <button
+          type="button"
+          className={
+            sshOpen
+              ? "workspace-add workspace-ssh-add active"
+              : "workspace-add workspace-ssh-add"
+          }
+          data-testid="workspace-ssh-add"
+          disabled={busy}
+          aria-expanded={sshOpen}
+          aria-label={t("workspace.add_ssh_workspace")}
+          title={t("workspace.add_ssh_workspace")}
+          onClick={() => {
+            setSshOpen((open) => !open);
+            setCreateOpen(false);
+            setError(null);
+          }}
+        >
+          <ServerPlusIcon />
         </button>
       </div>
+      {sshOpen ? (
+        <div
+          className="workspace-create-form workspace-ssh-form"
+          data-testid="workspace-ssh-form"
+        >
+          <div className="workspace-form-head">
+            <h3 className="workspace-form-title">{t("workspace.ssh_form_title")}</h3>
+            <button
+              type="button"
+              className="workspace-icon-btn"
+              data-testid="workspace-ssh-close"
+              aria-label={t("app.action.close")}
+              title={t("app.action.close")}
+              onClick={resetSshForm}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+            </button>
+          </div>
+          <p className="workspace-create-hint">{t("workspace.ssh_form_hint")}</p>
+          <div className="workspace-ssh-row">
+            <label className="workspace-field workspace-field-grow">
+              <span className="workspace-field-label">{t("workspace.ssh_host")}</span>
+              <input
+                data-testid="workspace-ssh-host"
+                placeholder={t("workspace.ssh_host_placeholder")}
+                value={sshHost}
+                disabled={busy}
+                autoFocus
+                onChange={(event) => setSshHost(event.target.value)}
+              />
+            </label>
+            <label className="workspace-field workspace-field-port">
+              <span className="workspace-field-label">{t("workspace.ssh_port")}</span>
+              <input
+                data-testid="workspace-ssh-port"
+                placeholder={t("workspace.ssh_port_placeholder")}
+                inputMode="numeric"
+                value={sshPort}
+                disabled={busy}
+                onChange={(event) => setSshPort(event.target.value)}
+              />
+            </label>
+          </div>
+          <label className="workspace-field">
+            <span className="workspace-field-label">{t("workspace.ssh_username")}</span>
+            <input
+              data-testid="workspace-ssh-username"
+              placeholder={t("workspace.ssh_username_placeholder")}
+              value={sshUsername}
+              disabled={busy}
+              onChange={(event) => setSshUsername(event.target.value)}
+            />
+          </label>
+          <label className="workspace-field">
+            <span className="workspace-field-label">{t("workspace.ssh_auth")}</span>
+            <select
+              data-testid="workspace-ssh-auth"
+              value={sshAuthKind}
+              disabled={busy}
+              onChange={(event) =>
+                setSshAuthKind(
+                  event.target.value as "password" | "private_key" | "agent",
+                )
+              }
+            >
+              <option value="agent">{t("workspace.ssh_auth_agent")}</option>
+              <option value="password">{t("workspace.ssh_auth_password")}</option>
+              <option value="private_key">
+                {t("workspace.ssh_auth_private_key")}
+              </option>
+            </select>
+          </label>
+          {sshAuthKind === "password" ? (
+            <label className="workspace-field">
+              <span className="workspace-field-label">
+                {t("workspace.ssh_password")}
+              </span>
+              <input
+                data-testid="workspace-ssh-password"
+                type="password"
+                placeholder={t("workspace.ssh_password_placeholder")}
+                value={sshPassword}
+                disabled={busy}
+                onChange={(event) => setSshPassword(event.target.value)}
+              />
+            </label>
+          ) : null}
+          {sshAuthKind === "private_key" ? (
+            <>
+              <label className="workspace-field">
+                <span className="workspace-field-label">
+                  {t("workspace.ssh_key_path")}
+                </span>
+                <input
+                  data-testid="workspace-ssh-key-path"
+                  placeholder={t("workspace.ssh_key_path_placeholder")}
+                  value={sshKeyPath}
+                  disabled={busy}
+                  onChange={(event) => setSshKeyPath(event.target.value)}
+                />
+              </label>
+              <label className="workspace-field">
+                <span className="workspace-field-label">
+                  {t("workspace.ssh_passphrase")}
+                </span>
+                <input
+                  data-testid="workspace-ssh-passphrase"
+                  type="password"
+                  placeholder={t("workspace.ssh_passphrase_placeholder")}
+                  value={sshPassphrase}
+                  disabled={busy}
+                  onChange={(event) => setSshPassphrase(event.target.value)}
+                />
+              </label>
+            </>
+          ) : null}
+          <label className="workspace-field">
+            <span className="workspace-field-label">{t("workspace.ssh_root")}</span>
+            <input
+              data-testid="workspace-ssh-root"
+              placeholder={t("workspace.ssh_root_placeholder")}
+              value={sshRoot}
+              disabled={busy}
+              onChange={(event) => setSshRoot(event.target.value)}
+            />
+          </label>
+          <label className="workspace-field">
+            <span className="workspace-field-label">
+              {t("workspace.ssh_policy")}
+            </span>
+            <select
+              data-testid="workspace-ssh-policy"
+              value={sshPolicy}
+              disabled={busy}
+              onChange={(event) =>
+                setSshPolicy(event.target.value as "tofu" | "strict")
+              }
+            >
+              <option value="tofu">{t("workspace.ssh_policy_tofu")}</option>
+              <option value="strict">{t("workspace.ssh_policy_strict")}</option>
+            </select>
+          </label>
+          <label className="workspace-field">
+            <span className="workspace-field-label">{t("workspace.ssh_name")}</span>
+            <input
+              data-testid="workspace-ssh-name"
+              placeholder={t("workspace.ssh_name_placeholder")}
+              maxLength={64}
+              value={sshName}
+              disabled={busy}
+              onChange={(event) => setSshName(event.target.value)}
+            />
+          </label>
+          <p className="workspace-ssh-security">{t("workspace.ssh_security_note")}</p>
+          <div className="workspace-create-actions workspace-ssh-actions">
+            <button
+              type="button"
+              className="workspace-action-primary"
+              data-testid="workspace-ssh-create"
+              disabled={busy || !sshFormValid}
+              onClick={() => void handleSshCreate()}
+            >
+              <PlusIcon />
+              <span>
+                {busy ? t("workspace.ssh_creating") : t("workspace.ssh_create")}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="workspace-action-secondary"
+              data-testid="workspace-ssh-test"
+              disabled={busy || !sshFormValid}
+              onClick={() => void handleSshProbe()}
+            >
+              <PlugIcon />
+              <span>
+                {busy ? t("workspace.ssh_testing") : t("workspace.ssh_test")}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="workspace-action-ghost"
+              data-testid="workspace-ssh-cancel"
+              disabled={busy}
+              onClick={resetSshForm}
+            >
+              {t("app.action.cancel")}
+            </button>
+          </div>
+          {sshProbeResult ? (
+            <div
+              className="workspace-ssh-result"
+              data-testid="workspace-ssh-os"
+              role="status"
+            >
+              <span className="workspace-ssh-result-dot" aria-hidden="true" />
+              <span>
+                {t("workspace.ssh_probe_success", {
+                  p0: sshProbeResult.os,
+                  p1: sshProbeResult.arch,
+                  p2: sshProbeResult.runtime_version,
+                })}
+                {sshProbeResult.newly_trusted
+                  ? ` · ${t("workspace.ssh_probe_trusted")}`
+                  : ""}
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <p className="workspace-tree-notice" data-testid="workspace-assign-notice">
         {t(WORKSPACE_BASELINE_NOTICE)}
       </p>
@@ -1096,7 +1483,18 @@ export function WorkspaceTree({
               workspace.root_path,
               workspace.active_sessions,
               workspace.total_sessions,
-              { workspaceId: workspace.workspace_id, manageable: true },
+              {
+                workspaceId: workspace.workspace_id,
+                manageable: true,
+                transport: workspace.transport ?? "local",
+                sshHost: workspace.ssh_host,
+                sshPort: workspace.ssh_port,
+                sshUsername: workspace.ssh_username,
+                sshLastStatus: workspace.ssh_last_status,
+                remoteOs: workspace.remote_os,
+                remoteArch: workspace.remote_arch,
+                remoteRuntimeVersion: workspace.remote_runtime_version,
+              },
             ),
           )}
           {orphanWorkspaces.map((workspace) =>
@@ -1133,6 +1531,7 @@ export function WorkspaceTree({
         aria-expanded={createOpen}
         onClick={() => {
           setCreateOpen((open) => !open);
+          setSshOpen(false);
           setError(null);
         }}
       >
@@ -1184,138 +1583,6 @@ export function WorkspaceTree({
         </div>
       ) : null}
       {/* ADR-045：SSH 工作区（连接/探测/默认安装远端 adapter-host）。 */}
-      <button
-        type="button"
-        className="new-ws"
-        data-testid="workspace-ssh-add"
-        aria-expanded={sshOpen}
-        onClick={() => {
-          setSshOpen((open) => !open);
-          setError(null);
-        }}
-      >
-        SSH 工作区
-      </button>
-      {sshOpen ? (
-        <div className="workspace-create-form" data-testid="workspace-ssh-form">
-          <input
-            data-testid="workspace-ssh-host"
-            placeholder="主机（host 或 IP）"
-            value={sshHost}
-            onChange={(event) => setSshHost(event.target.value)}
-          />
-          <input
-            data-testid="workspace-ssh-port"
-            placeholder="端口（默认 22）"
-            value={sshPort}
-            onChange={(event) => setSshPort(event.target.value)}
-          />
-          <input
-            data-testid="workspace-ssh-username"
-            placeholder="用户名"
-            value={sshUsername}
-            onChange={(event) => setSshUsername(event.target.value)}
-          />
-          <select
-            data-testid="workspace-ssh-auth"
-            value={sshAuthKind}
-            onChange={(event) =>
-              setSshAuthKind(event.target.value as "password" | "private_key" | "agent")
-            }
-          >
-            <option value="agent">ssh-agent</option>
-            <option value="password">密码</option>
-            <option value="private_key">私钥</option>
-          </select>
-          {sshAuthKind === "password" ? (
-            <input
-              data-testid="workspace-ssh-password"
-              type="password"
-              placeholder="密码（仅写入 keychain）"
-              value={sshPassword}
-              onChange={(event) => setSshPassword(event.target.value)}
-            />
-          ) : null}
-          {sshAuthKind === "private_key" ? (
-            <>
-              <input
-                data-testid="workspace-ssh-key-path"
-                placeholder="私钥路径"
-                value={sshKeyPath}
-                onChange={(event) => setSshKeyPath(event.target.value)}
-              />
-              <input
-                data-testid="workspace-ssh-passphrase"
-                type="password"
-                placeholder="私钥口令（可空）"
-                value={sshPassphrase}
-                onChange={(event) => setSshPassphrase(event.target.value)}
-              />
-            </>
-          ) : null}
-          <input
-            data-testid="workspace-ssh-root"
-            placeholder="远端工作区目录（/srv/app）"
-            value={sshRoot}
-            onChange={(event) => setSshRoot(event.target.value)}
-          />
-          <select
-            data-testid="workspace-ssh-policy"
-            value={sshPolicy}
-            onChange={(event) => setSshPolicy(event.target.value as "tofu" | "strict")}
-          >
-            <option value="tofu">首次信任（TOFU）</option>
-            <option value="strict">严格（仅已登记主机）</option>
-          </select>
-          <input
-            data-testid="workspace-ssh-name"
-            placeholder="名称（可空，默认 user@host）"
-            maxLength={64}
-            value={sshName}
-            onChange={(event) => setSshName(event.target.value)}
-          />
-          <div className="workspace-create-actions">
-            <button
-              type="button"
-              data-testid="workspace-ssh-test"
-              disabled={
-                busy ||
-                sshHost.trim() === "" ||
-                sshUsername.trim() === "" ||
-                sshRoot.trim() === ""
-              }
-              onClick={() => void handleSshProbe()}
-            >
-              测试连接
-            </button>
-            <button
-              type="button"
-              data-testid="workspace-ssh-create"
-              disabled={
-                busy ||
-                sshHost.trim() === "" ||
-                sshUsername.trim() === "" ||
-                sshRoot.trim() === "" ||
-                (sshAuthKind === "password" && sshPassword === "") ||
-                (sshAuthKind === "private_key" && sshKeyPath.trim() === "")
-              }
-              onClick={() => void handleSshCreate()}
-            >
-              创建工作区
-            </button>
-            <button type="button" data-testid="workspace-ssh-cancel" onClick={resetSshForm}>
-              取消
-            </button>
-          </div>
-          {sshProbeResult ? (
-            <p className="workspace-create-hint" data-testid="workspace-ssh-os">
-              {sshProbeResult.os} / {sshProbeResult.arch} · runtime{" "}
-              {sshProbeResult.runtime_version}
-              {sshProbeResult.newly_trusted ? " · 已登记主机密钥" : ""}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
       {sessionDeleteTarget ? (
         <div
           className="overlay session-delete-overlay"

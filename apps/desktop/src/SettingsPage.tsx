@@ -399,7 +399,9 @@ export function SettingsPage({
             aria-label={t("settings.close_settings")}
             onClick={onBack}
           >
-            ×
+            <svg viewBox="0 0 16 16" aria-hidden="true" className="icon-x">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
           </button>
         </div>
 

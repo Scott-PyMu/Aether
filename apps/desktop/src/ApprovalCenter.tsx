@@ -174,10 +174,15 @@ export function ApprovalCenter({
           <h2>{t("approval.title")}</h2>
           <button
             type="button"
+            className="approval-center-close"
             data-testid="approval-center-close"
+            aria-label={t("app.action.close")}
+            title={t("app.action.close")}
             onClick={() => setOpen(false)}
           >
-            ×
+            <svg viewBox="0 0 16 16" aria-hidden="true" className="icon-x">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
           </button>
         </header>
         <p className="settings-note">{t("approval.hint")}</p>

@@ -80,6 +80,19 @@ export function App() {
     setPresetsVersion((value) => value + 1);
   }, []);
 
+  useEffect(() => {
+    if (view === "workbench") {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setView("workbench");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [view]);
+
   return (
     <main className="app" data-locale={activeLocale} data-theme={activeTheme}>
       {/* Windows WCO：标题区品牌与窗口拖动区；背景由下方各栏自身绘制，与内容同面。 */}

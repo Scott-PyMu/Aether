@@ -762,4 +762,92 @@ describe("WorkspaceTree（M7-08）", () => {
     fireEvent.click(screen.getByTestId("workspace-ssh-cancel"));
     expect(screen.queryByTestId("workspace-ssh-form")).toBeNull();
   });
+
+  it("ADR-045: SSH workspace shows transport badge, endpoint and reachability", async () => {
+    const ipc = fakeIpc({
+      list: vi.fn().mockResolvedValue({
+        workspaces: [
+          {
+            workspace_id: "01J0000000000000000000W04",
+            name: "deploy@203.0.113.7",
+            root_path: "/srv/app",
+            memory_files: [],
+            transport: "ssh",
+            ssh_host: "203.0.113.7",
+            ssh_port: 2222,
+            ssh_username: "deploy",
+            remote_os: "linux",
+            remote_arch: "x86_64",
+            remote_runtime_version: "0.1.1",
+            ssh_last_status: "reachable",
+            ssh_host_key_fingerprint: "SHA256:abc",
+            active_sessions: 0,
+            total_sessions: 0,
+            created_at: 1,
+            updated_at: 1,
+          },
+        ],
+        unassigned: {
+          name: "default",
+          root_path: "C:\\Local\\Aether",
+          active_sessions: 0,
+          total_sessions: 0,
+        },
+      }),
+    });
+    renderTree(ipc, { sessions: [] });
+    const items = await screen.findAllByTestId("workspace-item", {}, WAIT);
+    const sshItem = items.find(
+      (item) => item.getAttribute("data-workspace-id") === "01J0000000000000000000W04",
+    );
+    expect(sshItem).toBeTruthy();
+    expect(sshItem?.getAttribute("data-transport")).toBe("ssh");
+    expect(sshItem?.getAttribute("data-ssh-status")).toBe("reachable");
+    expect(within(sshItem as HTMLElement).getByTestId("workspace-ssh-badge").textContent).toBe(
+      "SSH",
+    );
+    expect(within(sshItem as HTMLElement).getByTestId("workspace-ssh-meta").textContent).toContain(
+      "deploy@203.0.113.7:2222",
+    );
+    expect(
+      within(sshItem as HTMLElement).getByTestId("workspace-ssh-status").textContent,
+    ).toContain(translate("workspace.ssh_status.reachable"));
+  });
+
+  it("ADR-045: SSH form and local form are mutually exclusive; stale probe clears on edit", async () => {
+    const ipc = fakeIpc();
+    renderTree(ipc);
+    await screen.findAllByTestId("workspace-item", {}, WAIT);
+
+    fireEvent.click(screen.getByTestId("workspace-create"));
+    expect(screen.getByTestId("workspace-create-form")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("workspace-ssh-add"));
+    expect(screen.queryByTestId("workspace-create-form")).toBeNull();
+    expect(screen.getByTestId("workspace-ssh-form")).toBeTruthy();
+    expect(
+      (screen.getByTestId("workspace-ssh-create") as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.change(screen.getByTestId("workspace-ssh-host"), {
+      target: { value: "203.0.113.7" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-username"), {
+      target: { value: "deploy" },
+    });
+    fireEvent.change(screen.getByTestId("workspace-ssh-root"), {
+      target: { value: "/srv/app" },
+    });
+    expect(
+      (screen.getByTestId("workspace-ssh-create") as HTMLButtonElement).disabled,
+    ).toBe(false);
+    fireEvent.click(screen.getByTestId("workspace-ssh-test"));
+    await screen.findByTestId("workspace-ssh-os", {}, WAIT);
+    fireEvent.change(screen.getByTestId("workspace-ssh-root"), {
+      target: { value: "/srv/other" },
+    });
+    expect(screen.queryByTestId("workspace-ssh-os")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("workspace-ssh-form")).toBeNull();
+  });
 });

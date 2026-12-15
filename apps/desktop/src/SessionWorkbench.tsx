@@ -607,6 +607,7 @@ export function SessionWorkbench({
   }, [agentPickerOpen]);
   /** DSH 新会话首屏：工作区选择（下拉）与切换中的忙碌态。 */
   const [heroWorkspaces, setHeroWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [heroWorkspacesVersion, setHeroWorkspacesVersion] = useState(0);
   const [heroWorkspaceMenuOpen, setHeroWorkspaceMenuOpen] = useState(false);
   const [heroWorkspaceBusy, setHeroWorkspaceBusy] = useState(false);
   /** 新建会话配置面板（Agent/模型/推理强度；不要求标题）。 */
@@ -718,6 +719,9 @@ export function SessionWorkbench({
     const base = root?.split(/[\\/]/).filter((part) => part.length > 0).pop();
     return base ?? t("workspace.workspaces");
   }, [activeSession, heroWorkspaceId, heroWorkspaces]);
+  const heroWorkspaceIsSsh =
+    heroWorkspaces.find((workspace) => workspace.workspace_id === heroWorkspaceId)
+      ?.transport === "ssh";
   /** ADR-028 v0.9：活动会话的供应商/模型状态（只读、补选与优先级）。 */
   const activeRequiresProvider =
     activeSession?.provider_state !== undefined &&
@@ -781,7 +785,7 @@ export function SessionWorkbench({
     return () => {
       active = false;
     };
-  }, [activeSessionId, isNewSessionHero, workspacesIpcProp]);
+  }, [activeSessionId, heroWorkspacesVersion, isNewSessionHero, workspacesIpcProp]);
 
   useEffect(() => {
     if (!heroWorkspaceMenuOpen) {
@@ -2531,7 +2535,10 @@ export function SessionWorkbench({
                   data-testid="mode-agent"
                   onClick={() => setMode("agent")}
                 >
-                  {t("session.mode.agent")}
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 2.2l1.7 4.1 4.1 1.7-4.1 1.7L8 13.8 6.3 9.7 2.2 8l4.1-1.7L8 2.2z" />
+                  </svg>
+                  <span>{t("session.mode.agent")}</span>
                 </button>
                 <button
                   type="button"
@@ -2541,7 +2548,11 @@ export function SessionWorkbench({
                   data-testid="mode-bot"
                   onClick={() => setMode("bot")}
                 >
-                  {t("session.mode.bot")}
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="2.6" y="4.6" width="10.8" height="8.2" rx="2.2" />
+                    <path d="M8 2.6v2M5.6 8.4h.01M10.4 8.4h.01M5.5 11h5" />
+                  </svg>
+                  <span>{t("session.mode.bot")}</span>
                 </button>
               </div>
               <button
@@ -2567,7 +2578,10 @@ export function SessionWorkbench({
                 title={t("session.new_session_hint")}
                 onClick={toggleCreateSessionPanel}
               >
-                {t("session.new_session")}
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 3v10M3 8h10" />
+                </svg>
+                <span>{t("session.new_session")}</span>
               </button>
             ) : null}
           </div>
@@ -2595,9 +2609,10 @@ export function SessionWorkbench({
             onRenameSession={renameSessionFromTree}
             onDeleteSession={deleteSessionFromTree}
             onCreateSession={openCreateSessionPanel}
-            onWorkspaceCreated={(workspace) =>
-              openCreateSessionPanel(workspace.workspace_id)
-            }
+            onWorkspaceCreated={(workspace) => {
+              setHeroWorkspacesVersion((value) => value + 1);
+              openCreateSessionPanel(workspace.workspace_id);
+            }}
             archivedSessionIds={archivedSessionIdSet}
             onArchiveSession={archiveSessionFromTree}
             onUnarchiveSession={unarchiveSessionFromTree}
@@ -3629,6 +3644,11 @@ export function SessionWorkbench({
                       <path d="M1.8 3.8h4l1.3 1.4h7.1v7H1.8v-8.4z" />
                     </svg>
                     <span>{heroWorkspaceLabel}</span>
+                    {heroWorkspaceIsSsh ? (
+                      <span className="workspace-transport-badge">
+                        {t("workspace.ssh_badge")}
+                      </span>
+                    ) : null}
                     <svg viewBox="0 0 16 16" aria-hidden="true" className="hero-chevron">
                       <path d={heroWorkspaceMenuOpen ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"} />
                     </svg>
@@ -3656,6 +3676,17 @@ export function SessionWorkbench({
                       {heroWorkspaces.map((workspace) => {
                         const current =
                           workspace.workspace_id === heroWorkspaceId;
+                        const sshEndpoint =
+                          workspace.transport === "ssh" && workspace.ssh_host
+                            ? `${workspace.ssh_username ?? ""}@${workspace.ssh_host}${
+                                 workspace.ssh_port && workspace.ssh_port !== 22
+                                   ? `:${workspace.ssh_port}`
+                                   : ""
+                              }`
+                            : null;
+                        const pathLabel = sshEndpoint
+                          ? `${t("workspace.ssh_badge")} · ${sshEndpoint} · ${workspace.root_path}`
+                          : workspace.root_path;
                         return (
                           <button
                             key={workspace.workspace_id}
@@ -3665,13 +3696,14 @@ export function SessionWorkbench({
                                 ? "new-session-workspace-option on"
                                 : "new-session-workspace-option"
                             }
+                            data-transport={workspace.transport ?? "local"}
                             aria-pressed={current}
                             disabled={heroWorkspaceBusy}
                             onClick={() => void onSelectHeroWorkspace(workspace)}
                           >
                             <span className="nm">{workspace.name}</span>
-                            <span className="path" title={workspace.root_path}>
-                              {workspace.root_path}
+                            <span className="path" title={pathLabel}>
+                              {pathLabel}
                             </span>
                             {current ? <span className="ck">✓</span> : null}
                           </button>
@@ -3801,7 +3833,9 @@ export function SessionWorkbench({
                         onClick={() => removeAttachment(item)}
                         aria-label={t("session.remove_attachment", { p0: attachmentDisplayName(item.sourcePath) })}
                       >
-                        ×
+                        <svg viewBox="0 0 16 16" aria-hidden="true" className="icon-x">
+                          <path d="M4 4l8 8M12 4l-8 8" />
+                        </svg>
                       </button>
                     </li>
                   ))}
@@ -3843,7 +3877,9 @@ export function SessionWorkbench({
                         onClick={() => removeReference(reference.path)}
                         aria-label={t("session.remove_reference", { p0: reference.path })}
                       >
-                        ×
+                        <svg viewBox="0 0 16 16" aria-hidden="true" className="icon-x">
+                          <path d="M4 4l8 8M12 4l-8 8" />
+                        </svg>
                       </button>
                     </li>
                   ))}
