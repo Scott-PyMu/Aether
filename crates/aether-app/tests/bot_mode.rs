@@ -227,12 +227,15 @@ async fn export_import_preview_highlights_risk_and_allows_missing_runtime() {
     let store = runtime(dir.path()).await;
     let bots = control(dir.path(), &store).with_runtime_probe(Arc::new(OnlyClaude));
 
-    let created = bots.bot_save(&save("导出 Bot")).unwrap();
+    let mut create_request = save("导出 Bot");
+    create_request.avatar_ref = Some("icon://robot/visor/2f6fbf".to_owned());
+    let created = bots.bot_save(&create_request).unwrap();
     let id = created["id"].as_str().unwrap().to_owned();
     let exported = bots.bot_export(&BotIdRequest { bot_id: id }).unwrap();
     let file = exported["file_path"].as_str().unwrap().to_owned();
     let content = std::fs::read_to_string(&file).unwrap();
     assert!(content.contains("\"schema_version\": 1"));
+    assert!(content.contains("\"avatar_ref\": \"icon://robot/visor/2f6fbf\""));
     assert!(!content.contains("memory.md"));
     assert!(!content.contains("api_key"));
 
@@ -244,6 +247,7 @@ async fn export_import_preview_highlights_risk_and_allows_missing_runtime() {
             "schema_version": 1,
             "name": "导出 Bot",
             "description": "shared",
+            "avatar_ref": "icon://robot/mini/d97706",
             "runtime_id": "missing-runtime",
             "system_prompt": "hello",
             "tool_allowlist": ["exec", "fs.write"],
@@ -270,6 +274,7 @@ async fn export_import_preview_highlights_risk_and_allows_missing_runtime() {
     assert_eq!(confirmed["renamed"], json!(true));
     let bot = &confirmed["bot"];
     assert_eq!(bot["name"], json!("导出 Bot (导入 1)"));
+    assert_eq!(bot["avatar_ref"], json!("icon://robot/mini/d97706"));
     assert_eq!(bot["availability"]["available"], json!(false));
     assert_eq!(
         bot["availability"]["missing_dependencies"],

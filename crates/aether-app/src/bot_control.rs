@@ -105,6 +105,8 @@ pub struct BotExportFile {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_ref: Option<String>,
     pub runtime_id: String,
     #[serde(default)]
     pub model_id: Option<String>,
@@ -634,7 +636,7 @@ impl BotControl {
                     .map_err(|error| IpcError::internal(format!("bot_id 生成失败：{error}")))?,
                 name,
                 description: export.description,
-                avatar_ref: None,
+                avatar_ref: export.avatar_ref.clone(),
                 runtime_id: export.runtime_id,
                 model_id: export.model_id,
                 thinking_depth: export.thinking_depth,
@@ -1013,6 +1015,7 @@ fn export_file(bot: &Bot) -> BotExportFile {
         schema_version: BOT_EXPORT_SCHEMA_VERSION,
         name: bot.name.clone(),
         description: bot.description.clone(),
+        avatar_ref: bot.avatar_ref.clone(),
         runtime_id: bot.runtime_id.clone(),
         model_id: bot.model_id.clone(),
         thinking_depth: bot.thinking_depth,

@@ -19,7 +19,17 @@ import {
   type BotImportPreview,
   type BotsIpc,
 } from "./bots";
-import { BotAvatar } from "./BotAvatar";
+import {
+  BOT_AVATAR_COLOR_PRESETS,
+  BOT_ROBOT_STYLES,
+  BotAvatar,
+  botIconKind,
+  defaultBotAvatarColor,
+  encodeBotAvatarConfig,
+  normalizeBotAvatarColor,
+  parseBotAvatarConfig,
+  type BotRobotStyle,
+} from "./BotAvatar";
 import { describeIpcError } from "./startup";
 import { t } from "./i18n";
 import { memoryDiffLines } from "./memoryDiff";
@@ -33,6 +43,8 @@ interface EditorState {
   botId: string | null;
   name: string;
   description: string;
+  iconStyle: BotRobotStyle;
+  iconColor: string;
   runtimeId: string;
   modelId: string;
   thinkingDepth: string;
@@ -51,6 +63,8 @@ const EMPTY_EDITOR: EditorState = {
   botId: null,
   name: "",
   description: "",
+  iconStyle: "classic",
+  iconColor: "",
   runtimeId: "",
   modelId: "",
   thinkingDepth: "",
@@ -65,11 +79,21 @@ const EMPTY_EDITOR: EditorState = {
   acceptsWorkflow: true,
 };
 
+const ROBOT_STYLE_LABEL_KEYS: Record<BotRobotStyle, string> = {
+  classic: "bots.avatar_style_classic",
+  visor: "bots.avatar_style_visor",
+  bolt: "bots.avatar_style_bolt",
+  mini: "bots.avatar_style_mini",
+};
+
 function editorFromBot(bot: BotEntry): EditorState {
+  const avatar = parseBotAvatarConfig(bot.avatar_ref);
   return {
     botId: bot.id,
     name: bot.name,
     description: bot.description,
+    iconStyle: avatar.style,
+    iconColor: avatar.color ?? "",
     runtimeId: bot.runtime_id,
     modelId: bot.model_id ?? "",
     thinkingDepth: bot.thinking_depth === null ? "" : String(bot.thinking_depth),
@@ -198,6 +222,10 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
         ...(editor.botId ? { bot_id: editor.botId } : {}),
         name: editor.name.trim(),
         description: editor.description,
+        avatar_ref: encodeBotAvatarConfig({
+          style: editor.iconStyle,
+          color: normalizeBotAvatarColor(editor.iconColor),
+        }),
         runtime_id: editor.runtimeId.trim(),
         model_id: editor.modelId.trim() ? editor.modelId.trim() : null,
         thinking_depth: editor.thinkingDepth === "" ? null : Number(editor.thinkingDepth),
@@ -412,6 +440,19 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
   const isolation = selected?.availability.isolation_level ?? "prompt_only";
   const execAndMemory = editor.memoryEnabled && editor.tools.includes("exec");
   const highRisk = hasHighRiskToolAllowlist(editor.tools);
+  const editorBotIdentity = {
+    id: editor.botId ?? "",
+    name: editor.name || selected?.name || t("bots.create"),
+    description: editor.description,
+    is_builtin: selected?.is_builtin ?? false,
+    avatar_ref: encodeBotAvatarConfig({
+      style: editor.iconStyle,
+      color: normalizeBotAvatarColor(editor.iconColor),
+    }),
+  };
+  const editorSelectedColor =
+    normalizeBotAvatarColor(editor.iconColor) ??
+    defaultBotAvatarColor(botIconKind(editorBotIdentity));
 
   const toggleTool = useCallback((tool: string) => {
     setEditor((current) => ({
@@ -539,12 +580,7 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
         <div className="bots-panel-head bots-editor-head">
           <div className="bots-editor-title">
             <BotAvatar
-              bot={{
-                id: editor.botId ?? "",
-                name: editor.name || selected?.name || t("bots.create"),
-                description: editor.description,
-                is_builtin: selected?.is_builtin ?? false,
-              }}
+              bot={editorBotIdentity}
               size="md"
               animated={false}
               state={selected && !selected.availability.available ? "unavailable" : "idle"}
@@ -604,6 +640,83 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
                 onChange={(event) => setEditor({ ...editor, description: event.target.value })}
               />
             </label>
+            <div className="bot-field bot-field-full">
+              <span className="bot-field-label">{t("bots.avatar_style")}</span>
+              <div className="bot-avatar-editor" data-testid="bot-edit-avatar">
+                <BotAvatar
+                  bot={editorBotIdentity}
+                  size="md"
+                  animated={false}
+                  state={
+                    selected && !selected.availability.available ? "unavailable" : "idle"
+                  }
+                />
+                <div className="bot-avatar-editor-controls">
+                  <div
+                    className="bot-avatar-style-options"
+                    role="radiogroup"
+                    aria-label={t("bots.avatar_style")}
+                  >
+                    {BOT_ROBOT_STYLES.map((style) => (
+                      <button
+                        key={style}
+                        type="button"
+                        role="radio"
+                        aria-checked={editor.iconStyle === style}
+                        className="bot-avatar-style-option"
+                        data-testid={`bot-avatar-style-${style}`}
+                        disabled={busy}
+                        onClick={() => setEditor({ ...editor, iconStyle: style })}
+                      >
+                        {t(ROBOT_STYLE_LABEL_KEYS[style])}
+                      </button>
+                    ))}
+                  </div>
+                  <div
+                    className="bot-avatar-color-options"
+                    role="group"
+                    aria-label={t("bots.avatar_color")}
+                  >
+                    <button
+                      type="button"
+                      className="bot-avatar-color-auto"
+                      data-testid="bot-avatar-color-auto"
+                      aria-pressed={editor.iconColor === ""}
+                      disabled={busy}
+                      onClick={() => setEditor({ ...editor, iconColor: "" })}
+                    >
+                      {t("bots.avatar_color_auto")}
+                    </button>
+                    {BOT_AVATAR_COLOR_PRESETS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        className="bot-avatar-color-swatch"
+                        data-testid="bot-avatar-color-preset"
+                        data-color={color}
+                        aria-label={`${t("bots.avatar_color")} ${color}`}
+                        aria-pressed={normalizeBotAvatarColor(editor.iconColor) === color}
+                        disabled={busy}
+                        style={{ background: color }}
+                        onClick={() => setEditor({ ...editor, iconColor: color })}
+                      />
+                    ))}
+                    <label className="bot-avatar-color-custom">
+                      <input
+                        type="color"
+                        data-testid="bot-edit-avatar-color"
+                        value={editorSelectedColor}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setEditor({ ...editor, iconColor: event.target.value })
+                        }
+                      />
+                      <span>{t("bots.avatar_color_custom")}</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
             <label className="bot-field">
               <span className="bot-field-label">{t("bots.model")}</span>
               <input

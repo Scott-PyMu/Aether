@@ -7790,10 +7790,16 @@ select.form-input {
   place-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--bot-avatar-accent) 32%, var(--bd2));
-  border-radius: 30%;
-  background: color-mix(in srgb, var(--bot-avatar-accent) 9%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--bot-avatar-accent) 36%, var(--bd2));
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle at 32% 24%,
+      color-mix(in srgb, var(--bot-avatar-accent) 24%, var(--card)),
+      color-mix(in srgb, var(--bot-avatar-accent) 8%, var(--card)) 72%
+    );
   color: var(--bot-avatar-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bot-avatar-accent) 10%, transparent);
   isolation: isolate;
 }
 .bot-avatar[data-icon="code"] {
@@ -7811,22 +7817,22 @@ select.form-input {
 .bot-avatar[data-size="xs"] {
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: 50%;
 }
 .bot-avatar[data-size="sm"] {
   width: 34px;
   height: 34px;
-  border-radius: 11px;
+  border-radius: 50%;
 }
 .bot-avatar[data-size="md"] {
   width: 46px;
   height: 46px;
-  border-radius: 14px;
+  border-radius: 50%;
 }
 .bot-avatar[data-size="lg"] {
-  width: 66px;
-  height: 66px;
-  border-radius: 20px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
 }
 .bot-avatar-halo {
   position: absolute;
@@ -7853,14 +7859,26 @@ select.form-input {
 .bot-avatar-glyph {
   position: relative;
   z-index: 1;
-  width: 62%;
-  height: 62%;
+  width: 74%;
+  height: 74%;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: 1.55;
   stroke-linecap: round;
   stroke-linejoin: round;
   overflow: visible;
+}
+.bot-avatar-glyph .bot-robot-head {
+  fill: color-mix(in srgb, currentColor 12%, transparent);
+}
+.bot-avatar-glyph .bot-robot-eye,
+.bot-avatar-glyph .bot-robot-fill {
+  fill: currentColor;
+  stroke: none;
+}
+.bot-avatar-glyph .bot-robot-visor {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
+  stroke: currentColor;
 }
 .bot-avatar[data-animated="true"][data-state="idle"] .bot-avatar-glyph {
   animation: bot-avatar-breathe 1.8s var(--ease-in-out) infinite;
@@ -8234,6 +8252,96 @@ select.form-input {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+
+.bot-avatar-editor {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 45%, var(--card));
+}
+
+.bot-avatar-editor-controls {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 180px;
+}
+
+.bot-avatar-style-options,
+.bot-avatar-color-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bot-avatar-style-option,
+.bot-avatar-color-auto {
+  padding: 5px 10px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--tx2);
+  font-size: 11px;
+  line-height: 1.4;
+  transition: var(--transition-surface);
+}
+
+.bot-avatar-style-option:hover,
+.bot-avatar-color-auto:hover {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.bot-avatar-style-option[aria-checked="true"],
+.bot-avatar-color-auto[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--ac) 55%, var(--bd2));
+  background: color-mix(in srgb, var(--ac) 12%, var(--card));
+  color: var(--tx);
+}
+
+.bot-avatar-color-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--bd2);
+  transition: var(--transition-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bot-avatar-color-swatch:hover {
+    transform: scale(1.08);
+  }
+}
+
+.bot-avatar-color-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--ac);
+}
+
+.bot-avatar-color-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tx3);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.bot-avatar-color-custom input[type="color"] {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--bd2);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
 }
 
 .bot-isolation-pill {

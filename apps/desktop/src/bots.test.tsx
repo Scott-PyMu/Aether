@@ -1,7 +1,7 @@
 /**
  * ADR-047 Bot 编辑器 UI 回归：列表/编辑保存/记忆上限/两阶段导入预览。
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotsPage } from "./BotsPage";
@@ -147,6 +147,34 @@ describe("BotsPage", () => {
     fireEvent.click(screen.getByTestId("bot-memory-diff-confirm"));
     await screen.findByTestId("bots-notice");
     expect(updateMemory).toHaveBeenCalledWith(expect.any(String), "updated", "", "h1");
+  });
+
+  it("customizes robot style and color in settings and saves icon avatar_ref", async () => {
+    const saveBot = vi.fn(async (input: Parameters<BotsIpc["saveBot"]>[0]) =>
+      bot({
+        id: "01J00000000000000000000B02",
+        name: input.name,
+        avatar_ref: input.avatar_ref ?? null,
+      }),
+    );
+    const ipc = fakeIpc({ saveBot });
+    render(<BotsPage ipc={ipc} />);
+    fireEvent.click(await screen.findByTestId("bot-item"));
+    await screen.findByTestId("bot-edit-avatar");
+    fireEvent.click(screen.getByTestId("bot-avatar-style-bolt"));
+    fireEvent.click(
+      screen.getAllByTestId("bot-avatar-color-preset")[3] as HTMLElement,
+    );
+    const preview = within(screen.getByTestId("bot-edit-avatar")).getByTestId(
+      "bot-avatar",
+    );
+    expect(preview.getAttribute("data-style")).toBe("bolt");
+    expect(preview.getAttribute("data-color")).toBe("#2f6fbf");
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await screen.findByTestId("bots-notice");
+    expect(saveBot).toHaveBeenCalledWith(
+      expect.objectContaining({ avatar_ref: "icon://robot/bolt/2f6fbf" }),
+    );
   });
 
   it("uses role icons in settings and ignores avatar files", async () => {
