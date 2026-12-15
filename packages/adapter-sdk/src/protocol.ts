@@ -78,6 +78,8 @@ export const METHOD_TIMEOUTS_MS = {
   "permission.resolve": 5_000,
   // ADR-047：核心执行注入工具后的结果回传。
   "tool.resolve": 5_000,
+  // ADR-047 T3-2：会话内动态更新注入工具目录（派遣达上限后物理移除）。
+  "session.update_tools": 10_000,
   "health.ping": 5_000,
   shutdown: 5_000,
   // ADR-046：Grok Build 运行时级模型/登录探测（可选方法；未知方法仍回 -32601）。

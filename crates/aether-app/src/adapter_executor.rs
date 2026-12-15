@@ -1001,6 +1001,30 @@ impl AdapterRunExecutor {
     ///
     /// 只对普通助手会话计算；单 Bot/子 Bot 会话为空（深度 1）。运行期熔断开关
     /// `enable_session_bot_delegation=false` 时为空。
+    /// ADR-047 T3-2：派遣达上限后，通知支持的适配器动态移除 `delegate_to_*`。
+    ///
+    /// 仅 `supports_dynamic_tools=true` 的运行时（当前为 mock）会真正更新工具目录；
+    /// 官方运行时不会收到调用，工具门仍按配额硬拒绝。
+    pub async fn refresh_delegation_tools(&self, session: &Session) -> Result<bool, ErrorInfo> {
+        if session.session_type == aether_core::SessionType::SingleBot {
+            return Ok(false);
+        }
+        let catalog = aether_security::bot_gate::runtime_catalog(session.runtime_id.as_str());
+        if !catalog.supports_dynamic_tools {
+            return Ok(false);
+        }
+        let tools = self.delegation_tool_definitions(session).await;
+        let workspace = self.session_workspace_record(session).await?;
+        let client = self
+            .client_for(&session.runtime_id, workspace.as_ref())
+            .await?;
+        client
+            .update_tools(session.id.as_str(), &tools)
+            .await
+            .map_err(request_error_info)?;
+        Ok(true)
+    }
+
     async fn delegation_tool_definitions(&self, session: &Session) -> Vec<ToolDefinition> {
         if session.session_type == aether_core::SessionType::SingleBot {
             return Vec::new();

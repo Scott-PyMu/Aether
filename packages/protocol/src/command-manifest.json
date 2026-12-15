@@ -121,6 +121,10 @@
     {
       "group": "bot-delegation",
       "count": 2
+    },
+    {
+      "group": "bot-memory-write",
+      "count": 2
     }
   ],
   "commands": [

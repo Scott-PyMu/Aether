@@ -550,6 +550,32 @@ impl AdapterSessionClient {
             .await?)
     }
 
+    /// `session.update_tools`（ADR-047 T3-2，D6 10s 超时）：会话内动态更新注入
+    /// 工具目录。仅支持动态工具的适配器会真正更新；其它适配器可回 `-32601`。
+    pub async fn update_tools(
+        &self,
+        session_id: &str,
+        tools: &[ToolDefinition],
+    ) -> Result<Value, SessionClientError> {
+        let tools = tools
+            .iter()
+            .map(|tool| {
+                json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.input_schema,
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(self
+            .connection
+            .request(
+                Method::SessionUpdateTools,
+                json!({ "session_id": session_id, "tools": tools }),
+            )
+            .await?)
+    }
+
     /// `session.dispose`（D6 15s 超时）。
     pub async fn dispose(&self, session_id: &str) -> Result<Value, SessionClientError> {
         Ok(self
@@ -1574,6 +1600,31 @@ mod tests {
         peer.respond(request["id"].as_u64().unwrap(), json!({"ok": true}))
             .await;
         assert_eq!(task.await.unwrap().unwrap()["ok"], true);
+    }
+
+    #[tokio::test]
+    async fn update_tools_serializes_tool_definitions() {
+        let (client, mut peer) = setup();
+        let client = Arc::new(client);
+        let tools = vec![ToolDefinition {
+            name: "delegate_to_01J00000".to_owned(),
+            description: Some("【目标角色：审查】".to_owned()),
+            input_schema: json!({"type": "object"}),
+        }];
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move { client.update_tools("s-1", &tools).await }
+        });
+        let request = peer.next_line().await.expect("session.update_tools");
+        assert_eq!(request["method"], "session.update_tools");
+        assert_eq!(request["params"]["session_id"], "s-1");
+        assert_eq!(
+            request["params"]["tools"][0]["name"],
+            "delegate_to_01J00000"
+        );
+        peer.respond(request["id"].as_u64().unwrap(), json!({"updated": true}))
+            .await;
+        assert_eq!(task.await.unwrap().unwrap()["updated"], true);
     }
 
     #[tokio::test]

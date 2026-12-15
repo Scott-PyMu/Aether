@@ -603,6 +603,29 @@ impl SessionBackend {
         self.reads.clone()
     }
 
+    /// ADR-047 T3-2：派遣达上限后刷新调用方会话的注入工具目录。
+    pub fn refresh_delegation_tools(&self, session_id: SessionId) -> Result<bool, IpcError> {
+        let executor = self
+            .executor
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("执行器未接线：无法刷新派遣工具目录"))?;
+        let reads = self
+            .reads
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("存储未就绪：无法刷新派遣工具目录"))?;
+        self.call(async move {
+            let session = reads
+                .session(&session_id)
+                .await
+                .map_err(|error| IpcError::internal(format!("会话读取失败：{error}")))?
+                .ok_or_else(|| IpcError::session_not_found(session_id.as_str()))?;
+            executor
+                .refresh_delegation_tools(&session)
+                .await
+                .map_err(|error| IpcError::internal(error.message))
+        })
+    }
+
     /// 单写队列句柄（M10-01 agent 节点写 `sessions.parent_session_id`；`None` = 未接线）。
     pub fn write_queue(&self) -> Option<WriteQueue> {
         self.write.clone()

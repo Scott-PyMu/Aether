@@ -523,6 +523,24 @@ export class MockAdapter {
         });
         return { session_id: session.id, created_at: Date.now() };
       })
+      .handle("session.update_tools", (params) => {
+        const input = params as {
+          session_id?: string;
+          tools?: Array<{ name?: string; description?: string; input_schema?: unknown }>;
+        };
+        const session = this.session(input.session_id);
+        if (!session) {
+          throw new RpcError(ERROR_CODES.SESSION_NOT_FOUND, `会话不存在: ${input.session_id ?? "<missing>"}`);
+        }
+        session.tools = Array.isArray(input.tools) ? input.tools : [];
+        this.logSessionCall({
+          method: "session.update_tools",
+          session_id: session.id,
+          tools: session.tools,
+          has_tools: session.tools.length > 0,
+        });
+        return { updated: true, tools: session.tools.length };
+      })
       .handle("session.send", (params) => {
         const input = params as {
           session_id?: string;

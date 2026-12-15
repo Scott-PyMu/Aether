@@ -351,6 +351,7 @@ export function buildCommandManifest() {
       { group: "bot", count: ADR047_BOT_COMMANDS.length },
       { group: "approval", count: ADR047_APPROVAL_COMMANDS.length },
       { group: "bot-delegation", count: ADR047_DELEGATION_COMMANDS.length },
+      { group: "bot-memory-write", count: ADR047_MEMORY_WRITE_COMMANDS.length },
     ],
     commands: entries,
   };

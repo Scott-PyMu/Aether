@@ -639,6 +639,16 @@ impl BotDelegationGate {
                 updated_at: now_ms(),
             })
             .await;
+        if limit_hit {
+            // T3-2：达上限后请求支持动态工具的适配器物理移除该工具。
+            if let Err(error) = backend.refresh_delegation_tools(caller.id.clone()) {
+                tracing::warn!(
+                    session_id = %caller.id,
+                    error = %error.message,
+                    "派遣达上限后刷新工具目录失败（工具门仍会拒绝）"
+                );
+            }
+        }
         let raw = self.wait_child(&run_id, &child, &caller.id).await;
         let submitted = lock(&self.submitted).remove(child.as_str());
         let status = if raw.is_ok() {

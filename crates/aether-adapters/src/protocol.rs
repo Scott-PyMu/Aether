@@ -38,6 +38,8 @@ pub enum Method {
     PermissionResolve,
     /// ADR-047：核心执行适配器注入工具后的结果回传。
     ToolResolve,
+    /// ADR-047 T3-2：会话内动态更新注入工具目录（派遣达上限后物理移除）。
+    SessionUpdateTools,
     HealthPing,
     Shutdown,
     /// ADR-046：Grok Build 账号模型清单（可选方法）。
@@ -49,9 +51,9 @@ pub enum Method {
 }
 
 impl Method {
-    /// D6 方法表全集（14 个；M7-03/ADR-017 净 +1 `session.pause`；
-    /// ADR-046 可选 +3；ADR-047 工具回传 +1 `tool.resolve`）。
-    pub const ALL: [Self; 14] = [
+    /// D6 方法表全集（15 个；M7-03/ADR-017 净 +1 `session.pause`；
+    /// ADR-046 可选 +3；ADR-047 `tool.resolve` +1、`session.update_tools` +1）。
+    pub const ALL: [Self; 15] = [
         Self::Initialize,
         Self::SessionCreate,
         Self::SessionSend,
@@ -61,6 +63,7 @@ impl Method {
         Self::ToolsList,
         Self::PermissionResolve,
         Self::ToolResolve,
+        Self::SessionUpdateTools,
         Self::HealthPing,
         Self::Shutdown,
         Self::ModelsList,
@@ -79,6 +82,7 @@ impl Method {
             Self::ToolsList => "tools.list",
             Self::PermissionResolve => "permission.resolve",
             Self::ToolResolve => "tool.resolve",
+            Self::SessionUpdateTools => "session.update_tools",
             Self::HealthPing => "health.ping",
             Self::Shutdown => "shutdown",
             Self::ModelsList => "models.list",
@@ -99,6 +103,8 @@ impl Method {
             Self::SessionDispose => Duration::from_secs(15),
             Self::ToolsList => Duration::from_secs(10),
             Self::PermissionResolve | Self::ToolResolve => Duration::from_secs(5),
+            // ADR-047 T3-2：动态工具目录更新（10s）。
+            Self::SessionUpdateTools => Duration::from_secs(10),
             Self::HealthPing => Duration::from_secs(5),
             Self::Shutdown => Duration::from_secs(5),
             Self::ModelsList | Self::AuthStatus => Duration::from_secs(10),
@@ -338,7 +344,7 @@ mod tests {
 
     #[test]
     fn method_table_matches_d6_and_timeouts_are_frozen() {
-        let expected: [(&str, u64); 14] = [
+        let expected: [(&str, u64); 15] = [
             ("initialize", 10),
             ("session.create", 30),
             ("session.send", 30),
@@ -350,6 +356,8 @@ mod tests {
             ("permission.resolve", 5),
             // ADR-047：注入工具结果回传（14）。
             ("tool.resolve", 5),
+            // ADR-047 T3-2：会话内动态更新注入工具目录（15）。
+            ("session.update_tools", 10),
             ("health.ping", 5),
             ("shutdown", 5),
             // ADR-046：Grok Build 模型/登录探测（10 → 13）；ADR-047 tool.resolve → 14。

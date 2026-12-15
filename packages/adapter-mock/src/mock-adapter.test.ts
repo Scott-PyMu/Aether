@@ -1113,3 +1113,32 @@ describe("Mock 适配器：引用注入观测（M7-06 / ADR-024 A-3）", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("Mock 适配器：ADR-047 T3-2 动态工具目录", () => {
+  it("session.update_tools 可物理移除注入工具（之后不再发 tool.request）", async () => {
+    const harness = new Harness();
+    await harness.start();
+    const created = await harness.requestResult("session.create", {
+      title: "injected",
+      aether_session_id: "01J00000000000000000000S01",
+      tools: [
+        {
+          name: "delegate_to_01J00000",
+          description: "【目标角色：审查】",
+          input_schema: { type: "object" },
+        },
+      ],
+    });
+    const sessionId = created.session_id as string;
+    await harness.requestResult("session.update_tools", {
+      session_id: sessionId,
+      tools: [],
+    });
+    await harness.sendMessage(
+      sessionId,
+      'injected-tool:delegate_to_01J00000|{"intent":"review","prompt":"check"}',
+    );
+    await harness.waitForEvent("run.completed");
+    expect(harness.frames.some((frame) => frame.method === "tool.request")).toBe(false);
+  });
+});
