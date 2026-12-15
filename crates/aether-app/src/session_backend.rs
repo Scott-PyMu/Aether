@@ -2293,9 +2293,7 @@ impl IpcBackend for SessionBackend {
             host_key_fingerprint: login.host_key_fingerprint.clone(),
             remote_os: Some(login.os),
             remote_arch: Some(login.arch),
-            runtime_version: existing
-                .as_ref()
-                .and_then(|item| item.runtime_version.clone()),
+            runtime_version: Some(login.runtime_version),
             last_status: Some("reachable".to_owned()),
             last_error: None,
             created_at: existing.as_ref().map_or(now, |item| item.created_at),

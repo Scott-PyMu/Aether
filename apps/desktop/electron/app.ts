@@ -1614,7 +1614,13 @@ async function dispatchRpc(method: string, params: unknown): Promise<unknown> {
       throw AetherRpcError.coreNotReady();
     }
     const requestStartedAt = Date.now();
-    const result = await client.request(method, params);
+    const sshProvisioning =
+      method === "ssh_server_save" || method === "ssh_server_workspace_add";
+    const result = await client.request(
+      method,
+      params,
+      sshProvisioning ? 10 * 60 * 1000 : undefined,
+    );
     if (method === "health") {
       // M10-10/ADR-040：不阻塞首屏，但记录启动写门、启动计划完成与全量覆盖完成时间。
       // 字段缺失（旧后端/降级）不臆造时间；`storageCheckCompletedAt` 仅历史别名。

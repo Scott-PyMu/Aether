@@ -126,6 +126,7 @@ impl StoredSshServer {
 pub struct SshServerLogin {
     pub os: String,
     pub arch: String,
+    pub runtime_version: String,
     pub host_key_fingerprint: Option<String>,
     pub newly_trusted: bool,
     pub credential_ref: Option<String>,
@@ -339,21 +340,35 @@ impl SshControl {
                 arch_label(platform.arch)
             )));
         }
+        let runtime_version = match self.ensure_runtime(&session, &platform).await {
+            Ok((_, version)) => version,
+            Err(error) => {
+                let _ = session.close().await;
+                return Err(map_ssh_error(error));
+            }
+        };
         let host_key_fingerprint = known_hosts.fingerprint(&config.host, config.port);
         let newly_trusted = known_hosts.len() > before;
         let credential_ref = match persist_server_id {
-            Some(server_id) => self.persist_credential_with_service(
+            Some(server_id) => match self.persist_credential_with_service(
                 "ssh-server",
                 server_id,
                 auth_kind,
                 &config.auth,
-            )?,
+            ) {
+                Ok(value) => value,
+                Err(error) => {
+                    let _ = session.close().await;
+                    return Err(error);
+                }
+            },
             None => None,
         };
         let _ = session.close().await;
         Ok(SshServerLogin {
             os: os_label(platform.os).to_owned(),
             arch: arch_label(platform.arch).to_owned(),
+            runtime_version,
             host_key_fingerprint,
             newly_trusted,
             credential_ref,
