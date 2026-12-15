@@ -26,10 +26,10 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 109;
-const EXPECTED_DAEMON = 105;
+const EXPECTED_TOTAL = 113;
+const EXPECTED_DAEMON = 109;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 107;
+const EXPECTED_UI = 111;
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */
 export const M10_WORKFLOW_COMMANDS = [
@@ -93,6 +93,13 @@ export const ADR047_BOT_COMMANDS = [
   "bot_memory_update",
   "bot_memory_undo",
   "runtime_list_tools",
+];
+/** ADR-045：SSH 服务器管理与服务器下工作路径新增命令。 */
+export const ADR045_SSH_SERVER_COMMANDS = [
+  "ssh_server_list",
+  "ssh_server_save",
+  "ssh_server_delete",
+  "ssh_server_workspace_add",
 ];
 
 const MODE = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "check";
@@ -289,6 +296,15 @@ export function buildCommandManifest() {
     }
     groupOf.set(command, "bot-memory-write");
   }
+  for (const command of ADR045_SSH_SERVER_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-045 SSH server 命令 ${command} 不在 COMMANDS 中`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-045 SSH server 命令 ${command} 已在其它分组`);
+    }
+    groupOf.set(command, "ssh-server");
+  }
   for (const command of commands) {
     if (!groupOf.has(command)) {
       throw new Error(`[command-manifest] 命令 ${command} 未在分组表中登记`);
@@ -352,6 +368,7 @@ export function buildCommandManifest() {
       { group: "approval", count: ADR047_APPROVAL_COMMANDS.length },
       { group: "bot-delegation", count: ADR047_DELEGATION_COMMANDS.length },
       { group: "bot-memory-write", count: ADR047_MEMORY_WRITE_COMMANDS.length },
+      { group: "ssh-server", count: ADR045_SSH_SERVER_COMMANDS.length },
     ],
     commands: entries,
   };

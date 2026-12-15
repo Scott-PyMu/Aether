@@ -55,6 +55,7 @@ export function App() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   /** M7-09/ADR-026：预设清单版本（设置页增改删后递增 → 工作台重新拉取清单）。 */
   const [presetsVersion, setPresetsVersion] = useState(0);
+  const [workspaceRefreshSignal, setWorkspaceRefreshSignal] = useState(0);
 
   useEffect(() => {
     void initAppearance();
@@ -79,6 +80,12 @@ export function App() {
   const onPresetsChanged = useCallback(() => {
     setPresetsVersion((value) => value + 1);
   }, []);
+
+  useEffect(() => {
+    if (view === "workbench") {
+      setWorkspaceRefreshSignal((value) => value + 1);
+    }
+  }, [view]);
 
   useEffect(() => {
     if (view === "workbench") {
@@ -112,6 +119,7 @@ export function App() {
           onOpenAudit={() => setView("audit")}
           onOpenWorkflows={() => setView("workflows")}
           onOpenAbout={() => setView("about")}
+          workspaceRefreshSignal={workspaceRefreshSignal}
           appVersion={APP_VERSION}
           protocolVersion={PROTOCOL_VERSION}
           dataDir={startup?.data_dir}

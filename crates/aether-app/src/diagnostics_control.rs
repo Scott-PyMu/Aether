@@ -360,6 +360,9 @@ impl DiagnosticsControlBackend {
             UI_THEME_KEY => {
                 validate_enum_setting(key, value, &["system", "light", "dark"])?;
             }
+            crate::ipc::dto::SSH_SERVERS_KEY => {
+                validate_json_array_setting(key, value, crate::ipc::dto::SSH_SERVERS_MAX_BYTES)?;
+            }
             _ => {}
         }
         Ok(())
@@ -663,6 +666,7 @@ pub(crate) fn default_setting_value(key: &str) -> Value {
         BACKUP_AUTO_RETENTION_KEY => Value::from(10),
         EVENTS_RETENTION_DAYS_KEY => Value::from(30),
         UI_LAYOUT_KEY | UI_PROVIDER_SELECTION_KEY => Value::String("{}".to_owned()),
+        crate::ipc::dto::SSH_SERVERS_KEY => Value::String("[]".to_owned()),
         UI_LOCALE_KEY | UI_THEME_KEY => Value::String("system".to_owned()),
         _ => Value::Null,
     }
@@ -683,6 +687,22 @@ fn validate_json_object_setting(
             IpcErrorCode::InvalidValue,
             "value",
             format!("设置键 {key} 的值必须是 ≤{max_bytes} 字节的 JSON 对象字符串"),
+        ));
+    }
+    Ok(())
+}
+
+/// 校验 JSON 数组字符串设置（≤max_bytes；用于 `ssh.servers`）。
+fn validate_json_array_setting(key: &str, value: &Value, max_bytes: usize) -> Result<(), IpcError> {
+    let valid = value.as_str().is_some_and(|text| {
+        text.len() <= max_bytes
+            && serde_json::from_str::<Value>(text).is_ok_and(|parsed| parsed.is_array())
+    });
+    if !valid {
+        return Err(IpcError::at_field(
+            IpcErrorCode::InvalidValue,
+            "value",
+            format!("设置项 {key} 必须是 ≤{max_bytes} 字节的 JSON 数组字符串"),
         ));
     }
     Ok(())
@@ -1117,7 +1137,7 @@ mod tests {
         }
         assert_eq!(
             crate::ipc::dto::SETTINGS_KEY_ALLOWLIST.len(),
-            12,
+            13,
             "ADR-047 后设置键共 12 个（新增 `enable_session_bot_delegation`）"
         );
     }

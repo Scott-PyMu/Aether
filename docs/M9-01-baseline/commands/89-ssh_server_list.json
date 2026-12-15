@@ -1,24 +1,18 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_memory_undo",
-  "index": 102,
+  "command": "ssh_server_list",
+  "index": 89,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
-    "style": "strict",
-    "dto": "BotMemoryUndoRequest",
-    "required": [
-      "bot_id"
-    ],
+    "style": "no_params",
+    "dto": "SshServerListRequest",
+    "required": [],
     "optional": [],
-    "field_types": {
-      "bot_id": "String"
-    }
+    "field_types": {}
   },
-  "accepted_shape": {
-    "bot_id": "sample"
-  },
+  "accepted_shape": {},
   "rejects": [
     {
       "id": "unknown_field",
@@ -39,27 +33,6 @@
       "expect": {
         "result": "rejected",
         "code": "invalid_json"
-      }
-    },
-    {
-      "id": "missing_field",
-      "stage": "strict_parse",
-      "params": {},
-      "expect": {
-        "result": "rejected",
-        "code": "missing_field",
-        "field": "bot_id"
-      }
-    },
-    {
-      "id": "invalid_type",
-      "stage": "strict_parse",
-      "params": {
-        "bot_id": 12345
-      },
-      "expect": {
-        "result": "rejected",
-        "code": "invalid_type"
       }
     }
   ],

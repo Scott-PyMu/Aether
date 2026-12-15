@@ -1,7 +1,7 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
   "command": "bot_memory_write_pending",
-  "index": 108,
+  "index": 112,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,

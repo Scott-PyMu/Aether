@@ -5,7 +5,7 @@
  * - DoD3：会话级模型覆盖透传（`session.create` 参数断言）。
  */
 import type { AetherEvent } from "@aether/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EventStore } from "./eventStore";
@@ -28,6 +28,7 @@ import type {
   SessionStatus,
   SessionSummary,
 } from "./session";
+import type { WorkspacesIpc } from "./workspace";
 
 const SESSION = "01J8ZQ5R0N7W9Y8X6V4T2S0K1A";
 const RUN_1 = "01J8ZQ5R0N7W9Y8X6V4T2S0K1R";
@@ -747,4 +748,77 @@ describe("SessionWorkbench（M3-02）", () => {
       expect(screen.getAllByTestId("session-item").length).toBeGreaterThan(1),
     );
   });
+  it("工作区选择器：名称后标记 Local 或服务器地址", async () => {
+    const ipc = fakeIpc({
+      listRuntimes: async () => [runtime({ status: "ready" })],
+      listSessions: async () => [],
+    });
+    const workspacesIpc: WorkspacesIpc = {
+      list: vi.fn(async () => ({
+        workspaces: [
+          {
+            workspace_id: "01J0000000000000000000W01",
+            name: "Local App",
+            root_path: "C:\\work\\app",
+            memory_files: [],
+            transport: "local" as const,
+            active_sessions: 0,
+            total_sessions: 0,
+            created_at: 1,
+            updated_at: 2,
+          },
+          {
+            workspace_id: "01J0000000000000000000W02",
+            name: "Remote API",
+            root_path: "/srv/api",
+            memory_files: [],
+            transport: "ssh" as const,
+            ssh_host: "203.0.113.7",
+            ssh_port: 2222,
+            ssh_username: "deploy",
+            active_sessions: 0,
+            total_sessions: 0,
+            created_at: 1,
+            updated_at: 1,
+          },
+        ],
+        unassigned: {
+          name: "default",
+          root_path: "C:\\Local\\Aether",
+          active_sessions: 0,
+          total_sessions: 0,
+        },
+      })),
+      create: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
+      assignSession: vi.fn(),
+      pickDirectory: vi.fn(async () => null),
+    };
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={ipc}
+        workspacesIpc={workspacesIpc}
+      />,
+    );
+    await screen.findByTestId("new-session-hero", {}, { timeout: 5000 });
+    expect(screen.getByTestId("hero-workspace-badge").textContent).toBe("Local");
+
+    fireEvent.click(screen.getByTestId("new-session-workspace-picker"));
+    const menu = await screen.findByTestId("new-session-workspace-menu", {}, { timeout: 5000 });
+    const localOption = within(menu).getByText("Local App").closest("button");
+    const remoteOption = within(menu).getByText("Remote API").closest("button");
+    expect(localOption?.textContent).toContain("Local");
+    expect(remoteOption?.textContent).toContain("deploy@203.0.113.7:2222");
+    expect(remoteOption?.textContent).toContain("/srv/api");
+
+    fireEvent.click(remoteOption as HTMLElement);
+    await waitFor(() => {
+      expect(screen.getByTestId("hero-workspace-badge").textContent).toContain(
+        "deploy@203.0.113.7:2222",
+      );
+    });
+  });
+
 });

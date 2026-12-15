@@ -1,29 +1,23 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_delegation_confirm",
-  "index": 107,
+  "command": "bot_memory_undo",
+  "index": 106,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotDelegationConfirmRequest",
+    "dto": "BotMemoryUndoRequest",
     "required": [
-      "request_id",
-      "allow"
+      "bot_id"
     ],
-    "optional": [
-      "remember"
-    ],
+    "optional": [],
     "field_types": {
-      "request_id": "String",
-      "allow": "bool",
-      "remember": "bool"
+      "bot_id": "String"
     }
   },
   "accepted_shape": {
-    "request_id": "sample",
-    "allow": true
+    "bot_id": "sample"
   },
   "rejects": [
     {
@@ -54,14 +48,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "request_id"
+        "field": "bot_id"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "request_id": 12345
+        "bot_id": 12345
       },
       "expect": {
         "result": "rejected",

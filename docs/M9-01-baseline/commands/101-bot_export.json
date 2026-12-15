@@ -1,22 +1,19 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_duplicate",
-  "index": 93,
+  "command": "bot_export",
+  "index": 101,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotDuplicateRequest",
+    "dto": "BotIdRequest",
     "required": [
       "bot_id"
     ],
-    "optional": [
-      "new_name"
-    ],
+    "optional": [],
     "field_types": {
-      "bot_id": "String",
-      "new_name": "Option<String>"
+      "bot_id": "String"
     }
   },
   "accepted_shape": {

@@ -1,51 +1,23 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_save",
-  "index": 92,
+  "command": "bot_import_preview",
+  "index": 102,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotSaveRequest",
+    "dto": "BotImportRequest",
     "required": [
-      "name",
-      "runtime_id"
+      "file_path"
     ],
-    "optional": [
-      "bot_id",
-      "description",
-      "avatar_ref",
-      "model_id",
-      "thinking_depth",
-      "model_fallback",
-      "system_prompt",
-      "permission",
-      "tool_allowlist",
-      "delegate_limit",
-      "accepts_from",
-      "memory_enabled"
-    ],
+    "optional": [],
     "field_types": {
-      "bot_id": "Option<String>",
-      "name": "String",
-      "description": "Option<String>",
-      "avatar_ref": "Option<String>",
-      "runtime_id": "String",
-      "model_id": "Option<String>",
-      "thinking_depth": "Option<i64>",
-      "model_fallback": "Option<Vec<BotModelFallbackDto>>",
-      "system_prompt": "Option<String>",
-      "permission": "Option<BotPermissionDto>",
-      "tool_allowlist": "Option<Vec<String>>",
-      "delegate_limit": "Option<u32>",
-      "accepts_from": "Option<Vec<String>>",
-      "memory_enabled": "Option<bool>"
+      "file_path": "String"
     }
   },
   "accepted_shape": {
-    "name": "sample",
-    "runtime_id": "01J00000000000000000000000"
+    "file_path": "E:\\aether-baseline\\sample"
   },
   "rejects": [
     {
@@ -76,14 +48,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "name"
+        "field": "file_path"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "name": 12345
+        "file_path": 12345
       },
       "expect": {
         "result": "rejected",

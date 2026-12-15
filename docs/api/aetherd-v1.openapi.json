@@ -3134,6 +3134,88 @@
           "value"
         ]
       },
+      "SshServerIdRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "server_id"
+        ]
+      },
+      "SshServerListRequest": {
+        "type": "object",
+        "maxProperties": 0,
+        "additionalProperties": false
+      },
+      "SshServerSaveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number"
+          },
+          "username": {
+            "type": "string"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/WorkspaceSshAuthRequest"
+          },
+          "host_key_policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "host",
+          "username",
+          "auth"
+        ]
+      },
+      "SshServerWorkspaceAddRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "root_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_id",
+          "name",
+          "root_path"
+        ]
+      },
       "StartupGetRequest": {
         "type": "object",
         "maxProperties": 0,
@@ -6608,6 +6690,135 @@
                 ]
               },
               "method": {
+                "const": "ssh_server_list"
+              },
+              "params": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "maxProperties": 0,
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "ssh_server_save"
+              },
+              "params": {
+                "$ref": "#/components/schemas/SshServerSaveRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "ssh_server_delete"
+              },
+              "params": {
+                "$ref": "#/components/schemas/SshServerIdRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "ssh_server_workspace_add"
+              },
+              "params": {
+                "$ref": "#/components/schemas/SshServerWorkspaceAddRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
                 "const": "runtime_auth_login"
               },
               "params": {
@@ -8037,6 +8248,38 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "WorkspaceSshProbeRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "ssh_server_list",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "no_params",
+      "params_dto": "SshServerListRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "ssh_server_save",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "SshServerSaveRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "ssh_server_delete",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "SshServerIdRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "ssh_server_workspace_add",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "SshServerWorkspaceAddRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     },
     {

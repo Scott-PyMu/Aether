@@ -68,9 +68,15 @@ pub const SETTINGS_KEY_ALLOWLIST: &[&str] = &[
     "ui.layout",
     "ui.provider_selection",
     "ui.locale",
-    "ui.theme",
     "enable_session_bot_delegation",
+    "ssh.servers",
+    "ui.theme",
 ];
+
+/// SSH server registry setting key (JSON array; credentials only in keychain).
+pub const SSH_SERVERS_KEY: &str = "ssh.servers";
+/// Maximum serialized size of the SSH server registry setting.
+pub const SSH_SERVERS_MAX_BYTES: usize = 128 * 1024;
 
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
@@ -2950,6 +2956,105 @@ pub struct WorkspaceSshProbeRequest {
 impl CommandRequest for WorkspaceSshProbeRequest {
     fn validate(&self) -> Result<(), IpcError> {
         self.ssh.validate()?;
+        aether_ssh::validate_remote_path(&self.root_path)
+            .map_err(|error| IpcError::invalid_format("root_path", error.to_string()))
+    }
+}
+
+/// `ssh_server_list`（无参数）：返回已保存的服务器与连接状态。
+#[derive(Debug, Default, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerListRequest {}
+
+impl CommandRequest for SshServerListRequest {}
+
+/// `ssh_server_save`：登录并保存（或更新）一台 SSH 服务器。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerSaveRequest {
+    /// 更新已有服务器时提供；新建缺省。
+    #[serde(default)]
+    pub server_id: Option<String>,
+    /// 展示名称（≤64 字符）。
+    pub name: String,
+    /// 主机名或 IP。
+    pub host: String,
+    /// 端口（缺省 22）。
+    #[serde(default = "default_ssh_port")]
+    pub port: u16,
+    /// SSH 用户名。
+    pub username: String,
+    /// 认证方式；密码/私钥口令仅本次登录使用并写入系统 keychain。
+    pub auth: WorkspaceSshAuthRequest,
+    /// 主机密钥策略：`tofu` / `strict`。
+    #[serde(default = "default_host_key_policy")]
+    pub host_key_policy: String,
+}
+
+impl SshServerSaveRequest {
+    pub fn ssh_config(&self) -> WorkspaceSshConfig {
+        WorkspaceSshConfig {
+            host: self.host.clone(),
+            port: self.port,
+            username: self.username.clone(),
+            auth: self.auth.clone(),
+            host_key_policy: self.host_key_policy.clone(),
+        }
+    }
+}
+
+impl CommandRequest for SshServerSaveRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(server_id) = &self.server_id {
+            if !is_ulid(server_id) {
+                return Err(IpcError::invalid_format(
+                    "server_id",
+                    "server_id 必须是 26 位 ULID",
+                ));
+            }
+        }
+        validate_workspace_name(&self.name)?;
+        self.ssh_config().validate()
+    }
+}
+
+/// `ssh_server_delete`：删除服务器（仍有关联工作区时拒绝）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerIdRequest {
+    pub server_id: String,
+}
+
+impl CommandRequest for SshServerIdRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "server_id 必须是 26 位 ULID",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `ssh_server_workspace_add`：在已连接服务器下增加远端工作路径。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerWorkspaceAddRequest {
+    pub server_id: String,
+    pub name: String,
+    pub root_path: String,
+}
+
+impl CommandRequest for SshServerWorkspaceAddRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "server_id 必须是 26 位 ULID",
+            ));
+        }
+        validate_workspace_name(&self.name)?;
         aether_ssh::validate_remote_path(&self.root_path)
             .map_err(|error| IpcError::invalid_format("root_path", error.to_string()))
     }

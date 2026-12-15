@@ -26,7 +26,8 @@ use super::dto::{
     RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
     SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
-    SettingsGetRequest, SettingsSetRequest, StartupGetRequest, StartupMigrateRequest,
+    SettingsGetRequest, SettingsSetRequest, SshServerIdRequest, SshServerListRequest,
+    SshServerSaveRequest, SshServerWorkspaceAddRequest, StartupGetRequest, StartupMigrateRequest,
     StartupPickTargetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
     SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
     WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
@@ -403,6 +404,41 @@ pub(crate) fn workspace_ssh_probe(
     state
         .backend_ready()?
         .workspace_ssh_probe(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn ssh_server_list(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SshServerListRequest = parse_no_params(payload)?;
+    state
+        .backend_ready()?
+        .ssh_server_list(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn ssh_server_save(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SshServerSaveRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .ssh_server_save(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn ssh_server_delete(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SshServerIdRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .ssh_server_delete(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn ssh_server_workspace_add(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: SshServerWorkspaceAddRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .ssh_server_workspace_add(&request)
         .map(JsonPayload)
 }
 

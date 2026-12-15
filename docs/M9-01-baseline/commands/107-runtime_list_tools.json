@@ -1,26 +1,26 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_memory_write_confirm",
-  "index": 109,
+  "command": "runtime_list_tools",
+  "index": 107,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotMemoryWriteConfirmRequest",
+    "dto": "RuntimeListToolsRequest",
     "required": [
-      "request_id",
-      "allow"
+      "runtime_id"
     ],
-    "optional": [],
+    "optional": [
+      "force_refresh"
+    ],
     "field_types": {
-      "request_id": "String",
-      "allow": "bool"
+      "runtime_id": "String",
+      "force_refresh": "Option<bool>"
     }
   },
   "accepted_shape": {
-    "request_id": "sample",
-    "allow": true
+    "runtime_id": "01J00000000000000000000000"
   },
   "rejects": [
     {
@@ -51,14 +51,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "request_id"
+        "field": "runtime_id"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "request_id": 12345
+        "runtime_id": 12345
       },
       "expect": {
         "result": "rejected",

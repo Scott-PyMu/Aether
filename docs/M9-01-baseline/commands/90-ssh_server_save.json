@@ -1,23 +1,39 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_archive",
-  "index": 94,
+  "command": "ssh_server_save",
+  "index": 90,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotIdRequest",
+    "dto": "SshServerSaveRequest",
     "required": [
-      "bot_id"
+      "name",
+      "host",
+      "username",
+      "auth"
     ],
-    "optional": [],
+    "optional": [
+      "server_id",
+      "port",
+      "host_key_policy"
+    ],
     "field_types": {
-      "bot_id": "String"
+      "server_id": "Option<String>",
+      "name": "String",
+      "host": "String",
+      "port": "u16",
+      "username": "String",
+      "auth": "WorkspaceSshAuthRequest",
+      "host_key_policy": "String"
     }
   },
   "accepted_shape": {
-    "bot_id": "sample"
+    "name": "sample",
+    "host": "sample",
+    "username": "sample",
+    "auth": "sample"
   },
   "rejects": [
     {
@@ -48,14 +64,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "bot_id"
+        "field": "name"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "bot_id": 12345
+        "name": 12345
       },
       "expect": {
         "result": "rejected",

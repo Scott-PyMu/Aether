@@ -161,7 +161,7 @@ const openapiPath = "docs/api/aetherd-v1.openapi.json";
 check("OpenAPI 存在", existsSync(path.join(root, openapiPath)));
 const openapi = readJson(openapiPath);
 const catalog = openapi["x-aether-command-catalog"] ?? [];
-check("OpenAPI daemon 命令 = 105", catalog.length === 105, `实际 ${catalog.length}`);
+check("OpenAPI daemon 命令 = 109", catalog.length === 109, `实际 ${catalog.length}`);
 check("OpenAPI 无 shell 命令", !catalog.some((item) => item.name === "app_exit"));
 check(
   "OpenAPI 路径齐全",
@@ -170,16 +170,16 @@ check(
   ),
 );
 check(
-  "RpcRequest oneOf = 105",
-  (openapi.components?.schemas?.RpcRequest?.oneOf ?? []).length === 105,
+  "RpcRequest oneOf = 109",
+  (openapi.components?.schemas?.RpcRequest?.oneOf ?? []).length === 109,
   `实际 ${(openapi.components?.schemas?.RpcRequest?.oneOf ?? []).length}`,
 );
-check("schema 数 = 129", Object.keys(openapi.components?.schemas ?? {}).length === 129);
+check("schema 数 = 129", Object.keys(openapi.components?.schemas ?? {}).length === 133);
 
 // 3) 契约计数不变（M10-03 +0）
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest total = 109", manifest.counts.total === 109);
-check("daemon 命令 = 105", manifest.counts.daemon === 105);
+check("command-manifest total = 113", manifest.counts.total === 113);
+check("daemon 命令 = 109", manifest.counts.daemon === 109);
 check("shell 命令仍 4", manifest.counts.shell === 4);
 
 const errorCodes = readJson("packages/protocol/src/error_codes.json");

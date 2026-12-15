@@ -31,8 +31,9 @@ use aether_app::ipc::dto::{
     RuntimeListToolsRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
     SessionExportRequest, SessionIdRequest, SessionListRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
-    SettingsSetRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
-    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
+    SettingsSetRequest, SshServerIdRequest, SshServerListRequest, SshServerSaveRequest,
+    SshServerWorkspaceAddRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest,
+    WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcError;
 use aether_app::ipc::path::{
@@ -201,6 +202,25 @@ impl IpcBackend for RecordingBackend {
 
     fn workspace_ssh_probe(&self, _request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
         self.record("workspace_ssh_probe")
+    }
+
+    fn ssh_server_list(&self, _request: &SshServerListRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_list")
+    }
+
+    fn ssh_server_save(&self, _request: &SshServerSaveRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_save")
+    }
+
+    fn ssh_server_delete(&self, _request: &SshServerIdRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_delete")
+    }
+
+    fn ssh_server_workspace_add(
+        &self,
+        _request: &SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("ssh_server_workspace_add")
     }
 
     fn workspace_update(&self, _request: &WorkspaceUpdateRequest) -> Result<Value, IpcError> {
@@ -1178,6 +1198,88 @@ fn malformed_samples_return_structured_errors_and_do_not_reach_backend() {
             "invalid_value",
             None,
         ),
+        // ===== Server-first SSH registry commands =====
+        (
+            "ssh_server_list",
+            json!({ "unexpected": 1 }),
+            "unknown_field",
+            Some("unexpected"),
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "name": "prod",
+                "host": "example.com",
+                "username": "deploy",
+            }),
+            "missing_field",
+            Some("auth"),
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "server_id": "not-a-ulid",
+                "name": "prod",
+                "host": "example.com",
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+            }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "name": "prod",
+                "host": "example.com",
+                "port": 0,
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+            }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "name": " prod ",
+                "host": "example.com",
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+            }),
+            "invalid_format",
+            Some("name"),
+        ),
+        (
+            "ssh_server_delete",
+            json!({ "server_id": "not-a-ulid" }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_delete",
+            json!({ "server_id": ULID, "unexpected": 1 }),
+            "unknown_field",
+            Some("unexpected"),
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": "not-a-ulid", "name": "app", "root_path": "/srv/app" }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": ULID, "name": "app", "root_path": "relative" }),
+            "invalid_format",
+            Some("root_path"),
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": ULID, "name": " app ", "root_path": "/srv/app" }),
+            "invalid_format",
+            Some("name"),
+        ),
         (
             "workspace_update",
             json!({ "workspace_id": "not-a-ulid", "name": "x" }),
@@ -1811,6 +1913,30 @@ fn valid_requests_reach_backend_exactly_once() {
             }),
             "workspace_ssh_probe",
         ),
+        ("ssh_server_list", Value::Null, "ssh_server_list"),
+        ("ssh_server_list", json!({}), "ssh_server_list"),
+        (
+            "ssh_server_save",
+            json!({
+                "name": "prod",
+                "host": "example.com",
+                "port": 22,
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+                "host_key_policy": "tofu",
+            }),
+            "ssh_server_save",
+        ),
+        (
+            "ssh_server_delete",
+            json!({ "server_id": ULID }),
+            "ssh_server_delete",
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": ULID, "name": "app", "root_path": "/srv/app" }),
+            "ssh_server_workspace_add",
+        ),
         (
             "workspace_update",
             json!({ "workspace_id": ULID, "name": "改名" }),
@@ -2058,6 +2184,11 @@ fn valid_requests_reach_backend_exactly_once() {
         "workspaces_list",
         "workspace_create",
         "workspace_ssh_probe",
+        "ssh_server_list",
+        "ssh_server_list",
+        "ssh_server_save",
+        "ssh_server_delete",
+        "ssh_server_workspace_add",
         "workspace_update",
         "workspace_delete",
         "session_workspace_assign",
@@ -2757,7 +2888,7 @@ fn commands_manifest_matches_frozen_baseline() {
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
     // + ADR-046 追加 2 条运行时命令 + ADR-047 追加 19 条 → 109（105 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 109, "命令面 109 条（105 daemon + 4 shell）");
+    assert_eq!(COMMANDS.len(), 113, "命令面 113 条（109 daemon + 4 shell）");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
@@ -2767,13 +2898,17 @@ fn commands_manifest_matches_frozen_baseline() {
         COMMANDS[87], "workspace_ssh_probe",
         "ADR-045 增量在第 88 条"
     );
+    assert_eq!(COMMANDS[88], "ssh_server_list");
+    assert_eq!(COMMANDS[89], "ssh_server_save");
+    assert_eq!(COMMANDS[90], "ssh_server_delete");
+    assert_eq!(COMMANDS[91], "ssh_server_workspace_add");
     assert_eq!(
-        COMMANDS[88], "runtime_auth_login",
-        "ADR-046 增量从第 89 条开始"
+        COMMANDS[92], "runtime_auth_login",
+        "ADR-046 增量从第 93 条开始"
     );
-    assert_eq!(COMMANDS[89], "runtime_models_fetch");
-    assert_eq!(COMMANDS[90], "bots_list", "ADR-047 增量从第 91 条开始");
-    assert_eq!(COMMANDS[102], "runtime_list_tools");
+    assert_eq!(COMMANDS[93], "runtime_models_fetch");
+    assert_eq!(COMMANDS[94], "bots_list", "ADR-047 增量从第 95 条开始");
+    assert_eq!(COMMANDS[106], "runtime_list_tools");
     assert_eq!(
         &COMMANDS[..63],
         BASELINE,

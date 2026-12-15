@@ -1,7 +1,7 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
   "command": "bots_list",
-  "index": 91,
+  "index": 95,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,

@@ -67,7 +67,8 @@ use crate::ipc::dto::{
     RuntimeAuthLoginRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest,
     SessionCreateRequest, SessionDeleteRequest, SessionIdRequest, SessionListRequest,
     SessionPermissionModeSetRequest, SessionRenameRequest, SessionSearchRequest,
-    SessionSendRequest, SessionWorkspaceAssignRequest, WorkspaceCreateRequest,
+    SessionSendRequest, SessionWorkspaceAssignRequest, SshServerIdRequest, SshServerListRequest,
+    SshServerSaveRequest, SshServerWorkspaceAddRequest, WorkspaceCreateRequest,
     WorkspaceDeleteRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
     WorkspacesListRequest,
 };
@@ -78,6 +79,7 @@ use crate::json_payload::JsonPayload;
 use crate::adapter_executor::AdapterRunExecutor;
 use crate::preset_control::PresetControl;
 use crate::provider_control::ProviderControl;
+use crate::ssh_control::StoredSshServer;
 
 /// 会话命令硬超时（`session.create`/`session.send` 含适配器调用预算，D6 方法表 30s）。
 pub const SESSION_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
@@ -670,6 +672,64 @@ impl SessionBackend {
     fn ssh_required(&self) -> Result<&crate::ssh_control::SshControl, IpcError> {
         self.ssh.as_ref().ok_or_else(|| {
             IpcError::not_implemented("workspace_ssh_probe 未接线（core_not_ready）")
+        })
+    }
+
+    fn read_ssh_servers(&self) -> Result<Vec<StoredSshServer>, IpcError> {
+        let reads = self.reads_required()?.clone();
+        self.call(async move {
+            let raw = reads
+                .setting(crate::ipc::dto::SSH_SERVERS_KEY)
+                .await
+                .map_err(|error| IpcError::internal(format!("读取 SSH 服务器列表失败：{error}")))?;
+            match raw {
+                None => Ok(Vec::new()),
+                Some(text) => serde_json::from_str::<Vec<StoredSshServer>>(&text)
+                    .map_err(|error| IpcError::internal(format!("SSH 服务器列表损坏：{error}"))),
+            }
+        })
+    }
+
+    fn write_ssh_servers(
+        &self,
+        servers: &[StoredSshServer],
+        updated_at: i64,
+    ) -> Result<(), IpcError> {
+        let write = self.write_required()?.clone();
+        let text = serde_json::to_string(servers)
+            .map_err(|error| IpcError::internal(format!("序列化 SSH 服务器列表失败：{error}")))?;
+        self.call(async move {
+            write
+                .execute(StoreCommand::UpsertSetting {
+                    key: crate::ipc::dto::SSH_SERVERS_KEY.to_owned(),
+                    value: text,
+                    updated_at,
+                })
+                .await
+                .map(|_| ())
+                .map_err(|error| IpcError::internal(format!("保存 SSH 服务器列表失败：{error}")))
+        })
+    }
+
+    fn workspaces_referencing_server(&self, server: &StoredSshServer) -> Result<usize, IpcError> {
+        let reads = self.reads_required()?.clone();
+        let host = server.host.clone();
+        let port = server.port;
+        let username = server.username.clone();
+        self.call(async move {
+            let workspaces = reads
+                .workspaces()
+                .await
+                .map_err(|error| IpcError::internal(format!("读取工作区失败：{error}")))?;
+            Ok(workspaces
+                .iter()
+                .filter(|workspace| {
+                    workspace.transport == WorkspaceTransport::Ssh
+                        && workspace.ssh.as_ref().is_some_and(|ssh| {
+                            ssh.host == host && ssh.port == port && ssh.username == username
+                        })
+                })
+                .count())
         })
     }
 
@@ -2168,6 +2228,228 @@ impl IpcBackend for SessionBackend {
     }
 
     /// ADR-045：SSH 连接/探测/安装（不落库）。
+    fn ssh_server_list(&self, _request: &SshServerListRequest) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        Ok(json!({
+            "servers": servers.iter().map(StoredSshServer::summary_json).collect::<Vec<_>>(),
+        }))
+    }
+
+    fn ssh_server_save(&self, request: &SshServerSaveRequest) -> Result<Value, IpcError> {
+        let ssh = self.ssh_required()?;
+        let servers = self.read_ssh_servers()?;
+        let existing = match &request.server_id {
+            Some(id) => servers
+                .iter()
+                .find(|server| server.server_id == *id)
+                .cloned()
+                .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?
+                .into(),
+            None => None,
+        };
+        let server_id = match &request.server_id {
+            Some(id) => id.clone(),
+            None => ulid::Ulid::new().to_string(),
+        };
+        let config = request.ssh_config();
+        let auth_kind = config.auth.auth_kind()?;
+        if servers.iter().any(|server| {
+            server.server_id != server_id
+                && server.host == config.host
+                && server.port == config.port
+                && server.username == config.username
+        }) {
+            return Err(IpcError::invalid_value(
+                "该 SSH 服务器（host/port/username）已存在",
+            ));
+        }
+        if let Some(old) = &existing {
+            let identity_changed = old.host != config.host
+                || old.port != config.port
+                || old.username != config.username
+                || old.auth_kind != auth_kind
+                || old.key_path != config.auth.key_path;
+            if identity_changed && self.workspaces_referencing_server(old)? > 0 {
+                return Err(IpcError::invalid_value(
+                    "该服务器仍有关联工作区；删除工作区后才能修改连接地址、用户名、认证方式或私钥路径",
+                ));
+            }
+        }
+        let login = ssh.login_server(&config, Some(&server_id))?;
+        let now = now_ms();
+        let old_credential_ref = existing
+            .as_ref()
+            .and_then(|server| server.credential_ref.clone());
+        let server = StoredSshServer {
+            server_id: server_id.clone(),
+            name: request.name.clone(),
+            host: config.host.clone(),
+            port: config.port,
+            username: config.username.clone(),
+            auth_kind,
+            credential_ref: login.credential_ref.clone(),
+            key_path: config.auth.key_path.clone(),
+            host_key_policy: config.host_key_policy.clone(),
+            host_key_fingerprint: login.host_key_fingerprint.clone(),
+            remote_os: Some(login.os),
+            remote_arch: Some(login.arch),
+            runtime_version: existing
+                .as_ref()
+                .and_then(|item| item.runtime_version.clone()),
+            last_status: Some("reachable".to_owned()),
+            last_error: None,
+            created_at: existing.as_ref().map_or(now, |item| item.created_at),
+            updated_at: now,
+        };
+        let mut next = servers;
+        if let Some(index) = next.iter().position(|item| item.server_id == server_id) {
+            next[index] = server.clone();
+        } else {
+            next.push(server.clone());
+        }
+        self.write_ssh_servers(&next, now)?;
+        if old_credential_ref != server.credential_ref {
+            if let Some(reference) = old_credential_ref.as_deref() {
+                ssh.delete_credential(reference);
+            }
+        }
+        Ok(server.summary_json())
+    }
+
+    fn ssh_server_delete(&self, request: &SshServerIdRequest) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        let server = servers
+            .iter()
+            .find(|item| item.server_id == request.server_id)
+            .cloned()
+            .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?;
+        let linked = self.workspaces_referencing_server(&server)?;
+        if linked > 0 {
+            return Err(IpcError::invalid_value(format!(
+                "该服务器仍关联 {linked} 个工作区，请先删除对应工作区"
+            )));
+        }
+        let next: Vec<StoredSshServer> = servers
+            .into_iter()
+            .filter(|item| item.server_id != request.server_id)
+            .collect();
+        let now = now_ms();
+        self.write_ssh_servers(&next, now)?;
+        if let (Some(ssh), Some(reference)) = (self.ssh.as_ref(), server.credential_ref.as_deref())
+        {
+            ssh.delete_credential(reference);
+        }
+        Ok(json!({ "server_id": request.server_id, "deleted": true }))
+    }
+
+    fn ssh_server_workspace_add(
+        &self,
+        request: &SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        let server = servers
+            .iter()
+            .find(|item| item.server_id == request.server_id)
+            .cloned()
+            .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?;
+        let ssh = self.ssh_required()?;
+        let reads = self.reads_required()?.clone();
+        let host = server.host.clone();
+        let port = server.port;
+        let username = server.username.clone();
+        let root_for_check = request.root_path.clone();
+        let reads_for_check = reads.clone();
+        let duplicate = self.call(async move {
+            let existing = reads_for_check
+                .workspaces()
+                .await
+                .map_err(|error| IpcError::internal(format!("读取工作区失败：{error}")))?;
+            Ok(existing.iter().any(|workspace| {
+                workspace.transport == WorkspaceTransport::Ssh
+                    && workspace.root_path == root_for_check
+                    && workspace.ssh.as_ref().is_some_and(|ssh| {
+                        ssh.host == host && ssh.port == port && ssh.username == username
+                    })
+            }))
+        })?;
+        if duplicate {
+            return Err(IpcError::invalid_value(format!(
+                "该服务器下的远端路径已存在工作区：{}",
+                request.root_path
+            )));
+        }
+        let auth = ssh.server_auth_request(
+            server.auth_kind,
+            server.key_path.as_deref(),
+            server.credential_ref.as_deref(),
+        )?;
+        let probe = WorkspaceSshProbeRequest {
+            root_path: request.root_path.clone(),
+            ssh: crate::ipc::dto::WorkspaceSshConfig {
+                host: server.host.clone(),
+                port: server.port,
+                username: server.username.clone(),
+                auth,
+                host_key_policy: server.host_key_policy.clone(),
+            },
+        };
+        let workspace_id = WorkspaceId::new(ulid::Ulid::new().to_string())
+            .map_err(|error| IpcError::internal(format!("workspace_id 构造失败：{error}")))?;
+        let prepared = ssh.prepare_for_server_workspace(&probe, server.credential_ref.clone())?;
+        let metadata = crate::ssh_control::workspace_ssh_for_server(&server, &prepared);
+        let write = self.write_required()?.clone();
+        let name = request.name.clone();
+        let root_path = request.root_path.clone();
+        let server_id = server.server_id.clone();
+        self.call(async move {
+            let now = now_ms();
+            let workspace = Workspace {
+                id: workspace_id,
+                name,
+                root_path,
+                memory_files: Vec::new(),
+                transport: WorkspaceTransport::Ssh,
+                ssh: Some(metadata.clone()),
+                created_at: now,
+                updated_at: now,
+            };
+            let outcome = write
+                .execute(StoreCommand::UpsertWorkspace {
+                    workspace: workspace.clone(),
+                })
+                .await
+                .map_err(|error| IpcError::internal(format!("写入工作区失败：{error}")))?;
+            if let StoreOutcome::Applied { affected } = outcome {
+                if affected == 0 {
+                    return Err(IpcError::internal("写入工作区未生效"));
+                }
+            }
+            insert_workspace_audit(
+                &write,
+                "workspace.created",
+                json!({
+                    "workspace_id": workspace.id.as_str(),
+                    "name": workspace.name,
+                    "root_path": workspace.root_path,
+                    "transport": workspace.transport.as_str(),
+                    "ssh_server_id": server_id,
+                    "ssh_host": metadata.host,
+                    "ssh_port": metadata.port,
+                    "ssh_username": metadata.username,
+                    "remote_os": metadata.remote_os,
+                    "runtime_version": metadata.runtime_version,
+                    "memory_files_enabled": false,
+                }),
+                now,
+            )
+            .await?;
+            Ok(workspace_json(
+                &workspace,
+                aether_store::WorkspaceSessionCount::default(),
+            ))
+        })
+    }
+
     fn workspace_ssh_probe(&self, request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
         self.ssh_required()?.probe(request)
     }

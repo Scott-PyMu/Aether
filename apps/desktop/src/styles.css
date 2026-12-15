@@ -8367,6 +8367,12 @@ select.form-input {
   letter-spacing: 0.04em;
 }
 
+.workspace-transport-badge[data-transport="local"] {
+  border-color: var(--bd2);
+  background: var(--perm-bg);
+  color: var(--tx3);
+}
+
 .workspace-ssh-meta {
   display: flex;
   align-items: center;
@@ -8671,4 +8677,423 @@ select.form-input {
   stroke: currentColor;
   stroke-width: 1.7;
   stroke-linecap: round;
+}
+
+/* ============================================================================
+ * Settings → Servers + workspace selector badges
+ * ========================================================================== */
+.servers-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.servers-form,
+.server-path-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--bl) 25%, var(--bd2));
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow-1);
+  animation: menu-in var(--dur-fast) var(--ease-out);
+}
+
+.server-path-form {
+  margin-top: 4px;
+  border-color: var(--bd2);
+  background: color-mix(in srgb, var(--bg) 55%, var(--card));
+  box-shadow: none;
+}
+
+.servers-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.servers-form-head h3,
+.server-path-form h4 {
+  margin: 0;
+  color: var(--tx);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.servers-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.servers-field-grow {
+  flex: 1;
+}
+
+.servers-field-port {
+  width: 86px;
+  flex-shrink: 0;
+}
+
+.servers-form .workspace-field input,
+.servers-form .workspace-field select,
+.server-path-form .workspace-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--bd2);
+  border-radius: 8px;
+  outline: none;
+  background: var(--bg);
+  color: var(--tx);
+  font-size: 12px;
+  transition: var(--transition-surface);
+}
+
+.servers-form .workspace-field input:focus,
+.servers-form .workspace-field select:focus,
+.server-path-form .workspace-field input:focus {
+  border-color: color-mix(in srgb, var(--bl) 55%, var(--bd2));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bl) 10%, transparent);
+}
+
+.servers-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.servers-form-actions button:not(.btn-primary),
+.server-confirm button:not(.btn-danger),
+.server-workspace-item > button {
+  padding: 6px 11px;
+  border: 1px solid var(--bd2);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--tx2);
+  font-size: 11px;
+  transition: var(--transition-surface);
+}
+
+.servers-form-actions button:not(.btn-primary):hover:not(:disabled),
+.server-confirm button:not(.btn-danger):hover:not(:disabled),
+.server-workspace-item > button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.btn-danger {
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--er) 40%, var(--bd2));
+  border-radius: 8px;
+  background: var(--color-danger-08);
+  color: var(--color-danger-text);
+  font-size: 11px;
+  transition: var(--transition-surface);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--color-danger-14);
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--tx3);
+  transition: var(--transition-surface);
+}
+
+.icon-button:hover {
+  border-color: var(--bd2);
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.icon-button svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.servers-loading,
+.servers-empty,
+.server-workspace-empty {
+  color: var(--tx3);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.servers-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 20px;
+  border: 1px dashed var(--bd2);
+  border-radius: 14px;
+  text-align: center;
+}
+
+.servers-empty h3 {
+  margin: 0;
+  color: var(--tx2);
+  font-size: 14px;
+}
+
+.servers-empty p {
+  max-width: 440px;
+  margin: 0;
+}
+
+.servers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.server-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--bd2);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow-1);
+}
+
+.server-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.server-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.server-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--bl) 24%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bl) 10%, transparent);
+  color: var(--bl);
+}
+
+.server-mark svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.server-card-name-wrap {
+  min-width: 0;
+}
+
+.server-card-name-wrap h3 {
+  margin: 0 0 2px;
+  color: var(--tx);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.server-endpoint {
+  display: block;
+  color: var(--tx3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.server-status {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--perm-bg);
+  color: var(--tx3);
+  font-size: 10px;
+}
+
+.server-status.status-reachable {
+  background: var(--color-success-08);
+  color: var(--ok);
+}
+
+.server-status.status-unreachable {
+  background: var(--color-danger-08);
+  color: var(--color-danger-text);
+}
+
+.server-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--tx3);
+  font-size: 11px;
+}
+
+.server-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.server-delete-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--bd2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tx3);
+  font-size: 11px;
+  transition: var(--transition-surface);
+}
+
+.server-delete-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--er) 40%, var(--bd2));
+  background: var(--color-danger-08);
+  color: var(--color-danger-text);
+}
+
+.server-delete-hint {
+  margin: -2px 0 0;
+}
+
+.server-confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--er) 28%, var(--bd2));
+  border-radius: 9px;
+  background: var(--color-danger-08);
+  color: var(--tx2);
+  font-size: 11px;
+}
+
+.server-workspaces {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bd);
+}
+
+.server-workspaces h4 {
+  margin: 0;
+  color: var(--tx3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.server-workspace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.server-workspace-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--bd2);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg) 55%, var(--card));
+}
+
+.server-workspace-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.server-workspace-name {
+  color: var(--tx);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.server-workspace-path {
+  color: var(--tx3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.server-workspace-item .settings-error {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+
+.new-session-workspace-option {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.new-session-workspace-option .workspace-option-badge {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  letter-spacing: 0;
+}
+
+.new-session-workspace-option .nm {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.new-session-workspace-option .path {
+  grid-column: 1 / span 2;
+  grid-row: 2;
+}
+
+.new-session-workspace-option .ck {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+.hero-meta-button .workspace-option-badge {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  letter-spacing: 0;
 }

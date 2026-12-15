@@ -235,6 +235,34 @@ impl IpcBackend for WorkflowControlBackend {
         self.inner.backup_restore(request, canonical_external_path)
     }
 
+    fn ssh_server_list(
+        &self,
+        request: &crate::ipc::dto::SshServerListRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_list(request)
+    }
+
+    fn ssh_server_save(
+        &self,
+        request: &crate::ipc::dto::SshServerSaveRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_save(request)
+    }
+
+    fn ssh_server_delete(
+        &self,
+        request: &crate::ipc::dto::SshServerIdRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_delete(request)
+    }
+
+    fn ssh_server_workspace_add(
+        &self,
+        request: &crate::ipc::dto::SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_workspace_add(request)
+    }
+
     fn workspace_set(
         &self,
         request: &WorkspaceSetRequest,

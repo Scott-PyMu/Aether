@@ -1,26 +1,26 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "runtime_models_fetch",
-  "index": 90,
+  "command": "approval_resolve",
+  "index": 109,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "RuntimeModelsFetchRequest",
+    "dto": "ApprovalResolveRequest",
     "required": [
-      "runtime_id"
+      "ticket_ids",
+      "decision"
     ],
-    "optional": [
-      "workspace_id"
-    ],
+    "optional": [],
     "field_types": {
-      "runtime_id": "String",
-      "workspace_id": "Option<String>"
+      "ticket_ids": "Vec<String>",
+      "decision": "String"
     }
   },
   "accepted_shape": {
-    "runtime_id": "01J00000000000000000000000"
+    "ticket_ids": [],
+    "decision": "sample"
   },
   "rejects": [
     {
@@ -51,14 +51,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "runtime_id"
+        "field": "ticket_ids"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "runtime_id": 12345
+        "ticket_ids": "not-an-array"
       },
       "expect": {
         "result": "rejected",

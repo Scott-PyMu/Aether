@@ -1,19 +1,22 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_memory_get",
-  "index": 100,
+  "command": "bot_duplicate",
+  "index": 97,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotMemoryGetRequest",
+    "dto": "BotDuplicateRequest",
     "required": [
       "bot_id"
     ],
-    "optional": [],
+    "optional": [
+      "new_name"
+    ],
     "field_types": {
-      "bot_id": "String"
+      "bot_id": "String",
+      "new_name": "Option<String>"
     }
   },
   "accepted_shape": {

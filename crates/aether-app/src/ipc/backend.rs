@@ -27,12 +27,14 @@ use super::dto::{
     SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
     SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
-    SettingsSetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
-    SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
-    WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
-    WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
-    WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
-    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
+    SettingsSetRequest, SshServerIdRequest, SshServerListRequest, SshServerSaveRequest,
+    SshServerWorkspaceAddRequest, SubagentCancelRequest, SubagentListRequest,
+    SubagentResolveRequest, SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest,
+    WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest,
+    WorkflowNodeRetryRequest, WorkflowRunCancelRequest, WorkflowRunGetRequest,
+    WorkflowRunListRequest, WorkflowRunRequest, WorkflowUpdateRequest, WorkspaceCreateRequest,
+    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
+    WorkspacesListRequest,
 };
 use super::error::IpcError;
 use super::path::ArtifactPath;
@@ -256,6 +258,29 @@ pub trait IpcBackend: Send + Sync + 'static {
     /// ADR-045：SSH 连接/认证/系统探测/root 校验/远端运行时检查（不落库）。
     fn workspace_ssh_probe(&self, _request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("workspace_ssh_probe"))
+    }
+
+    /// SSH server registry: list saved servers.
+    fn ssh_server_list(&self, _request: &SshServerListRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_list"))
+    }
+
+    /// SSH server registry: login/probe and save server metadata + keychain credential.
+    fn ssh_server_save(&self, _request: &SshServerSaveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_save"))
+    }
+
+    /// SSH server registry: delete server (blocked while workspaces still reference it).
+    fn ssh_server_delete(&self, _request: &SshServerIdRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_delete"))
+    }
+
+    /// SSH server registry: add a remote workspace path under a saved server.
+    fn ssh_server_workspace_add(
+        &self,
+        _request: &SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_workspace_add"))
     }
 
     /// ADR-045 内部辅助（**不是命令**）：SSH 工作区创建流程（探测 + 默认安装 + 落库）。

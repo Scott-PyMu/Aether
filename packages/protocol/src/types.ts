@@ -1015,6 +1015,39 @@ export type SettingsSetRequest = {
 	value: unknown,
 };
 
+/**  `ssh_server_delete`：删除服务器（仍有关联工作区时拒绝）。 */
+export type SshServerIdRequest = {
+	server_id: string,
+};
+
+/**  `ssh_server_list`（无参数）：返回已保存的服务器与连接状态。 */
+export type SshServerListRequest = Record<string, never>;
+
+/**  `ssh_server_save`：登录并保存（或更新）一台 SSH 服务器。 */
+export type SshServerSaveRequest = {
+	/**  更新已有服务器时提供；新建缺省。 */
+	server_id?: string | null,
+	/**  展示名称（≤64 字符）。 */
+	name: string,
+	/**  主机名或 IP。 */
+	host: string,
+	/**  端口（缺省 22）。 */
+	port?: number,
+	/**  SSH 用户名。 */
+	username: string,
+	/**  认证方式；密码/私钥口令仅本次登录使用并写入系统 keychain。 */
+	auth: WorkspaceSshAuthRequest,
+	/**  主机密钥策略：`tofu` / `strict`。 */
+	host_key_policy?: string,
+};
+
+/**  `ssh_server_workspace_add`：在已连接服务器下增加远端工作路径。 */
+export type SshServerWorkspaceAddRequest = {
+	server_id: string,
+	name: string,
+	root_path: string,
+};
+
 /**  `startup_get`（ADR-006）：无参数命令；缺省载荷等价空对象，任何成员都会被严格模式拒绝。 */
 export type StartupGetRequest = Record<string, never>;
 

@@ -118,6 +118,10 @@ pub const COMMANDS: &[&str] = &[
     "queue_list",
     // ADR-045：SSH 工作区探测（命令面 +1；顺序放在既有命令之后，避免冻结索引漂移）。
     "workspace_ssh_probe",
+    "ssh_server_list",
+    "ssh_server_save",
+    "ssh_server_delete",
+    "ssh_server_workspace_add",
     // ADR-046：Grok Build 运行时命令（追加到末尾，避免冻结索引漂移）。
     "runtime_auth_login",
     "runtime_models_fetch",
@@ -269,6 +273,10 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "workspaces_list" => handlers::workspaces_list(state, params),
         "workspace_create" => handlers::workspace_create(state, params),
         "workspace_ssh_probe" => handlers::workspace_ssh_probe(state, params),
+        "ssh_server_list" => handlers::ssh_server_list(state, params),
+        "ssh_server_save" => handlers::ssh_server_save(state, params),
+        "ssh_server_delete" => handlers::ssh_server_delete(state, params),
+        "ssh_server_workspace_add" => handlers::ssh_server_workspace_add(state, params),
         "workspace_update" => handlers::workspace_update(state, params),
         "workspace_delete" => handlers::workspace_delete(state, params),
         "session_workspace_assign" => handlers::session_workspace_assign(state, params),
@@ -384,11 +392,11 @@ mod tests {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
         assert_eq!(
             COMMANDS.len(),
-            109,
+            113,
             "命令面 109 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 19）"
         );
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 105, "daemon 路由 105 条");
+        assert_eq!(daemon.len(), 109, "daemon 路由 105 条");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

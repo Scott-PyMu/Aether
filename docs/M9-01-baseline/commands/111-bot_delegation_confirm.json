@@ -1,23 +1,29 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_import_confirm",
-  "index": 99,
+  "command": "bot_delegation_confirm",
+  "index": 111,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotImportRequest",
+    "dto": "BotDelegationConfirmRequest",
     "required": [
-      "file_path"
+      "request_id",
+      "allow"
     ],
-    "optional": [],
+    "optional": [
+      "remember"
+    ],
     "field_types": {
-      "file_path": "String"
+      "request_id": "String",
+      "allow": "bool",
+      "remember": "bool"
     }
   },
   "accepted_shape": {
-    "file_path": "E:\\aether-baseline\\sample"
+    "request_id": "sample",
+    "allow": true
   },
   "rejects": [
     {
@@ -48,14 +54,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "file_path"
+        "field": "request_id"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "file_path": 12345
+        "request_id": 12345
       },
       "expect": {
         "result": "rejected",

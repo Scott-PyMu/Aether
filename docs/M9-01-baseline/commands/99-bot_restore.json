@@ -1,23 +1,23 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "bot_import_preview",
-  "index": 98,
+  "command": "bot_restore",
+  "index": 99,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "BotImportRequest",
+    "dto": "BotIdRequest",
     "required": [
-      "file_path"
+      "bot_id"
     ],
     "optional": [],
     "field_types": {
-      "file_path": "String"
+      "bot_id": "String"
     }
   },
   "accepted_shape": {
-    "file_path": "E:\\aether-baseline\\sample"
+    "bot_id": "sample"
   },
   "rejects": [
     {
@@ -48,14 +48,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "file_path"
+        "field": "bot_id"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "file_path": 12345
+        "bot_id": 12345
       },
       "expect": {
         "result": "rejected",

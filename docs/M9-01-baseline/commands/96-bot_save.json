@@ -1,25 +1,50 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "runtime_list_tools",
-  "index": 103,
+  "command": "bot_save",
+  "index": 96,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "RuntimeListToolsRequest",
+    "dto": "BotSaveRequest",
     "required": [
+      "name",
       "runtime_id"
     ],
     "optional": [
-      "force_refresh"
+      "bot_id",
+      "description",
+      "avatar_ref",
+      "model_id",
+      "thinking_depth",
+      "model_fallback",
+      "system_prompt",
+      "permission",
+      "tool_allowlist",
+      "delegate_limit",
+      "accepts_from",
+      "memory_enabled"
     ],
     "field_types": {
+      "bot_id": "Option<String>",
+      "name": "String",
+      "description": "Option<String>",
+      "avatar_ref": "Option<String>",
       "runtime_id": "String",
-      "force_refresh": "Option<bool>"
+      "model_id": "Option<String>",
+      "thinking_depth": "Option<i64>",
+      "model_fallback": "Option<Vec<BotModelFallbackDto>>",
+      "system_prompt": "Option<String>",
+      "permission": "Option<BotPermissionDto>",
+      "tool_allowlist": "Option<Vec<String>>",
+      "delegate_limit": "Option<u32>",
+      "accepts_from": "Option<Vec<String>>",
+      "memory_enabled": "Option<bool>"
     }
   },
   "accepted_shape": {
+    "name": "sample",
     "runtime_id": "01J00000000000000000000000"
   },
   "rejects": [
@@ -51,14 +76,14 @@
       "expect": {
         "result": "rejected",
         "code": "missing_field",
-        "field": "runtime_id"
+        "field": "name"
       }
     },
     {
       "id": "invalid_type",
       "stage": "strict_parse",
       "params": {
-        "runtime_id": 12345
+        "name": 12345
       },
       "expect": {
         "result": "rejected",

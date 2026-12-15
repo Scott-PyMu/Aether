@@ -303,6 +303,8 @@ export interface SessionWorkbenchProps {
   presetsIpc?: PresetsIpc;
   /** ADR-047：Bot 清单（单 Bot 会话入口；缺省 = 生产 IPC）。 */
   botsIpc?: BotsIpc;
+  /** 设置页服务器/工作区变更后递增，用于刷新工作区树与新会话工作区列表。 */
+  workspaceRefreshSignal?: number;
   /**
    * M10-05/ADR-035：附件 IPC（`attachment_add/list/remove`；缺省 = 生产 typed client；
    * 测试注入替身以覆盖上传/失败/删除/能力门）。
@@ -389,6 +391,7 @@ export function SessionWorkbench({
   settingsIpc: settingsIpcProp = productionSettingsIpc,
   presetsIpc: presetsIpcProp = productionPresetsIpc,
   botsIpc: botsIpcProp = productionBotsIpc,
+  workspaceRefreshSignal = 0,
   attachmentIpc: attachmentIpcProp = productionAttachmentIpc,
   activePresetId = null,
   onActivePresetChange,
@@ -719,9 +722,20 @@ export function SessionWorkbench({
     const base = root?.split(/[\\/]/).filter((part) => part.length > 0).pop();
     return base ?? t("workspace.workspaces");
   }, [activeSession, heroWorkspaceId, heroWorkspaces]);
-  const heroWorkspaceIsSsh =
-    heroWorkspaces.find((workspace) => workspace.workspace_id === heroWorkspaceId)
-      ?.transport === "ssh";
+  const heroWorkspaceBadge = useMemo(() => {
+    if (!heroWorkspaceId) {
+      return t("workspace.local_badge");
+    }
+    const known = heroWorkspaces.find(
+      (workspace) => workspace.workspace_id === heroWorkspaceId,
+    );
+    if (!known || known.transport !== "ssh") {
+      return t("workspace.local_badge");
+    }
+    const port =
+      known.ssh_port && known.ssh_port !== 22 ? `:${known.ssh_port}` : "";
+    return `${known.ssh_username ?? ""}@${known.ssh_host ?? ""}${port}`;
+  }, [heroWorkspaceId, heroWorkspaces]);
   /** ADR-028 v0.9：活动会话的供应商/模型状态（只读、补选与优先级）。 */
   const activeRequiresProvider =
     activeSession?.provider_state !== undefined &&
@@ -785,7 +799,7 @@ export function SessionWorkbench({
     return () => {
       active = false;
     };
-  }, [activeSessionId, heroWorkspacesVersion, isNewSessionHero, workspacesIpcProp]);
+  }, [activeSessionId, heroWorkspacesVersion, isNewSessionHero, workspaceRefreshSignal, workspacesIpcProp]);
 
   useEffect(() => {
     if (!heroWorkspaceMenuOpen) {
@@ -2616,6 +2630,7 @@ export function SessionWorkbench({
             archivedSessionIds={archivedSessionIdSet}
             onArchiveSession={archiveSessionFromTree}
             onUnarchiveSession={unarchiveSessionFromTree}
+            refreshKey={workspaceRefreshSignal}
           />
           <h2 className="workbench-title">{t("app.common.sessions")}</h2>
           {/* M7-07/ADR-025 §2.1-2：会话搜索（Ctrl+K；锚点 `session-search` /
@@ -3637,6 +3652,9 @@ export function SessionWorkbench({
                     disabled={heroWorkspaceBusy}
                     onClick={(event) => {
                       event.stopPropagation();
+                      if (!heroWorkspaceMenuOpen) {
+                        setHeroWorkspacesVersion((value) => value + 1);
+                      }
                       setHeroWorkspaceMenuOpen((open) => !open);
                     }}
                   >
@@ -3644,11 +3662,13 @@ export function SessionWorkbench({
                       <path d="M1.8 3.8h4l1.3 1.4h7.1v7H1.8v-8.4z" />
                     </svg>
                     <span>{heroWorkspaceLabel}</span>
-                    {heroWorkspaceIsSsh ? (
-                      <span className="workspace-transport-badge">
-                        {t("workspace.ssh_badge")}
-                      </span>
-                    ) : null}
+                    <span
+                      className="workspace-transport-badge workspace-option-badge"
+                      data-testid="hero-workspace-badge"
+                      data-transport={heroWorkspaceBadge === t("workspace.local_badge") ? "local" : "ssh"}
+                    >
+                      {heroWorkspaceBadge}
+                    </span>
                     <svg viewBox="0 0 16 16" aria-hidden="true" className="hero-chevron">
                       <path d={heroWorkspaceMenuOpen ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"} />
                     </svg>
@@ -3670,6 +3690,12 @@ export function SessionWorkbench({
                           onClick={() => setHeroWorkspaceMenuOpen(false)}
                         >
                           <span className="nm">{t(DEFAULT_WORKSPACE_LABEL_KEY)}</span>
+                          <span
+                            className="workspace-transport-badge workspace-option-badge"
+                            data-transport="local"
+                          >
+                            {t("workspace.local_badge")}
+                          </span>
                           <span className="ck">✓</span>
                         </button>
                       )}
@@ -3684,9 +3710,8 @@ export function SessionWorkbench({
                                    : ""
                               }`
                             : null;
-                        const pathLabel = sshEndpoint
-                          ? `${t("workspace.ssh_badge")} · ${sshEndpoint} · ${workspace.root_path}`
-                          : workspace.root_path;
+                        const badgeLabel =
+                          sshEndpoint ?? t("workspace.local_badge");
                         return (
                           <button
                             key={workspace.workspace_id}
@@ -3702,8 +3727,14 @@ export function SessionWorkbench({
                             onClick={() => void onSelectHeroWorkspace(workspace)}
                           >
                             <span className="nm">{workspace.name}</span>
-                            <span className="path" title={pathLabel}>
-                              {pathLabel}
+                            <span
+                              className="workspace-transport-badge workspace-option-badge"
+                              data-transport={sshEndpoint ? "ssh" : "local"}
+                            >
+                              {badgeLabel}
+                            </span>
+                            <span className="path" title={workspace.root_path}>
+                              {workspace.root_path}
                             </span>
                             {current ? <span className="ck">✓</span> : null}
                           </button>

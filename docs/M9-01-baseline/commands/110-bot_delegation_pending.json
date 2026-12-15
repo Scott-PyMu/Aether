@@ -1,7 +1,7 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "approval_list_pending",
-  "index": 104,
+  "command": "bot_delegation_pending",
+  "index": 110,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,

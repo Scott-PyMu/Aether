@@ -6,7 +6,7 @@
  *  1. `docs/M9-01-baseline/manifest.json` 存在且 schema/版本/必填字段齐备；
  *  2. `commands` 与当前 `collect_commands!` 声明**逐项一致**（顺序 + 名称）；
  *  3. `entries` 路径唯一、文件存在、sha256 匹配；命令与条目一一对应；
- *  4. 计数自洽：109 = 105 daemon + 4 shell；107 可达 + 2 保留；ipc=32、business=35、
+ *  4. 计数自洽：113 = 109 daemon + 4 shell；111 可达 + 2 保留；ipc=32、business=35、
  *     事件信封 9 字段、设置 11 键（M10-06/ADR-036）、迁移 14 个（M10-09/0014）；
  *  5. 辅助产物（contract/freeze）存在且哈希匹配，`contract_digest` 与当前源码重算一致
  *     （源码契约漂移即失败，防止「改了实现却没重录基线」）；
@@ -195,7 +195,7 @@ const expectedCounts = {
   business_codes: 42,
   event_envelope_fields: 9,
   // M10-07/ADR-037：调度器迁移 0013（runs 5 列 + 1 索引）。
-  settings_keys: 12,
+  settings_keys: 13,
   // M10-09/ADR-039：迁移 0014（sessions.shard_id + deletion_pending + 2 索引）。
   // M11-01/ADR-041：迁移 0015（内置供应商 OpenCode Go）。
   // ADR-047：迁移 0017（bots/会话形态）。
@@ -204,7 +204,7 @@ const expectedCounts = {
 for (const [key, value] of Object.entries(expectedCounts)) {
   if (counts[key] !== value) fail(`counts.${key} 必须是 ${value}，实际 ${counts[key]}`);
 }
-if (daemon !== 105) fail(`daemon 路由必须是 105，实际 ${daemon}`);
+if (daemon !== 109) fail(`daemon 路由必须是 109，实际 ${daemon}`);
 if (shell !== 4) fail(`shell 路由必须是 4，实际 ${shell}`);
 
 // ---- 辅助产物 ----
@@ -363,9 +363,9 @@ if (!stats) {
 } else {
   const rules = [
     ["commands.total", stats.commands?.total, EXPECTED_COMMANDS],
-    ["commands.daemon", stats.commands?.daemon, 105],
+    ["commands.daemon", stats.commands?.daemon, 109],
     ["commands.shell", stats.commands?.shell, 4],
-    ["commands.reachable", stats.commands?.reachable, 107],
+    ["commands.reachable", stats.commands?.reachable, 111],
     ["protocol.dod_reference_bindings_lines", stats.protocol?.dod_reference_bindings_lines, 1003],
   ];
   for (const [path, actualValue, expected] of rules) {

@@ -79,6 +79,10 @@ import type {
   SessionWorkspaceAssignRequest,
   SettingsGetRequest,
   SettingsSetRequest,
+  SshServerIdRequest,
+  SshServerListRequest,
+  SshServerSaveRequest,
+  SshServerWorkspaceAddRequest,
   StartupGetRequest,
   StartupMigrateRequest,
   StartupPickTargetRequest,
@@ -201,6 +205,10 @@ export const COMMANDS = [
   "attachment_remove",
   "queue_list",
   "workspace_ssh_probe",
+  "ssh_server_list",
+  "ssh_server_save",
+  "ssh_server_delete",
+  "ssh_server_workspace_add",
   "runtime_auth_login",
   "runtime_models_fetch",
   "bots_list",
@@ -311,6 +319,10 @@ export const DAEMON_COMMANDS = [
   "attachment_remove",
   "queue_list",
   "workspace_ssh_probe",
+  "ssh_server_list",
+  "ssh_server_save",
+  "ssh_server_delete",
+  "ssh_server_workspace_add",
   "runtime_auth_login",
   "runtime_models_fetch",
   "bots_list",
@@ -908,6 +920,18 @@ export interface AetherClient {
   /** `workspace_ssh_probe`（严格参数）。 */
   workspaceSshProbe<T = unknown>(params: WorkspaceSshProbeRequest): Promise<T>;
 
+  /** `ssh_server_list`（无参数或空对象；保留可选过滤字段）。 */
+  sshServerList<T = unknown>(params?: SshServerListRequest): Promise<T>;
+
+  /** `ssh_server_save`（严格参数）。 */
+  sshServerSave<T = unknown>(params: SshServerSaveRequest): Promise<T>;
+
+  /** `ssh_server_delete`（严格参数）。 */
+  sshServerDelete<T = unknown>(params: SshServerIdRequest): Promise<T>;
+
+  /** `ssh_server_workspace_add`（严格参数）。 */
+  sshServerWorkspaceAdd<T = unknown>(params: SshServerWorkspaceAddRequest): Promise<T>;
+
   /** `runtime_auth_login`（严格参数）。 */
   runtimeAuthLogin<T = unknown>(params: RuntimeAuthLoginRequest): Promise<T>;
 
@@ -1284,6 +1308,18 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async workspaceSshProbe<T = unknown>(params?: WorkspaceSshProbeRequest): Promise<T> {
       return call<T>("workspace_ssh_probe", params);
+    },
+    async sshServerList<T = unknown>(params?: SshServerListRequest): Promise<T> {
+      return call<T>("ssh_server_list", params);
+    },
+    async sshServerSave<T = unknown>(params?: SshServerSaveRequest): Promise<T> {
+      return call<T>("ssh_server_save", params);
+    },
+    async sshServerDelete<T = unknown>(params?: SshServerIdRequest): Promise<T> {
+      return call<T>("ssh_server_delete", params);
+    },
+    async sshServerWorkspaceAdd<T = unknown>(params?: SshServerWorkspaceAddRequest): Promise<T> {
+      return call<T>("ssh_server_workspace_add", params);
     },
     async runtimeAuthLogin<T = unknown>(params?: RuntimeAuthLoginRequest): Promise<T> {
       return call<T>("runtime_auth_login", params);
