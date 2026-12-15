@@ -213,6 +213,8 @@ for (const code of ["unknown_field", "invalid_json", "missing_field", "invalid_t
 // ===== 3. HEAD 基线对照（只允许已登记差异）=====
 const before = readJson("scripts/test/m9-04/fixtures/baseline-before.json");
 const ALLOWED_COMMAND_DIFFS = new Set([
+  // ADR-045/ADR-046：`runtimes_list` 增加可选 `workspace_id`（SSH 工作区按服务器探测）。
+  "docs/M9-01-baseline/commands/01-runtimes_list.json",
   "docs/M9-01-baseline/commands/02-session_list.json",
   "docs/M9-01-baseline/commands/07-session_send.json",
   "docs/M9-01-baseline/commands/12-messages_page.json",

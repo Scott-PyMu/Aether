@@ -2171,6 +2171,24 @@
           "runtime_id"
         ]
       },
+      "RuntimesListRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "maxProperties": 0
+      },
       "SessionCreateRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -7635,8 +7653,8 @@
       "name": "runtimes_list",
       "timeout_ms": 30000,
       "route": "daemon",
-      "params_style": "none",
-      "params_dto": null,
+      "params_style": "no_params",
+      "params_dto": "RuntimesListRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     },
     {

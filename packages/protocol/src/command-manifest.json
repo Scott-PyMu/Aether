@@ -139,8 +139,8 @@
       "exposure": "ui",
       "group": "runtime",
       "params": {
-        "style": "none",
-        "dto": null
+        "style": "no_params",
+        "dto": "RuntimesListRequest"
       }
     },
     {

@@ -239,7 +239,7 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         }
     }
     let payload = match method {
-        "runtimes_list" => handlers::runtimes_list(state),
+        "runtimes_list" => handlers::runtimes_list(state, params),
         "session_list" => handlers::session_list(state, params),
         "session_create" => handlers::session_create(state, params),
         "session_search" => handlers::session_search(state, params),

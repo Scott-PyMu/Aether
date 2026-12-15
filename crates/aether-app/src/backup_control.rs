@@ -41,8 +41,9 @@ use crate::ipc::dto::{
     AppRestartRequest, BackupCreateRequest, BackupRestoreRequest, BackupSource,
     ExportDiagnosticsRequest, MessagesPageRequest, PermissionResolveRequest,
     PermissionsPendingRequest, QueueListRequest, RunRetryRequest, RuntimeEnableRequest,
-    RuntimeRetryRequest, SessionCreateRequest, SessionIdRequest, SessionListRequest,
-    SessionSendRequest, SettingsGetRequest, SettingsSetRequest, WorkspaceSetRequest,
+    RuntimeRetryRequest, RuntimesListRequest, SessionCreateRequest, SessionIdRequest,
+    SessionListRequest, SessionSendRequest, SettingsGetRequest, SettingsSetRequest,
+    WorkspaceSetRequest,
 };
 use crate::ipc::error::IpcError;
 use crate::ipc::{MaintenanceCell, MaintenanceState};
@@ -799,8 +800,8 @@ impl IpcBackend for BackupControlBackend {
         self.inner.queue_list(request)
     }
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
-        self.inner.runtimes_list()
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
+        self.inner.runtimes_list(request)
     }
 
     fn runtime_auth_login(

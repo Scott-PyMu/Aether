@@ -749,8 +749,9 @@ describe("SessionWorkbench（M3-02）", () => {
     );
   });
   it("工作区选择器：名称后标记 Local 或服务器地址", async () => {
+    const listRuntimes = vi.fn(async () => [runtime({ status: "ready" })]);
     const ipc = fakeIpc({
-      listRuntimes: async () => [runtime({ status: "ready" })],
+      listRuntimes,
       listSessions: async () => [],
     });
     const workspacesIpc: WorkspacesIpc = {
@@ -819,6 +820,10 @@ describe("SessionWorkbench（M3-02）", () => {
         "deploy@203.0.113.7:2222",
       );
     });
+    // 进入远端工作区后按该 SSH 工作区探测运行时（后端按服务器派生远端监督器）。
+    await waitFor(() =>
+      expect(ipc.listRuntimes).toHaveBeenCalledWith("01J0000000000000000000W02"),
+    );
   });
 
 });

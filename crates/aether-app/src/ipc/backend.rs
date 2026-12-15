@@ -24,8 +24,8 @@ use super::dto::{
     ProvidersListRequest, QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
     RuleUpdateRequest, RunRetryRequest, RuntimeAuthLoginRequest, RuntimeDisableRequest,
     RuntimeEnableRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest, RuntimeRetryRequest,
-    SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
-    SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
+    RuntimesListRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
+    SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
     SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest, SshServerListRequest,
     SshServerSaveRequest, SshServerWorkspaceAddRequest, SubagentCancelRequest, SubagentListRequest,
@@ -41,7 +41,7 @@ use super::path::ArtifactPath;
 
 /// 命令后端：默认实现全部返回 `not_implemented`（供未接线阶段使用）。
 pub trait IpcBackend: Send + Sync + 'static {
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(&self, _request: &RuntimesListRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("runtimes_list"))
     }
 

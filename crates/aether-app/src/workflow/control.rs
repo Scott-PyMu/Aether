@@ -181,9 +181,10 @@ impl IpcBackend for WorkflowControlBackend {
         provider_test: ProviderTestRequest,
         provider_models_fetch: ProviderModelsFetchRequest,
         audit_query: AuditQueryRequest,
+        runtimes_list: RuntimesListRequest,
     );
 
-    forward_none!(runtimes_list, rules_list, backup_list);
+    forward_none!(rules_list, backup_list);
 
     fn runtime_auth_login(
         &self,

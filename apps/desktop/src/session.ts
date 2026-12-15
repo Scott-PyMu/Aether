@@ -352,7 +352,10 @@ export interface SessionReference {
  * `session_send` / `session_interrupt` / `session_dispose` / `messages_page`）。
  */
 export interface SessionIpc {
-  listRuntimes(): Promise<RuntimeInfo[]>;
+  /**
+   * `runtimes_list`：缺省/本地工作区返回本机快照；SSH 工作区按服务器探测远端运行时。
+   */
+  listRuntimes(workspaceId?: string | null): Promise<RuntimeInfo[]>;
   /** ADR-046：Grok Build 账号模型清单（本地/SSH 工作区）。 */
   fetchRuntimeModels?(input: {
     runtime_id: string;
@@ -408,8 +411,10 @@ export interface SessionIpc {
 
 /** 生产实现（typed client；命令入参为内层 DTO，不再包 `payload`）。 */
 export const sessionIpc: SessionIpc = {
-  async listRuntimes() {
-    return client.runtimesList<RuntimeInfo[]>();
+  async listRuntimes(workspaceId) {
+    return client.runtimesList<RuntimeInfo[]>(
+      workspaceId ? { workspace_id: workspaceId } : undefined,
+    );
   },
   async fetchRuntimeModels(input) {
     return client.runtimeModelsFetch<RuntimeModelsResult>(input);

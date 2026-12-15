@@ -586,9 +586,11 @@ impl SubagentControlBackend {
             return Ok(());
         }
         let inner = Arc::clone(&self.inner);
-        let runtimes = tokio::task::spawn_blocking(move || inner.runtimes_list())
-            .await
-            .map_err(|error| IpcError::internal(format!("运行时列表任务失败：{error}")))??;
+        let runtimes = tokio::task::spawn_blocking(move || {
+            inner.runtimes_list(&RuntimesListRequest::default())
+        })
+        .await
+        .map_err(|error| IpcError::internal(format!("运行时列表任务失败：{error}")))??;
         let declared = runtimes
             .as_array()
             .and_then(|items| items.iter().find(|item| item["id"] == runtime_id))
@@ -1639,8 +1641,8 @@ impl IpcBackend for SubagentControlBackend {
         Ok(value)
     }
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
-        self.inner.runtimes_list()
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
+        self.inner.runtimes_list(request)
     }
 
     fn runtime_auth_login(

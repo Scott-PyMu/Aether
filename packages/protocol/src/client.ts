@@ -67,6 +67,7 @@ import type {
   RuntimeListToolsRequest,
   RuntimeModelsFetchRequest,
   RuntimeRetryRequest,
+  RuntimesListRequest,
   SessionCreateRequest,
   SessionDeleteRequest,
   SessionExportRequest,
@@ -659,8 +660,8 @@ export interface AetherClient {
   /** app/daemon/core 版本（preload 透传）。 */
   version(): AetherVersionInfo | Promise<AetherVersionInfo>;
 
-  /** `runtimes_list`（无参数）。 */
-  runtimesList<T = unknown>(): Promise<T>;
+  /** `runtimes_list`（无参数或空对象；保留可选过滤字段）。 */
+  runtimesList<T = unknown>(params?: RuntimesListRequest): Promise<T>;
 
   /** `session_list`（严格参数）。 */
   sessionList<T = unknown>(params: SessionListRequest): Promise<T>;
@@ -1051,8 +1052,8 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     version() {
       return bridgeOf(provider).version();
     },
-    async runtimesList<T = unknown>(): Promise<T> {
-      return call<T>("runtimes_list");
+    async runtimesList<T = unknown>(params?: RuntimesListRequest): Promise<T> {
+      return call<T>("runtimes_list", params);
     },
     async sessionList<T = unknown>(params?: SessionListRequest): Promise<T> {
       return call<T>("session_list", params);

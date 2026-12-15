@@ -986,6 +986,9 @@ export function SessionWorkbench({
   /** 启动过渡窗口：`core_not_ready` 时等待健康就绪后重试（最多 3 次）。 */
   const errorCodeRef = useRef<string | null>(null);
   errorCodeRef.current = errorCode;
+  /** 当前运行时探测作用域：工作区 id（SSH 工作区由后端按服务器探测）；null = 本机。 */
+  const runtimeScopeRef = useRef<string | null>(null);
+  const runtimeRequestSeq = useRef(0);
   const refreshRuntimesRef = useRef<() => Promise<void>>(async () => {});
   const refreshSessionsRef = useRef<() => Promise<void>>(async () => {});
   const refreshBotBoardSessionsRef = useRef<() => Promise<void>>(async () => {});
@@ -993,39 +996,51 @@ export function SessionWorkbench({
   const coreRetryRuntimes = useRef(0);
   const coreRetrySessions = useRef(0);
 
-  const refreshRuntimes = useCallback(async () => {
-    try {
-      const list = await ipc.listRuntimes();
-      setRuntimes(list);
-      setSelectedRuntime((current) => {
-        if (current && list.some((runtime) => runtime.id === current)) {
-          return current;
+  const refreshRuntimes = useCallback(
+    async (workspaceId?: string | null) => {
+      const scope =
+        workspaceId === undefined ? runtimeScopeRef.current : workspaceId;
+      const requestId = ++runtimeRequestSeq.current;
+      try {
+        const list = await ipc.listRuntimes(scope ?? undefined);
+        if (requestId !== runtimeRequestSeq.current) {
+          return;
         }
-        // M3-03 DoD3：`disabled` 运行时不可选（不可创建会话）；默认优先 ready。
-        const firstReady =
-          list.find((runtime) => runtime.status === "ready") ??
-          list.find((runtime) => runtime.status !== "disabled");
-        return firstReady?.id ?? "";
-      });
-      coreRetryRuntimes.current = 0;
-      if (errorCodeRef.current === "core_not_ready") {
-        clearError();
-      }
-    } catch (failure) {
-      if (ipcErrorCode(failure) === "core_not_ready" && coreRetryRuntimes.current < 3) {
-        coreRetryRuntimes.current += 1;
-        void (async () => {
-          if (await waitForCoreReady()) {
-            await refreshRuntimesRef.current();
-          } else {
-            reportError(failure);
+        setRuntimes(list);
+        setSelectedRuntime((current) => {
+          if (current && list.some((runtime) => runtime.id === current)) {
+            return current;
           }
-        })();
-        return;
+          // M3-03 DoD3：`disabled` 运行时不可选（不可创建会话）；默认优先 ready。
+          const firstReady =
+            list.find((runtime) => runtime.status === "ready") ??
+            list.find((runtime) => runtime.status !== "disabled");
+          return firstReady?.id ?? "";
+        });
+        coreRetryRuntimes.current = 0;
+        if (errorCodeRef.current === "core_not_ready") {
+          clearError();
+        }
+      } catch (failure) {
+        if (requestId !== runtimeRequestSeq.current) {
+          return;
+        }
+        if (ipcErrorCode(failure) === "core_not_ready" && coreRetryRuntimes.current < 3) {
+          coreRetryRuntimes.current += 1;
+          void (async () => {
+            if (await waitForCoreReady()) {
+              await refreshRuntimesRef.current();
+            } else {
+              reportError(failure);
+            }
+          })();
+          return;
+        }
+        reportError(failure);
       }
-      reportError(failure);
-    }
-  }, [clearError, ipc, reportError]);
+    },
+    [clearError, ipc, reportError],
+  );
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -1416,9 +1431,16 @@ export function SessionWorkbench({
   );
 
   useEffect(() => {
-    void refreshRuntimes();
     void refreshSessions();
-  }, [refreshRuntimes, refreshSessions]);
+  }, [refreshSessions]);
+
+  // ADR-045/ADR-046：进入工作区时按其作用域探测运行时；SSH 工作区由后端按所选
+  // 服务器/工作区派生远端监督器，避免把本机 CLI 缺失误判为远端不可用。
+  useEffect(() => {
+    runtimeScopeRef.current = heroWorkspaceId;
+    setRuntimes([]);
+    void refreshRuntimes(heroWorkspaceId);
+  }, [heroWorkspaceId, refreshRuntimes]);
 
   // M9-09：daemon 崩溃重启后，健康状态会从 `normal` 掉到 `loading/core_not_ready`
   // （或 `unresponsive`）再回到 `normal`；此时重新拉 `session_list`，并重读当前会话

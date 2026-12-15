@@ -43,8 +43,8 @@ use crate::ipc::dto::{
     ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
     RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest, RunRetryRequest,
     RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest, RuntimeRetryRequest,
-    SessionCreateRequest, SessionDeleteRequest, SessionExportRequest, SessionIdRequest,
-    SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
+    RuntimesListRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
+    SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
     SettingsSetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
     SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
@@ -631,8 +631,8 @@ fn map_failure(failure: ImportFailure) -> IpcError {
 }
 
 impl IpcBackend for ImportControlBackend {
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
-        self.inner.runtimes_list()
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
+        self.inner.runtimes_list(request)
     }
 
     fn runtime_auth_login(

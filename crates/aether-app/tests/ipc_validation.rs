@@ -28,13 +28,13 @@ use aether_app::ipc::dto::{
     ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
     ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
     ProvidersListRequest, RunRetryRequest, RuntimeDisableRequest, RuntimeEnableRequest,
-    RuntimeListToolsRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
-    SessionExportRequest, SessionIdRequest, SessionListRequest, SessionRenameRequest,
-    SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
-    SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest, SshServerListRequest,
-    SshServerSaveRequest, SshServerWorkspaceAddRequest, WorkspaceCreateRequest,
-    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
-    WorkspacesListRequest,
+    RuntimeListToolsRequest, RuntimeRetryRequest, RuntimesListRequest, SessionCreateRequest,
+    SessionDeleteRequest, SessionExportRequest, SessionIdRequest, SessionListRequest,
+    SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
+    SettingsGetRequest, SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest,
+    SshServerListRequest, SshServerSaveRequest, SshServerWorkspaceAddRequest,
+    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest,
+    WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcError;
 use aether_app::ipc::path::{
@@ -72,7 +72,7 @@ impl RecordingBackend {
 }
 
 impl IpcBackend for RecordingBackend {
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(&self, _request: &RuntimesListRequest) -> Result<Value, IpcError> {
         self.record("runtimes_list")
     }
 
@@ -2978,9 +2978,9 @@ fn commands_manifest_matches_frozen_baseline() {
 /// M9-02 DoD-2/DoD-4：63 条命令逐条可达，且未知字段在命令体之前被严格拒绝。
 ///
 /// 覆盖口径：对每条命令注入未声明成员 →
-/// - 有参/无参命令（`runtimes_list` 外）必须返回 `unknown_field`（`deny_unknown_fields`），
-///   证明路由 arm 存在且校验先于后端；
-/// - `runtimes_list` 迁移前即不接收参数（保持现状，不改变语义）；
+/// - 所有命令（含可选参数的 `runtimes_list`）必须返回 `unknown_field`
+///   （`deny_unknown_fields`），证明路由 arm 存在且校验先于后端；
+/// - `runtimes_list` 的合法形态（`null` / `{}` / `{ workspace_id }`）仍可到达后端；
 /// - 未知方法返回 `not_implemented`（M9-03 JSON-RPC 层映射 `method_not_found`）。
 #[test]
 fn every_command_is_routed_and_rejects_unknown_members() {
@@ -2991,13 +2991,6 @@ fn every_command_is_routed_and_rejects_unknown_members() {
             json!("__m9_02_non_object"),
         ] {
             let result = invoke(&fixture.state, command, payload.clone());
-            if *command == "runtimes_list" {
-                assert!(
-                    result.is_ok(),
-                    "runtimes_list 不接收参数（迁移前语义），应忽略参数并执行：{result:?}"
-                );
-                continue;
-            }
             if payload.is_string() {
                 assert_error(
                     result,
@@ -3015,7 +3008,20 @@ fn every_command_is_routed_and_rejects_unknown_members() {
             }
         }
     }
-    // 两条 payload 各触发一次 runtimes_list（其余命令在校验阶段被拒绝）。
+    // 合法形态仍可达后端（可选参数工作区上下文）。
+    assert!(
+        invoke(&fixture.state, "runtimes_list", Value::Null).is_ok(),
+        "runtimes_list 应接受 null 参数"
+    );
+    assert!(
+        invoke(
+            &fixture.state,
+            "runtimes_list",
+            json!({ "workspace_id": ULID })
+        )
+        .is_ok(),
+        "runtimes_list 应接受可选 workspace_id"
+    );
     assert_eq!(
         fixture.backend.calls(),
         vec!["runtimes_list".to_owned(), "runtimes_list".to_owned()],

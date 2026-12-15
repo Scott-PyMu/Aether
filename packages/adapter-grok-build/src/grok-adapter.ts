@@ -1363,10 +1363,26 @@ export class GrokBuildAdapter {
       return this.modelsCache.result;
     }
     try {
-      const auth = await this.probe.auth(this.options.cli.bin);
-      this.authState = auth.state;
-      this.authAccount = auth.account;
-      if (auth.state === "unauthenticated") throw rpcAuthRequired();
+      let authState = this.authState;
+      if (
+        authState !== "authenticated" &&
+        authState !== "unauthenticated" &&
+        authState !== "cli_missing"
+      ) {
+        // 初始化阶段已探测；未知时用短预算补探，避免耗尽 D6 10s。
+        const auth = await this.probe.auth(this.options.cli.bin, { timeoutMs: 3_000 });
+        this.authState = auth.state;
+        this.authAccount = auth.account;
+        authState = auth.state;
+      }
+      if (authState === "unauthenticated") throw rpcAuthRequired();
+      if (authState === "cli_missing") {
+        throw new RpcError(
+          ERROR_CODES.CAPABILITY_MISSING,
+          "未找到可用的 Grok Build CLI（grok / cursor-agent）；请安装后重试（本轮不自动安装）",
+          { aether_code: "core_not_ready", business_code: "runtime_cli_missing" },
+        );
+      }
       // ACP `session/new` 的模型 id 才是 set_model 可接受的权威 id（旧 Cursor
       // CLI 的 `models` 输出是打印模式 id，二者可能不同）；失败再回退命令输出。
       try {
@@ -1417,8 +1433,23 @@ export class GrokBuildAdapter {
     if (this.authCache !== null && Date.now() - this.authCache.at < 30_000) {
       return this.authCache.result;
     }
+    // 初始化已完成一次探测：确定态直接复用，避免 `auth.status` 再次拉起 CLI 并
+    // 撞上 D6 10s 预算（旧 Cursor CLI 的 `about` 在远端可能很慢）。
+    if (
+      this.authState === "authenticated" ||
+      this.authState === "unauthenticated" ||
+      this.authState === "cli_missing"
+    ) {
+      const result: Record<string, unknown> = {
+        state: this.authState,
+        ...(this.authAccount !== undefined ? { account: this.authAccount } : {}),
+        ...(this.cliVersion !== null ? { cli_version: this.cliVersion } : {}),
+      };
+      this.authCache = { at: Date.now(), result };
+      return result;
+    }
     try {
-      const auth = await this.probe.auth(this.options.cli.bin);
+      const auth = await this.probe.auth(this.options.cli.bin, { timeoutMs: 3_000 });
       this.authState = auth.state;
       this.authAccount = auth.account;
       const result: Record<string, unknown> = {

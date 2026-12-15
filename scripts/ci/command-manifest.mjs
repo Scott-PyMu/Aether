@@ -171,7 +171,6 @@ function commandParams(handlers, command) {
   if (/\bparse_strict\s*\(/.test(body)) {
     return { style: "strict", dto };
   }
-  if (command === "runtimes_list") return { style: "none", dto: null };
   return { style: "none", dto };
 }
 

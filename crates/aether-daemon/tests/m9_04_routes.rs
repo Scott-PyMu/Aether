@@ -36,8 +36,8 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     let daemon_commands = daemon_commands();
     assert_eq!(
         daemon_commands.len(),
-        105,
-        "daemon 路由必须 105 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 19）"
+        110,
+        "daemon 路由必须 110 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 5 + ADR-046 2 + ADR-047 20）"
     );
     let mut id = 100;
     for method in &daemon_commands {
@@ -94,13 +94,6 @@ fn all_commands_are_routed_at_the_rpc_layer() {
         };
         let response = daemon.request(id, method, params);
         id += 1;
-        if *method == "runtimes_list" {
-            assert!(
-                response.get("result").is_some(),
-                "runtimes_list 迁移前语义：忽略参数并执行：{response}"
-            );
-            continue;
-        }
         assert_eq!(
             response["error"]["code"],
             json!(-32602),

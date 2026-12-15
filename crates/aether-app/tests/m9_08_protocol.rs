@@ -141,6 +141,7 @@ fn register_all(types: &mut Types) {
         RuntimeListToolsRequest,
         RuntimeModelsFetchRequest,
         RuntimeRetryRequest,
+        RuntimesListRequest,
         SessionCreateRequest,
         SessionDeleteRequest,
         SessionIdRequest,

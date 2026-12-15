@@ -1655,6 +1655,29 @@ impl CommandRequest for RuntimeDisableRequest {
     }
 }
 
+/// `runtimes_list`（ADR-045/ADR-046）：缺省返回本机运行时快照；带 `workspace_id`
+/// 时按工作区解析——SSH 工作区经远端服务器探测运行时，本地工作区保持本机快照。
+#[derive(Debug, Default, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimesListRequest {
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+}
+
+impl CommandRequest for RuntimesListRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(workspace_id) = &self.workspace_id {
+            if !is_ulid(workspace_id) {
+                return Err(IpcError::invalid_format(
+                    "workspace_id",
+                    "必须是 26 位 ULID",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
 /// `workspace_id`（核心解析派生运行时并在远端执行）。
 #[derive(Debug, Deserialize, specta::Type)]

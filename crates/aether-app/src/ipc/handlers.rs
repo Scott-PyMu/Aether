@@ -23,26 +23,30 @@ use super::dto::{
     RefPickKind, RefPickRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
     RuleUpdateRequest, RulesListRequest, RunRetryRequest, RuntimeAuthLoginRequest,
     RuntimeDisableRequest, RuntimeEnableRequest, RuntimeListToolsRequest,
-    RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest,
-    SessionExportRequest, SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
-    SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
-    SettingsGetRequest, SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest,
-    SshServerListRequest, SshServerSaveRequest, SshServerWorkspaceAddRequest, StartupGetRequest,
-    StartupMigrateRequest, StartupPickTargetRequest, SubagentCancelRequest, SubagentListRequest,
-    SubagentResolveRequest, SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest,
-    WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest,
-    WorkflowNodeRetryRequest, WorkflowRunCancelRequest, WorkflowRunGetRequest,
-    WorkflowRunListRequest, WorkflowRunRequest, WorkflowUpdateRequest, WorkspaceCreateRequest,
-    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
-    WorkspacesListRequest,
+    RuntimeModelsFetchRequest, RuntimeRetryRequest, RuntimesListRequest, SessionCreateRequest,
+    SessionDeleteRequest, SessionExportRequest, SessionIdRequest, SessionListRequest,
+    SessionPermissionModeSetRequest, SessionRenameRequest, SessionSearchRequest,
+    SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest, SettingsSetRequest,
+    SshServerIdRequest, SshServerListDirRequest, SshServerListRequest, SshServerSaveRequest,
+    SshServerWorkspaceAddRequest, StartupGetRequest, StartupMigrateRequest,
+    StartupPickTargetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
+    SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
+    WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
+    WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
+    WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use super::error::{IpcError, IpcErrorCode};
 use super::validate::{parse_no_params, parse_strict};
 use super::IpcState;
 use crate::json_payload::JsonPayload;
 
-pub(crate) fn runtimes_list(state: &IpcState) -> Result<JsonPayload, IpcError> {
-    state.backend_ready()?.runtimes_list().map(JsonPayload)
+pub(crate) fn runtimes_list(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: RuntimesListRequest = parse_no_params(payload)?;
+    state
+        .backend_ready()?
+        .runtimes_list(&request)
+        .map(JsonPayload)
 }
 
 pub(crate) fn session_list(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {

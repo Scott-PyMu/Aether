@@ -18,7 +18,7 @@
 //!
 //! 边界：本模块不写 run/message 行（生命周期负责）、不直接广播（管线负责）。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -38,8 +38,8 @@ use aether_control::{
     RunRequest, SubmitOutcome,
 };
 use aether_core::{
-    ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, Session, SessionId,
-    TokenUsage, Workspace, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
+    ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, RuntimeStatus, Session,
+    SessionId, TokenUsage, Workspace, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
 };
 use aether_security::{KeychainRef, Redactor, SecretStore};
 use aether_store::{AuditLogRecord, ReadPool, StoreCommand, WriteQueue};
@@ -476,7 +476,7 @@ pub struct AdapterRunExecutor {
     secrets: Option<Arc<dyn SecretStore>>,
     /// ADR-045：数据目录（known_hosts / 一次性 bridge 配置）。
     data_dir: Option<std::path::PathBuf>,
-    /// ADR-045：`ssh:<workspace_id>:<runtime_id>` → 远端运行时监督器。
+    /// ADR-045：`ssh:<workspace_id>` → 远端运行时监督器（同工作区共享，按服务器探测）。
     remote_supervisors: Arc<AsyncMutex<HashMap<String, Arc<Supervisor>>>>,
 }
 
@@ -637,7 +637,7 @@ impl AdapterRunExecutor {
     ) -> Result<Arc<AdapterSessionClient>, ErrorInfo> {
         let (supervisor, key) = match workspace {
             Some(workspace) if workspace.transport == WorkspaceTransport::Ssh => {
-                let supervisor = self.remote_supervisor_for(runtime_id, workspace).await?;
+                let supervisor = self.remote_supervisor(workspace).await?;
                 (
                     supervisor,
                     format!("ssh:{}:{}", workspace.id.as_str(), runtime_id.as_str()),
@@ -746,51 +746,108 @@ impl AdapterRunExecutor {
         client.auth_login().await.map_err(runtime_call_error)
     }
 
-    /// ADR-045：取得/创建 SSH 工作区的远端监督器（本地 bridge 子进程 + 远端 adapter-host）。
-    async fn remote_supervisor_for(
+    /// ADR-045/ADR-046：按 SSH 工作区准备远端运行时（`runtimes_list` / `session_create`
+    /// 的服务器探测入口）。本地工作区直接返回本机监督器。
+    ///
+    /// 仅启动 `cold` 运行时；已 ready 复用连接，已 disabled 保持原因等待用户处理，
+    /// 避免 UI 重取列表时重复拉起远端适配器。
+    pub async fn prepare_workspace_runtimes(
         &self,
-        runtime_id: &RuntimeId,
         workspace: &Workspace,
+        preferences: &BTreeMap<String, bool>,
     ) -> Result<Arc<Supervisor>, ErrorInfo> {
-        let key = format!("ssh:{}:{}", workspace.id.as_str(), runtime_id.as_str());
+        if workspace.transport != WorkspaceTransport::Ssh {
+            return Ok(Arc::clone(&self.supervisor));
+        }
+        let supervisor = self.remote_supervisor(workspace).await?;
+        let mut tasks = tokio::task::JoinSet::new();
+        for id in supervisor.runtime_ids() {
+            let Some(runtime) = supervisor.get(&id) else {
+                continue;
+            };
+            let enabled = preferences
+                .get(&id)
+                .copied()
+                .unwrap_or(runtime.manifest().enabled);
+            let status = runtime.status().await;
+            if !enabled {
+                if status == RuntimeStatus::Cold {
+                    runtime
+                        .apply_startup_disabled(format!(
+                            "启动期偏好为已禁用（runtimes.enabled=0）；不拉起远端运行时 {id}"
+                        ))
+                        .await;
+                }
+                continue;
+            }
+            if status == RuntimeStatus::Cold {
+                tasks.spawn(async move {
+                    let _ = runtime.start().await;
+                });
+            }
+        }
+        while tasks.join_next().await.is_some() {}
+        Ok(supervisor)
+    }
+
+    /// ADR-045：取得/创建 SSH 工作区的远端监督器（本地 bridge 子进程 + 远端 adapter-host）。
+    ///
+    /// 同一工作区的全部运行时共用一个派生监督器；每个运行时各自持有 bridge 配置与
+    /// 独立 SSH 连接，客户端缓存键仍按 `ssh:<workspace_id>:<runtime_id>` 区分。
+    async fn remote_supervisor(&self, workspace: &Workspace) -> Result<Arc<Supervisor>, ErrorInfo> {
+        let key = format!("ssh:{}", workspace.id.as_str());
         let mut supervisors = self.remote_supervisors.lock().await;
         if let Some(supervisor) = supervisors.get(&key) {
             return Ok(Arc::clone(supervisor));
         }
-        let base = self.supervisor.get(runtime_id.as_str()).ok_or_else(|| {
-            error_info(
-                ADAPTER_UNAVAILABLE_CODE,
-                format!("runtime {} 未注册", runtime_id.as_str()),
-            )
-        })?;
         let ssh = workspace.ssh.as_ref().ok_or_else(|| {
             error_info(
                 ADAPTER_UNAVAILABLE_CODE,
                 "SSH 工作区缺少 ssh 元数据".to_owned(),
             )
         })?;
-        let mut spec = base.spec().clone();
-        let remote_args = spec.manifest.args.clone();
-        let config_path = self.write_bridge_config(workspace, ssh, runtime_id, &remote_args)?;
         let daemon = std::env::current_exe().map_err(|error| {
             error_info(
                 ADAPTER_UNAVAILABLE_CODE,
                 format!("无法解析 aetherd 路径：{error}"),
             )
         })?;
-        spec.manifest.program = daemon;
-        spec.manifest.args = vec![
-            "ssh-exec".to_owned(),
-            "--config".to_owned(),
-            config_path.to_string_lossy().into_owned(),
-        ];
-        spec.manifest.name = format!("{} (SSH {})", spec.manifest.name, ssh.host);
-        spec.manifest.version = ssh
-            .runtime_version
-            .clone()
-            .unwrap_or_else(|| spec.manifest.version.clone());
-        spec.launch_token = aether_adapters::supervisor::new_launch_token();
-        let supervisor = Arc::new(self.supervisor.derive(vec![spec]).map_err(|error| {
+        let mut specs = Vec::new();
+        for id in self.supervisor.runtime_ids() {
+            let Some(base) = self.supervisor.get(&id) else {
+                continue;
+            };
+            let runtime_id = RuntimeId::new(id.clone()).map_err(|error| {
+                error_info(
+                    ADAPTER_UNAVAILABLE_CODE,
+                    format!("runtime_id 非法（{id}）：{error}"),
+                )
+            })?;
+            let mut spec = base.spec().clone();
+            let remote_args = spec.manifest.args.clone();
+            let config_path =
+                self.write_bridge_config(workspace, ssh, &runtime_id, &remote_args)?;
+            spec.manifest.program = daemon.clone();
+            spec.manifest.args = vec![
+                "ssh-exec".to_owned(),
+                "--config".to_owned(),
+                config_path.to_string_lossy().into_owned(),
+            ];
+            spec.manifest.name = format!("{} (SSH {})", spec.manifest.name, ssh.host);
+            spec.manifest.version = ssh
+                .runtime_version
+                .clone()
+                .unwrap_or_else(|| spec.manifest.version.clone());
+            spec.launch_token = aether_adapters::supervisor::new_launch_token();
+            specs.push(spec);
+        }
+        if specs.is_empty() {
+            return Err(error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                "SSH 远端监督器缺少已注册运行时".to_owned(),
+            ));
+        }
+        let supervisor = Arc::new(self.supervisor.derive(specs).map_err(|error| {
             error_info(
                 ADAPTER_UNAVAILABLE_CODE,
                 format!("SSH 远端监督器创建失败：{error}"),

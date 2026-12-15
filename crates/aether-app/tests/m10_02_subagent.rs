@@ -95,7 +95,10 @@ impl IpcBackend for FakeBackend {
         Ok(json!({"storage_state": "normal"}))
     }
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(
+        &self,
+        _request: &aether_app::ipc::dto::RuntimesListRequest,
+    ) -> Result<Value, IpcError> {
         Ok(json!([{
             "id": "mock",
             "name": "Mock",

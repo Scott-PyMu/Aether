@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-15T16:06:28+08:00",
-  "head_commit": "3c2888dc86ebc5f1d7c6cedb5df04f0f20464e91",
+  "recorded_at": "2026-12-15T17:53:42+08:00",
+  "head_commit": "03dcc864b2349f64748857775cf99448f6197adf",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -150,7 +150,7 @@
     {
       "path": "docs/M9-01-baseline/commands/01-runtimes_list.json",
       "command": "runtimes_list",
-      "sha256": "6fdd56a255ef1ad447b5299156270f2c79f1b0df9837cb1b9609e847c0f1d0ef"
+      "sha256": "cb62f86d1d795786aab63c322548198291884123c92ede902b96dba879ec1ecb"
     },
     {
       "path": "docs/M9-01-baseline/commands/02-session_list.json",
@@ -745,7 +745,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/responses.json",
-      "sha256": "ade50940bcd86c0735070d8dc0d15a9550fc93e9cf49fcbf8c0abef4c712c8f5"
+      "sha256": "9177ed0567833bdc4ddc141f146167ec87d9c947cc483e17a28e8607322152e0"
     },
     {
       "path": "docs/M9-01-baseline/contract/event_payloads.json",
@@ -776,7 +776,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "39e151dc0a08345dfebc786b5ab870ee4e1b42fe5da817481f0d2f3349d9cd04",
+  "contract_digest": "ea9e6ba78211823d27551b1ba67c344595b8636406e47f0e15fda0b19140045e",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

@@ -43,8 +43,9 @@ use crate::ipc::dto::{
     ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
     ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
     QueueListRequest, RunRetryRequest, RuntimeEnableRequest, RuntimeRetryRequest,
-    SessionCreateRequest, SessionExportRequest, SessionIdRequest, SessionListRequest,
-    SessionSendRequest, SettingsGetRequest, SettingsSetRequest, WorkspaceSetRequest,
+    RuntimesListRequest, SessionCreateRequest, SessionExportRequest, SessionIdRequest,
+    SessionListRequest, SessionSendRequest, SettingsGetRequest, SettingsSetRequest,
+    WorkspaceSetRequest,
 };
 use crate::ipc::error::{IpcError, IpcErrorCode};
 use crate::ipc::path::ArtifactPath;
@@ -649,8 +650,8 @@ impl IpcBackend for ArchiveControlBackend {
     // ===== 装饰器透传（未覆写的方法必须显式委派给内层，否则命中 trait 默认
     // `not_implemented`，令内层已实现命令在真实链路上不可达）。=====
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
-        self.inner.runtimes_list()
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
+        self.inner.runtimes_list(request)
     }
 
     fn runtime_auth_login(

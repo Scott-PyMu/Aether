@@ -60,6 +60,13 @@ Tip: use --model <id>
       authenticated: true,
       account: "u@example.com",
     });
+    expect(parseAuthJson('{"status":"authenticated","email":"s@b.com"}')).toEqual({
+      authenticated: true,
+      account: "s@b.com",
+    });
+    expect(parseAuthJson('{"status":"not_logged_in"}')).toEqual({
+      authenticated: false,
+    });
     expect(parseAuthJson("not json")).toBeNull();
   });
 

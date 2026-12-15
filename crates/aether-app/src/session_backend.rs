@@ -65,12 +65,12 @@ use crate::ipc::dto::{
     ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
     RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest,
     RuntimeAuthLoginRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest,
-    SessionCreateRequest, SessionDeleteRequest, SessionIdRequest, SessionListRequest,
-    SessionPermissionModeSetRequest, SessionRenameRequest, SessionSearchRequest,
-    SessionSendRequest, SessionWorkspaceAssignRequest, SshServerIdRequest, SshServerListDirRequest,
-    SshServerListRequest, SshServerSaveRequest, SshServerWorkspaceAddRequest,
-    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSshProbeRequest,
-    WorkspaceUpdateRequest, WorkspacesListRequest,
+    RuntimesListRequest, SessionCreateRequest, SessionDeleteRequest, SessionIdRequest,
+    SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
+    SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SshServerIdRequest,
+    SshServerListDirRequest, SshServerListRequest, SshServerSaveRequest,
+    SshServerWorkspaceAddRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use crate::ipc::error::{IpcError, IpcErrorCode};
 use crate::ipc::path::ArtifactPath;
@@ -1031,12 +1031,13 @@ impl IpcBackend for SessionBackend {
         })
     }
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
         let supervisor = self.supervisor.clone().ok_or_else(|| {
             IpcError::core_not_ready("监督器未接线：runtimes_list 不可用（启动序列未完成）")
         })?;
         let reads = self.reads.clone();
         let executor = self.executor.clone();
+        let workspace_id = request.workspace_id.clone();
         self.call(async move {
             // M7-01/ADR-015 决策 6：`enabled` 取持久化偏好（`runtimes.enabled`），
             // `active_sessions` = 在途计数（与 `runtime_disable` 确认门同源读路径）。
@@ -1052,6 +1053,45 @@ impl IpcBackend for SessionBackend {
                     IpcError::internal(format!("在途会话计数读取失败：{error}"))
                 })?,
                 None => std::collections::BTreeMap::new(),
+            };
+            // ADR-045/ADR-046：带 `workspace_id` 时按工作区解析；SSH 工作区由该
+            // 服务器/工作区派生远端监督器并探测，本地工作区保持本机快照。
+            let workspace = match workspace_id {
+                Some(value) => {
+                    let id = WorkspaceId::new(value).map_err(|error| {
+                        IpcError::internal(format!("workspace_id 非法：{error}"))
+                    })?;
+                    let reads = reads.as_ref().ok_or_else(|| {
+                        IpcError::core_not_ready("存储未就绪：无法解析 workspace_id")
+                    })?;
+                    Some(
+                        reads
+                            .workspace(&id)
+                            .await
+                            .map_err(|error| {
+                                IpcError::internal(format!("工作区读取失败：{error}"))
+                            })?
+                            .ok_or_else(|| IpcError::workspace_not_found(id.as_str()))?,
+                    )
+                }
+                None => None,
+            };
+            let remote_workspace = workspace
+                .as_ref()
+                .filter(|workspace| workspace.transport == WorkspaceTransport::Ssh);
+            let supervisor = match remote_workspace {
+                Some(workspace) => {
+                    let executor = executor.as_ref().ok_or_else(|| {
+                        IpcError::core_not_ready(
+                            "执行器未接线：SSH 工作区运行时探测不可用（启动序列未完成）",
+                        )
+                    })?;
+                    executor
+                        .prepare_workspace_runtimes(workspace, &preferences)
+                        .await
+                        .map_err(runtime_error_to_ipc)?
+                }
+                None => supervisor,
             };
             let mut runtimes = Vec::new();
             for id in supervisor.runtime_ids() {
@@ -1088,10 +1128,12 @@ impl IpcBackend for SessionBackend {
                 // ADR-046：Grok Build 登录态（best-effort；失败不阻断运行时列表）。
                 let mut auth_state: Option<String> = None;
                 if id == "grok-build" && status == RuntimeStatus::Ready {
-                    // 只对已就绪运行时探测；不因 UI 轮询 runtimes_list 而拉起适配器。
+                    // 只对已就绪运行时探测；本地轮询不拉起适配器，SSH 已在上面按需探测。
                     if let Some(executor) = &executor {
                         if let Ok(runtime_id) = RuntimeId::new(id.clone()) {
-                            if let Ok(value) = executor.runtime_auth_status(&runtime_id, None).await
+                            if let Ok(value) = executor
+                                .runtime_auth_status(&runtime_id, remote_workspace)
+                                .await
                             {
                                 auth_state = value["state"].as_str().map(str::to_owned);
                             }
@@ -1453,6 +1495,7 @@ impl IpcBackend for SessionBackend {
     fn session_create(&self, request: &SessionCreateRequest) -> Result<Value, IpcError> {
         let manager = self.manager_required()?.clone();
         let supervisor = self.supervisor.clone();
+        let executor = self.executor.clone();
         let reads = self.reads.clone();
         let permissions = self.permissions.clone();
         let write = self.write.clone();
@@ -1479,6 +1522,65 @@ impl IpcBackend for SessionBackend {
             let supervisor = supervisor.ok_or_else(|| {
                 IpcError::core_not_ready("监督器未接线：无法解析 runtime_id（启动序列未完成）")
             })?;
+            // M3-08/D14：先解析工作区（显式 `workspace_id` 白名单校验 → 行存在；
+            // 缺省 = 当前绑定）。SSH 工作区按服务器准备远端运行时后再做可用性判定，
+            // 避免用本机 CLI 状态误判远端运行时。
+            let mut resolved_workspace = match workspace_id {
+                Some(value) => {
+                    let id = WorkspaceId::new(value).map_err(|error| {
+                        IpcError::internal(format!("workspace_id 非法：{error}"))
+                    })?;
+                    let reads = reads.clone().ok_or_else(|| {
+                        IpcError::core_not_ready(
+                            "会话后端未接线：workspace_id 存在性校验需要读连接池",
+                        )
+                    })?;
+                    let workspace = reads
+                        .workspace(&id)
+                        .await
+                        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                        .ok_or_else(|| {
+                            IpcError::invalid_value(format!(
+                                "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
+                                id.as_str()
+                            ))
+                        })?;
+                    Some(workspace)
+                }
+                None => binding.as_ref().map(|binding| Workspace {
+                    id: binding.id.clone(),
+                    name: binding.name.clone(),
+                    root_path: binding.root_path.to_string_lossy().to_string(),
+                    memory_files: Vec::new(),
+                    transport: WorkspaceTransport::Local,
+                    ssh: None,
+                    created_at: 0,
+                    updated_at: 0,
+                }),
+            };
+            let preferences = match &reads {
+                Some(reads) => reads.runtime_preferences().await.map_err(|error| {
+                    IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
+                })?,
+                None => std::collections::BTreeMap::new(),
+            };
+            let remote_workspace = resolved_workspace
+                .as_ref()
+                .filter(|workspace| workspace.transport == WorkspaceTransport::Ssh);
+            let supervisor = match remote_workspace {
+                Some(workspace) => {
+                    let executor = executor.as_ref().ok_or_else(|| {
+                        IpcError::core_not_ready(
+                            "执行器未接线：SSH 工作区运行时探测不可用（启动序列未完成）",
+                        )
+                    })?;
+                    executor
+                        .prepare_workspace_runtimes(workspace, &preferences)
+                        .await
+                        .map_err(runtime_error_to_ipc)?
+                }
+                None => supervisor,
+            };
             // ADR-047 D-047-3/D-047-4：单 Bot 会话在创建时锁定 Bot，运行时/模型/提示词
             // 由 Bot 配置决定；普通助手会话使用请求的运行时与模型。
             let bot = match &bot_selection {
@@ -1524,12 +1626,6 @@ impl IpcBackend for SessionBackend {
                             fallback.model_id.clone().or_else(|| bot.model_id.clone()),
                         ));
                     }
-                    let preferences = match &reads {
-                        Some(reads) => reads.runtime_preferences().await.map_err(|error| {
-                            IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
-                        })?,
-                        None => std::collections::BTreeMap::new(),
-                    };
                     let mut missing = Vec::new();
                     let mut chosen = None;
                     for (index, (runtime_id, model_id)) in candidates.iter().enumerate() {
@@ -1583,12 +1679,6 @@ impl IpcBackend for SessionBackend {
             let (runtime_id, route) = match &requested_runtime_id {
                 Some(runtime_id) => (runtime_id.clone(), None),
                 None => {
-                    let preferences = match &reads {
-                        Some(reads) => reads.runtime_preferences().await.map_err(|error| {
-                            IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
-                        })?,
-                        None => std::collections::BTreeMap::new(),
-                    };
                     let loads = manager.runtime_loads().await;
                     let mut candidates = Vec::new();
                     for id in supervisor.runtime_ids() {
@@ -1645,18 +1735,10 @@ impl IpcBackend for SessionBackend {
                 let (status, reason) = runtime.summary_snapshot();
                 // M7-02/ADR-022 §2.1#5：手动/自动选中均须通过可用性校验——偏好
                 // `enabled=0` 或监督状态 `disabled` → `invalid_value`（提示启用或改选）。
-                let enabled = match &reads {
-                    Some(reads) => reads
-                        .runtime_preferences()
-                        .await
-                        .map_err(|error| {
-                            IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
-                        })?
-                        .get(&runtime_id)
-                        .copied()
-                        .unwrap_or(runtime.manifest().enabled),
-                    None => runtime.manifest().enabled,
-                };
+                let enabled = preferences
+                    .get(&runtime_id)
+                    .copied()
+                    .unwrap_or(runtime.manifest().enabled);
                 if !enabled {
                     return Err(IpcError::invalid_value(format!(
                         "runtime {runtime_id:?} 已被用户禁用（enabled=0），不可创建会话；\
@@ -1733,41 +1815,6 @@ impl IpcBackend for SessionBackend {
                 (runtime_row, connection_ready)
             };
             let (runtime, connection_ready) = runtime;
-            // M3-08/D14：解析工作区（显式 `workspace_id` 白名单校验 → 行存在；缺省 =
-            // 当前绑定），按工作区根组合记忆注入（优先级 + 32KB 截断 + 显式标记）。
-            let mut resolved_workspace = match workspace_id {
-                Some(value) => {
-                    let id = WorkspaceId::new(value).map_err(|error| {
-                        IpcError::internal(format!("workspace_id 非法：{error}"))
-                    })?;
-                    let reads = reads.clone().ok_or_else(|| {
-                        IpcError::core_not_ready(
-                            "会话后端未接线：workspace_id 存在性校验需要读连接池",
-                        )
-                    })?;
-                    let workspace = reads
-                        .workspace(&id)
-                        .await
-                        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
-                        .ok_or_else(|| {
-                            IpcError::invalid_value(format!(
-                                "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
-                                id.as_str()
-                            ))
-                        })?;
-                    Some(workspace)
-                }
-                None => binding.as_ref().map(|binding| Workspace {
-                    id: binding.id.clone(),
-                    name: binding.name.clone(),
-                    root_path: binding.root_path.to_string_lossy().to_string(),
-                    memory_files: Vec::new(),
-                    transport: WorkspaceTransport::Local,
-                    ssh: None,
-                    created_at: 0,
-                    updated_at: 0,
-                }),
-            };
             // ADR-047 D-047-7：Bot 自有记忆在建会话时整文注入并冻结（之后写入下次会话生效）。
             let bot_memory_prompt = match (&bot, &data_dir) {
                 (Some(bot), Some(data_dir)) if bot.memory_enabled => {

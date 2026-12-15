@@ -703,6 +703,14 @@ export type RuntimeRetryRequest = {
 	runtime_id: string,
 };
 
+/**
+ *  `runtimes_list`（ADR-045/ADR-046）：缺省返回本机运行时快照；带 `workspace_id`
+ *  时按工作区解析——SSH 工作区经远端服务器探测运行时，本地工作区保持本机快照。
+ */
+export type RuntimesListRequest = {
+	workspace_id?: string | null,
+};
+
 export type SessionCreateRequest = {
 	/**
 	 *  运行时 id（M7-02/ADR-022：由必填改**可选**——缺省 = 自动路由；显式 = 手动指定，
