@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotsPage } from "./BotsPage";
 import type { BotEntry, BotsIpc, BotImportPreview, BotModelOption } from "./bots";
+import type { ProviderEntry } from "./providers";
 import type { RuntimeInfo } from "./session";
 
 function runtimeInfo(id: string, name: string): RuntimeInfo {
@@ -22,16 +23,54 @@ function runtimeInfo(id: string, name: string): RuntimeInfo {
 }
 
 function modelOptionsFor(runtimeId: string): BotModelOption[] {
-  if (runtimeId === "claude-code") {
+  if (runtimeId === "grok-build" || runtimeId.startsWith("cursor")) {
     return [
-      { id: "claude-opus", label: "Claude Opus" },
-      { id: "claude-sonnet", label: "Claude Sonnet" },
+      { id: "grok-4", label: "Grok 4" },
+      { id: "grok-code", label: "Grok Code" },
     ];
   }
-  if (runtimeId === "codex") {
-    return [{ id: "gpt-5", label: "GPT-5" }];
-  }
   return [];
+}
+
+function provider(
+  id: string,
+  name: string,
+  type: ProviderEntry["type"],
+  models: Array<{ id: string; enabled?: boolean }>,
+  overrides: Partial<ProviderEntry> = {},
+): ProviderEntry {
+  return {
+    id,
+    name,
+    type,
+    base_url: null,
+    api_key_ref: null,
+    enabled: true,
+    is_builtin: false,
+    created_at: 1,
+    updated_at: 1,
+    models: models.map((model, index) => ({
+      id: `${id}-model-${index}`,
+      model_id: model.id,
+      display_name: model.id,
+      enabled: model.enabled ?? true,
+    })),
+    ...overrides,
+  };
+}
+
+function providerList(): ProviderEntry[] {
+  return [
+    provider("prov-anthropic", "Anthropic", "anthropic", [
+      { id: "claude-opus" },
+      { id: "claude-sonnet" },
+      { id: "claude-disabled", enabled: false },
+    ]),
+    provider("prov-openai", "OpenAI", "openai", [{ id: "gpt-5" }, { id: "gpt-4o" }]),
+    provider("prov-disabled", "Disabled Provider", "openai", [{ id: "hidden-model" }], {
+      enabled: false,
+    }),
+  ];
 }
 
 function bot(overrides: Partial<BotEntry> = {}): BotEntry {
@@ -74,6 +113,7 @@ function fakeIpc(overrides: Partial<BotsIpc> = {}): BotsIpc {
       runtimeInfo("deepseek-harness", "DeepSeek Harness"),
       runtimeInfo("grok-build", "Grok Build"),
     ]),
+    listProviders: vi.fn(async () => providerList()),
     listModelOptions: vi.fn(async (runtimeId: string) => modelOptionsFor(runtimeId)),
     saveBot,
     duplicateBot: vi.fn(async () => bot({ id: "01J00000000000000000000B03", name: "代码审查 (克隆)" })),
@@ -146,7 +186,7 @@ describe("BotsPage", () => {
   it("shows the first configured bot on entry instead of a create form", async () => {
     const ipc = fakeIpc({
       listBots: vi.fn(async () => [
-        bot(),
+        bot({ model_id: "claude-sonnet", thinking_depth: 3 }),
         bot({
           id: "01J00000000000000000000B02",
           name: "代码专家",
@@ -165,6 +205,14 @@ describe("BotsPage", () => {
     expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
     expect(screen.getByTestId("bot-memory")).toBeTruthy();
     expect(screen.queryByTestId("bots-editor-empty")).toBeNull();
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-provider") as HTMLSelectElement).value).toBe(
+        "prov-anthropic",
+      );
+    });
+    const modelSelect = screen.getByTestId("bot-edit-model") as HTMLSelectElement;
+    expect(modelSelect.value).toBe("claude-sonnet");
+    expect((screen.getByTestId("bot-edit-depth") as HTMLSelectElement).value).toBe("3");
   });
 
   it("opens the create dialog from New Bot and closes it on cancel", async () => {
@@ -189,13 +237,14 @@ describe("BotsPage", () => {
     );
   });
 
-  it("selects runtime and model from the supported options without manual input", async () => {
+  it("selects model by provider independently of runtime and thinking depth freely", async () => {
     const saveBot = vi.fn(async (input: Parameters<BotsIpc["saveBot"]>[0]) =>
       bot({
         id: "01J00000000000000000000B02",
         name: input.name,
         runtime_id: input.runtime_id,
         model_id: input.model_id ?? null,
+        thinking_depth: input.thinking_depth ?? null,
       }),
     );
     const ipc = fakeIpc({ saveBot });
@@ -208,53 +257,146 @@ describe("BotsPage", () => {
       target: { value: "新 Bot" },
     });
     const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
+    const providerSelect = screen.getByTestId("bot-edit-provider") as HTMLSelectElement;
     const modelSelect = screen.getByTestId("bot-edit-model") as HTMLSelectElement;
+    const depthSelect = screen.getByTestId("bot-edit-depth") as HTMLSelectElement;
     expect(runtimeSelect.tagName).toBe("SELECT");
+    expect(providerSelect.tagName).toBe("SELECT");
     expect(modelSelect.tagName).toBe("SELECT");
+    expect(depthSelect.tagName).toBe("SELECT");
     expect(modelSelect.disabled).toBe(true);
 
     await waitFor(() => {
       expect(runtimeSelect.disabled).toBe(false);
+      expect(providerSelect.disabled).toBe(false);
     });
     expect(
       within(runtimeSelect)
         .getAllByRole("option")
         .map((option) => option.getAttribute("value")),
     ).toEqual(["", "claude-code", "codex", "deepseek-harness", "grok-build"]);
+    // 未选运行时时也能按供应商选择；只列出启用且带启用模型的供应商（不按运行时过滤）。
+    expect(
+      within(providerSelect)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(["", "prov-anthropic", "prov-openai"]);
 
-    fireEvent.change(runtimeSelect, { target: { value: "claude-code" } });
-    expect(modelSelect.disabled).toBe(true);
-    await waitFor(() => {
-      expect(modelSelect.disabled).toBe(false);
-    });
+    fireEvent.change(providerSelect, { target: { value: "prov-openai" } });
+    expect(providerSelect.value).toBe("prov-openai");
+    expect(modelSelect.disabled).toBe(false);
+    expect(modelSelect.value).toBe("gpt-5");
     expect(
       within(modelSelect)
         .getAllByRole("option")
         .map((option) => option.getAttribute("value")),
-    ).toEqual(["", "claude-opus", "claude-sonnet"]);
+    ).toEqual(["", "gpt-5", "gpt-4o"]);
 
-    fireEvent.change(modelSelect, { target: { value: "claude-opus" } });
-    expect(modelSelect.value).toBe("claude-opus");
+    fireEvent.change(modelSelect, { target: { value: "gpt-4o" } });
+    fireEvent.change(runtimeSelect, { target: { value: "claude-code" } });
+    expect(providerSelect.value).toBe("prov-openai");
+    expect(modelSelect.value).toBe("gpt-4o");
+    expect(modelSelect.disabled).toBe(false);
+    expect(
+      within(providerSelect)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(["", "prov-anthropic", "prov-openai"]);
+
+    // 切换同为供应商模式的运行时，不改变已选供应商/模型（模型不跟随运行时）。
     fireEvent.change(runtimeSelect, { target: { value: "codex" } });
-    expect(modelSelect.value).toBe("");
-    await waitFor(() => {
-      expect(
-        within(modelSelect)
-          .getAllByRole("option")
-          .map((option) => option.getAttribute("value")),
-      ).toEqual(["", "gpt-5"]);
-    });
-    fireEvent.change(modelSelect, { target: { value: "gpt-5" } });
+    expect(providerSelect.value).toBe("prov-openai");
+    expect(modelSelect.value).toBe("gpt-4o");
+
+    // 思考深度向会话界面看齐：五档自由选择（+ 默认）。
+    expect(depthSelect.disabled).toBe(false);
+    expect(
+      within(depthSelect)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(["", "0", "1", "2", "3", "4"]);
+    fireEvent.change(depthSelect, { target: { value: "3" } });
+    expect(depthSelect.value).toBe("3");
+
     fireEvent.click(screen.getByTestId("bot-save"));
     await screen.findByTestId("bots-notice");
     expect(saveBot).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "新 Bot",
         runtime_id: "codex",
-        model_id: "gpt-5",
+        model_id: "gpt-4o",
+        thinking_depth: 3,
       }),
     );
     expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
+  });
+
+  it("uses internally fetched models only for account-login runtimes like Grok", async () => {
+    const saveBot = vi.fn(async (input: Parameters<BotsIpc["saveBot"]>[0]) =>
+      bot({
+        id: "01J00000000000000000000B02",
+        name: input.name,
+        runtime_id: input.runtime_id,
+        model_id: input.model_id ?? null,
+      }),
+    );
+    const listModelOptions = vi.fn(async (runtimeId: string) =>
+      modelOptionsFor(runtimeId),
+    );
+    const ipc = fakeIpc({ saveBot, listModelOptions });
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+    fireEvent.click(screen.getByTestId("bot-create"));
+    await screen.findByTestId("bot-create-dialog");
+    fireEvent.change(screen.getByTestId("bot-edit-name"), {
+      target: { value: "Grok Bot" },
+    });
+    const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
+    await waitFor(() => expect(runtimeSelect.disabled).toBe(false));
+
+    fireEvent.change(runtimeSelect, { target: { value: "grok-build" } });
+    expect(screen.queryByTestId("bot-edit-provider")).toBeNull();
+    expect(screen.getByTestId("bot-login-runtime-hint")).toBeTruthy();
+    const modelSelect = screen.getByTestId("bot-edit-model") as HTMLSelectElement;
+    await waitFor(() => {
+      expect(
+        within(modelSelect)
+          .getAllByRole("option")
+          .map((option) => option.getAttribute("value")),
+      ).toEqual(["", "grok-4", "grok-code"]);
+    });
+    expect(listModelOptions).toHaveBeenCalledWith("grok-build");
+    fireEvent.change(modelSelect, { target: { value: "grok-code" } });
+
+    // 从账号登录运行时切回供应商模式时清空内部模型并恢复供应商选择。
+    fireEvent.change(runtimeSelect, { target: { value: "claude-code" } });
+    await waitFor(() => {
+      expect(screen.getByTestId("bot-edit-provider")).toBeTruthy();
+    });
+    expect((screen.getByTestId("bot-edit-model") as HTMLSelectElement).value).toBe("");
+
+    fireEvent.change(runtimeSelect, { target: { value: "grok-build" } });
+    await waitFor(() => {
+      const options = within(
+        screen.getByTestId("bot-edit-model") as HTMLSelectElement,
+      ).getAllByRole("option");
+      expect(options.map((option) => option.getAttribute("value"))).toEqual([
+        "",
+        "grok-4",
+        "grok-code",
+      ]);
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-model"), {
+      target: { value: "grok-code" },
+    });
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await screen.findByTestId("bots-notice");
+    expect(saveBot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runtime_id: "grok-build",
+        model_id: "grok-code",
+      }),
+    );
   });
 
   it("saves the editor payload and refreshes the list", async () => {

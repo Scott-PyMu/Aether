@@ -6,7 +6,7 @@
  */
 import { client } from "@aether/protocol";
 
-import { providersForRuntime, type ProviderEntry } from "./providers";
+import type { ProviderEntry } from "./providers";
 import type { RuntimeInfo, RuntimeModelsResult } from "./session";
 
 export type BotCallSource = "general_assistant" | "workflow";
@@ -137,7 +137,9 @@ export interface BotsIpc {
   listBots(includeArchived?: boolean): Promise<BotEntry[]>;
   /** `runtimes_list`：当前已注册/支持的运行时。 */
   listRuntimes(): Promise<RuntimeInfo[]>;
-  /** 当前运行时可选择的模型：Grok 用 `runtime_models_fetch`，其余取兼容供应商的启用模型。 */
+  /** `providers_list`：全部供应商与模型（Bot 编辑器按供应商选择模型，不跟随运行时）。 */
+  listProviders(): Promise<ProviderEntry[]>;
+  /** 账号登录型运行时的内部模型（`runtime_models_fetch`，如 Grok Build）。 */
   listModelOptions(runtimeId: string): Promise<BotModelOption[]>;
   saveBot(input: BotSaveInput): Promise<BotEntry>;
   duplicateBot(botId: string, newName?: string): Promise<BotEntry>;
@@ -168,30 +170,19 @@ export const botsIpc: BotsIpc = {
   async listRuntimes() {
     return client.runtimesList<RuntimeInfo[]>();
   },
-  async listModelOptions(runtimeId) {
-    if (runtimeId === "grok-build") {
-      const result = await client.runtimeModelsFetch<RuntimeModelsResult>({
-        runtime_id: "grok-build",
-      });
-      return dedupeBotModelOptions(
-        result.models
-          .filter((model) => model.id !== "auto")
-          .map((model) => ({ id: model.id, label: model.display_name || model.id })),
-      );
-    }
+  async listProviders() {
     const result = await client.providersList<{ providers: ProviderEntry[] }>();
-    const options: BotModelOption[] = [];
-    for (const provider of providersForRuntime(result.providers, runtimeId)) {
-      for (const model of provider.models) {
-        if (model.enabled) {
-          options.push({
-            id: model.model_id,
-            label: model.display_name || model.model_id,
-          });
-        }
-      }
-    }
-    return dedupeBotModelOptions(options);
+    return result.providers;
+  },
+  async listModelOptions(runtimeId) {
+    const result = await client.runtimeModelsFetch<RuntimeModelsResult>({
+      runtime_id: runtimeId,
+    });
+    return dedupeBotModelOptions(
+      result.models
+        .filter((model) => model.id !== "auto")
+        .map((model) => ({ id: model.id, label: model.display_name || model.id })),
+    );
   },
   async saveBot(input) {
     return client.botSave<BotEntry>(input);
@@ -250,6 +241,15 @@ export const botsIpc: BotsIpc = {
 };
 
 export const BOT_NAME_MAX_CHARS = 64;
+
+/**
+ * 账号登录型运行时（Grok Build / 旧 Cursor CLI）：模型只能来自运行时内部获取的清单，
+ * 不使用 Aether 供应商目录。其余运行时按供应商选择模型，不跟随运行时。
+ */
+export function usesAccountLoginRuntime(runtimeId: string | null | undefined): boolean {
+  const id = (runtimeId ?? "").trim().toLowerCase();
+  return id === "grok-build" || id.startsWith("cursor");
+}
 
 /** 模型选项去重（同一模型出现在多个兼容供应商时保留首个）。 */
 export function dedupeBotModelOptions(options: BotModelOption[]): BotModelOption[] {

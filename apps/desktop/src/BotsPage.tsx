@@ -15,13 +15,20 @@ import {
   botNameTooLong,
   hasHighRiskToolAllowlist,
   memoryTooLarge,
+  usesAccountLoginRuntime,
   type BotEntry,
   type BotImportPreview,
   type BotModelOption,
   type BotSaveInput,
   type BotsIpc,
 } from "./bots";
-import type { RuntimeInfo } from "./session";
+import { deriveModelGroups, findModelProvider, type ProviderEntry } from "./providers";
+import {
+  THINKING_DEPTH_LABELS,
+  THINKING_DEPTH_MAX,
+  THINKING_DEPTH_MIN,
+  type RuntimeInfo,
+} from "./session";
 import {
   BOT_AVATAR_EXTRA_COLORS,
   BOT_AVATAR_EXTRA_SHAPES,
@@ -54,6 +61,7 @@ interface EditorState {
   iconStyle: BotAvatarShape;
   iconColor: string;
   runtimeId: string;
+  providerId: string;
   modelId: string;
   thinkingDepth: string;
   systemPrompt: string;
@@ -74,6 +82,7 @@ const EMPTY_EDITOR: EditorState = {
   iconStyle: "circle",
   iconColor: "",
   runtimeId: "",
+  providerId: "",
   modelId: "",
   thinkingDepth: "",
   systemPrompt: "",
@@ -153,6 +162,7 @@ function editorFromBot(bot: BotEntry): EditorState {
     iconStyle: avatar.custom ? avatar.style : defaultBotAvatarShape(botIconKind(bot)),
     iconColor: avatar.color ?? "",
     runtimeId: bot.runtime_id,
+    providerId: "",
     modelId: bot.model_id ?? "",
     thinkingDepth: bot.thinking_depth === null ? "" : String(bot.thinking_depth),
     systemPrompt: bot.system_prompt,
@@ -236,6 +246,8 @@ interface BotEditorFieldsProps {
   selected: BotEntry | null;
   runtimes: RuntimeInfo[] | null;
   runtimesError: string | null;
+  providers: ProviderEntry[] | null;
+  providersError: string | null;
   modelOptions: BotModelOption[];
   modelsLoading: boolean;
   modelsError: string | null;
@@ -248,6 +260,8 @@ function BotEditorFields({
   selected,
   runtimes,
   runtimesError,
+  providers,
+  providersError,
   modelOptions,
   modelsLoading,
   modelsError,
@@ -261,8 +275,25 @@ function BotEditorFields({
     defaultBotAvatarColor(botIconKind(identity));
   const runtimeKnown =
     runtimes?.some((runtime) => runtime.id === editor.runtimeId) ?? false;
-  const hasRuntime = editor.runtimeId.trim().length > 0;
-  const modelKnown = modelOptions.some((option) => option.id === editor.modelId);
+  const loginRuntime = usesAccountLoginRuntime(editor.runtimeId);
+  const providerGroups = deriveModelGroups(providers ?? []);
+  const selectedProvider = providers
+    ? (providers.find(
+        (provider) =>
+          provider.id === editor.providerId &&
+          provider.enabled &&
+          provider.models.some(
+            (model) => model.enabled && model.model_id === editor.modelId,
+          ),
+      ) ?? findModelProvider(providers, editor.modelId))
+    : null;
+  const providerModels = selectedProvider
+    ? selectedProvider.models.filter((model) => model.enabled)
+    : [];
+  const providerModelKnown = providerModels.some(
+    (model) => model.model_id === editor.modelId,
+  );
+  const runtimeModelKnown = modelOptions.some((option) => option.id === editor.modelId);
 
   return (
     <>
@@ -302,7 +333,14 @@ function BotEditorFields({
               disabled={busy || runtimes === null}
               onChange={(event) => {
                 const runtimeId = event.target.value;
-                onChange({ ...editor, runtimeId, modelId: "" });
+                const modeChanged =
+                  usesAccountLoginRuntime(runtimeId) !==
+                  usesAccountLoginRuntime(editor.runtimeId);
+                onChange({
+                  ...editor,
+                  runtimeId,
+                  ...(modeChanged ? { providerId: "", modelId: "" } : {}),
+                });
               }}
             >
               <option value="">
@@ -462,53 +500,152 @@ function BotEditorFields({
               </div>
             </div>
           </div>
-          <label className="bot-field">
-            <span className="bot-field-label">{t("bots.model")}</span>
-            <select
-              data-testid="bot-edit-model"
-              value={editor.modelId}
-              disabled={busy || !hasRuntime || modelsLoading}
-              onChange={(event) => onChange({ ...editor, modelId: event.target.value })}
-            >
-              <option value="">
-                {!hasRuntime
-                  ? t("bots.model_choose_runtime")
-                  : modelsLoading
-                    ? t("bots.model_loading")
-                    : t("bots.model_default")}
-              </option>
-              {!modelsLoading
-                ? modelOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))
-                : null}
-              {editor.modelId !== "" && (modelsLoading || !modelKnown) ? (
-                <option value={editor.modelId}>
-                  {modelsLoading
-                    ? editor.modelId
-                    : t("bots.model_unsupported", { p0: editor.modelId })}
+          {loginRuntime ? (
+            <label className="bot-field">
+              <span className="bot-field-label">{t("bots.model")}</span>
+              <select
+                data-testid="bot-edit-model"
+                value={editor.modelId}
+                disabled={busy || modelsLoading}
+                onChange={(event) =>
+                  onChange({
+                    ...editor,
+                    providerId: "",
+                    modelId: event.target.value,
+                  })
+                }
+              >
+                <option value="">
+                  {modelsLoading ? t("bots.model_loading") : t("bots.model_default")}
                 </option>
+                {!modelsLoading
+                  ? modelOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))
+                  : null}
+                {editor.modelId !== "" && (modelsLoading || !runtimeModelKnown) ? (
+                  <option value={editor.modelId}>
+                    {modelsLoading
+                      ? editor.modelId
+                      : t("bots.model_unsupported", { p0: editor.modelId })}
+                  </option>
+                ) : null}
+              </select>
+              {modelsError ? (
+                <span className="bot-field-hint" data-testid="bot-model-error">
+                  {t("bots.model_load_failed", { p0: modelsError })}
+                </span>
               ) : null}
-            </select>
-            {modelsError ? (
-              <span className="bot-field-hint" data-testid="bot-model-error">
-                {t("bots.model_load_failed", { p0: modelsError })}
+              <span
+                className="bot-field-hint bot-field-hint-muted"
+                data-testid="bot-login-runtime-hint"
+              >
+                {t("bots.account_runtime_models_hint")}
               </span>
-            ) : null}
-          </label>
+            </label>
+          ) : (
+            <>
+              <label className="bot-field">
+                <span className="bot-field-label">{t("bots.provider")}</span>
+                <select
+                  data-testid="bot-edit-provider"
+                  value={selectedProvider?.id ?? ""}
+                  disabled={busy || providers === null || providerGroups.length === 0}
+                  onChange={(event) => {
+                    const providerId = event.target.value;
+                    const group = providerGroups.find((item) => item.id === providerId);
+                    onChange({
+                      ...editor,
+                      providerId,
+                      modelId: group?.models[0]?.model_id ?? "",
+                    });
+                  }}
+                >
+                  <option value="">
+                    {providers === null
+                      ? t("bots.provider_loading")
+                      : t("bots.provider_placeholder")}
+                  </option>
+                  {providerGroups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+                {providersError ? (
+                  <span className="bot-field-hint" data-testid="bot-provider-error">
+                    {t("bots.provider_load_failed", { p0: providersError })}
+                  </span>
+                ) : null}
+                {providers !== null && !providersError && providerGroups.length === 0 ? (
+                  <span
+                    className="bot-field-hint bot-field-hint-muted"
+                    data-testid="bot-provider-empty"
+                  >
+                    {t("bots.provider_empty")}
+                  </span>
+                ) : null}
+              </label>
+              <label className="bot-field">
+                <span className="bot-field-label">{t("bots.model")}</span>
+                <select
+                  data-testid="bot-edit-model"
+                  value={editor.modelId}
+                  disabled={
+                    busy ||
+                    providers === null ||
+                    selectedProvider === null ||
+                    providerModels.length === 0
+                  }
+                  onChange={(event) =>
+                    onChange({
+                      ...editor,
+                      modelId: event.target.value,
+                      ...(selectedProvider ? { providerId: selectedProvider.id } : {}),
+                    })
+                  }
+                >
+                  <option value="">
+                    {providers === null
+                      ? t("bots.model_loading")
+                      : selectedProvider === null
+                        ? t("bots.model_choose_provider")
+                        : t("bots.model_placeholder")}
+                  </option>
+                  {providerModels.map((model) => (
+                    <option key={model.id} value={model.model_id}>
+                      {model.display_name || model.model_id}
+                    </option>
+                  ))}
+                  {editor.modelId !== "" && !providerModelKnown ? (
+                    <option value={editor.modelId}>
+                      {t("bots.model_unsupported", { p0: editor.modelId })}
+                    </option>
+                  ) : null}
+                </select>
+              </label>
+            </>
+          )}
           <label className="bot-field">
             <span className="bot-field-label">{t("bots.thinking_depth")}</span>
-            <input
+            <select
               data-testid="bot-edit-depth"
-              type="number"
-              min={0}
-              max={4}
               value={editor.thinkingDepth}
               disabled={busy}
               onChange={(event) => onChange({ ...editor, thinkingDepth: event.target.value })}
-            />
+            >
+              <option value="">{t("bots.thinking_depth_default")}</option>
+              {Array.from(
+                { length: THINKING_DEPTH_MAX - THINKING_DEPTH_MIN + 1 },
+                (_, index) => THINKING_DEPTH_MIN + index,
+              ).map((depth) => (
+                <option key={depth} value={depth}>
+                  {t(THINKING_DEPTH_LABELS[depth] ?? "session.high")}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="bot-field bot-field-full">
             <span className="bot-field-label">{t("bots.system_prompt")}</span>
@@ -664,6 +801,8 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
   const [createEditor, setCreateEditor] = useState<EditorState>(EMPTY_EDITOR);
   const [runtimes, setRuntimes] = useState<RuntimeInfo[] | null>(null);
   const [runtimesError, setRuntimesError] = useState<string | null>(null);
+  const [providers, setProviders] = useState<ProviderEntry[] | null>(null);
+  const [providersError, setProvidersError] = useState<string | null>(null);
   const [modelOptions, setModelOptions] = useState<BotModelOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
@@ -726,10 +865,29 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
     };
   }, [ipc]);
 
+  useEffect(() => {
+    let cancelled = false;
+    ipc
+      .listProviders()
+      .then((list) => {
+        if (cancelled) return;
+        setProviders(list);
+        setProvidersError(null);
+      })
+      .catch((failure) => {
+        if (cancelled) return;
+        setProviders([]);
+        setProvidersError(describeIpcError(failure));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ipc]);
+
   const activeRuntimeId = (createOpen ? createEditor : editor).runtimeId.trim();
 
   useEffect(() => {
-    if (activeRuntimeId.length === 0) {
+    if (!usesAccountLoginRuntime(activeRuntimeId)) {
       setModelOptions([]);
       setModelsLoading(false);
       setModelsError(null);
@@ -1218,6 +1376,8 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
               selected={selected}
               runtimes={runtimes}
               runtimesError={runtimesError}
+              providers={providers}
+              providersError={providersError}
               modelOptions={modelOptions}
               modelsLoading={modelsLoading}
               modelsError={modelsError}
@@ -1521,6 +1681,8 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
                 selected={null}
                 runtimes={runtimes}
                 runtimesError={runtimesError}
+                providers={providers}
+                providersError={providersError}
                 modelOptions={modelOptions}
                 modelsLoading={modelsLoading}
                 modelsError={modelsError}

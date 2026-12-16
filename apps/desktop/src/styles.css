@@ -8593,6 +8593,10 @@ select.form-input {
   overflow-wrap: anywhere;
 }
 
+.bot-field-hint-muted {
+  color: var(--tx3);
+}
+
 .bot-field textarea {
   min-height: 96px;
   resize: vertical;

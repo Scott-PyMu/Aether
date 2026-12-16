@@ -49,62 +49,26 @@ describe("botsIpc 运行时与模型选项", () => {
     expect(client.runtimesList).toHaveBeenCalledTimes(1);
   });
 
-  it("非 Grok 运行时只返回兼容且启用的供应商模型并去重", async () => {
-    client.providersList.mockResolvedValue({
-      providers: [
-        provider("anthropic", "anthropic", {
-          models: [
-            {
-              id: "m1",
-              model_id: "claude-opus",
-              display_name: "Claude Opus",
-              enabled: true,
-            },
-            {
-              id: "m2",
-              model_id: "claude-sonnet",
-              display_name: "Claude Sonnet",
-              enabled: false,
-            },
-          ],
-        }),
-        provider("disabled", "anthropic", {
-          enabled: false,
-          models: [
-            {
-              id: "m3",
-              model_id: "claude-disabled",
-              display_name: "Disabled",
-              enabled: true,
-            },
-          ],
-        }),
-        provider("deepseek", "deepseek", {
-          models: [
-            {
-              id: "m4",
-              model_id: "claude-opus",
-              display_name: "Duplicate",
-              enabled: true,
-            },
-            {
-              id: "m5",
-              model_id: "deepseek-v4-pro",
-              display_name: "DeepSeek V4 Pro",
-              enabled: true,
-            },
-          ],
-        }),
-      ],
-    });
-    await expect(botsIpc.listModelOptions("claude-code")).resolves.toEqual([
-      { id: "claude-opus", label: "Claude Opus" },
-      { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro" },
-    ]);
-    await expect(botsIpc.listModelOptions("mock")).resolves.toEqual([]);
+  it("listProviders 返回 providers_list 的供应商与模型", async () => {
+    const entries = [
+      provider("anthropic", "anthropic", {
+        name: "Anthropic",
+        models: [
+          {
+            id: "m1",
+            model_id: "claude-opus",
+            display_name: "Claude Opus",
+            enabled: true,
+          },
+        ],
+      }),
+    ];
+    client.providersList.mockResolvedValueOnce({ providers: entries });
+    await expect(botsIpc.listProviders()).resolves.toEqual(entries);
+    expect(client.providersList).toHaveBeenCalledTimes(1);
   });
 
-  it("grok-build 读取 runtime_models_fetch 并过滤 auto", async () => {
+  it("listModelOptions 读取账号登录运行时的内部模型并过滤 auto", async () => {
     client.runtimeModelsFetch.mockResolvedValueOnce({
       models: [
         { id: "auto", display_name: "Auto", default: true },
@@ -118,6 +82,15 @@ describe("botsIpc 运行时与模型选项", () => {
     ]);
     expect(client.runtimeModelsFetch).toHaveBeenCalledWith({ runtime_id: "grok-build" });
     expect(client.providersList).not.toHaveBeenCalled();
+  });
+
+  it("usesAccountLoginRuntime 识别 Grok / Cursor 登录运行时", async () => {
+    const { usesAccountLoginRuntime } = await import("./bots");
+    expect(usesAccountLoginRuntime("grok-build")).toBe(true);
+    expect(usesAccountLoginRuntime("cursor")).toBe(true);
+    expect(usesAccountLoginRuntime("cursor-agent")).toBe(true);
+    expect(usesAccountLoginRuntime("claude-code")).toBe(false);
+    expect(usesAccountLoginRuntime("")).toBe(false);
   });
 
   it("dedupeBotModelOptions 保留首个同 id 选项", () => {
