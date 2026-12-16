@@ -461,6 +461,8 @@ mod tests {
             description: "desc".to_owned(),
             avatar_ref: None,
             runtime_id: "claude-code".to_owned(),
+            execution_target: Default::default(),
+            execution_workspace_id: None,
             model_id: None,
             thinking_depth: None,
             model_fallback: Vec::new(),

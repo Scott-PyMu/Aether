@@ -3187,6 +3187,24 @@ fn bot_commands_validation_matrix() {
             Some("permission.rules"),
         ),
         (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "somewhere" }),
+            "invalid_enum",
+            Some("execution_target"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "workspace" }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "workspace", "execution_workspace_id": "abc" }),
+            "invalid_format",
+            Some("execution_workspace_id"),
+        ),
+        (
             "bot_duplicate",
             json!({ "bot_id": "abc" }),
             "invalid_format",
@@ -3339,6 +3357,10 @@ fn bot_commands_validation_matrix() {
         ("bots_list", Value::Null),
         ("bots_list", json!({ "include_archived": true })),
         ("bot_save", json!({ "name": "审查", "runtime_id": "mock" })),
+        (
+            "bot_save",
+            json!({ "name": "审查", "runtime_id": "mock", "execution_target": "workspace", "execution_workspace_id": ULID }),
+        ),
         ("bot_duplicate", json!({ "bot_id": ULID })),
         ("bot_archive", json!({ "bot_id": ULID })),
         ("bot_restore", json!({ "bot_id": ULID })),

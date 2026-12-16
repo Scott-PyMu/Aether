@@ -6,9 +6,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotsPage } from "./BotsPage";
-import type { BotEntry, BotsIpc, BotImportPreview, BotModelOption } from "./bots";
+import type { BotEntry, BotSaveInput, BotsIpc, BotImportPreview, BotModelOption } from "./bots";
 import type { ProviderEntry } from "./providers";
 import type { RuntimeInfo } from "./session";
+import type { WorkspaceSummary, WorkspacesIpc } from "./workspace";
 
 function runtimeInfo(id: string, name: string): RuntimeInfo {
   return {
@@ -82,6 +83,8 @@ function bot(overrides: Partial<BotEntry> = {}): BotEntry {
     description: "对抗式审查",
     avatar_ref: null,
     runtime_id: "claude-code",
+    execution_target: "follow_session",
+    execution_workspace_id: null,
     model_id: null,
     thinking_depth: null,
     model_fallback: [],
@@ -103,6 +106,35 @@ function bot(overrides: Partial<BotEntry> = {}): BotEntry {
     },
     ...overrides,
   };
+}
+
+function workspaceSummary(
+  overrides: Partial<WorkspaceSummary> & { workspace_id: string; name: string },
+): WorkspaceSummary {
+  return {
+    root_path: "",
+    memory_files: [],
+    transport: "local",
+    active_sessions: 0,
+    total_sessions: 0,
+    created_at: 1,
+    updated_at: 1,
+    ...overrides,
+  };
+}
+
+function fakeWorkspacesIpc(list: WorkspaceSummary[]): WorkspacesIpc {
+  return {
+    list: vi.fn(async () => ({
+      workspaces: list,
+      unassigned: { name: "default", root_path: null, active_sessions: 0, total_sessions: 0 },
+    })),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    assignSession: vi.fn(),
+    pickDirectory: vi.fn(async () => null),
+  } as unknown as WorkspacesIpc;
 }
 
 function fakeIpc(overrides: Partial<BotsIpc> = {}): BotsIpc {
@@ -482,6 +514,91 @@ describe("BotsPage", () => {
     const warning = await screen.findByTestId("bot-missing-dependency");
     expect(warning.textContent).toContain("运行时不可用: claude-code");
     expect(listRuntimes).toHaveBeenCalledTimes(2);
+  });
+
+  it("configures local or specific workspace execution target and probes that scope", async () => {
+    const remoteId = "01J0000000000000000000W11";
+    const localWorkspaceId = "01J0000000000000000000W12";
+    const workspaces = [
+      workspaceSummary({
+        workspace_id: remoteId,
+        name: "remote",
+        root_path: "/data/code",
+        transport: "ssh",
+        ssh_host: "10.0.0.1",
+        ssh_username: "dev",
+      }),
+      workspaceSummary({
+        workspace_id: localWorkspaceId,
+        name: "local",
+        root_path: "C:/work",
+      }),
+    ];
+    const listRuntimes = vi.fn(async (scope?: string | null) => {
+      if (scope === remoteId) {
+        return [{ ...runtimeInfo("grok-build", "Grok Build (SSH 10.0.0.1)") }];
+      }
+      if (scope === localWorkspaceId) {
+        return [runtimeInfo("claude-code", "Claude Code")];
+      }
+      return [runtimeInfo("codex", "Codex")];
+    });
+    const saveBot = vi.fn(async (input: BotSaveInput) =>
+      bot({
+        id: input.bot_id ?? "01J00000000000000000000B02",
+        name: input.name,
+        runtime_id: input.runtime_id,
+        execution_target: input.execution_target ?? "follow_session",
+        execution_workspace_id: input.execution_workspace_id ?? null,
+      }),
+    );
+    const ipc = fakeIpc({ listRuntimes, saveBot });
+    render(
+      <BotsPage
+        ipc={ipc}
+        workspaceId={remoteId}
+        workspacesIpc={fakeWorkspacesIpc(workspaces)}
+      />,
+    );
+    await screen.findByTestId("bot-item");
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(remoteId));
+
+    fireEvent.click(screen.getByTestId("bot-create"));
+    await screen.findByTestId("bot-create-dialog");
+    const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
+    await waitFor(() => expect(runtimeSelect.disabled).toBe(false));
+
+    const targetSelect = screen.getByTestId("bot-edit-target") as HTMLSelectElement;
+    fireEvent.change(targetSelect, { target: { value: "local" } });
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(null));
+    await waitFor(() =>
+      expect(within(runtimeSelect).getByRole("option", { name: "Codex (codex)" })).toBeTruthy(),
+    );
+
+    fireEvent.change(targetSelect, { target: { value: "workspace" } });
+    const workspaceSelect = (await screen.findByTestId(
+      "bot-edit-target-workspace",
+    )) as HTMLSelectElement;
+    await waitFor(() => expect(workspaceSelect.value).toBe(remoteId));
+    fireEvent.change(workspaceSelect, { target: { value: localWorkspaceId } });
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(localWorkspaceId));
+    await waitFor(() =>
+      expect(
+        within(runtimeSelect).getByRole("option", { name: "Claude Code (claude-code)" }),
+      ).toBeTruthy(),
+    );
+
+    fireEvent.change(screen.getByTestId("bot-edit-name"), { target: { value: "工作区 Bot" } });
+    fireEvent.change(runtimeSelect, { target: { value: "claude-code" } });
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await screen.findByTestId("bots-notice");
+    expect(saveBot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runtime_id: "claude-code",
+        execution_target: "workspace",
+        execution_workspace_id: localWorkspaceId,
+      }),
+    );
   });
 
   it("probes runtimes and account-login models with the active SSH workspace", async () => {

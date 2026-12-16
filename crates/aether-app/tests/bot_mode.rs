@@ -9,7 +9,8 @@ use aether_app::ipc::dto::{
     BotMemoryUpdateRequest, BotSaveRequest, BotsListRequest, RuntimeListToolsRequest,
 };
 use aether_app::ipc::validate::CommandRequest;
-use aether_store::{StoreRuntime, WriteQueueConfig};
+use aether_core::{Workspace, WorkspaceId, WorkspaceTransport};
+use aether_store::{StoreCommand, StoreRuntime, WriteQueueConfig};
 use serde_json::json;
 use tokio::runtime::Handle;
 
@@ -56,6 +57,8 @@ fn save(name: &str) -> BotSaveRequest {
         description: Some("desc".to_owned()),
         avatar_ref: None,
         runtime_id: "claude-code".to_owned(),
+        execution_target: None,
+        execution_workspace_id: None,
         model_id: None,
         thinking_depth: None,
         model_fallback: None,
@@ -295,6 +298,86 @@ async fn export_import_preview_highlights_risk_and_allows_missing_runtime() {
         .iter()
         .any(|tool| tool["canonical_id"] == json!("exec")
             && tool["native_name"] == json!("command_execution")));
+
+    store.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn execution_target_round_trips_and_validates_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = runtime(dir.path()).await;
+    let bots = control(dir.path(), &store);
+    let workspace_id = "01J0000000000000000000W901";
+    store
+        .queue()
+        .execute(StoreCommand::UpsertWorkspace {
+            workspace: Workspace {
+                id: WorkspaceId::new(workspace_id).unwrap(),
+                name: "remote".to_owned(),
+                root_path: "/tmp/remote".to_owned(),
+                memory_files: Vec::new(),
+                transport: WorkspaceTransport::Local,
+                ssh: None,
+                created_at: 1,
+                updated_at: 1,
+            },
+        })
+        .await
+        .unwrap();
+
+    let mut remote = save("远端目标 Bot");
+    remote.execution_target = Some("workspace".to_owned());
+    remote.execution_workspace_id = Some(workspace_id.to_owned());
+    let created = bots.bot_save(&remote).unwrap();
+    assert_eq!(created["execution_target"], json!("workspace"));
+    assert_eq!(created["execution_workspace_id"], json!(workspace_id));
+
+    // 切回本机时目标工作区清空；旧客户端不传 target 时保留既有值。
+    let mut local = save("远端目标 Bot");
+    local.bot_id = Some(created["id"].as_str().unwrap().to_owned());
+    local.execution_target = Some("local".to_owned());
+    let updated = bots.bot_save(&local).unwrap();
+    assert_eq!(updated["execution_target"], json!("local"));
+    assert_eq!(updated["execution_workspace_id"], json!(null));
+
+    // 旧客户端省略 execution_target 时保留既有目标。
+    let mut legacy = save("远端目标 Bot");
+    legacy.bot_id = Some(created["id"].as_str().unwrap().to_owned());
+    legacy.execution_target = None;
+    let legacy_saved = bots.bot_save(&legacy).unwrap();
+    assert_eq!(legacy_saved["execution_target"], json!("local"));
+
+    // 再切回指定工作区用于导出/导入往返。
+    let mut back = save("远端目标 Bot");
+    back.bot_id = Some(created["id"].as_str().unwrap().to_owned());
+    back.execution_target = Some("workspace".to_owned());
+    back.execution_workspace_id = Some(workspace_id.to_owned());
+    let back_saved = bots.bot_save(&back).unwrap();
+    assert_eq!(back_saved["execution_target"], json!("workspace"));
+
+    let mut missing = save("缺失工作区 Bot");
+    missing.execution_target = Some("workspace".to_owned());
+    missing.execution_workspace_id = Some("01J0000000000000000000W999".to_owned());
+    let error = bots.bot_save(&missing).unwrap_err();
+    assert_eq!(error.code.as_str(), "invalid_value");
+    assert!(error.message.contains("目标工作区不存在"));
+
+    // 导出保留目标字段，导入确认后仍绑定同一工作区。
+    let exported = bots
+        .bot_export(&BotIdRequest {
+            bot_id: created["id"].as_str().unwrap().to_owned(),
+        })
+        .unwrap();
+    let content = std::fs::read_to_string(exported["file_path"].as_str().unwrap()).unwrap();
+    assert!(content.contains("\"execution_target\": \"workspace\""));
+    assert!(content.contains(workspace_id));
+    let imported = bots
+        .bot_import_confirm(&BotImportRequest {
+            file_path: exported["file_path"].as_str().unwrap().to_owned(),
+        })
+        .unwrap();
+    assert_eq!(imported["bot"]["execution_target"], json!("workspace"));
+    assert_eq!(imported["bot"]["execution_workspace_id"], json!(workspace_id));
 
     store.shutdown().await.unwrap();
 }

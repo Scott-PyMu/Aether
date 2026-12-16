@@ -18,8 +18,9 @@ use std::time::Duration;
 
 use aether_adapters::supervisor::Supervisor;
 use aether_core::{
-    Bot, BotCallSource, BotId, BotModelFallback, BotPermission, PermissionDecision, RuntimeStatus,
-    BOT_DELEGATE_LIMIT_DEFAULT, BOT_MEMORY_MAX_BYTES,
+    Bot, BotCallSource, BotExecutionTarget, BotId, BotModelFallback, BotPermission,
+    PermissionDecision, RuntimeStatus, WorkspaceId, BOT_DELEGATE_LIMIT_DEFAULT,
+    BOT_MEMORY_MAX_BYTES,
 };
 use aether_security::bot_gate;
 use aether_store::{AuditLogRecord, ReadPool, StoreCommand, StoreOutcome, WriteQueue};
@@ -108,6 +109,10 @@ pub struct BotExportFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar_ref: Option<String>,
     pub runtime_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_workspace_id: Option<String>,
     #[serde(default)]
     pub model_id: Option<String>,
     #[serde(default)]
@@ -278,6 +283,7 @@ impl BotControl {
                 None => None,
             };
             let bot = merge_bot(existing.as_ref(), &request, now)?;
+            validate_bot_target_workspace(&reads, &bot).await?;
             let outcome = match existing {
                 Some(_) => write
                     .execute(StoreCommand::UpdateBot { bot: bot.clone() })
@@ -337,6 +343,8 @@ impl BotControl {
                 description: source.description,
                 avatar_ref: source.avatar_ref,
                 runtime_id: source.runtime_id,
+                execution_target: source.execution_target,
+                execution_workspace_id: source.execution_workspace_id,
                 model_id: source.model_id,
                 thinking_depth: source.thinking_depth,
                 model_fallback: source.model_fallback,
@@ -631,6 +639,23 @@ impl BotControl {
             let names = bot_names(reads.clone()).await?;
             let name = unique_bot_name(&export.name, &names);
             let now = now_ms();
+            let (execution_target, execution_workspace_id) =
+                resolve_import_target(&export)?;
+            if execution_target == BotExecutionTarget::Workspace {
+                let workspace_id = execution_workspace_id
+                    .as_ref()
+                    .ok_or_else(|| IpcError::invalid_value("execution_workspace_id 必填"))?;
+                let workspace = reads
+                    .workspace(workspace_id)
+                    .await
+                    .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?;
+                if workspace.is_none() {
+                    return Err(IpcError::invalid_value(format!(
+                        "目标工作区不存在：{}",
+                        workspace_id.as_str()
+                    )));
+                }
+            }
             let bot = Bot {
                 id: BotId::new(ulid::Ulid::new().to_string())
                     .map_err(|error| IpcError::internal(format!("bot_id 生成失败：{error}")))?,
@@ -638,6 +663,8 @@ impl BotControl {
                 description: export.description,
                 avatar_ref: export.avatar_ref.clone(),
                 runtime_id: export.runtime_id,
+                execution_target,
+                execution_workspace_id,
                 model_id: export.model_id,
                 thinking_depth: export.thinking_depth,
                 model_fallback: export
@@ -789,6 +816,8 @@ fn bot_json(bot: &Bot, probe: &dyn BotRuntimeProbe) -> Value {
         "description": bot.description,
         "avatar_ref": bot.avatar_ref,
         "runtime_id": bot.runtime_id,
+        "execution_target": bot.execution_target.as_str(),
+        "execution_workspace_id": bot.execution_workspace_id.as_ref().map(|id| id.as_str()),
         "model_id": bot.model_id,
         "thinking_depth": bot.thinking_depth,
         "model_fallback": bot.model_fallback,
@@ -835,12 +864,105 @@ fn missing_dependencies(bot: &Bot, probe: &dyn BotRuntimeProbe) -> Vec<String> {
     missing
 }
 
+fn resolve_bot_target(
+    existing: Option<&Bot>,
+    request: &BotSaveRequest,
+) -> Result<(BotExecutionTarget, Option<WorkspaceId>), IpcError> {
+    let existing_target = existing
+        .map(|bot| bot.execution_target)
+        .unwrap_or_default();
+    let existing_workspace = existing.and_then(|bot| bot.execution_workspace_id.clone());
+    let target = match request.execution_target.as_deref() {
+        Some(raw) => BotExecutionTarget::from_code(raw).ok_or_else(|| {
+            IpcError::invalid_enum(
+                "execution_target",
+                format!("非法取值 {raw}；必须是 follow_session / local / workspace"),
+            )
+        })?,
+        None => existing_target,
+    };
+    let workspace_id = if target == BotExecutionTarget::Workspace {
+        let raw = request
+            .execution_workspace_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                (existing_target == BotExecutionTarget::Workspace)
+                    .then(|| existing_workspace.as_ref().map(|id| id.as_str().to_owned()))
+                    .flatten()
+            })
+            .ok_or_else(|| {
+                IpcError::invalid_value("execution_target=workspace 时 execution_workspace_id 必填")
+            })?;
+        Some(WorkspaceId::new(raw).map_err(|error| {
+            IpcError::invalid_format("execution_workspace_id", format!("必须是 26 位 ULID：{error}"))
+        })?)
+    } else {
+        None
+    };
+    Ok((target, workspace_id))
+}
+
+fn resolve_import_target(
+    export: &BotExportFile,
+) -> Result<(BotExecutionTarget, Option<WorkspaceId>), IpcError> {
+    let target = match export.execution_target.as_deref() {
+        Some(raw) => BotExecutionTarget::from_code(raw).ok_or_else(|| {
+            IpcError::invalid_enum(
+                "execution_target",
+                format!("非法取值 {raw}；必须是 follow_session / local / workspace"),
+            )
+        })?,
+        None => BotExecutionTarget::FollowSession,
+    };
+    let workspace_id = if target == BotExecutionTarget::Workspace {
+        let raw = export
+            .execution_workspace_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| {
+                IpcError::invalid_value("execution_target=workspace 时 execution_workspace_id 必填")
+            })?;
+        Some(WorkspaceId::new(raw.to_owned()).map_err(|error| {
+            IpcError::invalid_format("execution_workspace_id", format!("必须是 26 位 ULID：{error}"))
+        })?)
+    } else {
+        None
+    };
+    Ok((target, workspace_id))
+}
+
+async fn validate_bot_target_workspace(reads: &ReadPool, bot: &Bot) -> Result<(), IpcError> {
+    if bot.execution_target != BotExecutionTarget::Workspace {
+        return Ok(());
+    }
+    let workspace_id = bot
+        .execution_workspace_id
+        .as_ref()
+        .ok_or_else(|| IpcError::invalid_value("execution_workspace_id 必填"))?;
+    let workspace = reads
+        .workspace(workspace_id)
+        .await
+        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?;
+    if workspace.is_none() {
+        return Err(IpcError::invalid_value(format!(
+            "目标工作区不存在：{}",
+            workspace_id.as_str()
+        )));
+    }
+    Ok(())
+}
+
 fn merge_bot(existing: Option<&Bot>, request: &BotSaveRequest, now: i64) -> Result<Bot, IpcError> {
     if request.runtime_id.trim().is_empty() {
         return Err(IpcError::invalid_value(
             "runtime_id 必填（Bot 必须显式绑定运行时）",
         ));
     }
+    let (execution_target, execution_workspace_id) = resolve_bot_target(existing, request)?;
     if let Some(existing) = existing {
         let permission = match &request.permission {
             Some(permission) => permission_from_dto(permission)?,
@@ -862,6 +984,8 @@ fn merge_bot(existing: Option<&Bot>, request: &BotSaveRequest, now: i64) -> Resu
                 .clone()
                 .or_else(|| existing.avatar_ref.clone()),
             runtime_id: request.runtime_id.clone(),
+            execution_target,
+            execution_workspace_id,
             model_id: request
                 .model_id
                 .clone()
@@ -900,6 +1024,8 @@ fn merge_bot(existing: Option<&Bot>, request: &BotSaveRequest, now: i64) -> Resu
         description: request.description.clone().unwrap_or_default(),
         avatar_ref: request.avatar_ref.clone(),
         runtime_id: request.runtime_id.clone(),
+        execution_target,
+        execution_workspace_id,
         model_id: request.model_id.clone(),
         thinking_depth: request
             .thinking_depth
@@ -1017,6 +1143,12 @@ fn export_file(bot: &Bot) -> BotExportFile {
         description: bot.description.clone(),
         avatar_ref: bot.avatar_ref.clone(),
         runtime_id: bot.runtime_id.clone(),
+        execution_target: (bot.execution_target != BotExecutionTarget::FollowSession)
+            .then(|| bot.execution_target.as_str().to_owned()),
+        execution_workspace_id: bot
+            .execution_workspace_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
         model_id: bot.model_id.clone(),
         thinking_depth: bot.thinking_depth,
         model_fallback: bot
@@ -1086,6 +1218,7 @@ fn read_export_file(path: &Path) -> Result<BotExportFile, IpcError> {
     if export.runtime_id.trim().is_empty() {
         return Err(IpcError::invalid_value("`.bot.json` runtime_id 必填"));
     }
+    resolve_import_target(&export)?;
     Ok(export)
 }
 
@@ -1267,6 +1400,8 @@ mod tests {
             description: "desc".to_owned(),
             avatar_ref: None,
             runtime_id: "claude-code".to_owned(),
+            execution_target: BotExecutionTarget::FollowSession,
+            execution_workspace_id: None,
             model_id: Some("m".to_owned()),
             thinking_depth: Some(2),
             model_fallback: vec![BotModelFallback {

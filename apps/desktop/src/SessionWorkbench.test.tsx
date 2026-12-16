@@ -230,6 +230,8 @@ describe("SessionWorkbench（M3-02）", () => {
       description: "对抗式审查",
       avatar_ref: null,
       runtime_id: "claude-code",
+      execution_target: "follow_session",
+      execution_workspace_id: null,
       model_id: null,
       thinking_depth: null,
       model_fallback: [],
@@ -269,6 +271,112 @@ describe("SessionWorkbench（M3-02）", () => {
     await waitFor(() => expect(card.getAttribute("data-status")).toBe("unavailable"));
     expect(screen.getByTestId("bot-status-missing").textContent).toContain(
       "运行时不可用: claude-code",
+    );
+  });
+
+  it("选择固定工作区 Bot 时自动切换新建会话草稿工作区并按锁定工作区创建", async () => {
+    const remoteId = "01J0000000000000000000WS1";
+    const listRuntimes = vi.fn(async () => [
+      runtime({ id: "mock", name: "Mock", status: "ready" }),
+    ]);
+    const createSession = vi.fn(async (input: Parameters<SessionIpc["createSession"]>[0]) =>
+      sessionSummary("idle", {
+        runtime_id: input.runtime_id ?? "mock",
+        workspace_id: input.workspace_id ?? null,
+        title: input.title,
+      }),
+    );
+    const ipc = fakeIpc({
+      listRuntimes,
+      listSessions: async () => [],
+      createSession,
+    });
+    const botEntry: BotEntry = {
+      id: "01J00000000000000000000B02",
+      name: "固定远端",
+      description: "",
+      avatar_ref: null,
+      runtime_id: "mock",
+      execution_target: "workspace",
+      execution_workspace_id: remoteId,
+      model_id: null,
+      thinking_depth: null,
+      model_fallback: [],
+      system_prompt: "",
+      permission: { full_access: false, rules: {} },
+      tool_allowlist: [],
+      delegate_limit: 5,
+      accepts_from: ["general_assistant"],
+      can_delegate_to: [],
+      memory_enabled: true,
+      archived_at: null,
+      is_builtin: false,
+      created_at: 1,
+      updated_at: 1,
+      availability: {
+        available: true,
+        missing_dependencies: [],
+        isolation_level: "prompt_only",
+      },
+    };
+    const botsIpc = {
+      listBots: vi.fn(async () => [botEntry]),
+    } as unknown as BotsIpc;
+    const workspacesIpc: WorkspacesIpc = {
+      list: vi.fn(async () => ({
+        workspaces: [
+          {
+            workspace_id: remoteId,
+            name: "远端工作区",
+            root_path: "/srv/code",
+            memory_files: [],
+            transport: "ssh" as const,
+            ssh_host: "10.0.0.1",
+            ssh_port: 22,
+            ssh_username: "dev",
+            active_sessions: 0,
+            total_sessions: 0,
+            created_at: 1,
+            updated_at: 1,
+          },
+        ],
+        unassigned: {
+          name: "default",
+          root_path: "C:\\Local\\Aether",
+          active_sessions: 0,
+          total_sessions: 0,
+        },
+      })),
+      create: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
+      assignSession: vi.fn(),
+      pickDirectory: vi.fn(async () => null),
+    };
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={ipc}
+        botsIpc={botsIpc}
+        workspacesIpc={workspacesIpc}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId("new-session-open"));
+    await waitFor(() =>
+      expect(screen.getByTestId("session-create-form").getAttribute("data-open")).toBe("true"),
+    );
+    await screen.findByRole("option", { name: "固定远端" });
+    fireEvent.change(screen.getByTestId("session-bot-select"), {
+      target: { value: botEntry.id },
+    });
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(remoteId));
+    fireEvent.click(screen.getByTestId("session-create-submit"));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bot_id: botEntry.id,
+        workspace_id: remoteId,
+      }),
     );
   });
 

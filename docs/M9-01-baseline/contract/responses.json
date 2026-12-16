@@ -1021,6 +1021,24 @@
           "optional_when": []
         },
         {
+          "name": "execution_target",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
+          "name": "execution_workspace_id",
+          "type": "Option<String>",
+          "required": false,
+          "optional_when": [
+            "type_option",
+            "serde_default"
+          ]
+        },
+        {
           "name": "model_id",
           "type": "Option<String>",
           "required": false,
@@ -2493,6 +2511,26 @@
       ]
     },
     {
+      "id": "crates/aether-core/src/domain.rs::BotExecutionTarget",
+      "name": "BotExecutionTarget",
+      "kind": "enum",
+      "source": "crates/aether-core/src/domain.rs",
+      "variants": [
+        {
+          "variant": "FollowSession",
+          "wire": "follow_session"
+        },
+        {
+          "variant": "Local",
+          "wire": "local"
+        },
+        {
+          "variant": "Workspace",
+          "wire": "workspace"
+        }
+      ]
+    },
+    {
       "id": "crates/aether-core/src/domain.rs::Bot",
       "name": "Bot",
       "kind": "struct",
@@ -2532,6 +2570,23 @@
           "type": "String",
           "required": false,
           "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "execution_target",
+          "type": "BotExecutionTarget",
+          "required": false,
+          "optional_when": [
+            "serde_default"
+          ]
+        },
+        {
+          "name": "execution_workspace_id",
+          "type": "Option<WorkspaceId>",
+          "required": false,
+          "optional_when": [
+            "type_option",
             "serde_default"
           ]
         },
@@ -2995,6 +3050,6 @@
   ],
   "counts": {
     "commands": 114,
-    "types": 42
+    "types": 43
   }
 }

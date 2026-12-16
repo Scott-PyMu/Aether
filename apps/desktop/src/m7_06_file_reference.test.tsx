@@ -149,6 +149,8 @@ function mentionBot(): BotEntry {
     description: "代码实现与调试",
     avatar_ref: null,
     runtime_id: "claude-code",
+    execution_target: "follow_session",
+    execution_workspace_id: null,
     model_id: null,
     thinking_depth: null,
     model_fallback: [],

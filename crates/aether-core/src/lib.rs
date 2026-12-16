@@ -24,8 +24,9 @@ pub use attachments::{
     MULTIMODAL_MODEL_UNVERIFIED, VISION_CAPABILITY,
 };
 pub use domain::{
-    static_capabilities, supports_multi_provider, Bot, BotCallSource, BotModelFallback,
-    BotPermission, LogLevel, Message, MessageReference, MessageRole, PermissionDecision,
+    static_capabilities, supports_multi_provider, Bot, BotCallSource, BotExecutionTarget,
+    BotModelFallback, BotPermission, LogLevel, Message, MessageReference, MessageRole,
+    PermissionDecision,
     PermissionMode, PermissionScope, PermissionStatus, Preset, ReferenceKind, Run, RunStatus,
     Runtime, RuntimeStatus, Session, SessionStatus, SessionType, TokenUsage, Workspace,
     WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport, BOT_DELEGATE_LIMIT_DEFAULT,

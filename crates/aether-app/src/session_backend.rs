@@ -1527,42 +1527,121 @@ impl IpcBackend for SessionBackend {
             let supervisor = supervisor.ok_or_else(|| {
                 IpcError::core_not_ready("监督器未接线：无法解析 runtime_id（启动序列未完成）")
             })?;
+            // ADR-047 D-047-3/D-047-4：单 Bot 会话在创建时锁定 Bot，运行时/模型/提示词
+            // 由 Bot 配置决定；先解析 Bot，固定运行位置可决定/校验会话工作区。
+            let bot = match &bot_selection {
+                Some(bot_id) => {
+                    let reads = reads.as_ref().ok_or_else(|| {
+                        IpcError::core_not_ready("会话后端未接线：bot_id 存在性校验需要读连接池")
+                    })?;
+                    let id = BotId::new(bot_id.clone())
+                        .map_err(|error| IpcError::internal(format!("bot_id 非法：{error}")))?;
+                    let bot = reads
+                        .bot(&id)
+                        .await
+                        .map_err(|error| IpcError::internal(format!("Bot 读取失败：{error}")))?
+                        .ok_or_else(|| IpcError::bot_not_found(bot_id))?;
+                    if bot.archived_at.is_some() {
+                        return Err(IpcError::invalid_value(format!(
+                            "Bot 已归档（{bot_id}）；请先恢复后再创建会话"
+                        )));
+                    }
+                    Some(bot)
+                }
+                None => None,
+            };
+            // 固定运行位置：
+            // - workspace：会话工作区锁定为该工作区（显式传入不同 workspace_id 拒绝）；
+            // - local：禁止使用 SSH 工作区；
+            // - follow_session：沿用既有请求/绑定工作区逻辑。
+            let target_workspace = match bot.as_ref() {
+                Some(bot) if bot.execution_target == aether_core::BotExecutionTarget::Workspace => {
+                    match &bot.execution_workspace_id {
+                        Some(workspace_id) => Some(workspace_id.clone()),
+                        None => {
+                            return Err(IpcError::invalid_value(format!(
+                                "Bot「{}」固定为指定工作区运行，但缺少目标工作区；请重新配置 Bot",
+                                bot.name
+                            )));
+                        }
+                    }
+                }
+                _ => None,
+            };
+            let local_only = bot.as_ref().is_some_and(|bot| {
+                bot.execution_target == aether_core::BotExecutionTarget::Local
+            });
             // M3-08/D14：先解析工作区（显式 `workspace_id` 白名单校验 → 行存在；
             // 缺省 = 当前绑定）。SSH 工作区按服务器准备远端运行时后再做可用性判定，
             // 避免用本机 CLI 状态误判远端运行时。
-            let mut resolved_workspace = match workspace_id {
-                Some(value) => {
-                    let id = WorkspaceId::new(value).map_err(|error| {
-                        IpcError::internal(format!("workspace_id 非法：{error}"))
-                    })?;
-                    let reads = reads.clone().ok_or_else(|| {
-                        IpcError::core_not_ready(
-                            "会话后端未接线：workspace_id 存在性校验需要读连接池",
-                        )
-                    })?;
-                    let workspace = reads
-                        .workspace(&id)
-                        .await
-                        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
-                        .ok_or_else(|| {
-                            IpcError::invalid_value(format!(
-                                "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
-                                id.as_str()
-                            ))
-                        })?;
-                    Some(workspace)
+            let mut resolved_workspace = if let Some(target_id) = target_workspace {
+                if let Some(requested) = workspace_id.as_deref() {
+                    if requested != target_id.as_str() {
+                        return Err(IpcError::invalid_value(format!(
+                            "Bot 固定工作区为 {}，不能使用工作区 {} 创建会话",
+                            target_id.as_str(),
+                            requested
+                        )));
+                    }
                 }
-                None => binding.as_ref().map(|binding| Workspace {
-                    id: binding.id.clone(),
-                    name: binding.name.clone(),
-                    root_path: binding.root_path.to_string_lossy().to_string(),
-                    memory_files: Vec::new(),
-                    transport: WorkspaceTransport::Local,
-                    ssh: None,
-                    created_at: 0,
-                    updated_at: 0,
-                }),
+                let reads = reads.as_ref().ok_or_else(|| {
+                    IpcError::core_not_ready("会话后端未接线：Bot 固定工作区解析需要读连接池")
+                })?;
+                let workspace = reads
+                    .workspace(&target_id)
+                    .await
+                    .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                    .ok_or_else(|| {
+                        IpcError::invalid_value(format!(
+                            "Bot 固定工作区不存在（可能已删除）：{}",
+                            target_id.as_str()
+                        ))
+                    })?;
+                Some(workspace)
+            } else {
+                match workspace_id.as_deref() {
+                    Some(value) => {
+                        let id = WorkspaceId::new(value).map_err(|error| {
+                            IpcError::internal(format!("workspace_id 非法：{error}"))
+                        })?;
+                        let reads = reads.clone().ok_or_else(|| {
+                            IpcError::core_not_ready(
+                                "会话后端未接线：workspace_id 存在性校验需要读连接池",
+                            )
+                        })?;
+                        let workspace = reads
+                            .workspace(&id)
+                            .await
+                            .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                            .ok_or_else(|| {
+                                IpcError::invalid_value(format!(
+                                    "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
+                                    id.as_str()
+                                ))
+                            })?;
+                        Some(workspace)
+                    }
+                    None => binding.as_ref().map(|binding| Workspace {
+                        id: binding.id.clone(),
+                        name: binding.name.clone(),
+                        root_path: binding.root_path.to_string_lossy().to_string(),
+                        memory_files: Vec::new(),
+                        transport: WorkspaceTransport::Local,
+                        ssh: None,
+                        created_at: 0,
+                        updated_at: 0,
+                    }),
+                }
             };
+            if local_only
+                && resolved_workspace
+                    .as_ref()
+                    .is_some_and(|workspace| workspace.transport == WorkspaceTransport::Ssh)
+            {
+                return Err(IpcError::invalid_value(
+                    "Bot 固定在本机运行，不能使用 SSH 工作区创建会话",
+                ));
+            }
             let preferences = match &reads {
                 Some(reads) => reads.runtime_preferences().await.map_err(|error| {
                     IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
@@ -1585,29 +1664,6 @@ impl IpcBackend for SessionBackend {
                         .map_err(runtime_error_to_ipc)?
                 }
                 None => supervisor,
-            };
-            // ADR-047 D-047-3/D-047-4：单 Bot 会话在创建时锁定 Bot，运行时/模型/提示词
-            // 由 Bot 配置决定；普通助手会话使用请求的运行时与模型。
-            let bot = match &bot_selection {
-                Some(bot_id) => {
-                    let reads = reads.as_ref().ok_or_else(|| {
-                        IpcError::core_not_ready("会话后端未接线：bot_id 存在性校验需要读连接池")
-                    })?;
-                    let id = BotId::new(bot_id.clone())
-                        .map_err(|error| IpcError::internal(format!("bot_id 非法：{error}")))?;
-                    let bot = reads
-                        .bot(&id)
-                        .await
-                        .map_err(|error| IpcError::internal(format!("Bot 读取失败：{error}")))?
-                        .ok_or_else(|| IpcError::bot_not_found(bot_id))?;
-                    if bot.archived_at.is_some() {
-                        return Err(IpcError::invalid_value(format!(
-                            "Bot 已归档（{bot_id}）；请先恢复后再创建会话"
-                        )));
-                    }
-                    Some(bot)
-                }
-                None => None,
             };
             // ADR-047 D-047-4：Bot 主配置 + 降级链顺序检查可用性；命中降级项时
             // 继续启动并在会话摘要标记（前端常驻徽标）；全部不可用 → 拒绝启动并

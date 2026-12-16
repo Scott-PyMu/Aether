@@ -12,9 +12,9 @@ use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use aether_core::{
-    Bot, BotId, Message, MessageId, MessageRole, PermissionDecision, PermissionMode,
-    PermissionScope, PermissionStatus, Preset, PresetId, Run, RunId, RunStatus, Runtime, Session,
-    SessionId, SessionStatus, SessionType, Workspace, WorkspaceId, WorkspaceSsh,
+    Bot, BotExecutionTarget, BotId, Message, MessageId, MessageRole, PermissionDecision,
+    PermissionMode, PermissionScope, PermissionStatus, Preset, PresetId, Run, RunId, RunStatus,
+    Runtime, Session, SessionId, SessionStatus, SessionType, Workspace, WorkspaceId, WorkspaceSsh,
     WorkspaceSshAuthKind, WorkspaceTransport,
 };
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -1554,8 +1554,9 @@ pub(crate) fn apply_command(
                     "INSERT INTO bots (id, name, description, avatar_ref, runtime_id, model_id, \
                      thinking_depth, model_fallback_json, permission_json, tool_allowlist_json, \
                      delegate_limit, accepts_from_json, can_delegate_to_json, memory_enabled, \
-                     archived_at, system_prompt, is_builtin, created_at, updated_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+                     archived_at, system_prompt, is_builtin, created_at, updated_at, \
+                     execution_target, execution_workspace_id) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
                     params![
                         bot.id.as_str(),
                         bot.name,
@@ -1576,6 +1577,8 @@ pub(crate) fn apply_command(
                         i64::from(bot.is_builtin),
                         bot.created_at,
                         bot.updated_at,
+                        bot.execution_target.as_str(),
+                        bot.execution_workspace_id.as_ref().map(WorkspaceId::as_str),
                     ],
                 )
                 .map_err(txn_failed)?;
@@ -1601,7 +1604,8 @@ pub(crate) fn apply_command(
                      model_fallback_json = ?8, permission_json = ?9, tool_allowlist_json = ?10, \
                      delegate_limit = ?11, accepts_from_json = ?12, can_delegate_to_json = ?13, \
                      memory_enabled = ?14, archived_at = ?15, system_prompt = ?16, \
-                     updated_at = ?17 WHERE id = ?1",
+                     updated_at = ?17, execution_target = ?18, execution_workspace_id = ?19 \
+                     WHERE id = ?1",
                     params![
                         bot.id.as_str(),
                         bot.name,
@@ -1620,6 +1624,8 @@ pub(crate) fn apply_command(
                         bot.archived_at,
                         bot.system_prompt,
                         bot.updated_at,
+                        bot.execution_target.as_str(),
+                        bot.execution_workspace_id.as_ref().map(WorkspaceId::as_str),
                     ],
                 )
                 .map_err(txn_failed)?;
@@ -3248,13 +3254,15 @@ impl ReadPool {
                 "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
                         model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
                         accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
-                        system_prompt, is_builtin, created_at, updated_at \
+                        system_prompt, is_builtin, created_at, updated_at, \
+                        execution_target, execution_workspace_id \
                    FROM bots ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
             } else {
                 "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
                         model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
                         accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
-                        system_prompt, is_builtin, created_at, updated_at \
+                        system_prompt, is_builtin, created_at, updated_at, \
+                        execution_target, execution_workspace_id \
                    FROM bots WHERE archived_at IS NULL \
                   ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
             };
@@ -3278,7 +3286,8 @@ impl ReadPool {
                     "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
                             model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
                             accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
-                            system_prompt, is_builtin, created_at, updated_at \
+                            system_prompt, is_builtin, created_at, updated_at, \
+                            execution_target, execution_workspace_id \
                        FROM bots WHERE id = ?1",
                     [id.as_str()],
                     read_bot_row,
@@ -3444,6 +3453,18 @@ fn read_bot_row(row: &Row<'_>) -> rusqlite::Result<Bot> {
         is_builtin: row.get::<_, i64>(16)? != 0,
         created_at: row.get(17)?,
         updated_at: row.get(18)?,
+        execution_target: {
+            let raw: String = row.get(19)?;
+            BotExecutionTarget::from_code(&raw)
+                .ok_or_else(|| parse_column_error(19, "execution_target"))?
+        },
+        execution_workspace_id: row
+            .get::<_, Option<String>>(20)?
+            .map(|value| {
+                WorkspaceId::new(value)
+                    .map_err(|_| parse_column_error(20, "execution_workspace_id"))
+            })
+            .transpose()?,
     })
 }
 

@@ -58,6 +58,8 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE sessions DROP COLUMN allowed_bots_json;\
                  ALTER TABLE sessions DROP COLUMN bot_delegation_counts_json;\
                  ALTER TABLE sessions RENAME COLUMN bot_id TO preset_id;\
+                 ALTER TABLE bots DROP COLUMN execution_workspace_id;\
+                 ALTER TABLE bots DROP COLUMN execution_target;\
                  ALTER TABLE bots RENAME TO presets;\
                  ALTER TABLE presets DROP COLUMN description;\
                  ALTER TABLE presets DROP COLUMN avatar_ref;\
@@ -73,7 +75,7 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE presets DROP COLUMN memory_enabled;\
                  ALTER TABLE presets DROP COLUMN archived_at;",
             )
-            .expect("drop 0016/0017 columns");
+            .expect("drop 0016/0017/0018 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))
@@ -163,14 +165,14 @@ fn restore_v2_migrates_floor_backup_and_commits() {
         .expect("old current")
         .generation;
 
-    let outcome = apply_pending_restore(current_dir.path(), "0.1.0", 17, 14, 3)
+    let outcome = apply_pending_restore(current_dir.path(), "0.1.0", 18, 14, 3)
         .expect("apply")
         .expect("outcome");
     assert_eq!(
         outcome,
         RestoreApplyOutcome::Applied {
             generation: new_generation.to_owned(),
-            schema_version: 17
+            schema_version: 18
         }
     );
     assert!(read_restore_journal_v2(current_dir.path())
@@ -179,7 +181,7 @@ fn restore_v2_migrates_floor_backup_and_commits() {
     let layout = read_layout(current_dir.path()).expect("layout");
     assert_eq!(layout.generation(), new_generation);
     let preflight = preflight_generation(current_dir.path(), "0.1.0", 4).expect("preflight");
-    assert_eq!(preflight.main.schema_version, 17);
+    assert_eq!(preflight.main.schema_version, 18);
     assert!(
         fs::read_dir(current_dir.path().join("generations"))
             .expect("generations")
@@ -225,10 +227,10 @@ fn restore_v2_rejects_above_program_and_below_floor_without_losing_journal() {
         current_dir.path(),
         &backup,
         "gen-01J8ZQ00000000000000000003",
-        18,
+        19,
         2,
     );
-    let error = apply_pending_restore(current_dir.path(), "0.1.0", 17, 14, 3)
+    let error = apply_pending_restore(current_dir.path(), "0.1.0", 18, 14, 3)
         .expect_err("too new backup must fail");
     assert!(error.to_string().contains("backup_schema"), "{error:?}");
     assert!(
@@ -254,7 +256,7 @@ fn restore_v2_rejects_above_program_and_below_floor_without_losing_journal() {
         13,
         2,
     );
-    let outcome = apply_pending_restore(current_dir.path(), "0.1.0", 17, 14, 3)
+    let outcome = apply_pending_restore(current_dir.path(), "0.1.0", 18, 14, 3)
         .expect("apply")
         .expect("outcome");
     assert!(matches!(
@@ -302,7 +304,7 @@ fn restore_v2_min_reader_is_enforced_and_journal_kept() {
     );
     journal.min_reader_app_version = "9.9.9".to_owned();
     write_restore_journal_v2(current_dir.path(), &journal).expect("journal");
-    let error = apply_pending_restore(current_dir.path(), "0.1.0", 17, 14, 3)
+    let error = apply_pending_restore(current_dir.path(), "0.1.0", 18, 14, 3)
         .expect_err("min reader must fail");
     assert!(error.to_string().contains(">= 9.9.9"), "{error:?}");
     assert!(read_restore_journal_v2(current_dir.path())
@@ -325,7 +327,7 @@ fn v1_restore_journal_is_processed_legacy() {
     let new_generation = "gen-01J8ZQ00000000000000000006";
     let journal = stage_restore(current_dir.path(), &set, new_generation, 2).expect("stage");
     write_generation_journal(current_dir.path(), &journal).expect("v1 journal");
-    let outcome = apply_pending_restore(current_dir.path(), "0.1.0", 17, 14, 3)
+    let outcome = apply_pending_restore(current_dir.path(), "0.1.0", 18, 14, 3)
         .expect("apply")
         .expect("outcome");
     assert!(matches!(outcome, RestoreApplyOutcome::Applied { .. }));
@@ -365,7 +367,7 @@ fn v1_and_v2_together_fail_closed() {
     .expect("stage v1");
     write_generation_journal(current_dir.path(), &v1).expect("v1");
     let error =
-        apply_pending_restore(current_dir.path(), "0.1.0", 17, 14, 3).expect_err("v1+v2 must fail");
+        apply_pending_restore(current_dir.path(), "0.1.0", 18, 14, 3).expect_err("v1+v2 must fail");
     assert!(error.to_string().contains("同时存在"), "{error:?}");
     assert!(read_restore_journal_v2(current_dir.path())
         .expect("v2")
@@ -401,7 +403,7 @@ fn boot_prepare_applies_restore_before_upgrade_detect() {
     assert!(
         matches!(
             outcome,
-            BootUpgradeOutcome::Ready { schema: 17 } | BootUpgradeOutcome::Upgraded(_)
+            BootUpgradeOutcome::Ready { schema: 18 } | BootUpgradeOutcome::Upgraded(_)
         ),
         "{outcome:?}"
     );
@@ -443,7 +445,7 @@ fn restore_status_is_written_for_terminal_outcome() {
         error: None,
     };
     write_restore_journal_v2(dir.path(), &journal).expect("journal");
-    let _ = apply_pending_restore(dir.path(), "0.1.0", 17, 14, 2);
+    let _ = apply_pending_restore(dir.path(), "0.1.0", 18, 14, 2);
     let status = aether_store::read_upgrade_status(dir.path()).expect("status");
     assert_eq!(status.operation, "restore");
     assert_eq!(status.phase, "failed");

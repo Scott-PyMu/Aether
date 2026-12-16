@@ -272,6 +272,13 @@ export type BotSaveRequest = {
 	description?: string | null,
 	avatar_ref?: string | null,
 	runtime_id: string,
+	/**
+	 *  运行位置：`follow_session`（默认，跟随会话工作区）/ `local`（固定本机）/
+	 *  `workspace`（固定到 `execution_workspace_id` 工作区）。缺省 = 保持原值（新建默认跟随会话）。
+	 */
+	execution_target?: string | null,
+	/**  `execution_target=workspace` 时必填：目标工作区 id（ULID）。 */
+	execution_workspace_id?: string | null,
 	model_id?: string | null,
 	thinking_depth?: number | null,
 	model_fallback?: BotModelFallbackDto[] | null,

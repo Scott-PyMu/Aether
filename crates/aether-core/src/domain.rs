@@ -636,6 +636,39 @@ impl BotPermission {
     }
 }
 
+/// Bot 运行位置（`bots.execution_target`）。
+///
+/// - `FollowSession`（默认）：跟随会话所属工作区，保持既有行为；
+/// - `Local`：固定本机运行时，不能绑定 SSH 会话工作区；
+/// - `Workspace`：固定到 `execution_workspace_id` 指定的工作区（本地或 SSH）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BotExecutionTarget {
+    #[default]
+    FollowSession,
+    Local,
+    Workspace,
+}
+
+impl BotExecutionTarget {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::FollowSession => "follow_session",
+            Self::Local => "local",
+            Self::Workspace => "workspace",
+        }
+    }
+
+    pub fn from_code(value: &str) -> Option<Self> {
+        match value.trim() {
+            "follow_session" => Some(Self::FollowSession),
+            "local" => Some(Self::Local),
+            "workspace" => Some(Self::Workspace),
+            _ => None,
+        }
+    }
+}
+
 /// Bot 实体（`bots` 表；ADR-047 D-047-2：由原 `presets` 原地演进）。
 ///
 /// 内置 Bot（`is_builtin=true`）**可编辑、不可删除**；归档为软删，物理删除
@@ -651,6 +684,12 @@ pub struct Bot {
     /// 绑定的运行时 id（必填语义；空串 = 迁移时本机无可用运行时，UI 标记不可用）。
     #[serde(default)]
     pub runtime_id: String,
+    /// 运行位置（默认跟随会话工作区；见 [`BotExecutionTarget`]）。
+    #[serde(default)]
+    pub execution_target: BotExecutionTarget,
+    /// `execution_target = workspace` 时的目标工作区 id；其他目标必须为 `None`。
+    #[serde(default)]
+    pub execution_workspace_id: Option<WorkspaceId>,
     #[serde(default)]
     pub model_id: Option<String>,
     #[serde(default)]

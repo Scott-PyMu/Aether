@@ -32,6 +32,8 @@ function bot(id: string, name: string, overrides: Partial<BotEntry> = {}): BotEn
     description: "",
     avatar_ref: null,
     runtime_id: "claude-code",
+    execution_target: "follow_session",
+    execution_workspace_id: null,
     model_id: "claude-opus",
     thinking_depth: null,
     model_fallback: [],

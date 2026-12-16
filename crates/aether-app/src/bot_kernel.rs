@@ -570,6 +570,8 @@ mod tests {
             description: "desc".to_owned(),
             avatar_ref: None,
             runtime_id: "mock".to_owned(),
+            execution_target: aether_core::BotExecutionTarget::FollowSession,
+            execution_workspace_id: None,
             model_id: None,
             thinking_depth: None,
             model_fallback: Vec::new(),

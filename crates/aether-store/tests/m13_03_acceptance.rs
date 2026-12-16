@@ -50,6 +50,8 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE sessions DROP COLUMN allowed_bots_json;\
                  ALTER TABLE sessions DROP COLUMN bot_delegation_counts_json;\
                  ALTER TABLE sessions RENAME COLUMN bot_id TO preset_id;\
+                 ALTER TABLE bots DROP COLUMN execution_workspace_id;\
+                 ALTER TABLE bots DROP COLUMN execution_target;\
                  ALTER TABLE bots RENAME TO presets;\
                  ALTER TABLE presets DROP COLUMN description;\
                  ALTER TABLE presets DROP COLUMN avatar_ref;\
@@ -65,7 +67,7 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE presets DROP COLUMN memory_enabled;\
                  ALTER TABLE presets DROP COLUMN archived_at;",
             )
-            .expect("drop 0016/0017 columns");
+            .expect("drop 0016/0017/0018 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))

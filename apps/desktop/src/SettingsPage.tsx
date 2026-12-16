@@ -515,7 +515,9 @@ export function SettingsPage({
           />
         ) : null}
 
-        {tab === "bots" ? <BotsPage ipc={botsIpc} workspaceId={workspaceId} /> : null}
+        {tab === "bots" ? (
+          <BotsPage ipc={botsIpc} workspaceId={workspaceId} workspacesIpc={workspacesIpc} />
+        ) : null}
 
         {tab === "servers" ? (
           <ServersPage sshServersIpc={sshServersIpc} workspacesIpc={workspacesIpc} />

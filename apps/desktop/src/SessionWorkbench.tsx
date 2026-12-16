@@ -544,11 +544,6 @@ export function SessionWorkbench({
    */
   const [presets, setPresets] = useState<PresetEntry[]>([]);
   const [bots, setBots] = useState<BotEntry[]>([]);
-  /** 当前工作区运行时状态并入 Bot 可用性（断开/重启中 → Agent 不可用）。 */
-  const effectiveBots = useMemo(
-    () => withRuntimeAvailabilityForBots(bots, runtimes),
-    [bots, runtimes],
-  );
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
   /** ADR-047 T4-2：Bot 工作台包含子会话（派遣子任务），与普通会话列表分开。 */
   const [botBoardSessions, setBotBoardSessions] = useState<SessionSummary[]>([]);
@@ -557,13 +552,6 @@ export function SessionWorkbench({
   const [mentionIndex, setMentionIndex] = useState(0);
   const [draft, setDraft] = useState("");
   const mentionMenuRef = useRef<HTMLDivElement | null>(null);
-  const mentionItems = useMemo<MentionMenuItem[]>(
-    () => [
-      { key: "file", kind: "file" },
-      ...effectiveBots.map((bot) => ({ key: `bot:${bot.id}`, kind: "bot" as const, bot })),
-    ],
-    [effectiveBots],
-  );
   /**
    * M7-06/ADR-024：随消息附带的文件引用（待发送；`@` 入口 + 拖拽添加，≤32 条；
    * 发送成功后清空；**引用 ≠ 预授权**——Agent 读取仍走 `fs.read` 权限门）。
@@ -762,6 +750,60 @@ export function SessionWorkbench({
       known.ssh_port && known.ssh_port !== 22 ? `:${known.ssh_port}` : "";
     return `${known.ssh_username ?? ""}@${known.ssh_host ?? ""}${port}`;
   }, [heroWorkspaceId, heroWorkspaces]);
+  const heroWorkspaceTransport = useMemo<"local" | "ssh" | null>(() => {
+    if (!heroWorkspaceId) return "local";
+    const known = heroWorkspaces.find(
+      (workspace) => workspace.workspace_id === heroWorkspaceId,
+    );
+    return known?.transport ?? null;
+  }, [heroWorkspaceId, heroWorkspaces]);
+  /** 当前工作区运行时状态并入 Bot 可用性（断开/重启中 → Agent 不可用）。 */
+  const effectiveBots = useMemo(
+    () =>
+      withRuntimeAvailabilityForBots(bots, runtimes, {
+        workspaceId: heroWorkspaceId,
+        transport: heroWorkspaceTransport,
+        sessionWorkspaceId: heroWorkspaceId,
+      }),
+    [bots, heroWorkspaceId, heroWorkspaceTransport, runtimes],
+  );
+  const mentionItems = useMemo<MentionMenuItem[]>(
+    () => [
+      { key: "file", kind: "file" },
+      ...effectiveBots.map((bot) => ({ key: `bot:${bot.id}`, kind: "bot" as const, bot })),
+    ],
+    [effectiveBots],
+  );
+  const selectedBotEntry = useMemo(
+    () => bots.find((bot) => bot.id === selectedBotId) ?? null,
+    [bots, selectedBotId],
+  );
+  // 固定运行位置的 Bot 被选为单 Bot 会话时，自动把新建会话草稿切到兼容的工作区：
+  // - workspace 目标：锁定到目标工作区；
+  // - local 目标：若当前是 SSH 工作区则回到本机默认。
+  useEffect(() => {
+    if (selectedBotEntry === null) return;
+    if (
+      selectedBotEntry.execution_target === "workspace" &&
+      selectedBotEntry.execution_workspace_id &&
+      heroWorkspaceId !== selectedBotEntry.execution_workspace_id
+    ) {
+      setNewSessionDraft({ workspaceId: selectedBotEntry.execution_workspace_id });
+      setCreateWorkspaceId(selectedBotEntry.execution_workspace_id);
+      setHeroWorkspaceMenuOpen(false);
+    } else if (
+      selectedBotEntry.execution_target === "local" &&
+      heroWorkspaceTransport === "ssh"
+    ) {
+      setNewSessionDraft({ workspaceId: null });
+      setCreateWorkspaceId(null);
+      setHeroWorkspaceMenuOpen(false);
+    }
+  }, [
+    heroWorkspaceId,
+    heroWorkspaceTransport,
+    selectedBotEntry,
+  ]);
   /** ADR-028 v0.9：活动会话的供应商/模型状态（只读、补选与优先级）。 */
   const activeRequiresProvider =
     activeSession?.provider_state !== undefined &&

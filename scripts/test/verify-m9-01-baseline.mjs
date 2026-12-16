@@ -199,7 +199,7 @@ const expectedCounts = {
   // M10-09/ADR-039：迁移 0014（sessions.shard_id + deletion_pending + 2 索引）。
   // M11-01/ADR-041：迁移 0015（内置供应商 OpenCode Go）。
   // ADR-047：迁移 0017（bots/会话形态）。
-  migrations: 17,
+  migrations: 18,
 };
 for (const [key, value] of Object.entries(expectedCounts)) {
   if (counts[key] !== value) fail(`counts.${key} 必须是 ${value}，实际 ${counts[key]}`);

@@ -139,6 +139,8 @@ describe("botsIpc 运行时与模型选项", () => {
       description: "",
       avatar_ref: null,
       runtime_id: "grok-build",
+      execution_target: "follow_session",
+      execution_workspace_id: null,
       model_id: "grok-4",
       thinking_depth: null,
       model_fallback: [],
@@ -190,5 +192,45 @@ describe("botsIpc 运行时与模型选项", () => {
       },
     };
     expect(withRuntimeAvailability(missing, [runtime("degraded")])).toBe(missing);
+
+    const remoteBot = {
+      ...bot,
+      execution_target: "workspace" as const,
+      execution_workspace_id: "01J0000000000000000000W01",
+    };
+    expect(
+      withRuntimeAvailability(remoteBot, [runtime("degraded")], {
+        workspaceId: "01J0000000000000000000W02",
+        transport: "local",
+      }),
+    ).toBe(remoteBot);
+    expect(
+      withRuntimeAvailability(remoteBot, [runtime("degraded")], {
+        workspaceId: "01J0000000000000000000W01",
+        transport: "ssh",
+      }).availability.available,
+    ).toBe(false);
+    const localBot = { ...bot, execution_target: "local" as const };
+    expect(
+      withRuntimeAvailability(localBot, [runtime("degraded")], {
+        workspaceId: "01J0000000000000000000W01",
+        transport: "ssh",
+      }),
+    ).toBe(localBot);
+    const followBot = { ...bot, execution_target: "follow_session" as const };
+    expect(
+      withRuntimeAvailability(followBot, [runtime("degraded")], {
+        workspaceId: "01J0000000000000000000W01",
+        transport: "ssh",
+        sessionWorkspaceId: "01J0000000000000000000W02",
+      }),
+    ).toBe(followBot);
+    expect(
+      withRuntimeAvailability(followBot, [runtime("degraded")], {
+        workspaceId: "01J0000000000000000000W01",
+        transport: "ssh",
+        sessionWorkspaceId: "01J0000000000000000000W01",
+      }).availability.available,
+    ).toBe(false);
   });
 });

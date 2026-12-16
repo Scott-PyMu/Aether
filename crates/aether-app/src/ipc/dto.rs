@@ -2380,6 +2380,13 @@ pub struct BotSaveRequest {
     #[serde(default)]
     pub avatar_ref: Option<String>,
     pub runtime_id: String,
+    /// 运行位置：`follow_session`（默认，跟随会话工作区）/ `local`（固定本机）/
+    /// `workspace`（固定到 `execution_workspace_id` 工作区）。缺省 = 保持原值（新建默认跟随会话）。
+    #[serde(default)]
+    pub execution_target: Option<String>,
+    /// `execution_target=workspace` 时必填：目标工作区 id（ULID）。
+    #[serde(default)]
+    pub execution_workspace_id: Option<String>,
     #[serde(default)]
     pub model_id: Option<String>,
     #[serde(default)]
@@ -2417,6 +2424,36 @@ impl CommandRequest for BotSaveRequest {
             reject_control_chars(description, "description", true)?;
         }
         validate::validate_identifier(&self.runtime_id, "runtime_id")?;
+        if let Some(target) = &self.execution_target {
+            if !matches!(target.as_str(), "follow_session" | "local" | "workspace") {
+                return Err(IpcError::invalid_enum(
+                    "execution_target",
+                    format!(
+                        "非法取值 {target}；必须是 follow_session / local / workspace"
+                    ),
+                ));
+            }
+            if target == "workspace"
+                && self
+                    .execution_workspace_id
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or("")
+                    .is_empty()
+            {
+                return Err(IpcError::invalid_value(
+                    "execution_target=workspace 时 execution_workspace_id 必填",
+                ));
+            }
+        }
+        if let Some(workspace_id) = &self.execution_workspace_id {
+            if !workspace_id.trim().is_empty() && !is_ulid(workspace_id) {
+                return Err(IpcError::invalid_format(
+                    "execution_workspace_id",
+                    "必须是 26 位 ULID",
+                ));
+            }
+        }
         if let Some(model_id) = &self.model_id {
             validate::validate_model(model_id, "model_id")?;
         }

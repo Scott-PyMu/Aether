@@ -10,6 +10,7 @@ import type { ProviderEntry } from "./providers";
 import type { RuntimeInfo, RuntimeModelsResult } from "./session";
 
 export type BotCallSource = "general_assistant" | "workflow";
+export type BotExecutionTarget = "follow_session" | "local" | "workspace";
 
 export interface BotModelFallbackEntry {
   runtime_id: string;
@@ -33,6 +34,8 @@ export interface BotEntry {
   description: string;
   avatar_ref: string | null;
   runtime_id: string;
+  execution_target: BotExecutionTarget;
+  execution_workspace_id: string | null;
   model_id: string | null;
   thinking_depth: number | null;
   model_fallback: BotModelFallbackEntry[];
@@ -50,15 +53,41 @@ export interface BotEntry {
   availability: BotAvailability;
 }
 
+export interface BotAvailabilityScope {
+  /** 当前运行时快照对应的探测工作区（null/缺省 = 本机）。 */
+  workspaceId?: string | null;
+  transport?: "local" | "ssh" | null;
+  /** 会话（或设置页）当前工作区；仅当其与快照作用域一致时，
+   * follow_session Bot 才按该快照判定运行时可用性。 */
+  sessionWorkspaceId?: string | null;
+}
+
 /**
  * 将当前工作区运行时状态并入 Bot 可用性：运行时断开/重启中/禁用时 Agent 直接不可用。
  * 后端已报告的缺失依赖（运行时未注册 / 模型缺失）原样保留。
+ * 固定到其他工作区的 Bot 不用当前工作区运行时快照误判可用性。
  */
 export function withRuntimeAvailability(
   bot: BotEntry,
   runtimes: RuntimeInfo[] | null | undefined,
+  scope?: BotAvailabilityScope | null,
 ): BotEntry {
   if (!runtimes || runtimes.length === 0 || !bot.availability.available) {
+    return bot;
+  }
+  if (bot.execution_target === "workspace" && scope !== undefined && scope !== null) {
+    if (scope.workspaceId !== bot.execution_workspace_id) {
+      return bot;
+    }
+  } else if (bot.execution_target === "local" && scope?.transport === "ssh") {
+    return bot;
+  } else if (
+    bot.execution_target === "follow_session" &&
+    scope !== undefined &&
+    scope !== null &&
+    scope.sessionWorkspaceId !== undefined &&
+    (scope.workspaceId ?? null) !== (scope.sessionWorkspaceId ?? null)
+  ) {
     return bot;
   }
   const runtime = runtimes.find((item) => item.id === bot.runtime_id);
@@ -85,11 +114,12 @@ export function withRuntimeAvailability(
 export function withRuntimeAvailabilityForBots(
   bots: BotEntry[],
   runtimes: RuntimeInfo[] | null | undefined,
+  scope?: BotAvailabilityScope | null,
 ): BotEntry[] {
   if (!runtimes || runtimes.length === 0) return bots;
   let changed = false;
   const next = bots.map((bot) => {
-    const effective = withRuntimeAvailability(bot, runtimes);
+    const effective = withRuntimeAvailability(bot, runtimes, scope);
     if (effective !== bot) changed = true;
     return effective;
   });
@@ -167,6 +197,8 @@ export interface BotSaveInput {
   /** `icon://robot/<shape>/<rrggbb>` Grok Bot 风格团子形状与颜色；不读取头像文件。 */
   avatar_ref?: string | null;
   runtime_id: string;
+  execution_target?: BotExecutionTarget;
+  execution_workspace_id?: string | null;
   model_id?: string | null;
   thinking_depth?: number | null;
   model_fallback?: BotModelFallbackEntry[];
@@ -198,6 +230,8 @@ export interface BotImportPreview {
     name: string;
     description?: string;
     runtime_id: string;
+    execution_target?: BotExecutionTarget | null;
+    execution_workspace_id?: string | null;
     model_id?: string | null;
     thinking_depth?: number | null;
     system_prompt?: string;
