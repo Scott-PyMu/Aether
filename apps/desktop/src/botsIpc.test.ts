@@ -80,7 +80,7 @@ describe("botsIpc 运行时与模型选项", () => {
     expect(client.providersList).toHaveBeenCalledTimes(1);
   });
 
-  it("listModelOptions 读取账号登录运行时的内部模型并过滤 auto，支持工作区探测", async () => {
+  it("listModelOptions 读取账号登录运行时的内部模型（保留 Auto），支持工作区探测", async () => {
     const result = {
       models: [
         { id: "auto", display_name: "Auto", default: true },
@@ -91,6 +91,7 @@ describe("botsIpc 运行时与模型选项", () => {
     };
     client.runtimeModelsFetch.mockResolvedValueOnce(result);
     await expect(botsIpc.listModelOptions("grok-build")).resolves.toEqual([
+      { id: "auto", label: "Auto" },
       { id: "grok-4", label: "grok-4" },
     ]);
     expect(client.runtimeModelsFetch).toHaveBeenLastCalledWith({ runtime_id: "grok-build" });
@@ -98,7 +99,10 @@ describe("botsIpc 运行时与模型选项", () => {
     client.runtimeModelsFetch.mockResolvedValueOnce(result);
     await expect(
       botsIpc.listModelOptions("grok-build", "01J0000000000000000000W01"),
-    ).resolves.toEqual([{ id: "grok-4", label: "grok-4" }]);
+    ).resolves.toEqual([
+      { id: "auto", label: "Auto" },
+      { id: "grok-4", label: "grok-4" },
+    ]);
     expect(client.runtimeModelsFetch).toHaveBeenLastCalledWith({
       runtime_id: "grok-build",
       workspace_id: "01J0000000000000000000W01",

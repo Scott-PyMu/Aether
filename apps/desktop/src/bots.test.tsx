@@ -26,6 +26,7 @@ function runtimeInfo(id: string, name: string): RuntimeInfo {
 function modelOptionsFor(runtimeId: string): BotModelOption[] {
   if (runtimeId === "grok-build" || runtimeId.startsWith("cursor")) {
     return [
+      { id: "auto", label: "Auto" },
       { id: "grok-4", label: "Grok 4" },
       { id: "grok-code", label: "Grok Code" },
     ];
@@ -364,7 +365,7 @@ describe("BotsPage", () => {
         within(modelSelect)
           .getAllByRole("option")
           .map((option) => option.getAttribute("value")),
-      ).toEqual(["", "grok-4", "grok-code"]);
+      ).toEqual(["", "auto", "grok-4", "grok-code"]);
     });
     expect(listModelOptions).toHaveBeenCalledWith("grok-build", null);
     fireEvent.change(modelSelect, { target: { value: "grok-code" } });
@@ -383,6 +384,7 @@ describe("BotsPage", () => {
       ).getAllByRole("option");
       expect(options.map((option) => option.getAttribute("value"))).toEqual([
         "",
+        "auto",
         "grok-4",
         "grok-code",
       ]);
@@ -418,6 +420,7 @@ describe("BotsPage", () => {
     await waitFor(() =>
       expect([...modelSelect.options].map((option) => option.value)).toEqual([
         "",
+        "auto",
         "grok-4",
         "grok-code",
       ]),
@@ -428,6 +431,7 @@ describe("BotsPage", () => {
     await waitFor(() =>
       expect([...modelSelect.options].map((option) => option.value)).toEqual([
         "",
+        "auto",
         "grok-4",
         "grok-code",
       ]),
@@ -521,7 +525,7 @@ describe("BotsPage", () => {
         within(modelSelect)
           .getAllByRole("option")
           .map((option) => option.getAttribute("value")),
-      ).toEqual(["", "grok-4", "grok-code"]);
+      ).toEqual(["", "auto", "grok-4", "grok-code"]);
     });
     expect(screen.queryByTestId("bot-model-error")).toBeNull();
   });

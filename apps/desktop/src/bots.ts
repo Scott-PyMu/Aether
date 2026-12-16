@@ -295,9 +295,10 @@ export const botsIpc: BotsIpc = {
       ...(workspaceId ? { workspace_id: workspaceId } : {}),
     });
     return dedupeBotModelOptions(
-      result.models
-        .filter((model) => model.id !== "auto")
-        .map((model) => ({ id: model.id, label: model.display_name || model.id })),
+      result.models.map((model) => ({
+        id: model.id,
+        label: model.display_name || model.id,
+      })),
     );
   },
   async saveBot(input) {

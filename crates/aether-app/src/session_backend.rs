@@ -333,6 +333,10 @@ impl SessionSummary {
 ///   任一启用 provider 中**存在且启用** → `active`，否则 `invalid`；无 model → `missing`；
 /// - provider 失效优先：`provider_state=invalid` 时 `model_state=invalid`（UI 只读，
 ///   禁用所有补选）。
+fn is_account_login_runtime(runtime_id: &str) -> bool {
+    runtime_id == "grok-build" || runtime_id.starts_with("cursor")
+}
+
 fn provider_selection_state(
     provider_id: Option<&str>,
     model: Option<&str>,
@@ -341,8 +345,9 @@ fn provider_selection_state(
     models: &[aether_store::ProviderModelRecord],
 ) -> (Option<String>, &'static str, &'static str) {
     let model = model.filter(|value| !value.is_empty());
-    // ADR-046：Grok Build 不使用 provider；模型为运行时级清单，非空即 active。
-    if runtime_id == "grok-build" && provider_id.is_none() && model.is_some() {
+    // ADR-046：账号登录型运行时（Grok Build / Cursor）不使用 provider；
+    // 模型为运行时级清单，非空即 active。
+    if is_account_login_runtime(runtime_id) && provider_id.is_none() && model.is_some() {
         return (None, "missing", "active");
     }
     let Some(provider_id) = provider_id.filter(|value| !value.is_empty()) else {
@@ -1646,10 +1651,12 @@ impl IpcBackend for SessionBackend {
                             missing.push(format!("运行时不可用: {runtime_id}"));
                             continue;
                         }
-                        if let (Some(model_id), Some(reads)) = (model_id, reads.as_ref()) {
-                            if !provider_provides_model(reads, model_id).await? {
-                                missing.push(format!("缺失模型: {model_id}"));
-                                continue;
+                        if !is_account_login_runtime(runtime_id) {
+                            if let (Some(model_id), Some(reads)) = (model_id, reads.as_ref()) {
+                                if !provider_provides_model(reads, model_id).await? {
+                                    missing.push(format!("缺失模型: {model_id}"));
+                                    continue;
+                                }
                             }
                         }
                         chosen = Some((
@@ -6128,5 +6135,8 @@ mod tests {
         assert_eq!(name, None);
         assert_eq!(provider_state, "missing");
         assert_eq!(model_state, "active");
+        assert!(is_account_login_runtime("grok-build"));
+        assert!(is_account_login_runtime("cursor-agent"));
+        assert!(!is_account_login_runtime("claude-code"));
     }
 }
