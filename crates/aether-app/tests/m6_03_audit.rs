@@ -905,6 +905,50 @@ fn harness(binary: &Path) -> E2eHarness {
 }
 
 #[test]
+fn stale_ready_runtime_connection_reconnects_on_next_request() {
+    let Some(binary) = mock_binary() else {
+        return;
+    };
+    let h = harness(&binary);
+    let runtime_id = aether_core::RuntimeId::new("mock").unwrap();
+    let runtime = h.supervisor.get("mock").expect("mock runtime");
+    let first_pid = h
+        .runtime
+        .block_on(runtime.current_pid())
+        .expect("first mock pid");
+
+    // 模拟 SSH bridge / 适配器连接在空闲后断开：进程终止但（无监控的远端派生命中）
+    // 运行时状态仍停留在 Ready。
+    h.runtime.block_on(runtime.shutdown());
+    assert_eq!(
+        h.runtime.block_on(runtime.status()),
+        aether_core::RuntimeStatus::Ready
+    );
+
+    // 首次请求应检测到死连接并重建 runtime；Mock 未实现 models.list，因此重建后
+    // 返回的是适配器 RPC 错误而不是“无活动连接 / 连接断开”。
+    let error = h
+        .runtime
+        .block_on(h.executor.runtime_models(&runtime_id, None))
+        .expect_err("mock adapter does not support models.list");
+    assert_eq!(error.code, "adapter_request_failed", "{error:?}");
+    assert!(
+        error.message.contains("Method not found") || error.message.contains("models.list"),
+        "应已重连并发送 models.list：{error:?}"
+    );
+    let second_pid = h
+        .runtime
+        .block_on(runtime.current_pid())
+        .expect("restarted mock pid");
+    assert_ne!(second_pid, first_pid, "死连接应触发运行时重建");
+    assert_eq!(
+        h.runtime.block_on(runtime.status()),
+        aether_core::RuntimeStatus::Ready
+    );
+    h.runtime.block_on(runtime.shutdown());
+}
+
+#[test]
 fn protocol_reported_tool_calls_are_fully_audited_end_to_end() {
     let Some(binary) = mock_binary() else {
         return;

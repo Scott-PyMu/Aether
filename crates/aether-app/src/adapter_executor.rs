@@ -27,11 +27,12 @@ use aether_adapters::permission_loop::{
     PermissionGate, PermissionGateFuture, PermissionLoop, PermissionLoopProbe,
     PermissionLoopRequest, PermissionLoopSnapshot,
 };
+use aether_adapters::protocol::DisabledReason;
 use aether_adapters::session_client::{
     AdapterSessionClient, RunOutcome, SessionClientError, SessionCreateParams, ToolDefinition,
     ADAPTER_DISCONNECTED_CODE,
 };
-use aether_adapters::supervisor::Supervisor;
+use aether_adapters::supervisor::{RestartOutcome, RuntimeSupervisor, Supervisor};
 use aether_adapters::tool_loop::ToolGate;
 use aether_control::{
     session_baseline_from_config, EventPipeline, ExecutorFuture, ExecutorOutcome, RunExecutor,
@@ -303,6 +304,15 @@ fn runtime_call_error(error: SessionClientError) -> ErrorInfo {
         }
     }
     request_error_info(error)
+}
+
+/// 远端派生监督器不挂常驻心跳任务；SSH bridge 进程退出后运行时状态可能仍为
+/// `ready`，但底层连接已经断开。调用方据此触发重建。
+async fn runtime_connection_lost(runtime: &RuntimeSupervisor) -> bool {
+    match runtime.connection().await {
+        Some(connection) => matches!(connection.state(), ConnectionState::Disconnected(_)),
+        None => true,
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -672,7 +682,24 @@ impl AdapterRunExecutor {
                 format!("runtime {} 未注册（监督器白名单）", runtime_id.as_str()),
             )
         })?;
-        if runtime.status().await != aether_core::RuntimeStatus::Ready {
+        if runtime.status().await == aether_core::RuntimeStatus::Ready {
+            // 远端派生监督器没有常驻心跳监控：SSH bridge 进程退出后状态可能停留在
+            // ready，连接却已断开。这里检测死连接并重建，避免后续请求直接失败。
+            if runtime_connection_lost(&runtime).await {
+                let outcome = runtime
+                    .restart(
+                        DisabledReason::Crashed,
+                        "运行时连接已断开，正在重新建立",
+                    )
+                    .await;
+                if !matches!(outcome, RestartOutcome::Ready) {
+                    return Err(error_info(
+                        ADAPTER_UNAVAILABLE_CODE,
+                        format!("runtime {} 重连失败：{outcome:?}", runtime_id.as_str()),
+                    ));
+                }
+            }
+        } else {
             let outcome = runtime.start().await;
             if !outcome.is_ready() {
                 return Err(error_info(
@@ -749,8 +776,8 @@ impl AdapterRunExecutor {
     /// ADR-045/ADR-046：按 SSH 工作区准备远端运行时（`runtimes_list` / `session_create`
     /// 的服务器探测入口）。本地工作区直接返回本机监督器。
     ///
-    /// 仅启动 `cold` 运行时；已 ready 复用连接，已 disabled 保持原因等待用户处理，
-    /// 避免 UI 重取列表时重复拉起远端适配器。
+    /// 启动 `cold` 运行时；`ready` 但底层连接已断开（SSH 空闲掉线）时重建；
+    /// 已 `disabled` 保持原因等待用户处理，避免 UI 重取列表时反复拉起远端适配器。
     pub async fn prepare_workspace_runtimes(
         &self,
         workspace: &Workspace,
@@ -783,6 +810,16 @@ impl AdapterRunExecutor {
             if status == RuntimeStatus::Cold {
                 tasks.spawn(async move {
                     let _ = runtime.start().await;
+                });
+            } else if status == RuntimeStatus::Ready && runtime_connection_lost(&runtime).await {
+                // SSH 连接可能在空闲后断开：重取列表时主动重建，避免继续暴露陈旧 ready。
+                tasks.spawn(async move {
+                    let _ = runtime
+                        .restart(
+                            DisabledReason::Crashed,
+                            "远端适配器连接已断开，正在重新连接",
+                        )
+                        .await;
                 });
             }
         }
