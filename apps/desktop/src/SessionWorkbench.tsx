@@ -66,7 +66,12 @@ import { ModelSelector } from "./ModelSelector";
 import { permissionIpc as productionPermissionIpc, type PermissionIpc } from "./permission";
 import { PermissionModeSelector } from "./PermissionModeSelector";
 import { PermissionPanel } from "./PermissionPanel";
-import { botsIpc as productionBotsIpc, type BotEntry, type BotsIpc } from "./bots";
+import {
+  botsIpc as productionBotsIpc,
+  withRuntimeAvailabilityForBots,
+  type BotEntry,
+  type BotsIpc,
+} from "./bots";
 import { presetsIpc as productionPresetsIpc, type PresetEntry, type PresetsIpc } from "./presets";
 import {
   firstEnabledModel,
@@ -538,6 +543,11 @@ export function SessionWorkbench({
    */
   const [presets, setPresets] = useState<PresetEntry[]>([]);
   const [bots, setBots] = useState<BotEntry[]>([]);
+  /** 当前工作区运行时状态并入 Bot 可用性（断开/重启中 → Agent 不可用）。 */
+  const effectiveBots = useMemo(
+    () => withRuntimeAvailabilityForBots(bots, runtimes),
+    [bots, runtimes],
+  );
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
   /** ADR-047 T4-2：Bot 工作台包含子会话（派遣子任务），与普通会话列表分开。 */
   const [botBoardSessions, setBotBoardSessions] = useState<SessionSummary[]>([]);
@@ -549,9 +559,9 @@ export function SessionWorkbench({
   const mentionItems = useMemo<MentionMenuItem[]>(
     () => [
       { key: "file", kind: "file" },
-      ...bots.map((bot) => ({ key: `bot:${bot.id}`, kind: "bot" as const, bot })),
+      ...effectiveBots.map((bot) => ({ key: `bot:${bot.id}`, kind: "bot" as const, bot })),
     ],
-    [bots],
+    [effectiveBots],
   );
   /**
    * M7-06/ADR-024：随消息附带的文件引用（待发送；`@` 入口 + 拖拽添加，≤32 条；
@@ -1169,16 +1179,16 @@ export function SessionWorkbench({
   }, [botsIpcProp, mode, refreshBotBoardSessions]);
 
   const botBoardRows = useMemo(
-    () => computeBotRows(bots, botBoardSessions),
-    [bots, botBoardSessions],
+    () => computeBotRows(effectiveBots, botBoardSessions),
+    [effectiveBots, botBoardSessions],
   );
   const activeBotBoardId =
     botBoardSelectedId !== null &&
-    bots.some((bot) => bot.id === botBoardSelectedId)
+    effectiveBots.some((bot) => bot.id === botBoardSelectedId)
       ? botBoardSelectedId
       : botBoardRows[0]?.bot.id ?? null;
   const activeBoardBot =
-    bots.find((bot) => bot.id === activeBotBoardId) ?? null;
+    effectiveBots.find((bot) => bot.id === activeBotBoardId) ?? null;
 
   // M7-07/ADR-025 §2.1-2：搜索防抖（250ms）；空查询回到常规分组列表。
   useEffect(() => {
@@ -2687,7 +2697,7 @@ export function SessionWorkbench({
           <div className="ws-list">
             {mode === "bot" ? (
               <BotSidebarList
-                bots={bots}
+                bots={effectiveBots}
                 sessions={botBoardSessions}
                 selectedBotId={activeBotBoardId}
                 onSelectBot={(botId) => setBotBoardSelectedId(botId)}
@@ -3101,7 +3111,7 @@ export function SessionWorkbench({
               }}
             >
               <option value="">{t("bots.no_bot")}</option>
-              {bots
+              {effectiveBots
                 .filter((bot) => bot.archived_at === null && bot.availability.available)
                 .map((bot) => (
                   <option key={bot.id} value={bot.id}>
@@ -3319,7 +3329,7 @@ export function SessionWorkbench({
         {mode === "bot" ? (
           <BotProcessPanel
             bot={activeBoardBot}
-            bots={bots}
+            bots={effectiveBots}
             sessions={botBoardSessions}
             store={store}
             ipc={ipc}

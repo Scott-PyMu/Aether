@@ -1,7 +1,8 @@
 /**
  * ADR-047 Bot 编辑器 UI 回归：列表/编辑保存/记忆上限/两阶段导入预览。
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { AetherEvent } from "@aether/protocol";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotsPage } from "./BotsPage";
@@ -397,6 +398,51 @@ describe("BotsPage", () => {
         model_id: "grok-code",
       }),
     );
+  });
+
+  it("marks a Bot unavailable when the active workspace runtime is disconnected", async () => {
+    const workspaceId = "01J0000000000000000000W02";
+    const ipc = fakeIpc({
+      listRuntimes: vi.fn(async () => [
+        {
+          ...runtimeInfo("claude-code", "Claude Code"),
+          status: "degraded" as const,
+          status_reason: "heartbeat_failed",
+        },
+      ]),
+    });
+    render(<BotsPage ipc={ipc} workspaceId={workspaceId} />);
+    await screen.findByTestId("bot-item");
+    const warning = await screen.findByTestId("bot-missing-dependency");
+    expect(warning.textContent).toContain("运行时不可用: claude-code");
+  });
+
+  it("refreshes Bot availability live on runtime.status_changed", async () => {
+    let degraded = false;
+    const listRuntimes = vi.fn(async () => [
+      {
+        ...runtimeInfo("claude-code", "Claude Code"),
+        status: degraded ? ("degraded" as const) : ("ready" as const),
+      },
+    ]);
+    let handler: ((event: AetherEvent) => void) | null = null;
+    const eventListener = vi.fn(async (listen: (event: AetherEvent) => void) => {
+      handler = listen;
+      return () => {
+        handler = null;
+      };
+    });
+    const ipc = fakeIpc({ listRuntimes });
+    render(<BotsPage ipc={ipc} eventListener={eventListener} />);
+    await screen.findByTestId("bot-item");
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledTimes(1));
+    degraded = true;
+    act(() => {
+      handler?.({ type: "runtime.status_changed" } as AetherEvent);
+    });
+    const warning = await screen.findByTestId("bot-missing-dependency");
+    expect(warning.textContent).toContain("运行时不可用: claude-code");
+    expect(listRuntimes).toHaveBeenCalledTimes(2);
   });
 
   it("probes runtimes and account-login models with the active SSH workspace", async () => {

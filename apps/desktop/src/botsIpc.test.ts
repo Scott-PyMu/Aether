@@ -13,8 +13,10 @@ vi.mock("@aether/protocol", async (importOriginal) => {
   return { ...actual, client };
 });
 
-import { botsIpc, dedupeBotModelOptions } from "./bots";
+import { botsIpc, dedupeBotModelOptions, withRuntimeAvailability } from "./bots";
+import type { BotEntry } from "./bots";
 import type { ProviderEntry } from "./providers";
+import type { RuntimeInfo } from "./session";
 
 function provider(
   id: string,
@@ -124,5 +126,65 @@ describe("botsIpc 运行时与模型选项", () => {
       { id: "a", label: "first" },
       { id: "b", label: "second" },
     ]);
+  });
+
+  it("withRuntimeAvailability 将工作区断开/禁用的运行时映射为 Agent 不可用", () => {
+    const bot: BotEntry = {
+      id: "01J00000000000000000000B01",
+      name: "审查",
+      description: "",
+      avatar_ref: null,
+      runtime_id: "grok-build",
+      model_id: "grok-4",
+      thinking_depth: null,
+      model_fallback: [],
+      system_prompt: "",
+      permission: { full_access: false, rules: {} },
+      tool_allowlist: [],
+      delegate_limit: 5,
+      accepts_from: ["general_assistant"],
+      can_delegate_to: [],
+      memory_enabled: true,
+      archived_at: null,
+      is_builtin: false,
+      created_at: 1,
+      updated_at: 1,
+      availability: {
+        available: true,
+        missing_dependencies: [],
+        isolation_level: "prompt_only",
+      },
+    };
+    const runtime = (status: RuntimeInfo["status"], id = "grok-build"): RuntimeInfo => ({
+      id,
+      name: id,
+      kind: id,
+      version: "0.1.1",
+      protocol: "1.0",
+      capabilities: [],
+      enabled: status !== "disabled",
+      status,
+    });
+
+    expect(withRuntimeAvailability(bot, [runtime("ready")])).toBe(bot);
+    const degraded = withRuntimeAvailability(bot, [runtime("degraded")]);
+    expect(degraded.availability.available).toBe(false);
+    expect(degraded.availability.missing_dependencies).toEqual(["运行时不可用: grok-build"]);
+    const disabled = withRuntimeAvailability(bot, [runtime("disabled")]);
+    expect(disabled.availability.available).toBe(false);
+    expect(disabled.availability.missing_dependencies).toEqual(["运行时已禁用: grok-build"]);
+    const starting = withRuntimeAvailability(bot, [runtime("starting")]);
+    expect(starting.availability.missing_dependencies).toEqual(["运行时未就绪: grok-build"]);
+    // 其他运行时的状态不影响本 Bot；后端已报告的缺失依赖保持不变。
+    expect(withRuntimeAvailability(bot, [runtime("disabled", "claude-code")])).toBe(bot);
+    const missing = {
+      ...bot,
+      availability: {
+        ...bot.availability,
+        available: false,
+        missing_dependencies: ["缺失模型: grok-4"],
+      },
+    };
+    expect(withRuntimeAvailability(missing, [runtime("degraded")])).toBe(missing);
   });
 });

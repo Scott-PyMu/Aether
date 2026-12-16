@@ -399,6 +399,7 @@ export class GrokBuildAdapter {
   private noAutoUpdate = false;
   private authCache: { at: number; result: Record<string, unknown> } | null = null;
   private modelsCache: { at: number; result: Record<string, unknown> } | null = null;
+  private modelsPending: Promise<Record<string, unknown>> | null = null;
   private login: GrokLoginProcess | null = null;
   private loginExpiresAt: number | null = null;
   private loginTimer: NodeJS.Timeout | null = null;
@@ -536,6 +537,9 @@ export class GrokBuildAdapter {
         );
       }
     }
+    // 连接建立（initialize）后即后台预热模型清单：首次在 Bot/会话入口选择
+    // Grok Build 时直接命中缓存，不再等待 ACP 探测 CLI 的数秒耗时。
+    this.prewarmModels();
     return {
       capabilities: this.runtime.capabilities,
       protocol: "1.0",
@@ -1358,10 +1362,44 @@ export class GrokBuildAdapter {
 
   // ===== 模型/登录（ADR-046 D6 扩展） =====
 
-  private async onModelsList(): Promise<Record<string, unknown>> {
-    if (this.modelsCache !== null && Date.now() - this.modelsCache.at < 300_000) {
-      return this.modelsCache.result;
+  private prewarmModels(): void {
+    // skipProbe 仅测试夹具使用；其假 CLI 不支持 status/models 探测，避免后台拉起子进程。
+    if (this.options.skipProbe) return;
+    // 仅确定未登录/缺 CLI 时跳过；unknown（初始化探测超时）仍后台补探并预热，
+    // 避免个别远端首次 status 命令较慢导致“连接已建立但没有预热”。
+    if (this.authState === "unauthenticated" || this.authState === "cli_missing") {
+      return;
     }
+    if (this.modelsCache !== null && Date.now() - this.modelsCache.at < 300_000) {
+      return;
+    }
+    void this.onModelsList().catch((error) => {
+      this.options.stderr?.(
+        `[grok-build] 模型列表预热失败：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+  }
+
+  private onModelsList(): Promise<Record<string, unknown>> {
+    if (this.modelsCache !== null && Date.now() - this.modelsCache.at < 300_000) {
+      return Promise.resolve(this.modelsCache.result);
+    }
+    if (this.modelsPending !== null) {
+      return this.modelsPending;
+    }
+    let pending: Promise<Record<string, unknown>>;
+    pending = this.fetchModels().finally(() => {
+      if (this.modelsPending === pending) {
+        this.modelsPending = null;
+      }
+    });
+    this.modelsPending = pending;
+    return pending;
+  }
+
+  private async fetchModels(): Promise<Record<string, unknown>> {
     try {
       let authState = this.authState;
       if (
@@ -1475,6 +1513,7 @@ export class GrokBuildAdapter {
     if (auth.state === "authenticated") {
       this.authCache = null;
       this.modelsCache = null;
+      this.prewarmModels();
       return { state: "authenticated", ...(auth.account !== undefined ? { account: auth.account } : {}) };
     }
     try {
@@ -1527,6 +1566,7 @@ export class GrokBuildAdapter {
       this.authAccount = auth.account;
       this.authCache = null;
       this.modelsCache = null;
+      this.prewarmModels();
       this.login.stop();
       this.login = null;
       this.loginExpiresAt = null;

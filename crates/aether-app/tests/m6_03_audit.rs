@@ -20,7 +20,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use aether_adapters::supervisor::{RuntimeManifest, RuntimeSpec, Supervisor};
+use aether_adapters::supervisor::{
+    AdmissionPolicy, AdapterLedger, HeartbeatConfig, NoopObserver, RuntimeManifest, RuntimeSpec,
+    Supervisor, SupervisorConfig, SysinfoProbe, SystemTreeKiller, TerminationBudget,
+};
 use aether_app::adapter_executor::{AdapterRunExecutor, ToolCallAuditSink, AUDIT_ACTION_TOOL_CALL};
 use aether_app::archive_control::ArchiveControlBackend;
 use aether_app::backup_control::SpaceProbe;
@@ -917,8 +920,8 @@ fn stale_ready_runtime_connection_reconnects_on_next_request() {
         .block_on(runtime.current_pid())
         .expect("first mock pid");
 
-    // 模拟 SSH bridge / 适配器连接在空闲后断开：进程终止但（无监控的远端派生命中）
-    // 运行时状态仍停留在 Ready。
+    // 模拟 SSH bridge / 适配器连接在空闲后断开：进程已终止但恰好在心跳采样前
+    // 状态仍停留在 Ready（远端派生命中）。
     h.runtime.block_on(runtime.shutdown());
     assert_eq!(
         h.runtime.block_on(runtime.status()),
@@ -946,6 +949,84 @@ fn stale_ready_runtime_connection_reconnects_on_next_request() {
         aether_core::RuntimeStatus::Ready
     );
     h.runtime.block_on(runtime.shutdown());
+}
+
+fn kill_process(pid: u32) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .output();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .output();
+    }
+}
+
+#[test]
+fn derived_supervisor_monitor_restarts_exited_runtime() {
+    let Some(binary) = mock_binary() else {
+        return;
+    };
+    let dir = TempDir::new().expect("临时目录");
+    let runtime = new_runtime();
+    let ledger = AdapterLedger::load(dir.path().join("derived-adapters.json")).expect("台账");
+    let config = SupervisorConfig {
+        handshake_timeout: Duration::from_secs(10),
+        initialize_timeout: Duration::from_secs(10),
+        heartbeat: HeartbeatConfig {
+            interval: Duration::from_millis(100),
+            timeout: Duration::from_millis(500),
+            max_consecutive_failures: 3,
+        },
+        termination: TerminationBudget::d5(),
+        backoff_override: Some(Duration::from_millis(50)),
+    };
+    let base = Supervisor::new(
+        Vec::new(),
+        config,
+        AdmissionPolicy::official(),
+        Arc::new(NoopObserver),
+        Arc::new(tokio::sync::Mutex::new(ledger)),
+        Arc::new(SysinfoProbe::new()),
+        Arc::new(SystemTreeKiller),
+    )
+    .expect("基线监督器");
+    let spec = RuntimeSpec::with_fresh_token(
+        RuntimeManifest::new("mock-derived", "Mock Derived", binary).official(true),
+    );
+    let derived = Arc::new(base.derive(vec![spec]).expect("派生监督器"));
+    // 与 `AdapterRunExecutor::remote_supervisor` 同口径：派生监督器挂接心跳/资源监控。
+    let monitors = {
+        let _guard = runtime.enter();
+        derived.spawn_monitors()
+    };
+    let runtime_info = derived.get("mock-derived").expect("派生运行时");
+    let outcome = runtime.block_on(runtime_info.start());
+    assert!(outcome.is_ready(), "派生运行时预热必须 Ready：{outcome:?}");
+    let first_pid = runtime
+        .block_on(runtime_info.current_pid())
+        .expect("首个派生运行时 PID");
+
+    // 模拟 SSH bridge 空闲退出：进程被外部终止，心跳/进程存活监控应自动重启。
+    kill_process(first_pid);
+    let restarted = wait_until(Duration::from_secs(10), || {
+        runtime.block_on(runtime_info.status()) == aether_core::RuntimeStatus::Ready
+            && runtime
+                .block_on(runtime_info.current_pid())
+                .is_some_and(|pid| pid != first_pid)
+    });
+    assert!(
+        restarted,
+        "派生监督器监控应检测到退出并重建运行时（首 PID {first_pid}）"
+    );
+    for (_, monitor) in monitors {
+        monitor.abort();
+    }
+    runtime.block_on(derived.shutdown_all());
 }
 
 #[test]

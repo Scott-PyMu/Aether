@@ -50,6 +50,52 @@ export interface BotEntry {
   availability: BotAvailability;
 }
 
+/**
+ * 将当前工作区运行时状态并入 Bot 可用性：运行时断开/重启中/禁用时 Agent 直接不可用。
+ * 后端已报告的缺失依赖（运行时未注册 / 模型缺失）原样保留。
+ */
+export function withRuntimeAvailability(
+  bot: BotEntry,
+  runtimes: RuntimeInfo[] | null | undefined,
+): BotEntry {
+  if (!runtimes || runtimes.length === 0 || !bot.availability.available) {
+    return bot;
+  }
+  const runtime = runtimes.find((item) => item.id === bot.runtime_id);
+  if (!runtime || runtime.status === "ready") {
+    return bot;
+  }
+  const reason =
+    runtime.status === "disabled"
+      ? `运行时已禁用: ${bot.runtime_id}`
+      : runtime.status === "degraded"
+        ? `运行时不可用: ${bot.runtime_id}`
+        : `运行时未就绪: ${bot.runtime_id}`;
+  return {
+    ...bot,
+    availability: {
+      ...bot.availability,
+      available: false,
+      missing_dependencies: [reason],
+    },
+  };
+}
+
+/** 批量应用当前工作区运行时可用性（保持顺序与引用：全部 ready 时返回原数组）。 */
+export function withRuntimeAvailabilityForBots(
+  bots: BotEntry[],
+  runtimes: RuntimeInfo[] | null | undefined,
+): BotEntry[] {
+  if (!runtimes || runtimes.length === 0) return bots;
+  let changed = false;
+  const next = bots.map((bot) => {
+    const effective = withRuntimeAvailability(bot, runtimes);
+    if (effective !== bot) changed = true;
+    return effective;
+  });
+  return changed ? next : bots;
+}
+
 export interface BotSaveInput {
   bot_id?: string;
   name: string;

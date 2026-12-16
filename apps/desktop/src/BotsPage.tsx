@@ -16,6 +16,7 @@ import {
   hasHighRiskToolAllowlist,
   memoryTooLarge,
   usesAccountLoginRuntime,
+  withRuntimeAvailabilityForBots,
   type BotEntry,
   type BotImportPreview,
   type BotModelOption,
@@ -46,6 +47,7 @@ import {
   type BotAvatarShape,
 } from "./BotAvatar";
 import { describeIpcError } from "./startup";
+import { defaultAetherEventListener, type AetherEventListener } from "./eventBridge";
 import { t } from "./i18n";
 import { memoryDiffLines } from "./memoryDiff";
 
@@ -53,6 +55,8 @@ export interface BotsPageProps {
   ipc?: BotsIpc;
   /** 当前工作台工作区（SSH 工作区按其远端探测运行时与模型；缺省 = 本机）。 */
   workspaceId?: string | null;
+  /** 运行时状态事件监听（缺省 = 生产事件桥；测试注入替身）。 */
+  eventListener?: AetherEventListener;
   onChanged?: () => void;
 }
 
@@ -783,6 +787,7 @@ function BotEditorFields({
 export function BotsPage({
   ipc = productionBotsIpc,
   workspaceId = null,
+  eventListener = defaultAetherEventListener,
   onChanged,
 }: BotsPageProps) {
   const runtimeWorkspaceId = workspaceId ?? null;
@@ -815,9 +820,13 @@ export function BotsPage({
   const [modelsError, setModelsError] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
 
+  const effectiveBots = useMemo(
+    () => (bots === null ? null : withRuntimeAvailabilityForBots(bots, runtimes)),
+    [bots, runtimes],
+  );
   const selected = useMemo(
-    () => bots?.find((bot) => bot.id === selectedId) ?? null,
-    [bots, selectedId],
+    () => effectiveBots?.find((bot) => bot.id === selectedId) ?? null,
+    [effectiveBots, selectedId],
   );
 
   const selectBotState = useCallback((bot: BotEntry | null) => {
@@ -871,6 +880,37 @@ export function BotsPage({
       cancelled = true;
     };
   }, [ipc, runtimeWorkspaceId]);
+
+  // 运行时断开/重连事件实时刷新工作区运行时快照，Bot 列表立即显示不可用/恢复。
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void eventListener((event) => {
+      if (event.type !== "runtime.status_changed") return;
+      void ipc
+        .listRuntimes(runtimeWorkspaceId)
+        .then((list) => {
+          if (!active) return;
+          setRuntimes(list);
+          setRuntimesError(null);
+        })
+        .catch((failure) => {
+          if (!active) return;
+          setRuntimesError(describeIpcError(failure));
+        });
+    })
+      .then((dispose) => {
+        if (active) unlisten = dispose;
+        else dispose();
+      })
+      .catch(() => {
+        // 事件通道不可用（如 jsdom 测试环境）：保留首次加载的运行时快照。
+      });
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, [eventListener, ipc, runtimeWorkspaceId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1272,15 +1312,15 @@ export function BotsPage({
       <section className="bots-panel bots-library">
         <div className="bots-panel-head">
           <h4>{t("bots.list_title")}</h4>
-          {bots ? <span className="bots-count">{bots.length}</span> : null}
+          {effectiveBots ? <span className="bots-count">{effectiveBots.length}</span> : null}
         </div>
-        {bots === null ? <p className="bots-placeholder">{t("bots.loading")}</p> : null}
-        {bots && bots.length === 0 ? (
+        {effectiveBots === null ? <p className="bots-placeholder">{t("bots.loading")}</p> : null}
+        {effectiveBots && effectiveBots.length === 0 ? (
           <p className="bots-placeholder">{t("bots.empty")}</p>
         ) : null}
-        {bots && bots.length > 0 ? (
+        {effectiveBots && effectiveBots.length > 0 ? (
           <ul className="bots-list">
-            {bots.map((bot) => (
+            {effectiveBots.map((bot) => (
               <li key={bot.id} className="bots-list-item">
                 <button
                   type="button"

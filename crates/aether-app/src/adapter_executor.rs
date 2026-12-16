@@ -306,8 +306,8 @@ fn runtime_call_error(error: SessionClientError) -> ErrorInfo {
     request_error_info(error)
 }
 
-/// 远端派生监督器不挂常驻心跳任务；SSH bridge 进程退出后运行时状态可能仍为
-/// `ready`，但底层连接已经断开。调用方据此触发重建。
+/// 远端派生监督器即使已接入心跳监控，SSH 连接也可能在监控采样前掉线；
+/// 调用方仍据此在请求前检测死连接并重建。
 async fn runtime_connection_lost(runtime: &RuntimeSupervisor) -> bool {
     match runtime.connection().await {
         Some(connection) => matches!(connection.state(), ConnectionState::Disconnected(_)),
@@ -683,8 +683,8 @@ impl AdapterRunExecutor {
             )
         })?;
         if runtime.status().await == aether_core::RuntimeStatus::Ready {
-            // 远端派生监督器没有常驻心跳监控：SSH bridge 进程退出后状态可能停留在
-            // ready，连接却已断开。这里检测死连接并重建，避免后续请求直接失败。
+            // 远端派生监督器也可能在心跳采样窗口内遇到 SSH bridge 退出：状态仍为
+            // ready 但连接已断开。这里检测死连接并重建，避免后续请求直接失败。
             if runtime_connection_lost(&runtime).await {
                 let outcome = runtime
                     .restart(
@@ -890,6 +890,12 @@ impl AdapterRunExecutor {
                 format!("SSH 远端监督器创建失败：{error}"),
             )
         })?);
+        // `derive` 只复制注册表，不继承主监督器启动时挂接的监控任务。为派生运行时
+        // 接入同样的心跳/资源监控（D5 10s `health.ping` + 进程存活检查）：
+        // SSH 连接保持活跃；bridge 空闲退出或远端不可达时自动重启，并经共享观察者
+        // 广播 `runtime.status_changed`，让对应 Agent 立即显示不可用/恢复。
+        // 句柄丢弃即后台 detached 运行，随 daemon 生命周期回收（与启动预热任务同口径）。
+        let _ = supervisor.spawn_monitors();
         supervisors.insert(key, Arc::clone(&supervisor));
         Ok(supervisor)
     }

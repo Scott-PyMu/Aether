@@ -522,4 +522,85 @@ describe("GrokBuildAdapter 端到端（假 ACP）", () => {
       await running.catch(() => undefined);
     }
   }, 15_000);
+
+  it("initialize 后后台预热模型列表并合并并发 models.list 请求", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aether-grok-prewarm-"));
+    tempDirs.push(dir);
+    const logPath = join(dir, "fake.log");
+    const previousLog = process.env.AETHER_FAKE_ACP_LOG;
+    process.env.AETHER_FAKE_ACP_LOG = logPath;
+    const bin = wrapperForFakeGrok(dir);
+    const queue = new AsyncQueue();
+    const messages: Array<Record<string, unknown>> = [];
+    let modelCalls = 0;
+    const adapter = new GrokBuildAdapter({
+      lines: queue.lines(),
+      writeLine: async (line) => {
+        messages.push(JSON.parse(line) as Record<string, unknown>);
+      },
+      cli: { bin, workspace: dir },
+      sessionStorePath: join(dir, "sessions.json"),
+      probe: {
+        version: async () => "2.0.15",
+        auth: async () => ({ state: "authenticated", account: "tester" }),
+        systemPromptMode: async () => "prefix",
+        detectNoAutoUpdate: async () => false,
+        models: async () => {
+          modelCalls += 1;
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          return [{ id: "grok-4", display_name: "Grok 4", default: false }];
+        },
+      },
+    });
+    const running = adapter.run();
+    try {
+      await waitFor(() => messages.find((message) => message["method"] === "hello"));
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 1));
+      // initialize 返回时连接已开始后台预热；随后并发的 models.list 应共享同一次探测。
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "models.list", params: {} })}\n`);
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "models.list", params: {} })}\n`);
+      const second = await waitFor(() =>
+        messages.find((message) => message["id"] === 2 && message["result"] !== undefined),
+      );
+      const third = await waitFor(() =>
+        messages.find((message) => message["id"] === 3 && message["result"] !== undefined),
+      );
+      for (const response of [second, third]) {
+        const result = response["result"] as {
+          models?: Array<{ id: string }>;
+          source?: string;
+        };
+        expect(result.models?.[0]?.id).toBe("auto");
+        expect(result.source).toBe("acp session/new");
+      }
+      const countSessionNew = () =>
+        readFileSync(logPath, "utf8")
+          .trim()
+          .split(/\r?\n/)
+          .filter((line) => line.length > 0)
+          .map((line) => JSON.parse(line) as { kind?: string })
+          .filter((entry) => entry.kind === "session/new").length;
+      expect(countSessionNew()).toBe(1);
+      expect(modelCalls).toBe(0);
+
+      // 缓存命中：后续 models.list 不再拉起 CLI 探测。
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 4, method: "models.list", params: {} })}\n`);
+      const fourth = await waitFor(() =>
+        messages.find((message) => message["id"] === 4 && message["result"] !== undefined),
+      );
+      expect(
+        (fourth["result"] as { models?: Array<{ id: string }> }).models?.[0]?.id,
+      ).toBe("auto");
+      expect(countSessionNew()).toBe(1);
+
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 5, method: "shutdown", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 5));
+    } finally {
+      if (previousLog === undefined) delete process.env.AETHER_FAKE_ACP_LOG;
+      else process.env.AETHER_FAKE_ACP_LOG = previousLog;
+      queue.close();
+      await running.catch(() => undefined);
+    }
+  }, 20_000);
 });

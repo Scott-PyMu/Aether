@@ -8,6 +8,7 @@ import type { AetherEvent } from "@aether/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { BotEntry, BotsIpc } from "./bots";
 import { EventStore } from "./eventStore";
 import { fetchHealth } from "./health";
 import { publishHealthState, resetHealthBusForTests } from "./healthBus";
@@ -220,6 +221,55 @@ describe("SessionWorkbench（M3-02）", () => {
     fireEvent.click(screen.getByTestId("user-menu-toggle"));
     fireEvent.click(screen.getByTestId("settings-open"));
     expect(onOpenSettings).toHaveBeenCalledWith(workspaceId);
+  });
+
+  it("marks Bot agents unavailable in Bot mode when the active workspace runtime is disconnected", async () => {
+    const botEntry: BotEntry = {
+      id: "01J00000000000000000000B01",
+      name: "代码审查",
+      description: "对抗式审查",
+      avatar_ref: null,
+      runtime_id: "claude-code",
+      model_id: null,
+      thinking_depth: null,
+      model_fallback: [],
+      system_prompt: "",
+      permission: { full_access: false, rules: {} },
+      tool_allowlist: [],
+      delegate_limit: 5,
+      accepts_from: ["general_assistant"],
+      can_delegate_to: [],
+      memory_enabled: true,
+      archived_at: null,
+      is_builtin: false,
+      created_at: 1,
+      updated_at: 1,
+      availability: {
+        available: true,
+        missing_dependencies: [],
+        isolation_level: "prompt_only",
+      },
+    };
+    const botsIpc = {
+      listBots: vi.fn(async () => [botEntry]),
+    } as unknown as BotsIpc;
+    const ipc = fakeIpc({
+      listRuntimes: async () => [
+        runtime({
+          id: "claude-code",
+          name: "Claude Code",
+          status: "degraded",
+          status_reason: "heartbeat_failed",
+        }),
+      ],
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} botsIpc={botsIpc} />);
+    fireEvent.click(await screen.findByTestId("mode-bot"));
+    const card = await screen.findByTestId("bot-status-card");
+    await waitFor(() => expect(card.getAttribute("data-status")).toBe("unavailable"));
+    expect(screen.getByTestId("bot-status-missing").textContent).toContain(
+      "运行时不可用: claude-code",
+    );
   });
 
   it("DoD3：会话级模型覆盖透传（session.create 参数断言）", async () => {
