@@ -5,7 +5,7 @@
  * - 未登录时展示 `runtime_auth_login` 设备码/URL；
  * - 获取失败保留手动输入（父组件输入框仍是最终来源）。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { describeIpcError, ipcErrorCode } from "./startup";
 import type {
@@ -86,43 +86,36 @@ function loadRuntimeModels(
   return request;
 }
 
-export interface GrokModelPickerProps {
-  ipc: SessionIpc;
-  /** SSH 工作区 id；本地缺省。 */
-  workspaceId?: string | null;
-  /** 当前模型草稿（`""` = Auto/未选择）。 */
-  value: string;
-  onChange: (modelId: string) => void;
+export interface GrokRuntimeModelsState {
+  models: RuntimeModel[];
+  loading: boolean;
+  error: string | null;
+  errorCode: string | null;
+  auth: RuntimeAuthResult | null;
+  loginBusy: boolean;
+  authRequired: boolean;
+  authHint: string | null;
+  refresh: (force?: boolean) => Promise<void>;
+  login: () => Promise<void>;
 }
 
-export function GrokModelPicker({
-  ipc,
-  workspaceId = null,
-  value,
-  onChange,
-}: GrokModelPickerProps) {
-  const [models, setModels] = useState<RuntimeModel[]>([]);
+/**
+ * 账号登录型运行时（Grok Build）模型清单状态：共享缓存、并发合并、登录态提示。
+ * 供 GrokModelPicker 与主输入区 ModelSelector 外部模型源共用。
+ */
+export function useGrokRuntimeModels(
+  ipc: SessionIpc,
+  workspaceId: string | null = null,
+  enabled = true,
+): GrokRuntimeModelsState {
+  const [models, setModels] = useState<RuntimeModel[]>(() =>
+    enabled ? (cachedRuntimeModels(ipc, workspaceId)?.models ?? []) : [],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [auth, setAuth] = useState<RuntimeAuthResult | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
-  const valueRef = useRef(value);
-  const onChangeRef = useRef(onChange);
-  useEffect(() => {
-    valueRef.current = value;
-    onChangeRef.current = onChange;
-  }, [onChange, value]);
-
-  const applyResult = useCallback((result: RuntimeModelsResult) => {
-    setModels(result.models);
-    const ids = new Set(result.models.map((model) => model.id));
-    const current = valueRef.current;
-    if (current.length === 0 || !ids.has(current)) {
-      const hasAuto = ids.has("auto");
-      onChangeRef.current(hasAuto ? "auto" : (result.models[0]?.id ?? ""));
-    }
-  }, []);
 
   const refresh = useCallback(
     async (force = false) => {
@@ -130,10 +123,10 @@ export function GrokModelPicker({
       if (!force) {
         const cached = cachedRuntimeModels(ipc, workspaceId);
         if (cached !== null) {
+          setModels(cached.models);
           setError(null);
           setErrorCode(null);
           setLoading(false);
-          applyResult(cached);
           return;
         }
       }
@@ -142,7 +135,7 @@ export function GrokModelPicker({
       setErrorCode(null);
       try {
         const result = await loadRuntimeModels(ipc, workspaceId, force);
-        applyResult(result);
+        setModels(result.models);
       } catch (failure) {
         setError(describeIpcError(failure));
         setErrorCode(ipcErrorCode(failure));
@@ -150,12 +143,20 @@ export function GrokModelPicker({
         setLoading(false);
       }
     },
-    [applyResult, ipc, workspaceId],
+    [ipc, workspaceId],
   );
 
   useEffect(() => {
+    if (!enabled) {
+      setModels([]);
+      setLoading(false);
+      setError(null);
+      setErrorCode(null);
+      setAuth(null);
+      return;
+    }
     void refresh();
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   const login = useCallback(async () => {
     if (ipc.loginRuntime === undefined) return;
@@ -184,6 +185,72 @@ export function GrokModelPicker({
 
   const authRequired =
     errorCode === "runtime_auth_required" || auth?.state === "unauthenticated";
+  const authHint =
+    auth?.login_url !== undefined
+      ? `打开 ${auth.login_url}${
+          auth.device_code !== undefined ? `，输入设备码 ${auth.device_code}` : ""
+        }；完成后再点“刷新模型”。`
+      : auth?.detail ?? null;
+
+  return useMemo(
+    () => ({
+      models,
+      loading,
+      error,
+      errorCode,
+      auth,
+      loginBusy,
+      authRequired,
+      authHint,
+      refresh,
+      login,
+    }),
+    [auth, authHint, authRequired, error, errorCode, loading, login, loginBusy, models, refresh],
+  );
+}
+
+export interface GrokModelPickerProps {
+  ipc: SessionIpc;
+  /** SSH 工作区 id；本地缺省。 */
+  workspaceId?: string | null;
+  /** 当前模型草稿（`""` = Auto/未选择）。 */
+  value: string;
+  onChange: (modelId: string) => void;
+}
+
+/** 侧栏新建会话表单使用的紧凑模型选择器（主输入区统一走 ModelSelector）。 */
+export function GrokModelPicker({
+  ipc,
+  workspaceId = null,
+  value,
+  onChange,
+}: GrokModelPickerProps) {
+  const {
+    models,
+    loading,
+    error,
+    errorCode,
+    loginBusy,
+    authRequired,
+    authHint,
+    refresh,
+    login,
+  } = useGrokRuntimeModels(ipc, workspaceId, true);
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    valueRef.current = value;
+    onChangeRef.current = onChange;
+  }, [onChange, value]);
+  useEffect(() => {
+    if (models.length === 0) return;
+    const ids = new Set(models.map((model) => model.id));
+    const current = valueRef.current;
+    if (current.length === 0 || !ids.has(current)) {
+      const hasAuto = ids.has("auto");
+      onChangeRef.current(hasAuto ? "auto" : (models[0]?.id ?? ""));
+    }
+  }, [models]);
 
   return (
     <div className="grok-model-picker" data-testid="grok-model-picker">
@@ -223,15 +290,9 @@ export function GrokModelPicker({
           </button>
         ) : null}
       </div>
-      {auth?.login_url !== undefined ? (
+      {authHint !== null ? (
         <p className="grok-auth-hint" data-testid="grok-auth-hint">
-          打开 {auth.login_url}
-          {auth.device_code !== undefined ? `，输入设备码 ${auth.device_code}` : ""}
-          ；完成后再点“刷新模型”。
-        </p>
-      ) : auth?.detail !== undefined ? (
-        <p className="grok-auth-hint" data-testid="grok-auth-hint">
-          {auth.detail}
+          {authHint}
         </p>
       ) : null}
       {error !== null ? (

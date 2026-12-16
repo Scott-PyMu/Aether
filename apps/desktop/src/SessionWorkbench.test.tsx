@@ -299,28 +299,32 @@ describe("SessionWorkbench（M3-02）", () => {
     const { container } = render(<SessionWorkbench store={newStore()} ipc={ipc} />);
     fireEvent.click(await screen.findByTestId("agent-picker-toggle"));
     fireEvent.click(await screen.findByRole("radio", { name: /Grok Build/ }));
-    await waitFor(() => {
-      expect(
-        container.querySelector('.composer-toolbar [data-testid="grok-model-picker"]'),
-      ).toBeTruthy();
-    });
-    const picker = container.querySelector(
-      '.composer-toolbar [data-testid="grok-model-picker"]',
-    ) as HTMLElement;
-    const select = picker.querySelector(
-      '[data-testid="grok-model-select"]',
-    ) as HTMLSelectElement;
+    const composer = container.querySelector(".composer-toolbar") as HTMLElement;
     await waitFor(() =>
-      expect([...select.options].map((option) => option.value)).toEqual([
-        "auto",
-        "grok-4.7",
-      ]),
+      expect(
+        within(composer).getByTestId("model-selector").getAttribute("data-value"),
+      ).toBe("auto"),
     );
-    expect(
-      container.querySelector('.composer-toolbar [data-testid="model-selector"]'),
-    ).toBeNull();
-    expect(container.querySelector('[data-testid="model-selector-empty"]')).toBeNull();
-    fireEvent.change(select, { target: { value: "grok-4.7" } });
+    expect(within(composer).queryByTestId("grok-model-picker")).toBeNull();
+    fireEvent.click(within(composer).getByTestId("model-selector-toggle"));
+    fireEvent.click(within(composer).getByTestId("model-menu-model"));
+    const items = await within(composer).findAllByTestId("model-selector-item");
+    expect(items.map((item) => item.getAttribute("data-model-id"))).toEqual([
+      "auto",
+      "grok-4.7",
+    ]);
+    expect(within(composer).queryByTestId("model-selector-empty")).toBeNull();
+    fireEvent.click(
+      items.find((item) => item.getAttribute("data-model-id") === "grok-4.7") as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(
+        within(composer).getByTestId("model-selector").getAttribute("data-value"),
+      ).toBe("grok-4.7"),
+    );
+    expect(within(composer).getByTestId("model-selector-toggle").textContent).toContain(
+      "Grok 4.7",
+    );
     fireEvent.click(screen.getByTestId("session-create-submit"));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
     expect(createSession).toHaveBeenCalledWith(

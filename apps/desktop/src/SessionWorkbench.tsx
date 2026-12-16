@@ -60,9 +60,9 @@ import {
   setSplit,
   type WorkbenchLayout,
 } from "./layout";
-import { GrokModelPicker } from "./GrokModelPicker";
+import { GrokModelPicker, useGrokRuntimeModels } from "./GrokModelPicker";
 import { Markdown } from "./markdown";
-import { ModelSelector } from "./ModelSelector";
+import { ModelSelector, type ModelSelectorExternalSource } from "./ModelSelector";
 import { permissionIpc as productionPermissionIpc, type PermissionIpc } from "./permission";
 import { PermissionModeSelector } from "./PermissionModeSelector";
 import { PermissionPanel } from "./PermissionPanel";
@@ -954,6 +954,41 @@ export function SessionWorkbench({
     ? selectedProviderId
     : activeSession?.provider_id ?? null;
   const displayModelId = draftPickers ? selectedModelId : activeSession?.model ?? null;
+  // ADR-046：账号登录型运行时（Grok Build）使用同一模型选择器入口，仅数据源换成
+  // 运行时内部模型清单；provider 始终保持为空。
+  const grokComposerActive =
+    draftPickers && !displayAutoRoute && displayRuntimeId === "grok-build";
+  const grokWorkspaceId = heroWorkspaceId ?? createWorkspaceId ?? null;
+  const grokRuntime = useGrokRuntimeModels(ipc, grokWorkspaceId, grokComposerActive);
+  const grokExternalSource = useMemo<ModelSelectorExternalSource | undefined>(() => {
+    if (!grokComposerActive) return undefined;
+    return {
+      groupId: "grok-build",
+      groupLabel: "Grok Build",
+      models: grokRuntime.models,
+      loading: grokRuntime.loading,
+      error: grokRuntime.error,
+      hint: grokRuntime.authHint,
+      login:
+        grokRuntime.authRequired && ipc.loginRuntime !== undefined
+          ? {
+              label: "登录 Grok Build",
+              busyLabel: "登录中…",
+              busy: grokRuntime.loginBusy,
+              onClick: () => void grokRuntime.login(),
+            }
+          : null,
+      refresh:
+        ipc.fetchRuntimeModels !== undefined
+          ? {
+              label: "刷新模型",
+              busyLabel: "刷新中…",
+              busy: grokRuntime.loading,
+              onClick: () => void grokRuntime.refresh(true),
+            }
+          : null,
+    };
+  }, [grokComposerActive, grokRuntime, ipc]);
   /**
    * M10-05：附件入口可用性 = 有活动会话 + 该会话运行时声明 `multimodal`。
    *
@@ -4455,31 +4490,21 @@ export function SessionWorkbench({
               </div>
               {/* M3-11：输入区模型选择器——活动会话只读展示各自模型；无会话时作为
                   新建会话草稿（Agent/模型作用于 `session_create`）。
-                  ADR-046：Grok Build 使用账号登录下发的内部模型清单，不走供应商目录。 */}
-              {draftPickers && !displayAutoRoute && displayRuntimeId === "grok-build" ? (
-                <GrokModelPicker
-                  ipc={ipc}
-                  workspaceId={heroWorkspaceId ?? createWorkspaceId}
-                  value={modelDraft}
-                  onChange={(modelId) => {
-                    setSelectedModelId(modelId.length > 0 ? modelId : null);
-                    setModelDraft(modelId);
-                  }}
-                />
-              ) : (
-                <ModelSelector
-                  ipc={providersIpcProp}
-                  value={displayModelId}
-                  onChange={onSelectModel}
-                  onProviderChange={onModelProviderChange}
-                  providerValue={displayProviderId}
-                  sessionModel={draftPickers ? null : activeSession?.model ?? null}
-                  disabled={writesBlocked || !draftPickers}
-                  thinkingDepth={effectiveThinkingDepth}
-                  onThinkingDepthChange={onThinkingDepthChange}
-                  thinkingSupported={thinkingSupported}
-                />
-              )}
+                  ADR-046：Grok Build 复用同一 ModelSelector，数据源为账号登录下发的
+                  内部模型清单（external source），交互与其他运行时一致。 */}
+              <ModelSelector
+                ipc={providersIpcProp}
+                value={displayModelId}
+                onChange={onSelectModel}
+                onProviderChange={onModelProviderChange}
+                providerValue={displayProviderId}
+                sessionModel={draftPickers ? null : activeSession?.model ?? null}
+                disabled={writesBlocked || !draftPickers}
+                thinkingDepth={effectiveThinkingDepth}
+                onThinkingDepthChange={onThinkingDepthChange}
+                thinkingSupported={thinkingSupported}
+                external={grokExternalSource}
+              />
               {interruptible && !composerPrimaryStops ? (
                 <button
                   type="button"

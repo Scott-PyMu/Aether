@@ -2439,36 +2439,35 @@ textarea::placeholder {
   color: var(--er);
 }
 
-/* 主输入条内嵌：与 Agent/模型选择器同一高度与紧凑外观。 */
-.composer-toolbar .grok-model-picker {
+.model-selector-hint {
   margin: 0;
-  gap: 2px;
+  padding: 0 10px 8px;
+  color: var(--tx3);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
 }
 
-.composer-toolbar .grok-model-picker .grok-model-row {
-  gap: 4px;
+.model-selector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 8px;
 }
 
-.composer-toolbar .grok-model-picker .grok-model-row select {
-  flex: 0 1 auto;
-  max-width: 12rem;
-  height: 30px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--radius-md);
+.model-selector-action {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
   background: var(--hover);
   color: var(--tx);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-caption);
 }
 
-.composer-toolbar .grok-model-picker .grok-model-row button {
-  height: 30px;
-  padding: 0 8px;
-  border-radius: var(--radius-md);
-  background: var(--hover);
-  color: var(--tx2);
-  font-size: var(--font-size-caption);
-  white-space: nowrap;
+.model-selector-action:hover:not(:disabled) {
+  background: var(--bd2);
+}
+
+.model-selector-action:disabled {
+  opacity: 0.6;
 }
 
 .session-create-runtime {
