@@ -41,12 +41,22 @@ beforeEach(() => {
 });
 
 describe("botsIpc 运行时与模型选项", () => {
-  it("listRuntimes 读取 runtimes_list", async () => {
-    client.runtimesList.mockResolvedValueOnce([{ id: "claude-code", name: "Claude Code" }]);
-    await expect(botsIpc.listRuntimes()).resolves.toEqual([
+  it("listRuntimes 按工作区透传 runtimes_list（SSH 工作区探测远端运行时）", async () => {
+    const local = [{ id: "claude-code", name: "Claude Code" }];
+    client.runtimesList.mockResolvedValueOnce(local);
+    await expect(botsIpc.listRuntimes()).resolves.toEqual(local);
+    expect(client.runtimesList).toHaveBeenLastCalledWith(undefined);
+
+    const remote = [
       { id: "claude-code", name: "Claude Code" },
-    ]);
-    expect(client.runtimesList).toHaveBeenCalledTimes(1);
+      { id: "grok-build", name: "Grok Build" },
+    ];
+    client.runtimesList.mockResolvedValueOnce(remote);
+    await expect(botsIpc.listRuntimes("01J0000000000000000000W01")).resolves.toEqual(remote);
+    expect(client.runtimesList).toHaveBeenLastCalledWith({
+      workspace_id: "01J0000000000000000000W01",
+    });
+    expect(client.runtimesList).toHaveBeenCalledTimes(2);
   });
 
   it("listProviders 返回 providers_list 的供应商与模型", async () => {
@@ -68,19 +78,29 @@ describe("botsIpc 运行时与模型选项", () => {
     expect(client.providersList).toHaveBeenCalledTimes(1);
   });
 
-  it("listModelOptions 读取账号登录运行时的内部模型并过滤 auto", async () => {
-    client.runtimeModelsFetch.mockResolvedValueOnce({
+  it("listModelOptions 读取账号登录运行时的内部模型并过滤 auto，支持工作区探测", async () => {
+    const result = {
       models: [
         { id: "auto", display_name: "Auto", default: true },
         { id: "grok-4", display_name: "", default: false },
       ],
       source: "cli",
       fetched_at: 1,
-    });
+    };
+    client.runtimeModelsFetch.mockResolvedValueOnce(result);
     await expect(botsIpc.listModelOptions("grok-build")).resolves.toEqual([
       { id: "grok-4", label: "grok-4" },
     ]);
-    expect(client.runtimeModelsFetch).toHaveBeenCalledWith({ runtime_id: "grok-build" });
+    expect(client.runtimeModelsFetch).toHaveBeenLastCalledWith({ runtime_id: "grok-build" });
+
+    client.runtimeModelsFetch.mockResolvedValueOnce(result);
+    await expect(
+      botsIpc.listModelOptions("grok-build", "01J0000000000000000000W01"),
+    ).resolves.toEqual([{ id: "grok-4", label: "grok-4" }]);
+    expect(client.runtimeModelsFetch).toHaveBeenLastCalledWith({
+      runtime_id: "grok-build",
+      workspace_id: "01J0000000000000000000W01",
+    });
     expect(client.providersList).not.toHaveBeenCalled();
   });
 

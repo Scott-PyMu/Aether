@@ -135,12 +135,15 @@ export interface BotModelOption {
 
 export interface BotsIpc {
   listBots(includeArchived?: boolean): Promise<BotEntry[]>;
-  /** `runtimes_list`：当前已注册/支持的运行时。 */
-  listRuntimes(): Promise<RuntimeInfo[]>;
+  /** `runtimes_list`：当前已注册/支持的运行时；SSH 工作区按该工作区探测远端运行时。 */
+  listRuntimes(workspaceId?: string | null): Promise<RuntimeInfo[]>;
   /** `providers_list`：全部供应商与模型（Bot 编辑器按供应商选择模型，不跟随运行时）。 */
   listProviders(): Promise<ProviderEntry[]>;
-  /** 账号登录型运行时的内部模型（`runtime_models_fetch`，如 Grok Build）。 */
-  listModelOptions(runtimeId: string): Promise<BotModelOption[]>;
+  /** 账号登录型运行时的内部模型（`runtime_models_fetch`，如 Grok Build；SSH 工作区按远端探测）。 */
+  listModelOptions(
+    runtimeId: string,
+    workspaceId?: string | null,
+  ): Promise<BotModelOption[]>;
   saveBot(input: BotSaveInput): Promise<BotEntry>;
   duplicateBot(botId: string, newName?: string): Promise<BotEntry>;
   archiveBot(botId: string): Promise<BotEntry>;
@@ -167,16 +170,19 @@ export const botsIpc: BotsIpc = {
     });
     return result.bots;
   },
-  async listRuntimes() {
-    return client.runtimesList<RuntimeInfo[]>();
+  async listRuntimes(workspaceId) {
+    return client.runtimesList<RuntimeInfo[]>(
+      workspaceId ? { workspace_id: workspaceId } : undefined,
+    );
   },
   async listProviders() {
     const result = await client.providersList<{ providers: ProviderEntry[] }>();
     return result.providers;
   },
-  async listModelOptions(runtimeId) {
+  async listModelOptions(runtimeId, workspaceId) {
     const result = await client.runtimeModelsFetch<RuntimeModelsResult>({
       runtime_id: runtimeId,
+      ...(workspaceId ? { workspace_id: workspaceId } : {}),
     });
     return dedupeBotModelOptions(
       result.models

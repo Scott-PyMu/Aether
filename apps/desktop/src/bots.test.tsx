@@ -365,7 +365,7 @@ describe("BotsPage", () => {
           .map((option) => option.getAttribute("value")),
       ).toEqual(["", "grok-4", "grok-code"]);
     });
-    expect(listModelOptions).toHaveBeenCalledWith("grok-build");
+    expect(listModelOptions).toHaveBeenCalledWith("grok-build", null);
     fireEvent.change(modelSelect, { target: { value: "grok-code" } });
 
     // 从账号登录运行时切回供应商模式时清空内部模型并恢复供应商选择。
@@ -397,6 +397,52 @@ describe("BotsPage", () => {
         model_id: "grok-code",
       }),
     );
+  });
+
+  it("probes runtimes and account-login models with the active SSH workspace", async () => {
+    const workspaceId = "01J0000000000000000000W01";
+    const remoteRuntimes: RuntimeInfo[] = [
+      runtimeInfo("claude-code", "Claude Code"),
+      runtimeInfo("grok-build", "Grok Build"),
+    ];
+    const localRuntimes: RuntimeInfo[] = [
+      {
+        ...runtimeInfo("grok-build", "Grok Build"),
+        status: "disabled",
+        status_reason: "start_failed",
+      },
+    ];
+    const listRuntimes = vi.fn(async (scope?: string | null) =>
+      scope === workspaceId ? remoteRuntimes : localRuntimes,
+    );
+    const listModelOptions = vi.fn(async (runtimeId: string, scope?: string | null) =>
+      runtimeId === "grok-build" && scope === workspaceId ? modelOptionsFor(runtimeId) : [],
+    );
+    const ipc = fakeIpc({ listRuntimes, listModelOptions });
+    render(<BotsPage ipc={ipc} workspaceId={workspaceId} />);
+    await screen.findByTestId("bot-item");
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(workspaceId));
+
+    fireEvent.click(screen.getByTestId("bot-create"));
+    await screen.findByTestId("bot-create-dialog");
+    const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
+    await waitFor(() => expect(runtimeSelect.disabled).toBe(false));
+    const grokOption = within(runtimeSelect).getByRole("option", {
+      name: "Grok Build (grok-build)",
+    }) as HTMLOptionElement;
+    expect(grokOption.disabled).toBe(false);
+
+    fireEvent.change(runtimeSelect, { target: { value: "grok-build" } });
+    const modelSelect = screen.getByTestId("bot-edit-model") as HTMLSelectElement;
+    await waitFor(() => {
+      expect(listModelOptions).toHaveBeenCalledWith("grok-build", workspaceId);
+      expect(
+        within(modelSelect)
+          .getAllByRole("option")
+          .map((option) => option.getAttribute("value")),
+      ).toEqual(["", "grok-4", "grok-code"]);
+    });
+    expect(screen.queryByTestId("bot-model-error")).toBeNull();
   });
 
   it("saves the editor payload and refreshes the list", async () => {

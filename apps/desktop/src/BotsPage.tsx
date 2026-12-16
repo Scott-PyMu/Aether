@@ -51,6 +51,8 @@ import { memoryDiffLines } from "./memoryDiff";
 
 export interface BotsPageProps {
   ipc?: BotsIpc;
+  /** 当前工作台工作区（SSH 工作区按其远端探测运行时与模型；缺省 = 本机）。 */
+  workspaceId?: string | null;
   onChanged?: () => void;
 }
 
@@ -778,7 +780,12 @@ function BotEditorFields({
   );
 }
 
-export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) {
+export function BotsPage({
+  ipc = productionBotsIpc,
+  workspaceId = null,
+  onChanged,
+}: BotsPageProps) {
+  const runtimeWorkspaceId = workspaceId ?? null;
   const [bots, setBots] = useState<BotEntry[] | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [editor, setEditor] = useState<EditorState>(EMPTY_EDITOR);
@@ -849,7 +856,7 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
   useEffect(() => {
     let cancelled = false;
     ipc
-      .listRuntimes()
+      .listRuntimes(runtimeWorkspaceId)
       .then((list) => {
         if (cancelled) return;
         setRuntimes(list);
@@ -863,7 +870,7 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
     return () => {
       cancelled = true;
     };
-  }, [ipc]);
+  }, [ipc, runtimeWorkspaceId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -898,7 +905,7 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
     setModelsLoading(true);
     setModelsError(null);
     ipc
-      .listModelOptions(activeRuntimeId)
+      .listModelOptions(activeRuntimeId, runtimeWorkspaceId)
       .then((options) => {
         if (cancelled) return;
         setModelOptions(options);
@@ -913,7 +920,7 @@ export function BotsPage({ ipc = productionBotsIpc, onChanged }: BotsPageProps) 
     return () => {
       cancelled = true;
     };
-  }, [activeRuntimeId, ipc]);
+  }, [activeRuntimeId, ipc, runtimeWorkspaceId]);
 
   useEffect(() => {
     if (!createOpen) return;

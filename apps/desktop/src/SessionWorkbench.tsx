@@ -326,7 +326,7 @@ export interface SessionWorkbenchProps {
    * UI 版式（对齐 P0 原型）：侧栏用户菜单入口与版本信息。
    * 均为可选——嵌入/测试场景缺省不渲染入口，不影响既有锚点。
    */
-  onOpenSettings?: () => void;
+  onOpenSettings?: (workspaceId?: string | null) => void;
   onOpenBackup?: () => void;
   onOpenAudit?: () => void;
   onOpenWorkflows?: () => void;
@@ -3151,7 +3151,7 @@ export function SessionWorkbench({
                   data-testid="settings-open"
                   onClick={() => {
                     setUserMenuOpen(false);
-                    onOpenSettings();
+                    onOpenSettings(heroWorkspaceId);
                   }}
                 >
                   {t("session.settings")}

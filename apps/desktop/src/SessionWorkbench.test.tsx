@@ -197,6 +197,31 @@ describe("SessionWorkbench（M3-02）", () => {
     expect(options[0]?.getAttribute("data-selected")).toBe("true");
   });
 
+  it("打开设置时携带当前会话工作区，供 Bot 设置按工作区探测运行时", async () => {
+    const workspaceId = "01J0000000000000000000WSSH";
+    const listRuntimes = vi.fn(async () => [
+      runtime({ id: "grok-build", name: "Grok Build", status: "ready" }),
+    ]);
+    const ipc = fakeIpc({
+      listRuntimes,
+      listSessions: async () => [
+        sessionSummary("idle", { workspace_id: workspaceId, title: "远程会话" }),
+      ],
+    });
+    const onOpenSettings = vi.fn();
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={ipc}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(workspaceId));
+    fireEvent.click(screen.getByTestId("user-menu-toggle"));
+    fireEvent.click(screen.getByTestId("settings-open"));
+    expect(onOpenSettings).toHaveBeenCalledWith(workspaceId);
+  });
+
   it("DoD3：会话级模型覆盖透传（session.create 参数断言）", async () => {
     const created: SessionSummary[] = [];
     const createSession = vi.fn(async (input) => {

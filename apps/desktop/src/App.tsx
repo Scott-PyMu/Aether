@@ -56,6 +56,8 @@ export function App() {
   /** M7-09/ADR-026：预设清单版本（设置页增改删后递增 → 工作台重新拉取清单）。 */
   const [presetsVersion, setPresetsVersion] = useState(0);
   const [workspaceRefreshSignal, setWorkspaceRefreshSignal] = useState(0);
+  /** 打开设置时记录当前会话/草稿所属工作区，供 Bot 设置按其 SSH 远端探测运行时。 */
+  const [settingsWorkspaceId, setSettingsWorkspaceId] = useState<string | null>(null);
 
   useEffect(() => {
     void initAppearance();
@@ -114,7 +116,10 @@ export function App() {
           activePresetId={activePresetId}
           onActivePresetChange={setActivePresetId}
           presetsVersion={presetsVersion}
-          onOpenSettings={() => setView("settings")}
+          onOpenSettings={(workspaceId) => {
+            setSettingsWorkspaceId(workspaceId ?? null);
+            setView("settings");
+          }}
           onOpenBackup={() => setView("backup")}
           onOpenAudit={() => setView("audit")}
           onOpenWorkflows={() => setView("workflows")}
@@ -154,6 +159,7 @@ export function App() {
             dataDir={startup?.data_dir}
             securityLevel={startup?.security_level ?? null}
             activePresetId={activePresetId}
+            workspaceId={settingsWorkspaceId}
             onActivePresetChange={setActivePresetId}
             onPresetsChanged={onPresetsChanged}
             onBack={() => setView("workbench")}
