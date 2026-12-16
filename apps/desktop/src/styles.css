@@ -2439,6 +2439,38 @@ textarea::placeholder {
   color: var(--er);
 }
 
+/* 主输入条内嵌：与 Agent/模型选择器同一高度与紧凑外观。 */
+.composer-toolbar .grok-model-picker {
+  margin: 0;
+  gap: 2px;
+}
+
+.composer-toolbar .grok-model-picker .grok-model-row {
+  gap: 4px;
+}
+
+.composer-toolbar .grok-model-picker .grok-model-row select {
+  flex: 0 1 auto;
+  max-width: 12rem;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--hover);
+  color: var(--tx);
+  font-size: var(--font-size-small);
+}
+
+.composer-toolbar .grok-model-picker .grok-model-row button {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  background: var(--hover);
+  color: var(--tx2);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
 .session-create-runtime {
   margin: 0 0 2px;
   color: var(--tx3);

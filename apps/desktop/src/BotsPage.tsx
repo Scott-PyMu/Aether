@@ -14,7 +14,9 @@ import {
   botsIpc as productionBotsIpc,
   botNameTooLong,
   hasHighRiskToolAllowlist,
+  loadBotModelOptions,
   memoryTooLarge,
+  peekBotModelOptions,
   usesAccountLoginRuntime,
   withRuntimeAvailabilityForBots,
   type BotEntry,
@@ -933,6 +935,18 @@ export function BotsPage({
 
   const activeRuntimeId = (createOpen ? createEditor : editor).runtimeId.trim();
 
+  // 工作区运行时快照就绪后后台预热账号登录型运行时（Grok Build/Grok/Cursor）的模型清单：
+  // 用户随后切换运行时/打开创建弹窗时直接命中缓存，不再等待实时 CLI 探测。
+  useEffect(() => {
+    if (!runtimes || runtimes.length === 0) return;
+    for (const runtime of runtimes) {
+      if (!usesAccountLoginRuntime(runtime.id) || runtime.status !== "ready") continue;
+      void loadBotModelOptions(ipc, runtime.id, runtimeWorkspaceId).catch(() => {
+        // 预热失败不打扰当前编辑；用户实际选择该运行时后再展示错误。
+      });
+    }
+  }, [ipc, runtimes, runtimeWorkspaceId]);
+
   useEffect(() => {
     if (!usesAccountLoginRuntime(activeRuntimeId)) {
       setModelOptions([]);
@@ -941,11 +955,16 @@ export function BotsPage({
       return;
     }
     let cancelled = false;
+    setModelsError(null);
+    const cached = peekBotModelOptions(ipc, activeRuntimeId, runtimeWorkspaceId);
+    if (cached) {
+      setModelOptions(cached);
+      setModelsLoading(false);
+      return;
+    }
     setModelOptions([]);
     setModelsLoading(true);
-    setModelsError(null);
-    ipc
-      .listModelOptions(activeRuntimeId, runtimeWorkspaceId)
+    void loadBotModelOptions(ipc, activeRuntimeId, runtimeWorkspaceId)
       .then((options) => {
         if (cancelled) return;
         setModelOptions(options);

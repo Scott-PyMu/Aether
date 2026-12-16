@@ -272,6 +272,62 @@ describe("SessionWorkbench（M3-02）", () => {
     );
   });
 
+  it("uses Grok Build internal models in the main composer after selecting the runtime", async () => {
+    const fetchRuntimeModels = vi.fn(async () => ({
+      models: [
+        { id: "auto", display_name: "Auto", default: true },
+        { id: "grok-4.7", display_name: "Grok 4.7", default: false },
+      ],
+      source: "acp session/new",
+      fetched_at: 1,
+    }));
+    const createSession = vi.fn(async (input: Parameters<SessionIpc["createSession"]>[0]) =>
+      sessionSummary("idle", {
+        runtime_id: input.runtime_id ?? "mock",
+        title: input.title,
+        model: input.model ?? null,
+      }),
+    );
+    const ipc = fakeIpc({
+      listRuntimes: async () => [
+        runtime({ id: "mock", name: "Mock", status: "ready" }),
+        runtime({ id: "grok-build", name: "Grok Build", status: "ready" }),
+      ],
+      fetchRuntimeModels,
+      createSession,
+    });
+    const { container } = render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+    fireEvent.click(await screen.findByTestId("agent-picker-toggle"));
+    fireEvent.click(await screen.findByRole("radio", { name: /Grok Build/ }));
+    await waitFor(() => {
+      expect(
+        container.querySelector('.composer-toolbar [data-testid="grok-model-picker"]'),
+      ).toBeTruthy();
+    });
+    const picker = container.querySelector(
+      '.composer-toolbar [data-testid="grok-model-picker"]',
+    ) as HTMLElement;
+    const select = picker.querySelector(
+      '[data-testid="grok-model-select"]',
+    ) as HTMLSelectElement;
+    await waitFor(() =>
+      expect([...select.options].map((option) => option.value)).toEqual([
+        "auto",
+        "grok-4.7",
+      ]),
+    );
+    expect(
+      container.querySelector('.composer-toolbar [data-testid="model-selector"]'),
+    ).toBeNull();
+    expect(container.querySelector('[data-testid="model-selector-empty"]')).toBeNull();
+    fireEvent.change(select, { target: { value: "grok-4.7" } });
+    fireEvent.click(screen.getByTestId("session-create-submit"));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ runtime_id: "grok-build", model: "grok-4.7" }),
+    );
+  });
+
   it("DoD3：会话级模型覆盖透传（session.create 参数断言）", async () => {
     const created: SessionSummary[] = [];
     const createSession = vi.fn(async (input) => {

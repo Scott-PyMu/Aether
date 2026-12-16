@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GrokModelPicker } from "./GrokModelPicker";
 import type { SessionIpc } from "./session";
+
+afterEach(cleanup);
 
 function ipcWith(overrides: Partial<SessionIpc>): SessionIpc {
   return {
@@ -45,6 +47,31 @@ describe("GrokModelPicker（ADR-046）", () => {
     await waitFor(() => expect(fetchRuntimeModels).toHaveBeenCalled());
     expect(screen.getByTestId("grok-model-select").textContent).toContain("GPT-5");
     expect(onChange).toHaveBeenCalledWith("auto");
+  });
+
+  it("reuses cached models across remounts and force refreshes on demand", async () => {
+    const fetchRuntimeModels = vi.fn(async () => ({
+      models: [
+        { id: "auto", display_name: "Auto", default: true },
+        { id: "grok-4.7", display_name: "Grok 4.7", default: false },
+      ],
+      source: "acp session/new",
+      fetched_at: 1,
+    }));
+    const ipc = ipcWith({ fetchRuntimeModels });
+    const first = render(<GrokModelPicker ipc={ipc} value="" onChange={() => {}} />);
+    await waitFor(() => expect(fetchRuntimeModels).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByTestId("grok-model-select").textContent).toContain("Grok 4.7"),
+    );
+    first.unmount();
+    render(<GrokModelPicker ipc={ipc} value="auto" onChange={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("grok-model-select").textContent).toContain("Grok 4.7"),
+    );
+    expect(fetchRuntimeModels).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("grok-models-refresh"));
+    await waitFor(() => expect(fetchRuntimeModels).toHaveBeenCalledTimes(2));
   });
 
   it("登录按钮调用 loginRuntime 并展示设备码/URL", async () => {

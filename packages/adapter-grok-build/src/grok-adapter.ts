@@ -1383,9 +1383,18 @@ export class GrokBuildAdapter {
   }
 
   private onModelsList(): Promise<Record<string, unknown>> {
-    if (this.modelsCache !== null && Date.now() - this.modelsCache.at < 300_000) {
+    if (this.modelsCache !== null) {
+      // 已有清单直接返回（含过期缓存），过期时后台刷新：Bot/会话配置选模型不再阻塞在
+      // 远端 CLI 的 ACP 探测上；下次调用即可看到刷新后的结果。
+      if (Date.now() - this.modelsCache.at >= 300_000) {
+        this.refreshModelsInBackground();
+      }
       return Promise.resolve(this.modelsCache.result);
     }
+    return this.startModelsFetch();
+  }
+
+  private startModelsFetch(): Promise<Record<string, unknown>> {
     if (this.modelsPending !== null) {
       return this.modelsPending;
     }
@@ -1397,6 +1406,17 @@ export class GrokBuildAdapter {
     });
     this.modelsPending = pending;
     return pending;
+  }
+
+  private refreshModelsInBackground(): void {
+    if (this.modelsPending !== null) return;
+    void this.startModelsFetch().catch((error) => {
+      this.options.stderr?.(
+        `[grok-build] 模型列表后台刷新失败：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
   }
 
   private async fetchModels(): Promise<Record<string, unknown>> {

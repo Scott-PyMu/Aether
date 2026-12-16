@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GrokBuildAdapter } from "./grok-adapter";
 
@@ -594,8 +594,27 @@ describe("GrokBuildAdapter 端到端（假 ACP）", () => {
       ).toBe("auto");
       expect(countSessionNew()).toBe(1);
 
-      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 5, method: "shutdown", params: {} })}\n`);
-      await waitFor(() => messages.find((message) => message["id"] === 5));
+      // 过期缓存：立即返回旧清单并后台刷新，不阻塞选择模型。
+      const realNow = Date.now;
+      const nowSpy = vi
+        .spyOn(Date, "now")
+        .mockImplementation(() => realNow() + 301_000);
+      try {
+        queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 5, method: "models.list", params: {} })}\n`);
+        const stale = await waitFor(() =>
+          messages.find((message) => message["id"] === 5 && message["result"] !== undefined),
+        );
+        expect(
+          (stale["result"] as { models?: Array<{ id: string }> }).models?.[0]?.id,
+        ).toBe("auto");
+        await waitFor(() => (countSessionNew() >= 2 ? true : undefined));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      } finally {
+        nowSpy.mockRestore();
+      }
+
+      queue.push(`${JSON.stringify({ jsonrpc: "2.0", id: 6, method: "shutdown", params: {} })}\n`);
+      await waitFor(() => messages.find((message) => message["id"] === 6));
     } finally {
       if (previousLog === undefined) delete process.env.AETHER_FAKE_ACP_LOG;
       else process.env.AETHER_FAKE_ACP_LOG = previousLog;

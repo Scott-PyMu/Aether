@@ -68,6 +68,7 @@ import { PermissionModeSelector } from "./PermissionModeSelector";
 import { PermissionPanel } from "./PermissionPanel";
 import {
   botsIpc as productionBotsIpc,
+  usesAccountLoginRuntime,
   withRuntimeAvailabilityForBots,
   type BotEntry,
   type BotsIpc,
@@ -1678,6 +1679,15 @@ export function SessionWorkbench({
   useEffect(() => {
     if (autoRoute) {
       lastPrefillRuntime.current = "";
+      return;
+    }
+    if (usesAccountLoginRuntime(selectedRuntime)) {
+      // 账号登录型运行时（Grok Build/Cursor）使用内部模型清单，不走供应商目录；
+      // 切换过来时清空供应商模型草稿，避免把其它运行时的模型带给它。
+      lastPrefillRuntime.current = selectedRuntime;
+      setSelectedProviderId(null);
+      setSelectedModelId(null);
+      setModelDraft("");
       return;
     }
     if (!providerCatalogLoaded || !selectedRuntime || lastPrefillRuntime.current === selectedRuntime) {
@@ -4444,19 +4454,32 @@ export function SessionWorkbench({
                 </div>
               </div>
               {/* M3-11：输入区模型选择器——活动会话只读展示各自模型；无会话时作为
-                  新建会话草稿（Agent/模型作用于 `session_create`）。 */}
-              <ModelSelector
-                ipc={providersIpcProp}
-                value={displayModelId}
-                onChange={onSelectModel}
-                onProviderChange={onModelProviderChange}
-                providerValue={displayProviderId}
-                sessionModel={draftPickers ? null : activeSession?.model ?? null}
-                disabled={writesBlocked || !draftPickers}
-                thinkingDepth={effectiveThinkingDepth}
-                onThinkingDepthChange={onThinkingDepthChange}
-                thinkingSupported={thinkingSupported}
-              />
+                  新建会话草稿（Agent/模型作用于 `session_create`）。
+                  ADR-046：Grok Build 使用账号登录下发的内部模型清单，不走供应商目录。 */}
+              {draftPickers && !displayAutoRoute && displayRuntimeId === "grok-build" ? (
+                <GrokModelPicker
+                  ipc={ipc}
+                  workspaceId={heroWorkspaceId ?? createWorkspaceId}
+                  value={modelDraft}
+                  onChange={(modelId) => {
+                    setSelectedModelId(modelId.length > 0 ? modelId : null);
+                    setModelDraft(modelId);
+                  }}
+                />
+              ) : (
+                <ModelSelector
+                  ipc={providersIpcProp}
+                  value={displayModelId}
+                  onChange={onSelectModel}
+                  onProviderChange={onModelProviderChange}
+                  providerValue={displayProviderId}
+                  sessionModel={draftPickers ? null : activeSession?.model ?? null}
+                  disabled={writesBlocked || !draftPickers}
+                  thinkingDepth={effectiveThinkingDepth}
+                  onThinkingDepthChange={onThinkingDepthChange}
+                  thinkingSupported={thinkingSupported}
+                />
+              )}
               {interruptible && !composerPrimaryStops ? (
                 <button
                   type="button"

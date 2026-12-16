@@ -96,6 +96,70 @@ export function withRuntimeAvailabilityForBots(
   return changed ? next : bots;
 }
 
+interface BotModelOptionsCache {
+  entries: Map<string, BotModelOption[]>;
+  inflight: Map<string, Promise<BotModelOption[]>>;
+}
+
+/** 按 IPC 实例隔离的模型清单缓存（同一窗口内不重复实时拉取；换工作区/运行时按 key 区分）。 */
+const botModelOptionsCaches = new WeakMap<BotsIpc, BotModelOptionsCache>();
+
+function botModelOptionsCache(ipc: BotsIpc): BotModelOptionsCache {
+  let cache = botModelOptionsCaches.get(ipc);
+  if (!cache) {
+    cache = { entries: new Map(), inflight: new Map() };
+    botModelOptionsCaches.set(ipc, cache);
+  }
+  return cache;
+}
+
+function botModelOptionsKey(runtimeId: string, workspaceId?: string | null): string {
+  return `${runtimeId}::${workspaceId ?? ""}`;
+}
+
+/** 读取已缓存的模型清单（未加载/未预热时返回 null）。 */
+export function peekBotModelOptions(
+  ipc: BotsIpc,
+  runtimeId: string,
+  workspaceId?: string | null,
+): BotModelOption[] | null {
+  return botModelOptionsCache(ipc).entries.get(botModelOptionsKey(runtimeId, workspaceId)) ?? null;
+}
+
+/**
+ * 读取 Bot 可选模型：优先命中内存缓存；并发调用共享同一请求。
+ * 失败不写入缓存，避免一次网络波动永久锁死该运行时。
+ */
+export function loadBotModelOptions(
+  ipc: BotsIpc,
+  runtimeId: string,
+  workspaceId?: string | null,
+  force = false,
+): Promise<BotModelOption[]> {
+  const cache = botModelOptionsCache(ipc);
+  const key = botModelOptionsKey(runtimeId, workspaceId);
+  if (!force) {
+    const cached = cache.entries.get(key);
+    if (cached) return Promise.resolve(cached);
+    const pending = cache.inflight.get(key);
+    if (pending) return pending;
+  }
+  let request: Promise<BotModelOption[]>;
+  request = ipc.listModelOptions(runtimeId, workspaceId ?? null).then(
+    (options) => {
+      cache.entries.set(key, options);
+      if (cache.inflight.get(key) === request) cache.inflight.delete(key);
+      return options;
+    },
+    (error) => {
+      if (cache.inflight.get(key) === request) cache.inflight.delete(key);
+      throw error;
+    },
+  );
+  cache.inflight.set(key, request);
+  return request;
+}
+
 export interface BotSaveInput {
   bot_id?: string;
   name: string;

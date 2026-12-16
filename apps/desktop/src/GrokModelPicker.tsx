@@ -8,7 +8,83 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { describeIpcError, ipcErrorCode } from "./startup";
-import type { RuntimeAuthResult, RuntimeModel, SessionIpc } from "./session";
+import type {
+  RuntimeAuthResult,
+  RuntimeModel,
+  RuntimeModelsResult,
+  SessionIpc,
+} from "./session";
+
+interface RuntimeModelCacheState {
+  entries: Map<string, RuntimeModelsResult>;
+  inflight: Map<string, Promise<RuntimeModelsResult>>;
+}
+
+/** 按 IPC 实例隔离的模型清单缓存：侧栏/主输入区/重挂载共享，避免重复实时拉取。 */
+const runtimeModelCaches = new WeakMap<SessionIpc, RuntimeModelCacheState>();
+
+function runtimeModelCache(ipc: SessionIpc): RuntimeModelCacheState {
+  let cache = runtimeModelCaches.get(ipc);
+  if (!cache) {
+    cache = { entries: new Map(), inflight: new Map() };
+    runtimeModelCaches.set(ipc, cache);
+  }
+  return cache;
+}
+
+function runtimeModelKey(workspaceId: string | null): string {
+  return `grok-build::${workspaceId ?? ""}`;
+}
+
+function cachedRuntimeModels(
+  ipc: SessionIpc,
+  workspaceId: string | null,
+): RuntimeModelsResult | null {
+  return runtimeModelCache(ipc).entries.get(runtimeModelKey(workspaceId)) ?? null;
+}
+
+function clearRuntimeModelsCache(ipc: SessionIpc, workspaceId: string | null): void {
+  const cache = runtimeModelCache(ipc);
+  const key = runtimeModelKey(workspaceId);
+  cache.entries.delete(key);
+  cache.inflight.delete(key);
+}
+
+function loadRuntimeModels(
+  ipc: SessionIpc,
+  workspaceId: string | null,
+  force: boolean,
+): Promise<RuntimeModelsResult> {
+  const fetchModels = ipc.fetchRuntimeModels;
+  if (fetchModels === undefined) {
+    return Promise.reject(new Error("runtime_models_fetch 不可用"));
+  }
+  const cache = runtimeModelCache(ipc);
+  const key = runtimeModelKey(workspaceId);
+  if (!force) {
+    const cached = cache.entries.get(key);
+    if (cached) return Promise.resolve(cached);
+    const pending = cache.inflight.get(key);
+    if (pending) return pending;
+  }
+  let request: Promise<RuntimeModelsResult>;
+  request = fetchModels({
+    runtime_id: "grok-build",
+    ...(workspaceId !== null ? { workspace_id: workspaceId } : {}),
+  }).then(
+    (result) => {
+      cache.entries.set(key, result);
+      if (cache.inflight.get(key) === request) cache.inflight.delete(key);
+      return result;
+    },
+    (error) => {
+      if (cache.inflight.get(key) === request) cache.inflight.delete(key);
+      throw error;
+    },
+  );
+  cache.inflight.set(key, request);
+  return request;
+}
 
 export interface GrokModelPickerProps {
   ipc: SessionIpc;
@@ -38,28 +114,44 @@ export function GrokModelPicker({
     onChangeRef.current = onChange;
   }, [onChange, value]);
 
-  const refresh = useCallback(async () => {
-    if (ipc.fetchRuntimeModels === undefined) return;
-    setLoading(true);
-    setError(null);
-    setErrorCode(null);
-    try {
-      const result = await ipc.fetchRuntimeModels({
-        runtime_id: "grok-build",
-        ...(workspaceId !== null ? { workspace_id: workspaceId } : {}),
-      });
-      setModels(result.models);
-      const hasAuto = result.models.some((model) => model.id === "auto");
-      if (valueRef.current.length === 0) {
-        onChangeRef.current(hasAuto ? "auto" : (result.models[0]?.id ?? ""));
-      }
-    } catch (failure) {
-      setError(describeIpcError(failure));
-      setErrorCode(ipcErrorCode(failure));
-    } finally {
-      setLoading(false);
+  const applyResult = useCallback((result: RuntimeModelsResult) => {
+    setModels(result.models);
+    const ids = new Set(result.models.map((model) => model.id));
+    const current = valueRef.current;
+    if (current.length === 0 || !ids.has(current)) {
+      const hasAuto = ids.has("auto");
+      onChangeRef.current(hasAuto ? "auto" : (result.models[0]?.id ?? ""));
     }
-  }, [ipc, workspaceId]);
+  }, []);
+
+  const refresh = useCallback(
+    async (force = false) => {
+      if (ipc.fetchRuntimeModels === undefined) return;
+      if (!force) {
+        const cached = cachedRuntimeModels(ipc, workspaceId);
+        if (cached !== null) {
+          setError(null);
+          setErrorCode(null);
+          setLoading(false);
+          applyResult(cached);
+          return;
+        }
+      }
+      setLoading(true);
+      setError(null);
+      setErrorCode(null);
+      try {
+        const result = await loadRuntimeModels(ipc, workspaceId, force);
+        applyResult(result);
+      } catch (failure) {
+        setError(describeIpcError(failure));
+        setErrorCode(ipcErrorCode(failure));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyResult, ipc, workspaceId],
+  );
 
   useEffect(() => {
     void refresh();
@@ -79,6 +171,8 @@ export function GrokModelPicker({
       if (result.state === "authenticated") {
         setError(null);
         setErrorCode(null);
+        clearRuntimeModelsCache(ipc, workspaceId);
+        void refresh(true);
       }
     } catch (failure) {
       setError(describeIpcError(failure));
@@ -86,7 +180,7 @@ export function GrokModelPicker({
     } finally {
       setLoginBusy(false);
     }
-  }, [ipc, workspaceId]);
+  }, [ipc, refresh, workspaceId]);
 
   const authRequired =
     errorCode === "runtime_auth_required" || auth?.state === "unauthenticated";
@@ -101,7 +195,7 @@ export function GrokModelPicker({
           disabled={loading}
           onChange={(event) => onChange(event.target.value)}
         >
-          <option value="">Auto</option>
+          <option value="auto">Auto</option>
           {models
             .filter((model) => model.id !== "auto")
             .map((model) => (
@@ -114,7 +208,7 @@ export function GrokModelPicker({
           type="button"
           data-testid="grok-models-refresh"
           disabled={loading}
-          onClick={() => void refresh()}
+          onClick={() => void refresh(true)}
         >
           {loading ? "刷新中…" : "刷新模型"}
         </button>

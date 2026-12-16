@@ -400,6 +400,41 @@ describe("BotsPage", () => {
     );
   });
 
+  it("preloads and caches account-login model options without refetching on runtime switch", async () => {
+    const listModelOptions = vi.fn(async (runtimeId: string) => modelOptionsFor(runtimeId));
+    const ipc = fakeIpc({ listModelOptions });
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+    // runtimes 加载后即后台预热 Grok Build 模型清单，无需等到创建弹窗选择运行时。
+    await waitFor(() => expect(listModelOptions).toHaveBeenCalledWith("grok-build", null));
+    expect(listModelOptions).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("bot-create"));
+    await screen.findByTestId("bot-create-dialog");
+    const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
+    await waitFor(() => expect(runtimeSelect.disabled).toBe(false));
+    fireEvent.change(runtimeSelect, { target: { value: "grok-build" } });
+    const modelSelect = screen.getByTestId("bot-edit-model") as HTMLSelectElement;
+    await waitFor(() =>
+      expect([...modelSelect.options].map((option) => option.value)).toEqual([
+        "",
+        "grok-4",
+        "grok-code",
+      ]),
+    );
+    expect(listModelOptions).toHaveBeenCalledTimes(1);
+    fireEvent.change(runtimeSelect, { target: { value: "claude-code" } });
+    fireEvent.change(runtimeSelect, { target: { value: "grok-build" } });
+    await waitFor(() =>
+      expect([...modelSelect.options].map((option) => option.value)).toEqual([
+        "",
+        "grok-4",
+        "grok-code",
+      ]),
+    );
+    expect(listModelOptions).toHaveBeenCalledTimes(1);
+  });
+
   it("marks a Bot unavailable when the active workspace runtime is disconnected", async () => {
     const workspaceId = "01J0000000000000000000W02";
     const ipc = fakeIpc({
