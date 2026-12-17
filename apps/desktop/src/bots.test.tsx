@@ -553,16 +553,15 @@ describe("BotsPage", () => {
     await waitFor(() => expect(runtimeSelect.disabled).toBe(false));
 
     const targetSelect = screen.getByTestId("bot-edit-target") as HTMLSelectElement;
-    expect([...targetSelect.options].map((option) => option.value)).toEqual([
-      "local",
-      "server",
+    await waitFor(() => expect(targetSelect.options.length).toBe(3));
+    expect(
+      [...targetSelect.options].map((option) => [option.value, option.textContent]),
+    ).toEqual([
+      ["local", "本机"],
+      [remoteId, "remote"],
+      [otherId, "other"],
     ]);
-    fireEvent.change(targetSelect, { target: { value: "server" } });
-    const serverSelect = (await screen.findByTestId(
-      "bot-edit-target-server",
-    )) as HTMLSelectElement;
-    await waitFor(() => expect(serverSelect.options.length).toBe(3));
-    fireEvent.change(serverSelect, { target: { value: remoteId } });
+    fireEvent.change(targetSelect, { target: { value: remoteId } });
     await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(remoteId));
     await waitFor(() =>
       expect(
@@ -570,7 +569,7 @@ describe("BotsPage", () => {
       ).toBeTruthy(),
     );
 
-    fireEvent.change(serverSelect, { target: { value: otherId } });
+    fireEvent.change(targetSelect, { target: { value: otherId } });
     await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(otherId));
     await waitFor(() =>
       expect(
@@ -625,14 +624,9 @@ describe("BotsPage", () => {
 
     fireEvent.click(screen.getByTestId("bot-create"));
     await screen.findByTestId("bot-create-dialog");
-    fireEvent.change(screen.getByTestId("bot-edit-target"), {
-      target: { value: "server" },
-    });
-    const serverSelect = (await screen.findByTestId(
-      "bot-edit-target-server",
-    )) as HTMLSelectElement;
-    await waitFor(() => expect(serverSelect.options.length).toBe(2));
-    fireEvent.change(serverSelect, { target: { value: serverId } });
+    const targetSelect = screen.getByTestId("bot-edit-target") as HTMLSelectElement;
+    await waitFor(() => expect(targetSelect.options.length).toBe(2));
+    fireEvent.change(targetSelect, { target: { value: serverId } });
     await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(serverId));
 
     const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;

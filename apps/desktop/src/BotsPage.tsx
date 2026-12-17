@@ -54,7 +54,6 @@ import { defaultAetherEventListener, type AetherEventListener } from "./eventBri
 import { t } from "./i18n";
 import { memoryDiffLines } from "./memoryDiff";
 import {
-  sshServerEndpoint,
   sshServersIpc as productionSshServersIpc,
   type SshServerIpc,
   type SshServerSummary,
@@ -270,10 +269,6 @@ function validateBotEditor(
   return null;
 }
 
-function serverTargetLabel(server: SshServerSummary): string {
-  return `${server.name} (${sshServerEndpoint(server)})`;
-}
-
 interface BotEditorFieldsProps {
   editor: EditorState;
   onChange: (next: EditorState) => void;
@@ -370,56 +365,45 @@ function BotEditorFields({
             <span className="bot-field-label">{t("bots.execution_target")}</span>
             <select
               data-testid="bot-edit-target"
-              value={editor.executionTarget}
+              value={
+                editor.executionTarget === "server" ? editor.executionServerId : "local"
+              }
               disabled={busy}
               onChange={(event) => {
-                const executionTarget = event.target.value as BotExecutionTarget;
-                onChange({
-                  ...editor,
-                  executionTarget,
-                  executionServerId:
-                    executionTarget === "server" ? editor.executionServerId : "",
-                });
+                const value = event.target.value;
+                if (value === "local") {
+                  onChange({
+                    ...editor,
+                    executionTarget: "local",
+                    executionServerId: "",
+                  });
+                } else {
+                  onChange({
+                    ...editor,
+                    executionTarget: "server",
+                    executionServerId: value,
+                  });
+                }
               }}
             >
               <option value="local">{t("bots.target_local")}</option>
-              <option value="server">{t("bots.target_server")}</option>
-            </select>
-          </label>
-          {editor.executionTarget === "server" ? (
-            <label className="bot-field">
-              <span className="bot-field-label">{t("bots.target_server_select")}</span>
-              <select
-                data-testid="bot-edit-target-server"
-                value={editor.executionServerId}
-                disabled={busy || serversLoading || servers === null}
-                onChange={(event) =>
-                  onChange({
-                    ...editor,
-                    executionServerId: event.target.value,
-                  })
-                }
-              >
-                <option value="">
-                  {serversLoading || servers === null
-                    ? t("bots.servers_loading")
-                    : servers.length === 0
-                      ? t("bots.target_server_empty")
-                      : t("bots.target_server_placeholder")}
+              {servers?.map((server) => (
+                <option key={server.server_id} value={server.server_id}>
+                  {server.name}
                 </option>
-                {servers?.map((server) => (
-                  <option key={server.server_id} value={server.server_id}>
-                    {serverTargetLabel(server)}
-                  </option>
-                ))}
-              </select>
-              {serversError ? (
-                <span className="bot-field-hint" data-testid="bot-target-servers-error">
-                  {t("bots.target_servers_load_failed", { p0: serversError })}
-                </span>
-              ) : null}
-            </label>
-          ) : null}
+              ))}
+            </select>
+            {servers !== null && !serversLoading && servers.length === 0 ? (
+              <span className="bot-field-hint" data-testid="bot-target-servers-empty">
+                {t("bots.target_server_empty")}
+              </span>
+            ) : null}
+            {serversError ? (
+              <span className="bot-field-hint" data-testid="bot-target-servers-error">
+                {t("bots.target_servers_load_failed", { p0: serversError })}
+              </span>
+            ) : null}
+          </label>
           <label className="bot-field">
             <span className="bot-field-label">{t("bots.runtime")}</span>
             <select
