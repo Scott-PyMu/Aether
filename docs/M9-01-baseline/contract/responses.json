@@ -1030,7 +1030,7 @@
           ]
         },
         {
-          "name": "execution_workspace_id",
+          "name": "execution_server_id",
           "type": "Option<String>",
           "required": false,
           "optional_when": [
@@ -2517,16 +2517,12 @@
       "source": "crates/aether-core/src/domain.rs",
       "variants": [
         {
-          "variant": "FollowSession",
-          "wire": "follow_session"
-        },
-        {
           "variant": "Local",
           "wire": "local"
         },
         {
-          "variant": "Workspace",
-          "wire": "workspace"
+          "variant": "Server",
+          "wire": "server"
         }
       ]
     },
@@ -2582,8 +2578,8 @@
           ]
         },
         {
-          "name": "execution_workspace_id",
-          "type": "Option<WorkspaceId>",
+          "name": "execution_server_id",
+          "type": "Option<String>",
           "required": false,
           "optional_when": [
             "type_option",

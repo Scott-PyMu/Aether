@@ -10,10 +10,12 @@
     "dto": "RuntimesListRequest",
     "required": [],
     "optional": [
-      "workspace_id"
+      "workspace_id",
+      "server_id"
     ],
     "field_types": {
-      "workspace_id": "Option<String>"
+      "workspace_id": "Option<String>",
+      "server_id": "Option<String>"
     }
   },
   "accepted_shape": {},

@@ -54,17 +54,18 @@ import { defaultAetherEventListener, type AetherEventListener } from "./eventBri
 import { t } from "./i18n";
 import { memoryDiffLines } from "./memoryDiff";
 import {
-  workspacesIpc as productionWorkspacesIpc,
-  type WorkspaceSummary,
-  type WorkspacesIpc,
-} from "./workspace";
+  sshServerEndpoint,
+  sshServersIpc as productionSshServersIpc,
+  type SshServerIpc,
+  type SshServerSummary,
+} from "./sshServers";
 
 export interface BotsPageProps {
   ipc?: BotsIpc;
-  /** 当前工作台工作区（SSH 工作区按其远端探测运行时与模型；缺省 = 本机）。 */
+  /** 保留兼容（运行位置改按本机/服务器绑定后不再使用）。 */
   workspaceId?: string | null;
-  /** 工作区列表（Bot 运行位置“指定工作区”选项；缺省 = 生产实现）。 */
-  workspacesIpc?: WorkspacesIpc;
+  /** SSH 服务器列表（Bot 运行位置“服务器”绑定与 Agent 探测；缺省 = 生产实现）。 */
+  sshServersIpc?: SshServerIpc;
   /** 运行时状态事件监听（缺省 = 生产事件桥；测试注入替身）。 */
   eventListener?: AetherEventListener;
   onChanged?: () => void;
@@ -77,7 +78,7 @@ interface EditorState {
   iconStyle: BotAvatarShape;
   iconColor: string;
   executionTarget: BotExecutionTarget;
-  executionWorkspaceId: string;
+  executionServerId: string;
   runtimeId: string;
   providerId: string;
   modelId: string;
@@ -99,8 +100,8 @@ const EMPTY_EDITOR: EditorState = {
   description: "",
   iconStyle: "circle",
   iconColor: "",
-  executionTarget: "follow_session",
-  executionWorkspaceId: "",
+  executionTarget: "local",
+  executionServerId: "",
   runtimeId: "",
   providerId: "",
   modelId: "",
@@ -181,8 +182,8 @@ function editorFromBot(bot: BotEntry): EditorState {
     description: bot.description,
     iconStyle: avatar.custom ? avatar.style : defaultBotAvatarShape(botIconKind(bot)),
     iconColor: avatar.color ?? "",
-    executionTarget: bot.execution_target ?? "follow_session",
-    executionWorkspaceId: bot.execution_workspace_id ?? "",
+    executionTarget: bot.execution_target ?? "local",
+    executionServerId: bot.execution_server_id ?? "",
     runtimeId: bot.runtime_id,
     providerId: "",
     modelId: bot.model_id ?? "",
@@ -228,9 +229,9 @@ function buildBotSaveInput(editor: EditorState): BotSaveInput {
       color: normalizeBotAvatarColor(editor.iconColor),
     }),
     execution_target: editor.executionTarget,
-    execution_workspace_id:
-      editor.executionTarget === "workspace" && editor.executionWorkspaceId.trim()
-        ? editor.executionWorkspaceId.trim()
+    execution_server_id:
+      editor.executionTarget === "server" && editor.executionServerId.trim()
+        ? editor.executionServerId.trim()
         : null,
     runtime_id: editor.runtimeId.trim(),
     model_id: editor.modelId.trim() ? editor.modelId.trim() : null,
@@ -257,8 +258,8 @@ function validateBotEditor(
   if (editor.runtimeId.trim().length === 0) {
     return t("bots.runtime_required");
   }
-  if (editor.executionTarget === "workspace" && editor.executionWorkspaceId.trim().length === 0) {
-    return t("bots.target_workspace_required");
+  if (editor.executionTarget === "server" && editor.executionServerId.trim().length === 0) {
+    return t("bots.target_server_required");
   }
   if (
     runtimes !== null &&
@@ -269,15 +270,8 @@ function validateBotEditor(
   return null;
 }
 
-function workspaceTargetLabel(workspace: WorkspaceSummary): string {
-  if (workspace.transport === "ssh") {
-    const port = workspace.ssh_port && workspace.ssh_port !== 22 ? `:${workspace.ssh_port}` : "";
-    const endpoint = workspace.ssh_host
-      ? `${workspace.ssh_username ?? ""}@${workspace.ssh_host}${port}`
-      : "SSH";
-    return `${workspace.name} (${endpoint})`;
-  }
-  return `${workspace.name} (${t("bots.target_local")})`;
+function serverTargetLabel(server: SshServerSummary): string {
+  return `${server.name} (${sshServerEndpoint(server)})`;
 }
 
 interface BotEditorFieldsProps {
@@ -285,10 +279,9 @@ interface BotEditorFieldsProps {
   onChange: (next: EditorState) => void;
   busy: boolean;
   selected: BotEntry | null;
-  currentWorkspaceId: string | null;
-  workspaces: WorkspaceSummary[] | null;
-  workspacesLoading: boolean;
-  workspacesError: string | null;
+  servers: SshServerSummary[] | null;
+  serversLoading: boolean;
+  serversError: string | null;
   runtimes: RuntimeInfo[] | null;
   runtimesError: string | null;
   providers: ProviderEntry[] | null;
@@ -303,10 +296,9 @@ function BotEditorFields({
   onChange,
   busy,
   selected,
-  currentWorkspaceId,
-  workspaces,
-  workspacesLoading,
-  workspacesError,
+  servers,
+  serversLoading,
+  serversError,
   runtimes,
   runtimesError,
   providers,
@@ -382,56 +374,48 @@ function BotEditorFields({
               disabled={busy}
               onChange={(event) => {
                 const executionTarget = event.target.value as BotExecutionTarget;
-                let executionWorkspaceId = editor.executionWorkspaceId;
-                if (executionTarget === "workspace" && executionWorkspaceId.trim() === "") {
-                  executionWorkspaceId =
-                    workspaces?.find(
-                      (workspace) => workspace.workspace_id === currentWorkspaceId,
-                    )?.workspace_id ??
-                    workspaces?.[0]?.workspace_id ??
-                    "";
-                }
                 onChange({
                   ...editor,
                   executionTarget,
-                  executionWorkspaceId:
-                    executionTarget === "workspace" ? executionWorkspaceId : "",
+                  executionServerId:
+                    executionTarget === "server" ? editor.executionServerId : "",
                 });
               }}
             >
-              <option value="follow_session">{t("bots.target_follow_session")}</option>
               <option value="local">{t("bots.target_local")}</option>
-              <option value="workspace">{t("bots.target_workspace")}</option>
+              <option value="server">{t("bots.target_server")}</option>
             </select>
           </label>
-          {editor.executionTarget === "workspace" ? (
+          {editor.executionTarget === "server" ? (
             <label className="bot-field">
-              <span className="bot-field-label">{t("bots.target_workspace_select")}</span>
+              <span className="bot-field-label">{t("bots.target_server_select")}</span>
               <select
-                data-testid="bot-edit-target-workspace"
-                value={editor.executionWorkspaceId}
-                disabled={busy || workspacesLoading || workspaces === null}
+                data-testid="bot-edit-target-server"
+                value={editor.executionServerId}
+                disabled={busy || serversLoading || servers === null}
                 onChange={(event) =>
                   onChange({
                     ...editor,
-                    executionWorkspaceId: event.target.value,
+                    executionServerId: event.target.value,
                   })
                 }
               >
                 <option value="">
-                  {workspacesLoading || workspaces === null
-                    ? t("bots.workspaces_loading")
-                    : t("bots.target_workspace_placeholder")}
+                  {serversLoading || servers === null
+                    ? t("bots.servers_loading")
+                    : servers.length === 0
+                      ? t("bots.target_server_empty")
+                      : t("bots.target_server_placeholder")}
                 </option>
-                {workspaces?.map((workspace) => (
-                  <option key={workspace.workspace_id} value={workspace.workspace_id}>
-                    {workspaceTargetLabel(workspace)}
+                {servers?.map((server) => (
+                  <option key={server.server_id} value={server.server_id}>
+                    {serverTargetLabel(server)}
                   </option>
                 ))}
               </select>
-              {workspacesError ? (
-                <span className="bot-field-hint" data-testid="bot-target-workspaces-error">
-                  {t("bots.target_workspace_load_failed", { p0: workspacesError })}
+              {serversError ? (
+                <span className="bot-field-hint" data-testid="bot-target-servers-error">
+                  {t("bots.target_servers_load_failed", { p0: serversError })}
                 </span>
               ) : null}
             </label>
@@ -891,12 +875,10 @@ function BotEditorFields({
 
 export function BotsPage({
   ipc = productionBotsIpc,
-  workspaceId = null,
-  workspacesIpc = productionWorkspacesIpc,
+  sshServersIpc = productionSshServersIpc,
   eventListener = defaultAetherEventListener,
   onChanged,
 }: BotsPageProps) {
-  const runtimeWorkspaceId = workspaceId ?? null;
   const [bots, setBots] = useState<BotEntry[] | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [editor, setEditor] = useState<EditorState>(EMPTY_EDITOR);
@@ -924,33 +906,28 @@ export function BotsPage({
   const [modelOptions, setModelOptions] = useState<BotModelOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
-  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null);
-  const [workspacesLoading, setWorkspacesLoading] = useState(false);
-  const [workspacesError, setWorkspacesError] = useState<string | null>(null);
+  const [servers, setServers] = useState<SshServerSummary[] | null>(null);
+  const [serversLoading, setServersLoading] = useState(false);
+  const [serversError, setServersError] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
 
   const activeEditor = createOpen ? createEditor : editor;
   const activeRuntimeId = activeEditor.runtimeId.trim();
-  // 运行位置决定探测作用域：跟随会话 = 当前设置工作区；本机 = 本地；
-  // 指定工作区 = 所选工作区（本地或 SSH）。
-  const probeWorkspaceId =
-    activeEditor.executionTarget === "local"
-      ? null
-      : activeEditor.executionTarget === "workspace"
-        ? (activeEditor.executionWorkspaceId.trim() || null)
-        : runtimeWorkspaceId;
-  const probeTransport: "local" | "ssh" | null =
-    probeWorkspaceId === null
-      ? "local"
-      : (workspaces?.find((workspace) => workspace.workspace_id === probeWorkspaceId)
-          ?.transport ?? null);
+  // 运行位置决定探测作用域：本机 = 本地快照；服务器 = 对应 SSH 服务器可用 Agent。
+  const probeServerId =
+    activeEditor.executionTarget === "server"
+      ? activeEditor.executionServerId.trim() || null
+      : null;
+  const probeReady =
+    activeEditor.executionTarget === "local" || probeServerId !== null;
   const availabilityScope = useMemo(
     () => ({
-      workspaceId: probeWorkspaceId,
-      transport: probeTransport,
-      sessionWorkspaceId: runtimeWorkspaceId,
+      serverId: probeReady ? probeServerId : null,
+      transport: (activeEditor.executionTarget === "server" ? "ssh" : "local") as
+        | "ssh"
+        | "local",
     }),
-    [probeTransport, probeWorkspaceId, runtimeWorkspaceId],
+    [activeEditor.executionTarget, probeReady, probeServerId],
   );
 
   const effectiveBots = useMemo(
@@ -1000,31 +977,36 @@ export function BotsPage({
 
   useEffect(() => {
     let cancelled = false;
-    setWorkspacesLoading(true);
-    workspacesIpc
+    setServersLoading(true);
+    sshServersIpc
       .list()
       .then((result) => {
         if (cancelled) return;
-        setWorkspaces(result.workspaces);
-        setWorkspacesError(null);
+        setServers(result.servers ?? []);
+        setServersError(null);
       })
       .catch((failure) => {
         if (cancelled) return;
-        setWorkspaces([]);
-        setWorkspacesError(describeIpcError(failure));
+        setServers([]);
+        setServersError(describeIpcError(failure));
       })
       .finally(() => {
-        if (!cancelled) setWorkspacesLoading(false);
+        if (!cancelled) setServersLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [workspacesIpc]);
+  }, [sshServersIpc]);
 
   useEffect(() => {
     let cancelled = false;
+    if (!probeReady) {
+      setRuntimes([]);
+      setRuntimesError(null);
+      return;
+    }
     ipc
-      .listRuntimes(probeWorkspaceId)
+      .listRuntimes(probeServerId)
       .then((list) => {
         if (cancelled) return;
         setRuntimes(list);
@@ -1038,16 +1020,16 @@ export function BotsPage({
     return () => {
       cancelled = true;
     };
-  }, [ipc, probeWorkspaceId]);
+  }, [ipc, probeReady, probeServerId]);
 
-  // 运行时断开/重连事件实时刷新工作区运行时快照，Bot 列表立即显示不可用/恢复。
+  // 运行时断开/重连事件实时刷新服务器/本机运行时快照，Bot 列表立即显示不可用/恢复。
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | null = null;
     void eventListener((event) => {
-      if (event.type !== "runtime.status_changed") return;
+      if (event.type !== "runtime.status_changed" || !probeReady) return;
       void ipc
-        .listRuntimes(probeWorkspaceId)
+        .listRuntimes(probeServerId)
         .then((list) => {
           if (!active) return;
           setRuntimes(list);
@@ -1069,7 +1051,7 @@ export function BotsPage({
       active = false;
       if (unlisten) unlisten();
     };
-  }, [eventListener, ipc, probeWorkspaceId]);
+  }, [eventListener, ipc, probeReady, probeServerId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1090,20 +1072,20 @@ export function BotsPage({
     };
   }, [ipc]);
 
-  // 工作区运行时快照就绪后后台预热账号登录型运行时（Grok Build/Grok/Cursor）的模型清单：
+  // 服务器/本机运行时快照就绪后后台预热账号登录型运行时（Grok Build/Grok/Cursor）的模型清单：
   // 用户随后切换运行时/打开创建弹窗时直接命中缓存，不再等待实时 CLI 探测。
   useEffect(() => {
-    if (!runtimes || runtimes.length === 0) return;
+    if (!probeReady || !runtimes || runtimes.length === 0) return;
     for (const runtime of runtimes) {
       if (!usesAccountLoginRuntime(runtime.id) || runtime.status !== "ready") continue;
-      void loadBotModelOptions(ipc, runtime.id, probeWorkspaceId).catch(() => {
+      void loadBotModelOptions(ipc, runtime.id, probeServerId).catch(() => {
         // 预热失败不打扰当前编辑；用户实际选择该运行时后再展示错误。
       });
     }
-  }, [ipc, probeWorkspaceId, runtimes]);
+  }, [ipc, probeReady, probeServerId, runtimes]);
 
   useEffect(() => {
-    if (!usesAccountLoginRuntime(activeRuntimeId)) {
+    if (!probeReady || !usesAccountLoginRuntime(activeRuntimeId)) {
       setModelOptions([]);
       setModelsLoading(false);
       setModelsError(null);
@@ -1111,7 +1093,7 @@ export function BotsPage({
     }
     let cancelled = false;
     setModelsError(null);
-    const cached = peekBotModelOptions(ipc, activeRuntimeId, probeWorkspaceId);
+    const cached = peekBotModelOptions(ipc, activeRuntimeId, probeServerId);
     if (cached) {
       setModelOptions(cached);
       setModelsLoading(false);
@@ -1119,7 +1101,7 @@ export function BotsPage({
     }
     setModelOptions([]);
     setModelsLoading(true);
-    void loadBotModelOptions(ipc, activeRuntimeId, probeWorkspaceId)
+    void loadBotModelOptions(ipc, activeRuntimeId, probeServerId)
       .then((options) => {
         if (cancelled) return;
         setModelOptions(options);
@@ -1134,7 +1116,7 @@ export function BotsPage({
     return () => {
       cancelled = true;
     };
-  }, [activeRuntimeId, ipc, probeWorkspaceId]);
+  }, [activeRuntimeId, ipc, probeReady, probeServerId]);
 
   useEffect(() => {
     if (!createOpen) return;
@@ -1595,10 +1577,9 @@ export function BotsPage({
               onChange={setEditor}
               busy={busy}
               selected={selected}
-              currentWorkspaceId={runtimeWorkspaceId}
-              workspaces={workspaces}
-              workspacesLoading={workspacesLoading}
-              workspacesError={workspacesError}
+              servers={servers}
+              serversLoading={serversLoading}
+              serversError={serversError}
               runtimes={runtimes}
               runtimesError={runtimesError}
               providers={providers}
@@ -1904,10 +1885,9 @@ export function BotsPage({
                 onChange={setCreateEditor}
                 busy={busy}
                 selected={null}
-                currentWorkspaceId={runtimeWorkspaceId}
-                workspaces={workspaces}
-                workspacesLoading={workspacesLoading}
-                workspacesError={workspacesError}
+                servers={servers}
+                serversLoading={serversLoading}
+                serversError={serversError}
                 runtimes={runtimes}
                 runtimesError={runtimesError}
                 providers={providers}

@@ -3188,21 +3188,21 @@ fn bot_commands_validation_matrix() {
         ),
         (
             "bot_save",
-            json!({ "name": "x", "runtime_id": "mock", "execution_target": "somewhere" }),
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "workspace" }),
             "invalid_enum",
             Some("execution_target"),
         ),
         (
             "bot_save",
-            json!({ "name": "x", "runtime_id": "mock", "execution_target": "workspace" }),
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "server" }),
             "invalid_value",
             None,
         ),
         (
             "bot_save",
-            json!({ "name": "x", "runtime_id": "mock", "execution_target": "workspace", "execution_workspace_id": "abc" }),
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "server", "execution_server_id": "abc" }),
             "invalid_format",
-            Some("execution_workspace_id"),
+            Some("execution_server_id"),
         ),
         (
             "bot_duplicate",
@@ -3359,7 +3359,7 @@ fn bot_commands_validation_matrix() {
         ("bot_save", json!({ "name": "审查", "runtime_id": "mock" })),
         (
             "bot_save",
-            json!({ "name": "审查", "runtime_id": "mock", "execution_target": "workspace", "execution_workspace_id": ULID }),
+            json!({ "name": "审查", "runtime_id": "mock", "execution_target": "server", "execution_server_id": ULID }),
         ),
         ("bot_duplicate", json!({ "bot_id": ULID })),
         ("bot_archive", json!({ "bot_id": ULID })),

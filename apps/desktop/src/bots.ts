@@ -10,7 +10,7 @@ import type { ProviderEntry } from "./providers";
 import type { RuntimeInfo, RuntimeModelsResult } from "./session";
 
 export type BotCallSource = "general_assistant" | "workflow";
-export type BotExecutionTarget = "follow_session" | "local" | "workspace";
+export type BotExecutionTarget = "local" | "server";
 
 export interface BotModelFallbackEntry {
   runtime_id: string;
@@ -35,7 +35,7 @@ export interface BotEntry {
   avatar_ref: string | null;
   runtime_id: string;
   execution_target: BotExecutionTarget;
-  execution_workspace_id: string | null;
+  execution_server_id: string | null;
   model_id: string | null;
   thinking_depth: number | null;
   model_fallback: BotModelFallbackEntry[];
@@ -54,18 +54,15 @@ export interface BotEntry {
 }
 
 export interface BotAvailabilityScope {
-  /** 当前运行时快照对应的探测工作区（null/缺省 = 本机）。 */
-  workspaceId?: string | null;
+  /** 当前运行时快照对应的 SSH 服务器（null/缺省 = 本机）。 */
+  serverId?: string | null;
   transport?: "local" | "ssh" | null;
-  /** 会话（或设置页）当前工作区；仅当其与快照作用域一致时，
-   * follow_session Bot 才按该快照判定运行时可用性。 */
-  sessionWorkspaceId?: string | null;
 }
 
 /**
- * 将当前工作区运行时状态并入 Bot 可用性：运行时断开/重启中/禁用时 Agent 直接不可用。
+ * 将当前运行时状态并入 Bot 可用性：运行时断开/重启中/禁用时 Agent 直接不可用。
  * 后端已报告的缺失依赖（运行时未注册 / 模型缺失）原样保留。
- * 固定到其他工作区的 Bot 不用当前工作区运行时快照误判可用性。
+ * 固定到其他服务器或本机的 Bot 不用当前运行时快照误判可用性。
  */
 export function withRuntimeAvailability(
   bot: BotEntry,
@@ -75,20 +72,17 @@ export function withRuntimeAvailability(
   if (!runtimes || runtimes.length === 0 || !bot.availability.available) {
     return bot;
   }
-  if (bot.execution_target === "workspace" && scope !== undefined && scope !== null) {
-    if (scope.workspaceId !== bot.execution_workspace_id) {
+  if (scope !== undefined && scope !== null) {
+    if (bot.execution_target === "local") {
+      if (scope.transport === "ssh" || (scope.serverId ?? null) !== null) {
+        return bot;
+      }
+    } else if (
+      bot.execution_target === "server" &&
+      (scope.serverId ?? null) !== (bot.execution_server_id ?? null)
+    ) {
       return bot;
     }
-  } else if (bot.execution_target === "local" && scope?.transport === "ssh") {
-    return bot;
-  } else if (
-    bot.execution_target === "follow_session" &&
-    scope !== undefined &&
-    scope !== null &&
-    scope.sessionWorkspaceId !== undefined &&
-    (scope.workspaceId ?? null) !== (scope.sessionWorkspaceId ?? null)
-  ) {
-    return bot;
   }
   const runtime = runtimes.find((item) => item.id === bot.runtime_id);
   if (!runtime || runtime.status === "ready") {
@@ -131,7 +125,7 @@ interface BotModelOptionsCache {
   inflight: Map<string, Promise<BotModelOption[]>>;
 }
 
-/** 按 IPC 实例隔离的模型清单缓存（同一窗口内不重复实时拉取；换工作区/运行时按 key 区分）。 */
+/** 按 IPC 实例隔离的模型清单缓存（同一窗口内不重复实时拉取；换服务器/运行时按 key 区分）。 */
 const botModelOptionsCaches = new WeakMap<BotsIpc, BotModelOptionsCache>();
 
 function botModelOptionsCache(ipc: BotsIpc): BotModelOptionsCache {
@@ -143,17 +137,17 @@ function botModelOptionsCache(ipc: BotsIpc): BotModelOptionsCache {
   return cache;
 }
 
-function botModelOptionsKey(runtimeId: string, workspaceId?: string | null): string {
-  return `${runtimeId}::${workspaceId ?? ""}`;
+function botModelOptionsKey(runtimeId: string, serverId?: string | null): string {
+  return `${runtimeId}::${serverId ?? ""}`;
 }
 
 /** 读取已缓存的模型清单（未加载/未预热时返回 null）。 */
 export function peekBotModelOptions(
   ipc: BotsIpc,
   runtimeId: string,
-  workspaceId?: string | null,
+  serverId?: string | null,
 ): BotModelOption[] | null {
-  return botModelOptionsCache(ipc).entries.get(botModelOptionsKey(runtimeId, workspaceId)) ?? null;
+  return botModelOptionsCache(ipc).entries.get(botModelOptionsKey(runtimeId, serverId)) ?? null;
 }
 
 /**
@@ -163,11 +157,11 @@ export function peekBotModelOptions(
 export function loadBotModelOptions(
   ipc: BotsIpc,
   runtimeId: string,
-  workspaceId?: string | null,
+  serverId?: string | null,
   force = false,
 ): Promise<BotModelOption[]> {
   const cache = botModelOptionsCache(ipc);
-  const key = botModelOptionsKey(runtimeId, workspaceId);
+  const key = botModelOptionsKey(runtimeId, serverId);
   if (!force) {
     const cached = cache.entries.get(key);
     if (cached) return Promise.resolve(cached);
@@ -175,7 +169,7 @@ export function loadBotModelOptions(
     if (pending) return pending;
   }
   let request: Promise<BotModelOption[]>;
-  request = ipc.listModelOptions(runtimeId, workspaceId ?? null).then(
+  request = ipc.listModelOptions(runtimeId, serverId ?? null).then(
     (options) => {
       cache.entries.set(key, options);
       if (cache.inflight.get(key) === request) cache.inflight.delete(key);
@@ -198,7 +192,7 @@ export interface BotSaveInput {
   avatar_ref?: string | null;
   runtime_id: string;
   execution_target?: BotExecutionTarget;
-  execution_workspace_id?: string | null;
+  execution_server_id?: string | null;
   model_id?: string | null;
   thinking_depth?: number | null;
   model_fallback?: BotModelFallbackEntry[];
@@ -231,7 +225,7 @@ export interface BotImportPreview {
     description?: string;
     runtime_id: string;
     execution_target?: BotExecutionTarget | null;
-    execution_workspace_id?: string | null;
+    execution_server_id?: string | null;
     model_id?: string | null;
     thinking_depth?: number | null;
     system_prompt?: string;
@@ -279,14 +273,14 @@ export interface BotModelOption {
 
 export interface BotsIpc {
   listBots(includeArchived?: boolean): Promise<BotEntry[]>;
-  /** `runtimes_list`：当前已注册/支持的运行时；SSH 工作区按该工作区探测远端运行时。 */
-  listRuntimes(workspaceId?: string | null): Promise<RuntimeInfo[]>;
+  /** `runtimes_list`：本机快照或按 SSH 服务器探测远端可用 Agent。 */
+  listRuntimes(serverId?: string | null): Promise<RuntimeInfo[]>;
   /** `providers_list`：全部供应商与模型（Bot 编辑器按供应商选择模型，不跟随运行时）。 */
   listProviders(): Promise<ProviderEntry[]>;
-  /** 账号登录型运行时的内部模型（`runtime_models_fetch`，如 Grok Build；SSH 工作区按远端探测）。 */
+  /** 账号登录型运行时的内部模型（`runtime_models_fetch`，如 Grok Build；按服务器探测）。 */
   listModelOptions(
     runtimeId: string,
-    workspaceId?: string | null,
+    serverId?: string | null,
   ): Promise<BotModelOption[]>;
   saveBot(input: BotSaveInput): Promise<BotEntry>;
   duplicateBot(botId: string, newName?: string): Promise<BotEntry>;
@@ -314,19 +308,19 @@ export const botsIpc: BotsIpc = {
     });
     return result.bots;
   },
-  async listRuntimes(workspaceId) {
+  async listRuntimes(serverId) {
     return client.runtimesList<RuntimeInfo[]>(
-      workspaceId ? { workspace_id: workspaceId } : undefined,
+      serverId ? { server_id: serverId } : undefined,
     );
   },
   async listProviders() {
     const result = await client.providersList<{ providers: ProviderEntry[] }>();
     return result.providers;
   },
-  async listModelOptions(runtimeId, workspaceId) {
+  async listModelOptions(runtimeId, serverId) {
     const result = await client.runtimeModelsFetch<RuntimeModelsResult>({
       runtime_id: runtimeId,
-      ...(workspaceId ? { workspace_id: workspaceId } : {}),
+      ...(serverId ? { server_id: serverId } : {}),
     });
     return dedupeBotModelOptions(
       result.models.map((model) => ({

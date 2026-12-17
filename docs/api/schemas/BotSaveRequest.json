@@ -51,7 +51,7 @@
         }
       ]
     },
-    "execution_workspace_id": {
+    "execution_server_id": {
       "anyOf": [
         {
           "type": "string"

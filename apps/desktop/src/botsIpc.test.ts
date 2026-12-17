@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 describe("botsIpc 运行时与模型选项", () => {
-  it("listRuntimes 按工作区透传 runtimes_list（SSH 工作区探测远端运行时）", async () => {
+  it("listRuntimes 按服务器透传 runtimes_list（按 SSH 服务器探测可用 Agent）", async () => {
     const local = [{ id: "claude-code", name: "Claude Code" }];
     client.runtimesList.mockResolvedValueOnce(local);
     await expect(botsIpc.listRuntimes()).resolves.toEqual(local);
@@ -54,9 +54,9 @@ describe("botsIpc 运行时与模型选项", () => {
       { id: "grok-build", name: "Grok Build" },
     ];
     client.runtimesList.mockResolvedValueOnce(remote);
-    await expect(botsIpc.listRuntimes("01J0000000000000000000W01")).resolves.toEqual(remote);
+    await expect(botsIpc.listRuntimes("01J0000000000000000000S01")).resolves.toEqual(remote);
     expect(client.runtimesList).toHaveBeenLastCalledWith({
-      workspace_id: "01J0000000000000000000W01",
+      server_id: "01J0000000000000000000S01",
     });
     expect(client.runtimesList).toHaveBeenCalledTimes(2);
   });
@@ -80,7 +80,7 @@ describe("botsIpc 运行时与模型选项", () => {
     expect(client.providersList).toHaveBeenCalledTimes(1);
   });
 
-  it("listModelOptions 读取账号登录运行时的内部模型（保留 Auto），支持工作区探测", async () => {
+  it("listModelOptions 读取账号登录运行时的内部模型（保留 Auto），支持服务器探测", async () => {
     const result = {
       models: [
         { id: "auto", display_name: "Auto", default: true },
@@ -98,14 +98,14 @@ describe("botsIpc 运行时与模型选项", () => {
 
     client.runtimeModelsFetch.mockResolvedValueOnce(result);
     await expect(
-      botsIpc.listModelOptions("grok-build", "01J0000000000000000000W01"),
+      botsIpc.listModelOptions("grok-build", "01J0000000000000000000S01"),
     ).resolves.toEqual([
       { id: "auto", label: "Auto" },
       { id: "grok-4", label: "grok-4" },
     ]);
     expect(client.runtimeModelsFetch).toHaveBeenLastCalledWith({
       runtime_id: "grok-build",
-      workspace_id: "01J0000000000000000000W01",
+      server_id: "01J0000000000000000000S01",
     });
     expect(client.providersList).not.toHaveBeenCalled();
   });
@@ -139,8 +139,8 @@ describe("botsIpc 运行时与模型选项", () => {
       description: "",
       avatar_ref: null,
       runtime_id: "grok-build",
-      execution_target: "follow_session",
-      execution_workspace_id: null,
+      execution_target: "local",
+      execution_server_id: null,
       model_id: "grok-4",
       thinking_depth: null,
       model_fallback: [],
@@ -193,44 +193,35 @@ describe("botsIpc 运行时与模型选项", () => {
     };
     expect(withRuntimeAvailability(missing, [runtime("degraded")])).toBe(missing);
 
-    const remoteBot = {
+    const serverBot = {
       ...bot,
-      execution_target: "workspace" as const,
-      execution_workspace_id: "01J0000000000000000000W01",
+      execution_target: "server" as const,
+      execution_server_id: "01J0000000000000000000S01",
     };
     expect(
-      withRuntimeAvailability(remoteBot, [runtime("degraded")], {
-        workspaceId: "01J0000000000000000000W02",
-        transport: "local",
+      withRuntimeAvailability(serverBot, [runtime("degraded")], {
+        serverId: "01J0000000000000000000S02",
+        transport: "ssh",
       }),
-    ).toBe(remoteBot);
+    ).toBe(serverBot);
     expect(
-      withRuntimeAvailability(remoteBot, [runtime("degraded")], {
-        workspaceId: "01J0000000000000000000W01",
+      withRuntimeAvailability(serverBot, [runtime("degraded")], {
+        serverId: "01J0000000000000000000S01",
         transport: "ssh",
       }).availability.available,
     ).toBe(false);
     const localBot = { ...bot, execution_target: "local" as const };
     expect(
       withRuntimeAvailability(localBot, [runtime("degraded")], {
-        workspaceId: "01J0000000000000000000W01",
+        serverId: null,
+        transport: "local",
+      }).availability.available,
+    ).toBe(false);
+    expect(
+      withRuntimeAvailability(localBot, [runtime("degraded")], {
+        serverId: "01J0000000000000000000S01",
         transport: "ssh",
       }),
     ).toBe(localBot);
-    const followBot = { ...bot, execution_target: "follow_session" as const };
-    expect(
-      withRuntimeAvailability(followBot, [runtime("degraded")], {
-        workspaceId: "01J0000000000000000000W01",
-        transport: "ssh",
-        sessionWorkspaceId: "01J0000000000000000000W02",
-      }),
-    ).toBe(followBot);
-    expect(
-      withRuntimeAvailability(followBot, [runtime("degraded")], {
-        workspaceId: "01J0000000000000000000W01",
-        transport: "ssh",
-        sessionWorkspaceId: "01J0000000000000000000W01",
-      }).availability.available,
-    ).toBe(false);
   });
 });

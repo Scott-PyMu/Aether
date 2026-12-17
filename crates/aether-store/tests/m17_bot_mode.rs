@@ -123,6 +123,10 @@ fn migration_keeps_preset_rows_and_renames_columns() {
         "accepts_from_json",
         "memory_enabled",
         "archived_at",
+        "execution_target",
+        "execution_workspace_id",
+        "execution_location",
+        "execution_server_id",
     ] {
         assert!(
             columns.iter().any(|name| name == required),

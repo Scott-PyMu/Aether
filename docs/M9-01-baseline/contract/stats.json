@@ -20,7 +20,7 @@
     "matches_dod_reference": true
   },
   "core": {
-    "lines": 3325,
+    "lines": 3321,
     "files": 9,
     "rust_test_files": 136
   },

@@ -273,12 +273,12 @@ export type BotSaveRequest = {
 	avatar_ref?: string | null,
 	runtime_id: string,
 	/**
-	 *  运行位置：`follow_session`（默认，跟随会话工作区）/ `local`（固定本机）/
-	 *  `workspace`（固定到 `execution_workspace_id` 工作区）。缺省 = 保持原值（新建默认跟随会话）。
+	 *  运行位置：`local`（默认，固定本机）/ `server`（固定到 `execution_server_id` 服务器）。
+	 *  缺省 = 保持原值（新建默认本机）。
 	 */
 	execution_target?: string | null,
-	/**  `execution_target=workspace` 时必填：目标工作区 id（ULID）。 */
-	execution_workspace_id?: string | null,
+	/**  `execution_target=server` 时必填：目标 SSH 服务器 id（ULID）。 */
+	execution_server_id?: string | null,
 	model_id?: string | null,
 	thinking_depth?: number | null,
 	model_fallback?: BotModelFallbackDto[] | null,
@@ -664,12 +664,13 @@ export type RunRetryRequest = {
 };
 
 /**
- *  `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
- *  `workspace_id`（核心解析派生运行时并在远端执行）。
+ *  `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区/服务器可带
+ *  `workspace_id` 或 `server_id`（核心解析派生运行时并在远端执行）。
  */
 export type RuntimeAuthLoginRequest = {
 	runtime_id: string,
 	workspace_id?: string | null,
+	server_id?: string | null,
 };
 
 /**
@@ -696,10 +697,11 @@ export type RuntimeListToolsRequest = {
 	force_refresh?: boolean | null,
 };
 
-/**  `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区）获取 Grok 模型清单。 */
+/**  `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区/服务器）获取 Grok 模型清单。 */
 export type RuntimeModelsFetchRequest = {
 	runtime_id: string,
 	workspace_id?: string | null,
+	server_id?: string | null,
 };
 
 /**
@@ -712,10 +714,11 @@ export type RuntimeRetryRequest = {
 
 /**
  *  `runtimes_list`（ADR-045/ADR-046）：缺省返回本机运行时快照；带 `workspace_id`
- *  时按工作区解析——SSH 工作区经远端服务器探测运行时，本地工作区保持本机快照。
+ *  时按工作区解析；带 `server_id` 时按 SSH 服务器探测远端运行时（无需绑定工作区）。
  */
 export type RuntimesListRequest = {
 	workspace_id?: string | null,
+	server_id?: string | null,
 };
 
 export type SessionCreateRequest = {

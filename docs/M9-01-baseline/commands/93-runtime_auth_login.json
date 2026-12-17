@@ -12,11 +12,13 @@
       "runtime_id"
     ],
     "optional": [
-      "workspace_id"
+      "workspace_id",
+      "server_id"
     ],
     "field_types": {
       "runtime_id": "String",
-      "workspace_id": "Option<String>"
+      "workspace_id": "Option<String>",
+      "server_id": "Option<String>"
     }
   },
   "accepted_shape": {

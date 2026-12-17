@@ -1555,7 +1555,7 @@ pub(crate) fn apply_command(
                      thinking_depth, model_fallback_json, permission_json, tool_allowlist_json, \
                      delegate_limit, accepts_from_json, can_delegate_to_json, memory_enabled, \
                      archived_at, system_prompt, is_builtin, created_at, updated_at, \
-                     execution_target, execution_workspace_id) \
+                     execution_location, execution_server_id) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
                     params![
                         bot.id.as_str(),
@@ -1578,7 +1578,7 @@ pub(crate) fn apply_command(
                         bot.created_at,
                         bot.updated_at,
                         bot.execution_target.as_str(),
-                        bot.execution_workspace_id.as_ref().map(WorkspaceId::as_str),
+                        bot.execution_server_id.as_deref(),
                     ],
                 )
                 .map_err(txn_failed)?;
@@ -1604,7 +1604,7 @@ pub(crate) fn apply_command(
                      model_fallback_json = ?8, permission_json = ?9, tool_allowlist_json = ?10, \
                      delegate_limit = ?11, accepts_from_json = ?12, can_delegate_to_json = ?13, \
                      memory_enabled = ?14, archived_at = ?15, system_prompt = ?16, \
-                     updated_at = ?17, execution_target = ?18, execution_workspace_id = ?19 \
+                     updated_at = ?17, execution_location = ?18, execution_server_id = ?19 \
                      WHERE id = ?1",
                     params![
                         bot.id.as_str(),
@@ -1625,7 +1625,7 @@ pub(crate) fn apply_command(
                         bot.system_prompt,
                         bot.updated_at,
                         bot.execution_target.as_str(),
-                        bot.execution_workspace_id.as_ref().map(WorkspaceId::as_str),
+                        bot.execution_server_id.as_deref(),
                     ],
                 )
                 .map_err(txn_failed)?;
@@ -3255,14 +3255,14 @@ impl ReadPool {
                         model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
                         accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
                         system_prompt, is_builtin, created_at, updated_at, \
-                        execution_target, execution_workspace_id \
+                        execution_location, execution_server_id \
                    FROM bots ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
             } else {
                 "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
                         model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
                         accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
                         system_prompt, is_builtin, created_at, updated_at, \
-                        execution_target, execution_workspace_id \
+                        execution_location, execution_server_id \
                    FROM bots WHERE archived_at IS NULL \
                   ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
             };
@@ -3287,7 +3287,7 @@ impl ReadPool {
                             model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
                             accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
                             system_prompt, is_builtin, created_at, updated_at, \
-                            execution_target, execution_workspace_id \
+                            execution_location, execution_server_id \
                        FROM bots WHERE id = ?1",
                     [id.as_str()],
                     read_bot_row,
@@ -3456,15 +3456,9 @@ fn read_bot_row(row: &Row<'_>) -> rusqlite::Result<Bot> {
         execution_target: {
             let raw: String = row.get(19)?;
             BotExecutionTarget::from_code(&raw)
-                .ok_or_else(|| parse_column_error(19, "execution_target"))?
+                .ok_or_else(|| parse_column_error(19, "execution_location"))?
         },
-        execution_workspace_id: row
-            .get::<_, Option<String>>(20)?
-            .map(|value| {
-                WorkspaceId::new(value)
-                    .map_err(|_| parse_column_error(20, "execution_workspace_id"))
-            })
-            .transpose()?,
+        execution_server_id: row.get(20)?,
     })
 }
 

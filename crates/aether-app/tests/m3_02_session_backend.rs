@@ -730,6 +730,7 @@ fn runtimes_list_is_workspace_scoped_and_requires_executor_for_ssh() {
         .backend
         .runtimes_list(&RuntimesListRequest {
             workspace_id: Some(local_id.to_string()),
+            server_id: None,
         })
         .expect("本地工作区运行时列表");
     assert_eq!(scoped.as_array().expect("数组")[0]["id"], "mock");
@@ -768,6 +769,7 @@ fn runtimes_list_is_workspace_scoped_and_requires_executor_for_ssh() {
         .backend
         .runtimes_list(&RuntimesListRequest {
             workspace_id: Some(ssh_id.to_string()),
+            server_id: None,
         })
         .expect_err("SSH 工作区探测必须要求执行器接线");
     assert_eq!(error.code, IpcErrorCode::CoreNotReady);
@@ -776,6 +778,7 @@ fn runtimes_list_is_workspace_scoped_and_requires_executor_for_ssh() {
         .backend
         .runtimes_list(&RuntimesListRequest {
             workspace_id: Some("01J0000000000000000000W03".to_owned()),
+            server_id: None,
         })
         .expect_err("不存在的工作区必须拒绝");
     assert_eq!(missing.code, IpcErrorCode::WorkspaceNotFound);

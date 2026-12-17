@@ -73,6 +73,12 @@ import {
   type BotEntry,
   type BotsIpc,
 } from "./bots";
+import {
+  sshServersIpc as productionSshServersIpc,
+  workspaceMatchesServer,
+  type SshServerIpc,
+  type SshServerSummary,
+} from "./sshServers";
 import { presetsIpc as productionPresetsIpc, type PresetEntry, type PresetsIpc } from "./presets";
 import {
   firstEnabledModel,
@@ -310,6 +316,8 @@ export interface SessionWorkbenchProps {
   presetsIpc?: PresetsIpc;
   /** ADR-047：Bot 清单（单 Bot 会话入口；缺省 = 生产 IPC）。 */
   botsIpc?: BotsIpc;
+  /** SSH 服务器清单（Bot 服务器运行位置可用性/工作区匹配；缺省 = 生产 IPC）。 */
+  sshServersIpc?: SshServerIpc;
   /** 设置页服务器/工作区变更后递增，用于刷新工作区树与新会话工作区列表。 */
   workspaceRefreshSignal?: number;
   /**
@@ -403,6 +411,7 @@ export function SessionWorkbench({
   settingsIpc: settingsIpcProp = productionSettingsIpc,
   presetsIpc: presetsIpcProp = productionPresetsIpc,
   botsIpc: botsIpcProp = productionBotsIpc,
+  sshServersIpc: sshServersIpcProp = productionSshServersIpc,
   workspaceRefreshSignal = 0,
   attachmentIpc: attachmentIpcProp = productionAttachmentIpc,
   activePresetId = null,
@@ -624,6 +633,7 @@ export function SessionWorkbench({
   }, [agentPickerOpen]);
   /** DSH 新会话首屏：工作区选择（下拉）与切换中的忙碌态。 */
   const [heroWorkspaces, setHeroWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [sshServers, setSshServers] = useState<SshServerSummary[]>([]);
   const [heroWorkspacesVersion, setHeroWorkspacesVersion] = useState(0);
   const [heroWorkspaceMenuOpen, setHeroWorkspaceMenuOpen] = useState(false);
   const [heroWorkspaceBusy, setHeroWorkspaceBusy] = useState(false);
@@ -757,15 +767,23 @@ export function SessionWorkbench({
     );
     return known?.transport ?? null;
   }, [heroWorkspaceId, heroWorkspaces]);
-  /** 当前工作区运行时状态并入 Bot 可用性（断开/重启中 → Agent 不可用）。 */
+  const heroServerId = useMemo<string | null>(() => {
+    if (!heroWorkspaceId) return null;
+    const workspace = heroWorkspaces.find(
+      (item) => item.workspace_id === heroWorkspaceId,
+    );
+    if (!workspace || workspace.transport !== "ssh") return null;
+    const server = sshServers.find((item) => workspaceMatchesServer(workspace, item));
+    return server?.server_id ?? null;
+  }, [heroWorkspaceId, heroWorkspaces, sshServers]);
+  /** 当前工作区/服务器运行时状态并入 Bot 可用性（断开/重启中 → Agent 不可用）。 */
   const effectiveBots = useMemo(
     () =>
       withRuntimeAvailabilityForBots(bots, runtimes, {
-        workspaceId: heroWorkspaceId,
+        serverId: heroServerId,
         transport: heroWorkspaceTransport,
-        sessionWorkspaceId: heroWorkspaceId,
       }),
-    [bots, heroWorkspaceId, heroWorkspaceTransport, runtimes],
+    [bots, heroServerId, heroWorkspaceTransport, runtimes],
   );
   const mentionItems = useMemo<MentionMenuItem[]>(
     () => [
@@ -779,18 +797,27 @@ export function SessionWorkbench({
     [bots, selectedBotId],
   );
   // 固定运行位置的 Bot 被选为单 Bot 会话时，自动把新建会话草稿切到兼容的工作区：
-  // - workspace 目标：锁定到目标工作区；
+  // - server 目标：若当前工作区不在该服务器下，切到该服务器下第一个远端工作区；
   // - local 目标：若当前是 SSH 工作区则回到本机默认。
   useEffect(() => {
     if (selectedBotEntry === null) return;
-    if (
-      selectedBotEntry.execution_target === "workspace" &&
-      selectedBotEntry.execution_workspace_id &&
-      heroWorkspaceId !== selectedBotEntry.execution_workspace_id
-    ) {
-      setNewSessionDraft({ workspaceId: selectedBotEntry.execution_workspace_id });
-      setCreateWorkspaceId(selectedBotEntry.execution_workspace_id);
-      setHeroWorkspaceMenuOpen(false);
+    if (selectedBotEntry.execution_target === "server") {
+      const server = sshServers.find(
+        (item) => item.server_id === selectedBotEntry.execution_server_id,
+      );
+      if (!server) return;
+      const current = heroWorkspaces.find(
+        (workspace) => workspace.workspace_id === heroWorkspaceId,
+      );
+      if (current && workspaceMatchesServer(current, server)) return;
+      const target = heroWorkspaces.find((workspace) =>
+        workspaceMatchesServer(workspace, server),
+      );
+      if (target) {
+        setNewSessionDraft({ workspaceId: target.workspace_id });
+        setCreateWorkspaceId(target.workspace_id);
+        setHeroWorkspaceMenuOpen(false);
+      }
     } else if (
       selectedBotEntry.execution_target === "local" &&
       heroWorkspaceTransport === "ssh"
@@ -802,7 +829,9 @@ export function SessionWorkbench({
   }, [
     heroWorkspaceId,
     heroWorkspaceTransport,
+    heroWorkspaces,
     selectedBotEntry,
+    sshServers,
   ]);
   /** ADR-028 v0.9：活动会话的供应商/模型状态（只读、补选与优先级）。 */
   const activeRequiresProvider =
@@ -868,6 +897,22 @@ export function SessionWorkbench({
       active = false;
     };
   }, [activeSessionId, heroWorkspacesVersion, isNewSessionHero, workspaceRefreshSignal, workspacesIpcProp]);
+
+  // SSH 服务器清单：Bot 服务器运行位置可用性映射 + 选择 Bot 时匹配工作区归属。
+  useEffect(() => {
+    let active = true;
+    void sshServersIpcProp
+      .list()
+      .then((result) => {
+        if (active) setSshServers(result.servers ?? []);
+      })
+      .catch(() => {
+        // 服务器列表读取失败不影响工作台主流程。
+      });
+    return () => {
+      active = false;
+    };
+  }, [sshServersIpcProp, workspaceRefreshSignal]);
 
   useEffect(() => {
     if (!heroWorkspaceMenuOpen) {

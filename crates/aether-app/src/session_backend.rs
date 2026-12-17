@@ -33,10 +33,10 @@ use aether_control::{
     SessionCreateOptions, SessionManager, MEMORY_INJECTION_HEADER, READBACK_MAX_GAP,
 };
 use aether_core::{
-    auto_session_title, BotId, ErrorInfo, EventEnvelope, Message, PermissionDecision,
-    PermissionMode, PermissionScope, Runtime, RuntimeId, RuntimeStatus, SessionId, SessionStatus,
-    Workspace, WorkspaceId, WorkspaceTransport, PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY,
-    THINKING_DEPTH_DEFAULT,
+    auto_session_title, BotExecutionTarget, BotId, ErrorInfo, EventEnvelope, Message,
+    PermissionDecision, PermissionMode, PermissionScope, Runtime, RuntimeId, RuntimeStatus,
+    SessionId, SessionStatus, Workspace, WorkspaceId, WorkspaceSsh, WorkspaceTransport,
+    PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY, THINKING_DEPTH_DEFAULT,
 };
 use aether_security::{
     normalize_rule_target, ApprovalTicket, PermissionResource, RuleError, RuleTargetKind,
@@ -513,6 +513,109 @@ enum RuntimeAction {
     AuthLogin,
 }
 
+/// 工作区是否属于指定 SSH 服务器（按 host/port/username 三元组匹配）。
+fn workspace_matches_ssh_server(workspace: &Workspace, server: &StoredSshServer) -> bool {
+    workspace.transport == WorkspaceTransport::Ssh
+        && workspace.ssh.as_ref().is_some_and(|ssh| {
+            ssh.host == server.host && ssh.port == server.port && ssh.username == server.username
+        })
+}
+
+async fn load_ssh_servers(reads: &ReadPool) -> Result<Vec<StoredSshServer>, IpcError> {
+    let raw = reads
+        .setting(crate::ipc::dto::SSH_SERVERS_KEY)
+        .await
+        .map_err(|error| IpcError::internal(format!("读取 SSH 服务器列表失败：{error}")))?;
+    match raw {
+        None => Ok(Vec::new()),
+        Some(text) => serde_json::from_str::<Vec<StoredSshServer>>(&text)
+            .map_err(|error| IpcError::internal(format!("SSH 服务器列表损坏：{error}"))),
+    }
+}
+
+async fn find_ssh_server(reads: &ReadPool, server_id: &str) -> Result<StoredSshServer, IpcError> {
+    let servers = load_ssh_servers(reads).await?;
+    servers
+        .into_iter()
+        .find(|server| server.server_id == server_id)
+        .ok_or_else(|| IpcError::invalid_value(format!("SSH 服务器不存在（{server_id}）")))
+}
+
+/// 服务器级探测用工作区：优先复用该服务器下已有工作区（cwd 为真实远端路径），
+/// 否则用服务器元数据构造临时 SSH 工作区（根 `/`）供运行时列表探测。
+fn workspace_for_server_probe(
+    server: &StoredSshServer,
+    workspaces: &[Workspace],
+) -> Result<Workspace, IpcError> {
+    if let Some(workspace) = workspaces
+        .iter()
+        .find(|workspace| workspace_matches_ssh_server(workspace, server))
+    {
+        return Ok(workspace.clone());
+    }
+    let id = WorkspaceId::new(server.server_id.clone())
+        .map_err(|error| IpcError::internal(format!("服务器 id 非法：{error}")))?;
+    let ssh = WorkspaceSsh {
+        host: server.host.clone(),
+        port: server.port,
+        username: server.username.clone(),
+        auth_kind: server.auth_kind,
+        credential_ref: server.credential_ref.clone(),
+        key_path: server.key_path.clone(),
+        host_key_fingerprint: server.host_key_fingerprint.clone(),
+        remote_os: server.remote_os.clone(),
+        remote_arch: server.remote_arch.clone(),
+        runtime_version: server.runtime_version.clone(),
+        last_status: server.last_status.clone(),
+        last_error: server.last_error.clone(),
+    };
+    Ok(Workspace {
+        id,
+        name: server.name.clone(),
+        root_path: "/".to_owned(),
+        memory_files: Vec::new(),
+        transport: WorkspaceTransport::Ssh,
+        ssh: Some(ssh),
+        created_at: server.created_at,
+        updated_at: server.updated_at,
+    })
+}
+
+async fn probe_workspace_for_server(
+    reads: &ReadPool,
+    server: &StoredSshServer,
+) -> Result<Workspace, IpcError> {
+    let workspaces = reads
+        .workspaces()
+        .await
+        .map_err(|error| IpcError::internal(format!("读取工作区失败：{error}")))?;
+    workspace_for_server_probe(server, &workspaces)
+}
+
+async fn resolve_scope_workspace(
+    reads: &ReadPool,
+    workspace_id: Option<&str>,
+    server_id: Option<&str>,
+) -> Result<Option<Workspace>, IpcError> {
+    if let Some(server_id) = server_id {
+        let server = find_ssh_server(reads, server_id).await?;
+        return Ok(Some(probe_workspace_for_server(reads, &server).await?));
+    }
+    match workspace_id {
+        Some(value) => {
+            let id = WorkspaceId::new(value)
+                .map_err(|error| IpcError::internal(format!("workspace_id 非法：{error}")))?;
+            let workspace = reads
+                .workspace(&id)
+                .await
+                .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                .ok_or_else(|| IpcError::workspace_not_found(id.as_str()))?;
+            Ok(Some(workspace))
+        }
+        None => Ok(None),
+    }
+}
+
 /// ADR-046：适配器 `business_code` → IPC 业务码（登录/CLI 缺失可操作错误）。
 fn runtime_error_to_ipc(error: ErrorInfo) -> IpcError {
     match error.code.as_str() {
@@ -897,11 +1000,12 @@ impl SessionBackend {
         })
     }
 
-    /// ADR-046：运行时级命令（模型/登录）统一解析工作区 + 派生运行时。
+    /// ADR-046：运行时级命令（模型/登录）统一解析工作区/服务器作用域 + 派生运行时。
     fn runtime_command(
         &self,
         runtime_id: String,
         workspace_id: Option<String>,
+        server_id: Option<String>,
         action: RuntimeAction,
     ) -> Result<Value, IpcError> {
         if runtime_id != "grok-build" {
@@ -921,30 +1025,19 @@ impl SessionBackend {
         };
         self.call_with_timeout(
             async move {
-                let workspace = match workspace_id {
-                    Some(value) => {
-                        let id = WorkspaceId::new(value).map_err(|error| {
-                            IpcError::internal(format!("workspace_id 非法：{error}"))
-                        })?;
+                let workspace = match (workspace_id, server_id) {
+                    (None, None) => None,
+                    (workspace_id, server_id) => {
                         let reads = reads.ok_or_else(|| {
-                            IpcError::core_not_ready("存储未就绪：无法解析 workspace_id")
+                            IpcError::core_not_ready("存储未就绪：无法解析运行时作用域")
                         })?;
-                        Some(
-                            reads
-                                .workspace(&id)
-                                .await
-                                .map_err(|error| {
-                                    IpcError::internal(format!("工作区读取失败：{error}"))
-                                })?
-                                .ok_or_else(|| {
-                                    IpcError::invalid_value(format!(
-                                        "workspace_id 不存在（{}）",
-                                        id.as_str()
-                                    ))
-                                })?,
+                        resolve_scope_workspace(
+                            &reads,
+                            workspace_id.as_deref(),
+                            server_id.as_deref(),
                         )
+                        .await?
                     }
-                    None => None,
                 };
                 let runtime = RuntimeId::new(runtime_id)
                     .map_err(|error| IpcError::internal(format!("runtime_id 非法：{error}")))?;
@@ -1043,6 +1136,7 @@ impl IpcBackend for SessionBackend {
         let reads = self.reads.clone();
         let executor = self.executor.clone();
         let workspace_id = request.workspace_id.clone();
+        let server_id = request.server_id.clone();
         self.call(async move {
             // M7-01/ADR-015 决策 6：`enabled` 取持久化偏好（`runtimes.enabled`），
             // `active_sessions` = 在途计数（与 `runtime_disable` 确认门同源读路径）。
@@ -1059,27 +1153,20 @@ impl IpcBackend for SessionBackend {
                 })?,
                 None => std::collections::BTreeMap::new(),
             };
-            // ADR-045/ADR-046：带 `workspace_id` 时按工作区解析；SSH 工作区由该
-            // 服务器/工作区派生远端监督器并探测，本地工作区保持本机快照。
-            let workspace = match workspace_id {
-                Some(value) => {
-                    let id = WorkspaceId::new(value).map_err(|error| {
-                        IpcError::internal(format!("workspace_id 非法：{error}"))
-                    })?;
-                    let reads = reads.as_ref().ok_or_else(|| {
-                        IpcError::core_not_ready("存储未就绪：无法解析 workspace_id")
-                    })?;
-                    Some(
-                        reads
-                            .workspace(&id)
-                            .await
-                            .map_err(|error| {
-                                IpcError::internal(format!("工作区读取失败：{error}"))
-                            })?
-                            .ok_or_else(|| IpcError::workspace_not_found(id.as_str()))?,
-                    )
-                }
-                None => None,
+            // ADR-045/ADR-046：带 `server_id` 时按 SSH 服务器探测；带 `workspace_id` 时
+            // 按工作区解析；SSH 服务器/工作区派生远端监督器探测，本地保持本机快照。
+            let workspace = if workspace_id.is_some() || server_id.is_some() {
+                let scope_reads = reads.as_ref().ok_or_else(|| {
+                    IpcError::core_not_ready("存储未就绪：无法解析运行时作用域")
+                })?;
+                resolve_scope_workspace(
+                    scope_reads,
+                    workspace_id.as_deref(),
+                    server_id.as_deref(),
+                )
+                .await?
+            } else {
+                None
             };
             let remote_workspace = workspace
                 .as_ref()
@@ -1550,17 +1637,20 @@ impl IpcBackend for SessionBackend {
                 }
                 None => None,
             };
-            // 固定运行位置：
-            // - workspace：会话工作区锁定为该工作区（显式传入不同 workspace_id 拒绝）；
+            // 固定运行位置（本机 / 服务器）：
+            // - server：会话工作区必须是该服务器下的 SSH 工作区（显式传入其他服务器/本机工作区拒绝；
+            //   未传时自动取该服务器下第一个工作区）；
             // - local：禁止使用 SSH 工作区；
-            // - follow_session：沿用既有请求/绑定工作区逻辑。
-            let target_workspace = match bot.as_ref() {
-                Some(bot) if bot.execution_target == aether_core::BotExecutionTarget::Workspace => {
-                    match &bot.execution_workspace_id {
-                        Some(workspace_id) => Some(workspace_id.clone()),
-                        None => {
+            // - 普通助手（无 Bot）：沿用既有请求/绑定工作区逻辑。
+            let bot_server = match bot.as_ref() {
+                Some(bot) if bot.execution_target == BotExecutionTarget::Server => {
+                    match &bot.execution_server_id {
+                        Some(server_id) if !server_id.trim().is_empty() => {
+                            Some(server_id.trim().to_owned())
+                        }
+                        _ => {
                             return Err(IpcError::invalid_value(format!(
-                                "Bot「{}」固定为指定工作区运行，但缺少目标工作区；请重新配置 Bot",
+                                "Bot「{}」绑定服务器运行但缺少服务器 id；请重新配置 Bot",
                                 bot.name
                             )));
                         }
@@ -1568,36 +1658,60 @@ impl IpcBackend for SessionBackend {
                 }
                 _ => None,
             };
-            let local_only = bot.as_ref().is_some_and(|bot| {
-                bot.execution_target == aether_core::BotExecutionTarget::Local
-            });
+            let local_only = bot
+                .as_ref()
+                .is_some_and(|bot| bot.execution_target == BotExecutionTarget::Local);
             // M3-08/D14：先解析工作区（显式 `workspace_id` 白名单校验 → 行存在；
             // 缺省 = 当前绑定）。SSH 工作区按服务器准备远端运行时后再做可用性判定，
             // 避免用本机 CLI 状态误判远端运行时。
-            let mut resolved_workspace = if let Some(target_id) = target_workspace {
+            let mut resolved_workspace = if let Some(server_id) = bot_server {
+                let reads = reads.as_ref().ok_or_else(|| {
+                    IpcError::core_not_ready("会话后端未接线：Bot 服务器解析需要读连接池")
+                })?;
+                let server = find_ssh_server(reads, &server_id).await.map_err(|error| {
+                    if error.message.contains("SSH 服务器不存在") {
+                        IpcError::invalid_value(format!("Bot 绑定的服务器不存在：{server_id}"))
+                    } else {
+                        error
+                    }
+                })?;
                 if let Some(requested) = workspace_id.as_deref() {
-                    if requested != target_id.as_str() {
+                    let id = WorkspaceId::new(requested).map_err(|error| {
+                        IpcError::internal(format!("workspace_id 非法：{error}"))
+                    })?;
+                    let workspace = reads
+                        .workspace(&id)
+                        .await
+                        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                        .ok_or_else(|| {
+                            IpcError::invalid_value(format!(
+                                "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
+                                id.as_str()
+                            ))
+                        })?;
+                    if !workspace_matches_ssh_server(&workspace, &server) {
                         return Err(IpcError::invalid_value(format!(
-                            "Bot 固定工作区为 {}，不能使用工作区 {} 创建会话",
-                            target_id.as_str(),
-                            requested
+                            "Bot 绑定服务器「{}」，不能使用工作区「{}」创建会话；请选择该服务器下的远端工作区",
+                            server.name, workspace.name
                         )));
                     }
-                }
-                let reads = reads.as_ref().ok_or_else(|| {
-                    IpcError::core_not_ready("会话后端未接线：Bot 固定工作区解析需要读连接池")
-                })?;
-                let workspace = reads
-                    .workspace(&target_id)
-                    .await
-                    .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
-                    .ok_or_else(|| {
-                        IpcError::invalid_value(format!(
-                            "Bot 固定工作区不存在（可能已删除）：{}",
-                            target_id.as_str()
-                        ))
+                    Some(workspace)
+                } else {
+                    let workspaces = reads.workspaces().await.map_err(|error| {
+                        IpcError::internal(format!("读取工作区失败：{error}"))
                     })?;
-                Some(workspace)
+                    let workspace = workspaces
+                        .iter()
+                        .find(|workspace| workspace_matches_ssh_server(workspace, &server))
+                        .cloned()
+                        .ok_or_else(|| {
+                            IpcError::invalid_value(format!(
+                                "Bot 绑定的服务器「{}」下没有可用工作区；请先在设置 → 服务器中添加远端工作路径",
+                                server.name
+                            ))
+                        })?;
+                    Some(workspace)
+                }
             } else {
                 match workspace_id.as_deref() {
                     Some(value) => {
@@ -4676,6 +4790,7 @@ impl IpcBackend for SessionBackend {
         self.runtime_command(
             request.runtime_id.clone(),
             request.workspace_id.clone(),
+            request.server_id.clone(),
             RuntimeAction::AuthLogin,
         )
     }
@@ -4684,6 +4799,7 @@ impl IpcBackend for SessionBackend {
         self.runtime_command(
             request.runtime_id.clone(),
             request.workspace_id.clone(),
+            request.server_id.clone(),
             RuntimeAction::Models,
         )
     }

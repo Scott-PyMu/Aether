@@ -1656,74 +1656,85 @@ impl CommandRequest for RuntimeDisableRequest {
 }
 
 /// `runtimes_list`（ADR-045/ADR-046）：缺省返回本机运行时快照；带 `workspace_id`
-/// 时按工作区解析——SSH 工作区经远端服务器探测运行时，本地工作区保持本机快照。
+/// 时按工作区解析；带 `server_id` 时按 SSH 服务器探测远端运行时（无需绑定工作区）。
 #[derive(Debug, Default, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimesListRequest {
     #[serde(default)]
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub server_id: Option<String>,
 }
 
 impl CommandRequest for RuntimesListRequest {
     fn validate(&self) -> Result<(), IpcError> {
-        if let Some(workspace_id) = &self.workspace_id {
-            if !is_ulid(workspace_id) {
-                return Err(IpcError::invalid_format(
-                    "workspace_id",
-                    "必须是 26 位 ULID",
-                ));
-            }
-        }
-        Ok(())
+        validate_optional_scope_ids(&self.workspace_id, &self.server_id)
     }
 }
 
-/// `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
-/// `workspace_id`（核心解析派生运行时并在远端执行）。
+/// 运行时/模型作用域参数：`workspace_id` 与 `server_id` 均为可选 ULID 且互斥。
+fn validate_optional_scope_ids(
+    workspace_id: &Option<String>,
+    server_id: &Option<String>,
+) -> Result<(), IpcError> {
+    if workspace_id.is_some() && server_id.is_some() {
+        return Err(IpcError::invalid_value(
+            "workspace_id 与 server_id 不能同时提供",
+        ));
+    }
+    if let Some(workspace_id) = workspace_id {
+        if !is_ulid(workspace_id) {
+            return Err(IpcError::invalid_format(
+                "workspace_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+    }
+    if let Some(server_id) = server_id {
+        if !is_ulid(server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区/服务器可带
+/// `workspace_id` 或 `server_id`（核心解析派生运行时并在远端执行）。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeAuthLoginRequest {
     pub runtime_id: String,
     #[serde(default)]
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub server_id: Option<String>,
 }
 
 impl CommandRequest for RuntimeAuthLoginRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate::validate_identifier(&self.runtime_id, "runtime_id")?;
-        if let Some(workspace_id) = &self.workspace_id {
-            if !is_ulid(workspace_id) {
-                return Err(IpcError::invalid_format(
-                    "workspace_id",
-                    "必须是 26 位 ULID",
-                ));
-            }
-        }
-        Ok(())
+        validate_optional_scope_ids(&self.workspace_id, &self.server_id)
     }
 }
 
-/// `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区）获取 Grok 模型清单。
+/// `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区/服务器）获取 Grok 模型清单。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeModelsFetchRequest {
     pub runtime_id: String,
     #[serde(default)]
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub server_id: Option<String>,
 }
 
 impl CommandRequest for RuntimeModelsFetchRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate::validate_identifier(&self.runtime_id, "runtime_id")?;
-        if let Some(workspace_id) = &self.workspace_id {
-            if !is_ulid(workspace_id) {
-                return Err(IpcError::invalid_format(
-                    "workspace_id",
-                    "必须是 26 位 ULID",
-                ));
-            }
-        }
-        Ok(())
+        validate_optional_scope_ids(&self.workspace_id, &self.server_id)
     }
 }
 
@@ -2380,13 +2391,13 @@ pub struct BotSaveRequest {
     #[serde(default)]
     pub avatar_ref: Option<String>,
     pub runtime_id: String,
-    /// 运行位置：`follow_session`（默认，跟随会话工作区）/ `local`（固定本机）/
-    /// `workspace`（固定到 `execution_workspace_id` 工作区）。缺省 = 保持原值（新建默认跟随会话）。
+    /// 运行位置：`local`（默认，固定本机）/ `server`（固定到 `execution_server_id` 服务器）。
+    /// 缺省 = 保持原值（新建默认本机）。
     #[serde(default)]
     pub execution_target: Option<String>,
-    /// `execution_target=workspace` 时必填：目标工作区 id（ULID）。
+    /// `execution_target=server` 时必填：目标 SSH 服务器 id（ULID）。
     #[serde(default)]
-    pub execution_workspace_id: Option<String>,
+    pub execution_server_id: Option<String>,
     #[serde(default)]
     pub model_id: Option<String>,
     #[serde(default)]
@@ -2425,31 +2436,29 @@ impl CommandRequest for BotSaveRequest {
         }
         validate::validate_identifier(&self.runtime_id, "runtime_id")?;
         if let Some(target) = &self.execution_target {
-            if !matches!(target.as_str(), "follow_session" | "local" | "workspace") {
+            if !matches!(target.as_str(), "local" | "server") {
                 return Err(IpcError::invalid_enum(
                     "execution_target",
-                    format!(
-                        "非法取值 {target}；必须是 follow_session / local / workspace"
-                    ),
+                    format!("非法取值 {target}；必须是 local / server"),
                 ));
             }
-            if target == "workspace"
+            if target == "server"
                 && self
-                    .execution_workspace_id
+                    .execution_server_id
                     .as_deref()
                     .map(str::trim)
                     .unwrap_or("")
                     .is_empty()
             {
                 return Err(IpcError::invalid_value(
-                    "execution_target=workspace 时 execution_workspace_id 必填",
+                    "execution_target=server 时 execution_server_id 必填",
                 ));
             }
         }
-        if let Some(workspace_id) = &self.execution_workspace_id {
-            if !workspace_id.trim().is_empty() && !is_ulid(workspace_id) {
+        if let Some(server_id) = &self.execution_server_id {
+            if !server_id.trim().is_empty() && !is_ulid(server_id) {
                 return Err(IpcError::invalid_format(
-                    "execution_workspace_id",
+                    "execution_server_id",
                     "必须是 26 位 ULID",
                 ));
             }

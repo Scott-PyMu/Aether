@@ -30,6 +30,7 @@ import type {
   SessionSummary,
 } from "./session";
 import type { WorkspacesIpc } from "./workspace";
+import type { SshServerIpc } from "./sshServers";
 
 const SESSION = "01J8ZQ5R0N7W9Y8X6V4T2S0K1A";
 const RUN_1 = "01J8ZQ5R0N7W9Y8X6V4T2S0K1R";
@@ -230,8 +231,8 @@ describe("SessionWorkbench（M3-02）", () => {
       description: "对抗式审查",
       avatar_ref: null,
       runtime_id: "claude-code",
-      execution_target: "follow_session",
-      execution_workspace_id: null,
+      execution_target: "local",
+      execution_server_id: null,
       model_id: null,
       thinking_depth: null,
       model_fallback: [],
@@ -274,7 +275,8 @@ describe("SessionWorkbench（M3-02）", () => {
     );
   });
 
-  it("选择固定工作区 Bot 时自动切换新建会话草稿工作区并按锁定工作区创建", async () => {
+  it("选择固定服务器 Bot 时自动切换新建会话草稿工作区并按该服务器工作区创建", async () => {
+    const serverId = "01J0000000000000000000S01";
     const remoteId = "01J0000000000000000000WS1";
     const listRuntimes = vi.fn(async () => [
       runtime({ id: "mock", name: "Mock", status: "ready" }),
@@ -297,8 +299,8 @@ describe("SessionWorkbench（M3-02）", () => {
       description: "",
       avatar_ref: null,
       runtime_id: "mock",
-      execution_target: "workspace",
-      execution_workspace_id: remoteId,
+      execution_target: "server",
+      execution_server_id: serverId,
       model_id: null,
       thinking_depth: null,
       model_fallback: [],
@@ -353,11 +355,29 @@ describe("SessionWorkbench（M3-02）", () => {
       assignSession: vi.fn(),
       pickDirectory: vi.fn(async () => null),
     };
+    const sshServersIpc = {
+      list: vi.fn(async () => ({
+        servers: [
+          {
+            server_id: serverId,
+            name: "remote",
+            host: "10.0.0.1",
+            port: 22,
+            username: "dev",
+            auth_kind: "password" as const,
+            host_key_policy: "tofu",
+            created_at: 1,
+            updated_at: 1,
+          },
+        ],
+      })),
+    } as unknown as SshServerIpc;
     render(
       <SessionWorkbench
         store={newStore()}
         ipc={ipc}
         botsIpc={botsIpc}
+        sshServersIpc={sshServersIpc}
         workspacesIpc={workspacesIpc}
       />,
     );
