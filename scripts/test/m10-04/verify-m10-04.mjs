@@ -83,12 +83,12 @@ const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of ["session_import", "archive_import", "import_status", "import_cancel"]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("COMMANDS = 87", /COMMANDS\.len\(\),\s*88/.test(dispatch));
+check("COMMANDS = 114", /COMMANDS\.len\(\),\s*114/.test(dispatch));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("manifest total=86", manifest.counts?.total === 105);
-check("manifest daemon=82", manifest.counts?.daemon === 101);
+check("manifest total=114", manifest.counts?.total === 114);
+check("manifest daemon=110", manifest.counts?.daemon === 110);
 check("manifest shell=4", manifest.counts?.shell === 4);
-check("manifest ui=85", manifest.counts?.ui === 103);
+check("manifest ui=112", manifest.counts?.ui === 112);
 check(
   "manifest import 分组=4",
   (manifest.groups ?? []).some((group) => group.group === "import" && group.count === 4),

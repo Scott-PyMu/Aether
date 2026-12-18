@@ -363,11 +363,45 @@ check(
   `实际 ${generatedCommands.length} 条`,
 );
 const registeredCommands = new Set((registry?.commands ?? []).map((entry) => entry.name));
-// ADR-045 是 M10 之后的增量，不登记到 M10-00 表。
-const ADR_045_COMMANDS = new Set(["workspace_ssh_probe"]);
+// ADR-045 / ADR-046 / ADR-047 是 M10 之后的增量，不登记到 M10-00 表。
+const ADR_045_COMMANDS = new Set([
+  "workspace_ssh_probe",
+  "ssh_server_list",
+  "ssh_server_save",
+  "ssh_server_delete",
+  "ssh_server_workspace_add",
+  "ssh_server_list_dir",
+]);
 const ADR_046_COMMANDS = new Set(["runtime_auth_login", "runtime_models_fetch"]);
+const ADR_047_COMMANDS = new Set([
+  "bots_list",
+  "bot_save",
+  "bot_duplicate",
+  "bot_archive",
+  "bot_restore",
+  "bot_delete",
+  "bot_export",
+  "bot_import_preview",
+  "bot_import_confirm",
+  "bot_memory_get",
+  "bot_memory_update",
+  "bot_memory_undo",
+  "runtime_list_tools",
+  "approval_list_pending",
+  "approval_resolve",
+  "bot_delegation_pending",
+  "bot_delegation_confirm",
+  "bot_memory_write_pending",
+  "bot_memory_write_confirm",
+]);
 for (const command of generatedCommands.slice(63)) {
-  if (ADR_045_COMMANDS.has(command) || ADR_046_COMMANDS.has(command)) continue;
+  if (
+    ADR_045_COMMANDS.has(command) ||
+    ADR_046_COMMANDS.has(command) ||
+    ADR_047_COMMANDS.has(command)
+  ) {
+    continue;
+  }
   check(`增量命令 ${command} 已在 M10-00 登记`, registeredCommands.has(command));
 }
 

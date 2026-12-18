@@ -750,6 +750,160 @@ describe("BotsPage", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
+  it("duplicates, exports, archives and restores non-builtin bots", async () => {
+    const id = "01J00000000000000000000B10";
+    const editable = bot({ id, name: "可编辑 Bot", is_builtin: false, archived_at: null });
+    const archived = bot({ id, name: "可编辑 Bot", is_builtin: false, archived_at: 5 });
+    let isArchived = false;
+    const duplicateBot = vi.fn(async () =>
+      bot({ id: "01J00000000000000000000B11", name: "可编辑 Bot (克隆)" }),
+    );
+    const exportBot = vi.fn(async () => ({
+      file_path: "C:/exports/editable.bot.json",
+      schema_version: 1,
+    }));
+    const archiveBot = vi.fn(async () => {
+      isArchived = true;
+      return archived;
+    });
+    const restoreBot = vi.fn(async () => {
+      isArchived = false;
+      return editable;
+    });
+    const listBots = vi.fn(async () => [isArchived ? archived : editable]);
+    const ipc = fakeIpc({ listBots, duplicateBot, exportBot, archiveBot, restoreBot });
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+
+    fireEvent.click(screen.getByTestId("bot-duplicate"));
+    await waitFor(() => expect(duplicateBot).toHaveBeenCalledWith(id));
+    await screen.findByTestId("bots-notice");
+
+    fireEvent.click(screen.getByTestId("bot-export"));
+    await waitFor(() => expect(exportBot).toHaveBeenCalledWith(id));
+    await waitFor(() =>
+      expect(screen.getByTestId("bots-notice").textContent).toContain("editable.bot.json"),
+    );
+
+    fireEvent.click(screen.getByTestId("bot-archive"));
+    await waitFor(() => expect(archiveBot).toHaveBeenCalledWith(id));
+    await waitFor(() => expect(screen.getByTestId("bot-archive").textContent).not.toBe(""));
+    expect(listBots.mock.calls.length).toBeGreaterThanOrEqual(3);
+
+    fireEvent.click(screen.getByTestId("bot-archive"));
+    await waitFor(() => expect(restoreBot).toHaveBeenCalledWith(id));
+  });
+
+  it("requires name confirmation before deleting an archived non-builtin bot", async () => {
+    const id = "01J00000000000000000000B12";
+    const archived = bot({ id, name: "待删除 Bot", is_builtin: false, archived_at: 5 });
+    const deleteBot = vi.fn(async () => ({ bot_id: id, deleted: true }));
+    const ipc = fakeIpc({
+      listBots: vi.fn(async () => [archived]),
+      deleteBot,
+    });
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+
+    fireEvent.click(screen.getByTestId("bot-delete"));
+    const confirm = await screen.findByTestId("bot-delete-confirm");
+    fireEvent.change(screen.getByTestId("bot-delete-confirm-name"), {
+      target: { value: "待删除 Bot" },
+    });
+    fireEvent.click(within(confirm).getAllByRole("button")[1]!);
+    await waitFor(() => expect(screen.queryByTestId("bot-delete-confirm")).toBeNull());
+    expect(deleteBot).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("bot-delete"));
+    const confirmAgain = await screen.findByTestId("bot-delete-confirm");
+    fireEvent.change(screen.getByTestId("bot-delete-confirm-name"), {
+      target: { value: "待删除 Bot" },
+    });
+    fireEvent.click(within(confirmAgain).getAllByRole("button")[0]!);
+    await waitFor(() => expect(deleteBot).toHaveBeenCalledWith(id, "待删除 Bot"));
+    await screen.findByTestId("bots-notice");
+  });
+
+  it("handles memory undo and conflict refresh paths", async () => {
+    const id = "01J00000000000000000000B13";
+    const target = bot({ id, name: "记忆 Bot" });
+    const getMemory = vi.fn(async () => ({
+      content: "## 偏好\n- 原始",
+      archive: "",
+      bytes: 18,
+      hash: "h1",
+    }));
+    const updateMemory = vi.fn(async () => {
+      throw { code: "invalid_value", message: "memory_conflict" };
+    });
+    const undoMemory = vi.fn(async () => ({
+      content: "## 偏好",
+      archive: "archived",
+      bytes: 7,
+      hash: "h0",
+    }));
+    const ipc = fakeIpc({
+      listBots: vi.fn(async () => [target]),
+      getMemory,
+      updateMemory,
+      undoMemory,
+    });
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+    await waitFor(() => expect(getMemory).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByTestId("bot-memory-content"), {
+      target: { value: "## 偏好\n- 修改" },
+    });
+    fireEvent.click(screen.getByTestId("bot-memory-save"));
+    fireEvent.click(await screen.findByTestId("bot-memory-diff-confirm"));
+    await waitFor(() => expect(updateMemory).toHaveBeenCalledWith(id, "## 偏好\n- 修改", "", "h1"));
+    await waitFor(() => expect(getMemory).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("bots-error")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("bot-memory-undo"));
+    await waitFor(() => expect(undoMemory).toHaveBeenCalledWith(id));
+    await waitFor(() =>
+      expect((screen.getByTestId("bot-memory-content") as HTMLTextAreaElement).value).toBe(
+        "## 偏好",
+      ),
+    );
+  });
+
+  it("ignores empty import paths and shows preview/confirm errors", async () => {
+    const previewImport = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "invalid_value", message: "bad export" })
+      .mockResolvedValueOnce(preview());
+    const confirmImport = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "internal", message: "import failed" });
+    const ipc = fakeIpc({ previewImport, confirmImport });
+    render(<BotsPage ipc={ipc} />);
+    await screen.findByTestId("bot-item");
+
+    fireEvent.click(screen.getByTestId("bot-import-preview"));
+    expect(previewImport).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId("bot-import-path"), {
+      target: { value: "C:/tmp/bad.bot.json" },
+    });
+    fireEvent.click(screen.getByTestId("bot-import-preview"));
+    await waitFor(() => expect(previewImport).toHaveBeenCalledWith("C:/tmp/bad.bot.json"));
+    expect(await screen.findByTestId("bots-error")).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId("bot-import-path"), {
+      target: { value: "C:/tmp/good.bot.json" },
+    });
+    fireEvent.click(screen.getByTestId("bot-import-preview"));
+    await screen.findByTestId("bot-import-preview-panel");
+    fireEvent.click(screen.getByTestId("bot-import-confirm"));
+    await waitFor(() =>
+      expect(confirmImport).toHaveBeenCalledWith("C:/tmp/good.bot.json"),
+    );
+    await waitFor(() => expect(screen.getByTestId("bots-error").textContent).toContain("import failed"));
+  });
+
   it("previews high-risk imports and confirms explicitly", async () => {
     const previewImport = vi.fn(async () => preview());
     const confirmImport = vi.fn(async () => ({ bot: bot(), renamed: true }));

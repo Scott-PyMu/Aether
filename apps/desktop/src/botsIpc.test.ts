@@ -5,6 +5,19 @@ const { client } = vi.hoisted(() => ({
     providersList: vi.fn(),
     runtimeModelsFetch: vi.fn(),
     runtimesList: vi.fn(),
+    botsList: vi.fn(),
+    botSave: vi.fn(),
+    botDuplicate: vi.fn(),
+    botArchive: vi.fn(),
+    botRestore: vi.fn(),
+    botDelete: vi.fn(),
+    botExport: vi.fn(),
+    botImportPreview: vi.fn(),
+    botImportConfirm: vi.fn(),
+    botMemoryGet: vi.fn(),
+    botMemoryUpdate: vi.fn(),
+    botMemoryUndo: vi.fn(),
+    runtimeListTools: vi.fn(),
   },
 }));
 
@@ -223,5 +236,92 @@ describe("botsIpc 运行时与模型选项", () => {
         transport: "ssh",
       }),
     ).toBe(localBot);
+  });
+});
+
+describe("botsIpc Bot/记忆/工具 IPC 包装", () => {
+  it("转发列表、保存、导入导出、记忆与工具查询并处理可选字段", async () => {
+    client.botsList.mockResolvedValueOnce({ bots: [{ id: "b1" }] });
+    await expect(botsIpc.listBots()).resolves.toEqual([{ id: "b1" }]);
+    expect(client.botsList).toHaveBeenLastCalledWith({ include_archived: false });
+    client.botsList.mockResolvedValueOnce({ bots: [] });
+    await expect(botsIpc.listBots(true)).resolves.toEqual([]);
+    expect(client.botsList).toHaveBeenLastCalledWith({ include_archived: true });
+
+    const saveInput = { name: "审查", runtime_id: "grok-build" };
+    client.botSave.mockResolvedValueOnce({ id: "b1" });
+    await expect(botsIpc.saveBot(saveInput)).resolves.toEqual({ id: "b1" });
+    expect(client.botSave).toHaveBeenLastCalledWith(saveInput);
+
+    client.botDuplicate.mockResolvedValueOnce({ id: "b2" });
+    await expect(botsIpc.duplicateBot("b1")).resolves.toEqual({ id: "b2" });
+    expect(client.botDuplicate).toHaveBeenLastCalledWith({ bot_id: "b1" });
+    client.botDuplicate.mockResolvedValueOnce({ id: "b3" });
+    await expect(botsIpc.duplicateBot("b1", "副本")).resolves.toEqual({ id: "b3" });
+    expect(client.botDuplicate).toHaveBeenLastCalledWith({
+      bot_id: "b1",
+      new_name: "副本",
+    });
+
+    client.botArchive.mockResolvedValueOnce({ id: "b1" });
+    await botsIpc.archiveBot("b1");
+    expect(client.botArchive).toHaveBeenLastCalledWith({ bot_id: "b1" });
+    client.botRestore.mockResolvedValueOnce({ id: "b1" });
+    await botsIpc.restoreBot("b1");
+    expect(client.botRestore).toHaveBeenLastCalledWith({ bot_id: "b1" });
+    client.botDelete.mockResolvedValueOnce({ bot_id: "b1", deleted: true });
+    await expect(botsIpc.deleteBot("b1", "审查")).resolves.toEqual({
+      bot_id: "b1",
+      deleted: true,
+    });
+    expect(client.botDelete).toHaveBeenLastCalledWith({
+      bot_id: "b1",
+      confirm_name: "审查",
+    });
+    client.botExport.mockResolvedValueOnce({ file_path: "a.bot.json", schema_version: 1 });
+    await botsIpc.exportBot("b1");
+    expect(client.botExport).toHaveBeenLastCalledWith({ bot_id: "b1" });
+
+    client.botImportPreview.mockResolvedValueOnce({ schema_version: 1 });
+    await botsIpc.previewImport("a.bot.json");
+    expect(client.botImportPreview).toHaveBeenLastCalledWith({ file_path: "a.bot.json" });
+    client.botImportConfirm.mockResolvedValueOnce({ bot: { id: "b1" }, renamed: false });
+    await botsIpc.confirmImport("a.bot.json");
+    expect(client.botImportConfirm).toHaveBeenLastCalledWith({ file_path: "a.bot.json" });
+
+    client.botMemoryGet.mockResolvedValueOnce({ content: "", archive: "", bytes: 0, hash: "" });
+    await botsIpc.getMemory("b1");
+    expect(client.botMemoryGet).toHaveBeenLastCalledWith({ bot_id: "b1" });
+    client.botMemoryUpdate.mockResolvedValueOnce({ bytes: 1, hash: "h1", undo_available: true });
+    await botsIpc.updateMemory("b1", "a", "", null);
+    expect(client.botMemoryUpdate).toHaveBeenLastCalledWith({
+      bot_id: "b1",
+      content: "a",
+      archive: "",
+    });
+    client.botMemoryUpdate.mockResolvedValueOnce({ bytes: 1, hash: "h2", undo_available: false });
+    await botsIpc.updateMemory("b1", "a", "b", "h1");
+    expect(client.botMemoryUpdate).toHaveBeenLastCalledWith({
+      bot_id: "b1",
+      content: "a",
+      archive: "b",
+      expected_hash: "h1",
+    });
+    client.botMemoryUndo.mockResolvedValueOnce({ content: "", archive: "", bytes: 0, hash: "h0" });
+    await botsIpc.undoMemory("b1");
+    expect(client.botMemoryUndo).toHaveBeenLastCalledWith({ bot_id: "b1" });
+
+    client.runtimeListTools.mockResolvedValueOnce({ runtime_id: "grok-build", tools: [] });
+    await botsIpc.listRuntimeTools("grok-build");
+    expect(client.runtimeListTools).toHaveBeenLastCalledWith({
+      runtime_id: "grok-build",
+      force_refresh: false,
+    });
+    client.runtimeListTools.mockResolvedValueOnce({ runtime_id: "grok-build", tools: [] });
+    await botsIpc.listRuntimeTools("grok-build", true);
+    expect(client.runtimeListTools).toHaveBeenLastCalledWith({
+      runtime_id: "grok-build",
+      force_refresh: true,
+    });
   });
 });

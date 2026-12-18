@@ -107,14 +107,14 @@ const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of ["attachment_add", "attachment_list", "attachment_remove"]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("COMMANDS = 87", /COMMANDS\.len\(\),\s*88/.test(dispatch));
-check("daemon = 83", /daemon\.len\(\),\s*84/.test(dispatch));
+check("COMMANDS = 114", /COMMANDS\.len\(\),\s*114/.test(dispatch));
+check("daemon = 110", /daemon\.len\(\),\s*110/.test(dispatch));
 
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest 86 条", manifest.counts?.total === 105, String(manifest.counts?.total));
-check("command-manifest daemon=82", manifest.counts?.daemon === 101);
+check("command-manifest 114 条", manifest.counts?.total === 114, String(manifest.counts?.total));
+check("command-manifest daemon=110", manifest.counts?.daemon === 110);
 check("command-manifest shell=4", manifest.counts?.shell === 4);
-check("command-manifest ui=85", manifest.counts?.ui === 103);
+check("command-manifest ui=112", manifest.counts?.ui === 112);
 check(
   "attachment 分组 = 3",
   manifest.groups?.some((group) => group.group === "attachment" && group.count === 3),

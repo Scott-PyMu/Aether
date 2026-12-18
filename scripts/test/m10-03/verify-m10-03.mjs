@@ -174,12 +174,12 @@ check(
   (openapi.components?.schemas?.RpcRequest?.oneOf ?? []).length === 110,
   `实际 ${(openapi.components?.schemas?.RpcRequest?.oneOf ?? []).length}`,
 );
-check("schema 数 = 134", Object.keys(openapi.components?.schemas ?? {}).length === 134);
+check("schema 数 = 135", Object.keys(openapi.components?.schemas ?? {}).length === 135);
 
 // 3) 契约计数不变（M10-03 +0）
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 check("command-manifest total = 114", manifest.counts.total === 114);
-check("daemon 命令 = 109", manifest.counts.daemon === 110);
+check("daemon 命令 = 110", manifest.counts.daemon === 110);
 check("shell 命令仍 4", manifest.counts.shell === 4);
 
 const errorCodes = readJson("packages/protocol/src/error_codes.json");

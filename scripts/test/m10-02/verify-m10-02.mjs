@@ -71,7 +71,7 @@ for (const command of [
 ]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("命令面 87 条（83 daemon + 4 shell）", /COMMANDS\.len\(\),\s*88/.test(dispatch));
+check("命令面 114 条（110 daemon + 4 shell）", /COMMANDS\.len\(\),\s*114/.test(dispatch));
 
 const event = read("crates/aether-core/src/event.rs");
 for (const needle of [
@@ -140,8 +140,8 @@ for (const testid of [
 check("UI 不新增 subagent-result-detail testid", !ui.includes('data-testid="subagent-result-detail"'));
 
 const manifest = JSON.parse(read("packages/protocol/src/command-manifest.json"));
-check("command-manifest 86 条", manifest.counts?.total === 105);
-check("command-manifest daemon=82", manifest.counts?.daemon === 101);
+check("command-manifest 114 条", manifest.counts?.total === 114);
+check("command-manifest daemon=110", manifest.counts?.daemon === 110);
 const errors = JSON.parse(read("packages/protocol/src/error_codes.json"));
 check("error_codes ipc=32", errors.ipc?.length === 32);
 check("error_codes business=35", errors.business?.length === 42);

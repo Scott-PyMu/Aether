@@ -1,4 +1,4 @@
-﻿/**
+/**
  * M1-03 验证脚本：SQLite 存储层与迁移（D3、D12、评审#2、附录 C、ADR-004/ADR-005）。
  *
  * 覆盖 DoD：
@@ -250,6 +250,60 @@ function applyDdl(model, sql, source) {
       }
       continue;
     }
+    // 0017 原地演进：表/列改名需同步模型中的表名、列名、外键与索引引用。
+    match = /^ALTER TABLE\s+(\w+)\s+RENAME TO\s+(\w+)$/i.exec(statement);
+    if (match) {
+      const oldName = match[1];
+      const newName = match[2];
+      const table = model.tables.get(oldName);
+      if (!table) throw new Error(`${source}: RENAME TO 目标不存在「${oldName}」`);
+      model.tables.delete(oldName);
+      table.name = newName;
+      model.tables.set(newName, table);
+      for (const item of model.tables.values()) {
+        for (const foreignKey of item.foreignKeys) {
+          if (foreignKey.table === oldName) foreignKey.table = newName;
+        }
+      }
+      for (const index of model.indexes) {
+        if (index.table === oldName) index.table = newName;
+      }
+      continue;
+    }
+    match = /^ALTER TABLE\s+(\w+)\s+RENAME COLUMN\s+(\w+)\s+TO\s+(\w+)$/i.exec(statement);
+    if (match) {
+      const [, tableName, oldColumn, newColumn] = match;
+      const table = model.tables.get(tableName);
+      if (!table) throw new Error(`${source}: RENAME COLUMN 目标不存在「${tableName}」`);
+      const column = table.columns.find((item) => item.name === oldColumn);
+      if (!column) {
+        throw new Error(`${source}: RENAME COLUMN 列不存在「${tableName}.${oldColumn}」`);
+      }
+      column.name = newColumn;
+      for (const [itemName, item] of model.tables) {
+        for (const foreignKey of item.foreignKeys) {
+          if (itemName === tableName && foreignKey.from === oldColumn) {
+            foreignKey.from = newColumn;
+          }
+          if (foreignKey.table === tableName && foreignKey.to === oldColumn) {
+            foreignKey.to = newColumn;
+          }
+        }
+      }
+      for (const unique of table.uniques) {
+        for (let index = 0; index < unique.length; index += 1) {
+          if (unique[index] === oldColumn) unique[index] = newColumn;
+        }
+      }
+      for (const index of model.indexes) {
+        if (index.table === tableName) {
+          index.columns = index.columns.map((columnName) =>
+            columnName === oldColumn ? newColumn : columnName,
+          );
+        }
+      }
+      continue;
+    }
     match = /^DROP INDEX\s+(\w+)$/i.exec(statement);
     if (match) {
       const index = model.indexes.findIndex((item) => item.name === match[1]);
@@ -280,8 +334,8 @@ function applyDdl(model, sql, source) {
       });
       continue;
     }
-    // 迁移内的播种 DML（如 0003 内置供应商 INSERT）不影响 schema 模型，跳过。
-    if (/^INSERT\s+INTO\b/i.test(statement)) continue;
+    // 迁移内的播种/回填 DML（INSERT/UPDATE/DELETE）不影响 schema 模型，跳过。
+    if (/^(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b/i.test(statement)) continue;
     throw new Error(`${source}: 出现未识别 DDL 语句：${statement}`);
   }
 }

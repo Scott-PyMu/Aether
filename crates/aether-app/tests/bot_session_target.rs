@@ -327,7 +327,7 @@ fn local_target_rejects_ssh_workspace_but_allows_local() {
 
     let local_bot = save_bot(&h, "本机 Bot", "local", None);
     let created = create_session(&h, &local_bot, None).expect("local session");
-    assert!(created.get("workspace_id").map_or(true, Value::is_null));
+    assert!(created.get("workspace_id").is_none_or(Value::is_null));
     let local_created = create_session(&h, &local_bot, Some(local_id)).expect("local workspace");
     assert_eq!(local_created["workspace_id"], json!(local_id));
     let error = create_session(&h, &local_bot, Some(ssh_id)).unwrap_err();
