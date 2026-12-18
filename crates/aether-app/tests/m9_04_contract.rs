@@ -43,23 +43,27 @@ const VALIDATION_CODES: &[IpcErrorCode] = &[
     IpcErrorCode::ArtifactPathRejected,
 ];
 
-fn fixtures_dir() -> PathBuf {
+fn repo_relative(relative: &str) -> PathBuf {
+    // 共享 target 目录时 `CARGO_MANIFEST_DIR` 可能来自另一 worktree；优先按当前
+    // 工作区根解析（测试二进制默认 cwd = 工作区根），回退到清单目录。
+    let from_cwd = std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join(relative);
+    if from_cwd.exists() {
+        return from_cwd;
+    }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
-        .join("scripts")
-        .join("test")
-        .join("m9-04")
-        .join("fixtures")
+        .join(relative)
+}
+
+fn fixtures_dir() -> PathBuf {
+    repo_relative("scripts/test/m9-04/fixtures")
 }
 
 fn baseline_commands_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("docs")
-        .join("M9-01-baseline")
-        .join("commands")
+    repo_relative("docs/M9-01-baseline/commands")
 }
 
 fn read_json(path: &std::path::Path) -> Value {
@@ -220,8 +224,8 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
     files.sort();
     assert_eq!(
         files.len(),
-        90,
-        "基线条目必须 90 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-046 2）"
+        114,
+        "基线条目必须 109 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-046 2 + ADR-047 19）"
     );
     let mut seen = Vec::new();
     let mut rejects = 0usize;
@@ -259,8 +263,8 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
             semantic += 1;
         }
     }
-    assert_eq!(seen.len(), 90);
-    // ADR-046 起 COMMANDS 为 90（M9 的 63 条顺序不变）；基线覆盖全部 90 条。
+    assert_eq!(seen.len(), 114);
+    // ADR-047 起 COMMANDS 为 109（M9 的 63 条顺序不变）；基线覆盖全部 109 条。
     for command in COMMANDS {
         assert!(
             seen.iter().any(|name| name == command),
@@ -327,7 +331,7 @@ fn m9_04_error_code_matrix_is_32_plus_9_and_all_reachable() {
     assert_eq!(
         BusinessCode::ALL.len(),
         42,
-        "业务码 35 项（M9 的 9 + M10-01/ADR-031 的 9 + M10-02/ADR-032 的 6 + M10-04/ADR-034 的 7 + M10-05/ADR-035 的 4）"
+        "业务码 42 项（M9 的 9 + M10-01/ADR-031 的 9 + M10-02/ADR-032 的 6 + M10-04/ADR-034 的 7 + M10-05/ADR-035 的 4 + ADR-045 的 5 + ADR-046 的 2）"
     );
 
     let mut seen_ipc = Vec::new();

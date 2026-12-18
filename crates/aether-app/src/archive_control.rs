@@ -43,8 +43,9 @@ use crate::ipc::dto::{
     ProviderModelAddRequest, ProviderModelToggleRequest, ProviderModelsFetchRequest,
     ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest,
     QueueListRequest, RunRetryRequest, RuntimeEnableRequest, RuntimeRetryRequest,
-    SessionCreateRequest, SessionExportRequest, SessionIdRequest, SessionListRequest,
-    SessionSendRequest, SettingsGetRequest, SettingsSetRequest, WorkspaceSetRequest,
+    RuntimesListRequest, SessionCreateRequest, SessionExportRequest, SessionIdRequest,
+    SessionListRequest, SessionSendRequest, SettingsGetRequest, SettingsSetRequest,
+    WorkspaceSetRequest,
 };
 use crate::ipc::error::{IpcError, IpcErrorCode};
 use crate::ipc::path::ArtifactPath;
@@ -281,6 +282,93 @@ impl ArchiveControlBackend {
 }
 
 impl IpcBackend for ArchiveControlBackend {
+    fn bots_list(&self, request: &crate::ipc::dto::BotsListRequest) -> Result<Value, IpcError> {
+        self.inner.bots_list(request)
+    }
+
+    fn bot_save(&self, request: &crate::ipc::dto::BotSaveRequest) -> Result<Value, IpcError> {
+        self.inner.bot_save(request)
+    }
+
+    fn bot_duplicate(
+        &self,
+        request: &crate::ipc::dto::BotDuplicateRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_duplicate(request)
+    }
+
+    fn bot_archive(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_archive(request)
+    }
+
+    fn bot_restore(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_restore(request)
+    }
+
+    fn bot_delete(&self, request: &crate::ipc::dto::BotDeleteRequest) -> Result<Value, IpcError> {
+        self.inner.bot_delete(request)
+    }
+
+    fn bot_export(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_export(request)
+    }
+
+    fn bot_import_preview(
+        &self,
+        request: &crate::ipc::dto::BotImportRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_import_preview(request)
+    }
+
+    fn bot_import_confirm(
+        &self,
+        request: &crate::ipc::dto::BotImportRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_import_confirm(request)
+    }
+
+    fn bot_memory_get(
+        &self,
+        request: &crate::ipc::dto::BotMemoryGetRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_get(request)
+    }
+
+    fn bot_memory_update(
+        &self,
+        request: &crate::ipc::dto::BotMemoryUpdateRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_update(request)
+    }
+
+    fn bot_memory_undo(
+        &self,
+        request: &crate::ipc::dto::BotMemoryUndoRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_undo(request)
+    }
+
+    fn runtime_list_tools(
+        &self,
+        request: &crate::ipc::dto::RuntimeListToolsRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_list_tools(request)
+    }
+
+    fn approval_list_pending(
+        &self,
+        request: &crate::ipc::dto::ApprovalListPendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.approval_list_pending(request)
+    }
+
+    fn approval_resolve(
+        &self,
+        request: &crate::ipc::dto::ApprovalResolveRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.approval_resolve(request)
+    }
+
     /// M5-05 `session_export`：单会话 JSONL + manifest（ADR-018 附录 A-1）。
     fn session_export(
         &self,
@@ -562,8 +650,8 @@ impl IpcBackend for ArchiveControlBackend {
     // ===== 装饰器透传（未覆写的方法必须显式委派给内层，否则命中 trait 默认
     // `not_implemented`，令内层已实现命令在真实链路上不可达）。=====
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
-        self.inner.runtimes_list()
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
+        self.inner.runtimes_list(request)
     }
 
     fn runtime_auth_login(

@@ -72,6 +72,9 @@ describe("session helpers", () => {
     const id = "01J00000000000000000000S1";
     client.runtimesList.mockResolvedValueOnce([]);
     await expect(sessionIpc.listRuntimes()).resolves.toEqual([]);
+    client.runtimesList.mockResolvedValueOnce([]);
+    await expect(sessionIpc.listRuntimes(id)).resolves.toEqual([]);
+    expect(client.runtimesList).toHaveBeenLastCalledWith({ workspace_id: id });
     client.sessionList.mockResolvedValueOnce([]);
     await expect(sessionIpc.listSessions()).resolves.toEqual([]);
     expect(client.sessionList).toHaveBeenCalledWith({});

@@ -9,6 +9,7 @@
 //! - daemon 重启 reconcile 只标 `interrupted`，不自动重放。
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,9 +22,11 @@ use aether_store::{
 use serde_json::{json, Value};
 use tokio::sync::{watch, Semaphore};
 
+use super::artifact;
 use super::definition::{
     clamp_result, definition_hash, eval_expression, parse_and_validate, parse_expression, truthy,
-    ContextRef, DefinitionError, EvalContext, NodeType, WorkflowDefinition, WorkflowNode,
+    ContextRef, DefinitionError, EdgeArtifact, EvalContext, FailurePolicy, NodeType,
+    WorkflowDefinition, WorkflowNode,
 };
 
 /// 全局工作流并发上限（ADR-031 D-031-7：10 并发工作流）。
@@ -36,9 +39,15 @@ pub const CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct AgentRequest {
     pub workflow_run_id: String,
     pub workflow_id: String,
+    /// 工作流名称（审批中心展示；避免 UI 只看到内部 id）。
+    pub workflow_name: String,
     pub session_id: String,
     pub node_id: String,
+    /// ADR-047：`node_runs.id`（等待审批时切换 `paused_for_approval`）。
+    pub node_run_id: String,
     pub attempt: u32,
+    /// ADR-047：`Some` = Bot 节点（会话创建时锁定 Bot 配置）。
+    pub bot_id: Option<String>,
     pub prompt: String,
     pub context_refs: Vec<ContextRef>,
     pub runtime_id: Option<String>,
@@ -131,6 +140,8 @@ struct RunMeta {
     session_id: String,
     runtime_id: String,
     priority: i64,
+    /// 本地工作区根（ADR-047 边载荷产物校验）；SSH/未绑定工作区为 `None`。
+    workspace_root: Option<PathBuf>,
 }
 
 /// 运行请求（`workflow_run` 命令创建）。
@@ -144,6 +155,8 @@ pub struct RunRequest {
     pub input: Value,
     pub definition: WorkflowDefinition,
     pub definition_value: Value,
+    /// 本地工作区根（ADR-047 边载荷产物校验）；SSH/未绑定工作区为 `None`。
+    pub workspace_root: Option<PathBuf>,
 }
 
 /// 节点运行态。
@@ -378,6 +391,7 @@ impl WorkflowEngine {
             session_id: request.session_id.clone(),
             runtime_id: request.runtime_id.clone(),
             priority: request.priority,
+            workspace_root: request.workspace_root.clone(),
         };
         let engine = Arc::clone(self);
         tokio::spawn(async move {
@@ -438,7 +452,8 @@ impl WorkflowEngine {
         let Some(run) = self.reads.workflow_run(run_id).await? else {
             return Ok(CancelOutcome::NotFound);
         };
-        if run.status == "queued" || run.status == "running" {
+        if run.status == "queued" || run.status == "running" || run.status == "paused_for_approval"
+        {
             self.force_cancel(run_id, reason).await?;
             return Ok(CancelOutcome::Cancelled);
         }
@@ -486,7 +501,8 @@ impl WorkflowEngine {
             .await
             .map_err(RetryError::Store)?
             .ok_or(RetryError::RunNotFound)?;
-        if run.status == "queued" || run.status == "running" {
+        if run.status == "queued" || run.status == "running" || run.status == "paused_for_approval"
+        {
             return Err(RetryError::RunActive);
         }
         let workflow = self
@@ -616,6 +632,22 @@ impl WorkflowEngine {
             .as_ref()
             .map(|session| session.runtime_id.as_str().to_owned())
             .unwrap_or_else(|| "unknown".to_owned());
+        let workspace_root = match session
+            .as_ref()
+            .and_then(|session| session.workspace_id.as_ref())
+        {
+            Some(workspace_id) => self
+                .reads
+                .workspace(workspace_id)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|workspace| {
+                    (workspace.transport == aether_core::WorkspaceTransport::Local)
+                        .then(|| PathBuf::from(workspace.root_path))
+                }),
+            None => None,
+        };
         let meta = RunMeta {
             run_id: run_id.to_owned(),
             workflow_id: run.workflow_id.clone(),
@@ -625,6 +657,7 @@ impl WorkflowEngine {
                 .get("priority")
                 .and_then(Value::as_i64)
                 .unwrap_or(0),
+            workspace_root,
         };
         self.audit(
             &meta,
@@ -785,6 +818,7 @@ impl WorkflowEngine {
             .run_timeout_ms()
             .map(|timeout| now.saturating_add(timeout));
         let mut running: tokio::task::JoinSet<NodeOutcome> = tokio::task::JoinSet::new();
+        let mut forced: BTreeSet<String> = BTreeSet::new();
         let mut started_count = 0usize;
         let mut cancelled = false;
         let mut timed_out = false;
@@ -828,6 +862,9 @@ impl WorkflowEngine {
                     .get(&node.id)
                     .is_some_and(|state| state.status == "pending")
                 {
+                    continue;
+                }
+                if forced.contains(&node.id) {
                     continue;
                 }
                 let incoming = definition.incoming(&node.id);
@@ -877,6 +914,10 @@ impl WorkflowEngine {
                 if state.status != "pending" {
                     continue;
                 }
+                if forced.remove(&node.id) {
+                    ready.push(node.id.clone());
+                    continue;
+                }
                 let incoming = definition.incoming(&node.id);
                 if incoming.is_empty() {
                     ready.push(node.id.clone());
@@ -919,6 +960,42 @@ impl WorkflowEngine {
                     Some(node) => node.clone(),
                     None => continue,
                 };
+                let pending_attempt = states.get(&node_id).map(|state| state.attempt).unwrap_or(1);
+                if let Some(failure) = self
+                    .validate_incoming_artifacts(
+                        &meta,
+                        &definition,
+                        &states,
+                        &node,
+                        &input,
+                        &context,
+                    )
+                    .await
+                {
+                    let outcome = NodeOutcome {
+                        node_id: node.id.clone(),
+                        attempt: pending_attempt,
+                        duration_ms: 0,
+                        result: Err(failure),
+                    };
+                    if let Err(error) = self
+                        .handle_node_outcome(
+                            &meta,
+                            &definition,
+                            &mut states,
+                            outcome,
+                            &context,
+                            &mut fail_fast_abort,
+                            &mut storage_error,
+                            &mut forced,
+                        )
+                        .await
+                    {
+                        storage_error = Some(format!("storage_backpressure: {error}"));
+                        fail_fast_abort = true;
+                    }
+                    continue;
+                }
                 let Some(state) = states.get_mut(&node_id) else {
                     continue;
                 };
@@ -977,6 +1054,10 @@ impl WorkflowEngine {
                 let definition_clone = definition.clone();
                 let node_clone = node.clone();
                 let cancel_clone = Arc::clone(&cancel);
+                let node_run_id = states
+                    .get(&node.id)
+                    .map(|state| state.node_run_id.clone())
+                    .unwrap_or_default();
                 self.max_active_nodes.fetch_add(1, Ordering::Relaxed);
                 running.spawn(async move {
                     let started = engine.clock.now_ms();
@@ -987,6 +1068,7 @@ impl WorkflowEngine {
                         &meta_clone,
                         &definition_clone,
                         &node_clone,
+                        &node_run_id,
                         &node_input,
                         &input_clone,
                         &context_clone,
@@ -1078,6 +1160,7 @@ impl WorkflowEngine {
                                     &context,
                                     &mut fail_fast_abort,
                                     &mut storage_error,
+                                    &mut forced,
                                 )
                                 .await
                             {
@@ -1275,6 +1358,45 @@ impl WorkflowEngine {
             .unwrap_or(false)
     }
 
+    /// ADR-047 T3-4：目标节点启动前校验所有已启用入边的产物契约。
+    async fn validate_incoming_artifacts(
+        &self,
+        meta: &RunMeta,
+        definition: &WorkflowDefinition,
+        states: &BTreeMap<String, NodeState>,
+        node: &WorkflowNode,
+        input: &Value,
+        context: &Arc<tokio::sync::Mutex<Value>>,
+    ) -> Option<NodeFailure> {
+        for edge in definition.incoming(&node.id) {
+            let Some(artifacts) = edge.artifacts.as_deref() else {
+                continue;
+            };
+            if artifacts.is_empty() {
+                continue;
+            }
+            if !self
+                .edge_enabled(definition, states, edge, input, context, meta)
+                .await
+            {
+                continue;
+            }
+            for item in artifacts {
+                if let Err(reason) = validate_artifact(meta, item) {
+                    return Some(NodeFailure {
+                        code: "artifact_contract_violation".to_owned(),
+                        message: format!(
+                            "边 {} → {} 产物 `{}` 校验失败：{reason}",
+                            edge.from, edge.to, item.path
+                        ),
+                        retryable: false,
+                    });
+                }
+            }
+        }
+        None
+    }
+
     async fn build_node_input(
         &self,
         definition: &WorkflowDefinition,
@@ -1347,6 +1469,7 @@ impl WorkflowEngine {
         meta: &RunMeta,
         definition: &WorkflowDefinition,
         node: &WorkflowNode,
+        node_run_id: &str,
         node_input: &Value,
         run_input: &Value,
         context: &Arc<tokio::sync::Mutex<Value>>,
@@ -1368,14 +1491,93 @@ impl WorkflowEngine {
             });
         }
         match node_type {
+            NodeType::Bot => {
+                let Some(bot_id) = node.bot_id.as_deref() else {
+                    return Err(NodeFailure {
+                        code: "missing_field".to_owned(),
+                        message: "bot 节点缺少 bot_id".to_owned(),
+                        retryable: false,
+                    });
+                };
+                let id = aether_core::BotId::new(bot_id.to_owned()).map_err(|_| NodeFailure {
+                    code: "invalid_value".to_owned(),
+                    message: format!("bot_id 非法：{bot_id}"),
+                    retryable: false,
+                })?;
+                let bot = self
+                    .reads
+                    .bot(&id)
+                    .await
+                    .map_err(|error| NodeFailure {
+                        code: "internal".to_owned(),
+                        message: format!("Bot 读取失败：{error}"),
+                        retryable: true,
+                    })?
+                    .ok_or_else(|| NodeFailure {
+                        code: "bot_not_found".to_owned(),
+                        message: format!("Bot 不存在：{bot_id}"),
+                        retryable: false,
+                    })?;
+                if bot.archived_at.is_some() {
+                    return Err(NodeFailure {
+                        code: "bot_archived".to_owned(),
+                        message: format!("Bot 已归档：{bot_id}"),
+                        retryable: false,
+                    });
+                }
+                if !bot.accepts(aether_core::BotCallSource::Workflow) {
+                    return Err(NodeFailure {
+                        code: "bot_not_accepts_from".to_owned(),
+                        message: format!("Bot 未授权 workflow 来源：{bot_id}"),
+                        retryable: false,
+                    });
+                }
+                let prompt = node.prompt.clone().unwrap_or_default();
+                let future = self.agent.execute(AgentRequest {
+                    workflow_run_id: meta.run_id.clone(),
+                    workflow_id: meta.workflow_id.clone(),
+                    workflow_name: definition.name.clone(),
+                    session_id: meta.session_id.clone(),
+                    node_id: node.id.clone(),
+                    node_run_id: node_run_id.to_owned(),
+                    attempt,
+                    bot_id: Some(bot_id.to_owned()),
+                    prompt,
+                    context_refs: node.context_refs.clone().unwrap_or_default(),
+                    runtime_id: None,
+                    provider_id: None,
+                    model: None,
+                    permission_mode: node.permission_mode.clone(),
+                    timeout_ms: node
+                        .timeout_ms
+                        .unwrap_or(super::definition::DEFAULT_NODE_TIMEOUT_MS),
+                    priority: meta.priority,
+                    input: node_input.clone(),
+                    cancel: Arc::clone(cancel),
+                });
+                match future.await {
+                    Ok(outcome) => Ok(NodeSuccess {
+                        output: outcome.output,
+                        session_id: outcome.session_id,
+                    }),
+                    Err(error) => Err(NodeFailure {
+                        code: error.code,
+                        message: error.message,
+                        retryable: error.retryable,
+                    }),
+                }
+            }
             NodeType::Agent => {
                 let prompt = node.prompt.clone().unwrap_or_default();
                 let future = self.agent.execute(AgentRequest {
                     workflow_run_id: meta.run_id.clone(),
                     workflow_id: meta.workflow_id.clone(),
+                    workflow_name: definition.name.clone(),
                     session_id: meta.session_id.clone(),
                     node_id: node.id.clone(),
+                    node_run_id: node_run_id.to_owned(),
                     attempt,
+                    bot_id: None,
                     prompt,
                     context_refs: node.context_refs.clone().unwrap_or_default(),
                     runtime_id: node.runtime_id.clone(),
@@ -1652,6 +1854,7 @@ impl WorkflowEngine {
         context: &Arc<tokio::sync::Mutex<Value>>,
         fail_fast_abort: &mut bool,
         storage_error: &mut Option<String>,
+        forced: &mut BTreeSet<String>,
     ) -> Result<(), StoreError> {
         let Some(node) = definition.node(&outcome.node_id).cloned() else {
             return Ok(());
@@ -1715,13 +1918,16 @@ impl WorkflowEngine {
                 state.error = Some(error.message.clone());
                 state.retryable = error.retryable;
                 state.finished_at = Some(now);
-                let retry = error.retryable
-                    && state.attempt
-                        < node
-                            .retry
-                            .as_ref()
-                            .map(|retry| retry.max_attempts)
-                            .unwrap_or(1);
+                let policy = failure_policy(&node, definition);
+                let retry_limit = match &policy {
+                    Some(FailurePolicy::Retry(attempts)) => *attempts,
+                    _ => node
+                        .retry
+                        .as_ref()
+                        .map(|retry| retry.max_attempts)
+                        .unwrap_or(1),
+                };
+                let retry = error.retryable && state.attempt < retry_limit;
                 let failure_status = if error.code == "timeout" {
                     "timeout"
                 } else {
@@ -1828,8 +2034,24 @@ impl WorkflowEngine {
                         })
                         .await?;
                     state.task_id = task_id;
-                } else if definition.fail_fast() {
-                    *fail_fast_abort = true;
+                } else {
+                    match policy {
+                        Some(FailurePolicy::Abort) => *fail_fast_abort = true,
+                        Some(FailurePolicy::Branch(target)) => {
+                            if states
+                                .get(&target)
+                                .is_some_and(|state| state.status == "pending")
+                            {
+                                forced.insert(target);
+                            }
+                        }
+                        Some(FailurePolicy::Continue | FailurePolicy::Skip) => {}
+                        Some(FailurePolicy::Retry(_)) | None => {
+                            if definition.fail_fast() {
+                                *fail_fast_abort = true;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2144,6 +2366,7 @@ impl WorkflowEngine {
             session_id,
             runtime_id,
             priority: 0,
+            workspace_root: None,
         };
         self.emit(
             &meta,
@@ -2253,6 +2476,44 @@ fn set_status(slot: &Arc<std::sync::Mutex<String>>, value: &str) {
         Ok(mut guard) => *guard = value.to_owned(),
         Err(poisoned) => *poisoned.into_inner() = value.to_owned(),
     }
+}
+
+/// ADR-047：节点失败策略（节点优先；否则第一条声明了 `on_failure` 的出边）。
+fn failure_policy(node: &WorkflowNode, definition: &WorkflowDefinition) -> Option<FailurePolicy> {
+    if let Some(raw) = node.on_failure.as_deref() {
+        if raw != "fail" {
+            if let Some(policy) = super::definition::parse_failure_policy(raw) {
+                return Some(policy);
+            }
+        }
+    }
+    definition
+        .outgoing(&node.id)
+        .into_iter()
+        .find_map(|edge| edge.on_failure.as_deref())
+        .and_then(super::definition::parse_failure_policy)
+}
+
+/// 校验单个边载荷产物：路径边界 + 可选 Schema。
+fn validate_artifact(meta: &RunMeta, item: &EdgeArtifact) -> Result<(), String> {
+    let Some(root) = meta.workspace_root.as_deref() else {
+        return Err("会话未绑定本地工作区，无法校验产物".to_owned());
+    };
+    let path = artifact::resolve_artifact_path(root, &meta.run_id, &item.path)?;
+    let Some(schema) = &item.schema else {
+        return Ok(());
+    };
+    let metadata = std::fs::metadata(&path).map_err(|error| format!("产物不可访问：{error}"))?;
+    if metadata.len() > artifact::MAX_ARTIFACT_BYTES {
+        return Err(format!(
+            "产物超过 {} 字节，拒绝 Schema 校验",
+            artifact::MAX_ARTIFACT_BYTES
+        ));
+    }
+    let bytes = std::fs::read(&path).map_err(|error| format!("产物读取失败：{error}"))?;
+    let value: Value =
+        serde_json::from_slice(&bytes).map_err(|error| format!("产物不是合法 JSON：{error}"))?;
+    artifact::validate_value(&value, schema)
 }
 
 fn results_map(states: &BTreeMap<String, NodeState>) -> BTreeMap<String, Value> {

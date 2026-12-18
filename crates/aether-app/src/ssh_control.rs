@@ -15,11 +15,12 @@ use aether_ssh::{
     shell_quote, FileKnownHosts, RemoteArch, RemoteOs, RemotePlatform, SshAuth, SshError,
     SshSession, SshTarget,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::ipc::business::BusinessCode;
-use crate::ipc::dto::WorkspaceSshProbeRequest;
+use crate::ipc::dto::{WorkspaceSshAuthRequest, WorkspaceSshConfig, WorkspaceSshProbeRequest};
 use crate::ipc::error::{IpcError, IpcErrorCode};
 
 /// SSH 探测/安装命令超时（远端上传可能较大；ADR-045 默认安装）。
@@ -65,6 +66,72 @@ impl SshPrepared {
 }
 
 /// SSH 命令执行体。
+/// Persisted SSH server metadata (stored in settings JSON; secrets stay in keychain).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredSshServer {
+    pub server_id: String,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub auth_kind: WorkspaceSshAuthKind,
+    #[serde(default)]
+    pub credential_ref: Option<String>,
+    #[serde(default)]
+    pub key_path: Option<String>,
+    #[serde(default)]
+    pub host_key_policy: String,
+    #[serde(default)]
+    pub host_key_fingerprint: Option<String>,
+    #[serde(default)]
+    pub remote_os: Option<String>,
+    #[serde(default)]
+    pub remote_arch: Option<String>,
+    #[serde(default)]
+    pub runtime_version: Option<String>,
+    #[serde(default)]
+    pub last_status: Option<String>,
+    #[serde(default)]
+    pub last_error: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl StoredSshServer {
+    /// Public summary returned to UI; never includes credential references or secrets.
+    pub fn summary_json(&self) -> Value {
+        json!({
+            "server_id": self.server_id,
+            "name": self.name,
+            "host": self.host,
+            "port": self.port,
+            "username": self.username,
+            "auth_kind": self.auth_kind.as_str(),
+            "host_key_policy": self.host_key_policy,
+            "host_key_fingerprint": self.host_key_fingerprint,
+            "remote_os": self.remote_os,
+            "remote_arch": self.remote_arch,
+            "runtime_version": self.runtime_version,
+            "last_status": self.last_status,
+            "last_error": self.last_error,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        })
+    }
+}
+
+/// Result of a server login probe (not a workspace path check).
+#[derive(Debug, Clone)]
+pub struct SshServerLogin {
+    pub os: String,
+    pub arch: String,
+    pub runtime_version: String,
+    pub host_key_fingerprint: Option<String>,
+    pub newly_trusted: bool,
+    pub credential_ref: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct SshControl {
     secrets: Option<Arc<dyn SecretStore>>,
@@ -107,11 +174,11 @@ impl SshControl {
     pub fn probe(&self, request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
         let control = self.clone();
         let request = request.clone();
-        let prepared = self.call(async move { control.prepare_inner(request, None).await })?;
+        let prepared =
+            self.call(async move { control.prepare_inner(request, CredentialTarget::None).await })?;
         Ok(prepared.to_json())
     }
 
-    /// `workspace_create` 的 SSH 准备：探测 + 安装 + 写 keychain，返回可落库元数据。
     pub fn prepare_for_workspace(
         &self,
         request: &WorkspaceSshProbeRequest,
@@ -120,13 +187,264 @@ impl SshControl {
         let control = self.clone();
         let request = request.clone();
         let workspace_id = workspace_id.to_owned();
-        self.call(async move { control.prepare_inner(request, Some(workspace_id)).await })
+        self.call(async move {
+            control
+                .prepare_inner(
+                    request,
+                    CredentialTarget::Persist {
+                        service: "ssh",
+                        key: workspace_id,
+                    },
+                )
+                .await
+        })
+    }
+
+    /// Create a workspace under an existing server and reuse its keychain credential reference.
+    pub fn prepare_for_server_workspace(
+        &self,
+        request: &WorkspaceSshProbeRequest,
+        credential_ref: Option<String>,
+    ) -> Result<SshPrepared, IpcError> {
+        let control = self.clone();
+        let request = request.clone();
+        self.call(async move {
+            control
+                .prepare_inner(request, CredentialTarget::Reuse(credential_ref))
+                .await
+        })
+    }
+
+    /// List remote directories under a saved server (used by the remote workspace picker).
+    pub fn list_server_dir(
+        &self,
+        server: &StoredSshServer,
+        path: Option<&str>,
+    ) -> Result<Value, IpcError> {
+        let control = self.clone();
+        let server = server.clone();
+        let requested = path.map(normalize_remote_path);
+        self.call(async move {
+            control
+                .list_server_dir_inner(&server, requested.as_deref())
+                .await
+        })
+    }
+
+    async fn list_server_dir_inner(
+        &self,
+        server: &StoredSshServer,
+        requested: Option<&str>,
+    ) -> Result<Value, IpcError> {
+        let auth = self.server_auth_request(
+            server.auth_kind,
+            server.key_path.as_deref(),
+            server.credential_ref.as_deref(),
+        )?;
+        let config = WorkspaceSshConfig {
+            host: server.host.clone(),
+            port: server.port,
+            username: server.username.clone(),
+            auth,
+            host_key_policy: server.host_key_policy.clone(),
+        };
+        let target = build_target_from_config(&config)?;
+        let known_hosts_path = self.data_dir.join("ssh").join("known_hosts");
+        let known_hosts = Arc::new(
+            FileKnownHosts::open(&known_hosts_path, config.host_key_policy())
+                .map_err(map_ssh_error)?,
+        );
+        let session = SshSession::connect(target, known_hosts)
+            .await
+            .map_err(map_ssh_error)?;
+        let result = async {
+            let platform = session.probe_platform().await.map_err(map_ssh_error)?;
+            if platform.require_supported().is_err() {
+                return Err(IpcError::invalid_value(format!(
+                    "Unsupported remote platform: {} / {} (Linux/macOS only)",
+                    os_label(platform.os),
+                    arch_label(platform.arch)
+                )));
+            }
+            let home = session.home_dir().await.map_err(map_ssh_error)?;
+            let current = requested.unwrap_or(&home).to_owned();
+            let exists = session
+                .remote_directory_exists(&current)
+                .await
+                .map_err(map_ssh_error)?;
+            if !exists {
+                return Err(
+                    IpcError::invalid_value(format!("远端目录不存在：{current}"))
+                        .with_business_code(BusinessCode::WorkspaceSshRootMissing),
+                );
+            }
+            let entries = session.list_dir(&current).await.map_err(map_ssh_error)?;
+            let directories: Vec<Value> = entries
+                .into_iter()
+                .filter(|entry| entry.is_dir)
+                .map(|entry| {
+                    json!({
+                        "name": entry.name,
+                        "path": join_remote_path(&current, &entry.name),
+                        "is_dir": true,
+                    })
+                })
+                .collect();
+            Ok(json!({
+                "path": current,
+                "home": home,
+                "parent": parent_remote_path(&current),
+                "entries": directories,
+            }))
+        }
+        .await;
+        let _ = session.close().await;
+        result
+    }
+
+    /// Server login: authenticate, probe platform, record host-key fingerprint, persist credential.
+    pub fn login_server(
+        &self,
+        config: &WorkspaceSshConfig,
+        persist_server_id: Option<&str>,
+    ) -> Result<SshServerLogin, IpcError> {
+        let control = self.clone();
+        let config = config.clone();
+        let persist = persist_server_id.map(str::to_owned);
+        self.call(async move { control.login_inner(&config, persist.as_deref()).await })
+    }
+
+    async fn login_inner(
+        &self,
+        config: &WorkspaceSshConfig,
+        persist_server_id: Option<&str>,
+    ) -> Result<SshServerLogin, IpcError> {
+        let auth_kind = config.auth.auth_kind()?;
+        let target = build_target_from_config(config)?;
+        let known_hosts_path = self.data_dir.join("ssh").join("known_hosts");
+        let known_hosts = Arc::new(
+            FileKnownHosts::open(&known_hosts_path, config.host_key_policy())
+                .map_err(map_ssh_error)?,
+        );
+        let before = known_hosts.len();
+
+        let session = SshSession::connect(target, known_hosts.clone())
+            .await
+            .map_err(map_ssh_error)?;
+        let platform = session.probe_platform().await.map_err(map_ssh_error)?;
+        if platform.require_supported().is_err() {
+            let _ = session.close().await;
+            return Err(IpcError::invalid_value(format!(
+                "Unsupported remote platform: {} / {} (Linux/macOS only)",
+                os_label(platform.os),
+                arch_label(platform.arch)
+            )));
+        }
+        let runtime_version = match self.ensure_runtime(&session, &platform).await {
+            Ok((_, version)) => version,
+            Err(error) => {
+                let _ = session.close().await;
+                return Err(map_ssh_error(error));
+            }
+        };
+        let host_key_fingerprint = known_hosts.fingerprint(&config.host, config.port);
+        let newly_trusted = known_hosts.len() > before;
+        let credential_ref = match persist_server_id {
+            Some(server_id) => match self.persist_credential_with_service(
+                "ssh-server",
+                server_id,
+                auth_kind,
+                &config.auth,
+            ) {
+                Ok(value) => value,
+                Err(error) => {
+                    let _ = session.close().await;
+                    return Err(error);
+                }
+            },
+            None => None,
+        };
+        let _ = session.close().await;
+        Ok(SshServerLogin {
+            os: os_label(platform.os).to_owned(),
+            arch: arch_label(platform.arch).to_owned(),
+            runtime_version,
+            host_key_fingerprint,
+            newly_trusted,
+            credential_ref,
+        })
+    }
+
+    /// Build an auth request from stored server metadata + keychain secret.
+    pub fn server_auth_request(
+        &self,
+        auth_kind: WorkspaceSshAuthKind,
+        key_path: Option<&str>,
+        credential_ref: Option<&str>,
+    ) -> Result<WorkspaceSshAuthRequest, IpcError> {
+        let secret = match credential_ref {
+            Some(uri) => {
+                let store = self
+                    .secrets
+                    .as_ref()
+                    .ok_or_else(|| IpcError::internal("SSH credential store unavailable"))?;
+                let reference = KeychainRef::parse(uri).map_err(|error| {
+                    IpcError::internal(format!("Invalid SSH credential ref: {error}"))
+                })?;
+                let value = store.get(&reference).map_err(|error| {
+                    IpcError::internal(format!("Read SSH credential failed: {error}"))
+                })?;
+                Some(value.expose().to_owned())
+            }
+            None => None,
+        };
+        match auth_kind {
+            WorkspaceSshAuthKind::Password => {
+                let password = secret.ok_or_else(|| {
+                    IpcError::internal("Stored SSH password credential is missing")
+                })?;
+                Ok(WorkspaceSshAuthRequest {
+                    kind: "password".to_owned(),
+                    password: Some(password),
+                    key_path: None,
+                    passphrase: None,
+                })
+            }
+            WorkspaceSshAuthKind::PrivateKey => {
+                let key_path = key_path
+                    .filter(|value| !value.trim().is_empty())
+                    .ok_or_else(|| IpcError::internal("Stored SSH key path is missing"))?
+                    .to_owned();
+                Ok(WorkspaceSshAuthRequest {
+                    kind: "private_key".to_owned(),
+                    password: None,
+                    key_path: Some(key_path),
+                    passphrase: secret,
+                })
+            }
+            WorkspaceSshAuthKind::Agent => Ok(WorkspaceSshAuthRequest {
+                kind: "agent".to_owned(),
+                password: None,
+                key_path: None,
+                passphrase: None,
+            }),
+        }
+    }
+
+    /// Remove a stored SSH credential reference (best-effort).
+    pub fn delete_credential(&self, credential_ref: &str) {
+        let Some(store) = &self.secrets else {
+            return;
+        };
+        if let Ok(reference) = KeychainRef::parse(credential_ref) {
+            let _ = store.delete(&reference);
+        }
     }
 
     async fn prepare_inner(
         &self,
         request: WorkspaceSshProbeRequest,
-        persist_workspace_id: Option<String>,
+        credential_target: CredentialTarget,
     ) -> Result<SshPrepared, IpcError> {
         let auth_kind = request.ssh.auth.auth_kind()?;
         let target = build_target(&request)?;
@@ -170,11 +488,12 @@ impl SshControl {
         let host_key_fingerprint = known_hosts.fingerprint(&request.ssh.host, request.ssh.port);
         let newly_trusted = known_hosts.len() > before;
 
-        let credential_ref = match persist_workspace_id.as_deref() {
-            Some(workspace_id) => {
-                self.persist_credential(workspace_id, auth_kind, &request.ssh.auth)?
+        let credential_ref = match credential_target {
+            CredentialTarget::None => None,
+            CredentialTarget::Persist { service, key } => {
+                self.persist_credential_with_service(service, &key, auth_kind, &request.ssh.auth)?
             }
-            None => None,
+            CredentialTarget::Reuse(value) => value,
         };
 
         let _ = session.close().await;
@@ -189,11 +508,12 @@ impl SshControl {
         })
     }
 
-    fn persist_credential(
+    fn persist_credential_with_service(
         &self,
-        workspace_id: &str,
+        service: &str,
+        key: &str,
         auth_kind: WorkspaceSshAuthKind,
-        auth: &crate::ipc::dto::WorkspaceSshAuthRequest,
+        auth: &WorkspaceSshAuthRequest,
     ) -> Result<Option<String>, IpcError> {
         let secret = match auth_kind {
             WorkspaceSshAuthKind::Password => auth.password.clone(),
@@ -206,12 +526,12 @@ impl SshControl {
         let store = self
             .secrets
             .as_ref()
-            .ok_or_else(|| IpcError::internal("凭据库不可用：SSH 密码/口令无法安全保存"))?;
-        let reference = KeychainRef::new("ssh", workspace_id)
-            .map_err(|error| IpcError::internal(format!("SSH 凭据引用生成失败：{error}")))?;
+            .ok_or_else(|| IpcError::internal("SSH credential store unavailable"))?;
+        let reference = KeychainRef::new(service, key)
+            .map_err(|error| IpcError::internal(format!("Invalid SSH credential ref: {error}")))?;
         store
             .set(&reference, &SecretValue::new(secret))
-            .map_err(|error| IpcError::internal(format!("SSH 凭据写入失败：{error}")))?;
+            .map_err(|error| IpcError::internal(format!("Write SSH credential failed: {error}")))?;
         Ok(Some(reference.to_uri()))
     }
 
@@ -343,6 +663,61 @@ impl SshControl {
     }
 }
 
+enum CredentialTarget {
+    None,
+    Persist { service: &'static str, key: String },
+    Reuse(Option<String>),
+}
+
+fn normalize_remote_path(path: &str) -> String {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        "/".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn join_remote_path(parent: &str, name: &str) -> String {
+    let base = normalize_remote_path(parent);
+    if base == "/" {
+        format!("/{name}")
+    } else {
+        format!("{base}/{name}")
+    }
+}
+
+fn parent_remote_path(path: &str) -> Option<String> {
+    let normalized = normalize_remote_path(path);
+    if normalized == "/" {
+        return None;
+    }
+    match normalized.rfind('/') {
+        Some(0) => Some("/".to_owned()),
+        Some(index) => Some(normalized[..index].to_owned()),
+        None => None,
+    }
+}
+
+fn build_target_from_config(config: &WorkspaceSshConfig) -> Result<SshTarget, IpcError> {
+    let auth = match config.auth.auth_kind()? {
+        WorkspaceSshAuthKind::Password => {
+            SshAuth::Password(config.auth.password.clone().unwrap_or_default())
+        }
+        WorkspaceSshAuthKind::PrivateKey => SshAuth::PrivateKey {
+            path: PathBuf::from(config.auth.key_path.clone().unwrap_or_default()),
+            passphrase: config.auth.passphrase.clone(),
+        },
+        WorkspaceSshAuthKind::Agent => SshAuth::Agent,
+    };
+    Ok(SshTarget::new(
+        config.host.clone(),
+        config.port,
+        config.username.clone(),
+        auth,
+    ))
+}
+
 fn build_target(request: &WorkspaceSshProbeRequest) -> Result<SshTarget, IpcError> {
     let auth = match request.ssh.auth.auth_kind()? {
         WorkspaceSshAuthKind::Password => {
@@ -381,6 +756,27 @@ pub fn workspace_ssh_metadata(
         last_status: Some("reachable".to_owned()),
         last_error: None,
     })
+}
+
+/// Build workspace SSH metadata from stored server metadata and a prepared probe.
+pub fn workspace_ssh_for_server(server: &StoredSshServer, prepared: &SshPrepared) -> WorkspaceSsh {
+    WorkspaceSsh {
+        host: server.host.clone(),
+        port: server.port,
+        username: server.username.clone(),
+        auth_kind: server.auth_kind,
+        credential_ref: server.credential_ref.clone(),
+        key_path: server.key_path.clone(),
+        host_key_fingerprint: prepared
+            .host_key_fingerprint
+            .clone()
+            .or_else(|| server.host_key_fingerprint.clone()),
+        remote_os: Some(os_label(prepared.platform.os).to_owned()),
+        remote_arch: Some(arch_label(prepared.platform.arch).to_owned()),
+        runtime_version: Some(prepared.runtime_version.clone()),
+        last_status: Some("reachable".to_owned()),
+        last_error: None,
+    }
 }
 
 struct RemoteArtifact {
@@ -537,10 +933,8 @@ fn map_ssh_error(error: SshError) -> IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ipc::dto::{WorkspaceSshAuthRequest, WorkspaceSshConfig, WorkspaceSshProbeRequest};
     use crate::ipc::BusinessCode;
-    use crate::ipc::dto::{
-        WorkspaceSshAuthRequest, WorkspaceSshConfig, WorkspaceSshProbeRequest,
-    };
 
     fn platform() -> RemotePlatform {
         RemotePlatform {
@@ -710,9 +1104,11 @@ mod tests {
         assert!(map_ssh_error(SshError::InvalidConfig("bad".to_owned()))
             .business_code()
             .is_none());
-        assert!(map_ssh_error(SshError::UnsupportedPlatform("windows".to_owned()))
-            .business_code()
-            .is_none());
+        assert!(
+            map_ssh_error(SshError::UnsupportedPlatform("windows".to_owned()))
+                .business_code()
+                .is_none()
+        );
         assert!(map_ssh_error(SshError::OutputTooLarge { limit: 8 })
             .business_code()
             .is_none());
@@ -722,5 +1118,190 @@ mod tests {
         assert!(map_ssh_error(SshError::Io(std::io::Error::other("io")))
             .business_code()
             .is_none());
+    }
+
+    #[derive(Default)]
+    struct MemorySecrets {
+        values: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    }
+
+    impl SecretStore for MemorySecrets {
+        fn level(&self) -> aether_security::SecurityLevel {
+            aether_security::SecurityLevel::OsKeychain
+        }
+        fn get(
+            &self,
+            reference: &KeychainRef,
+        ) -> Result<SecretValue, aether_security::SecretError> {
+            self.values
+                .lock()
+                .map_err(|_| aether_security::SecretError::NotFound {
+                    reference: reference.clone(),
+                })?
+                .get(&reference.to_uri())
+                .map(|value| SecretValue::new(value.clone()))
+                .ok_or_else(|| aether_security::SecretError::NotFound {
+                    reference: reference.clone(),
+                })
+        }
+        fn set(
+            &self,
+            reference: &KeychainRef,
+            value: &SecretValue,
+        ) -> Result<(), aether_security::SecretError> {
+            self.values
+                .lock()
+                .map_err(|_| aether_security::SecretError::NotFound {
+                    reference: reference.clone(),
+                })?
+                .insert(reference.to_uri(), value.expose().to_owned());
+            Ok(())
+        }
+        fn delete(&self, reference: &KeychainRef) -> Result<(), aether_security::SecretError> {
+            self.values
+                .lock()
+                .map_err(|_| aether_security::SecretError::NotFound {
+                    reference: reference.clone(),
+                })?
+                .remove(&reference.to_uri())
+                .map(|_| ())
+                .ok_or_else(|| aether_security::SecretError::NotFound {
+                    reference: reference.clone(),
+                })
+        }
+    }
+
+    fn stored_server() -> StoredSshServer {
+        StoredSshServer {
+            server_id: "01J0000000000000000000S01".to_owned(),
+            name: "prod".to_owned(),
+            host: "203.0.113.7".to_owned(),
+            port: 2222,
+            username: "deploy".to_owned(),
+            auth_kind: WorkspaceSshAuthKind::PrivateKey,
+            credential_ref: Some(
+                "keychain://aether/ssh-server/01J0000000000000000000S01".to_owned(),
+            ),
+            key_path: Some("/home/deploy/.ssh/id_ed25519".to_owned()),
+            host_key_policy: "tofu".to_owned(),
+            host_key_fingerprint: Some("SHA256:stored".to_owned()),
+            remote_os: Some("linux".to_owned()),
+            remote_arch: Some("x86_64".to_owned()),
+            runtime_version: Some("0.1.0".to_owned()),
+            last_status: Some("reachable".to_owned()),
+            last_error: None,
+            created_at: 1,
+            updated_at: 2,
+        }
+    }
+
+    #[test]
+    fn server_summary_omits_credential_reference() {
+        let summary = stored_server().summary_json();
+        assert_eq!(summary["server_id"], json!("01J0000000000000000000S01"));
+        assert_eq!(summary["auth_kind"], json!("private_key"));
+        assert!(summary.get("credential_ref").is_none());
+        assert!(summary.get("key_path").is_none());
+    }
+
+    #[test]
+    fn workspace_ssh_for_server_copies_identity_and_shared_credential() {
+        let server = stored_server();
+        let prepared = SshPrepared {
+            platform: platform(),
+            root_exists: true,
+            runtime_path: "/home/deploy/.aether/ssh-runtime/1/aether-adapter-host".to_owned(),
+            runtime_version: "1.0.0".to_owned(),
+            host_key_fingerprint: None,
+            newly_trusted: false,
+            credential_ref: None,
+        };
+        let metadata = workspace_ssh_for_server(&server, &prepared);
+        assert_eq!(metadata.host, server.host);
+        assert_eq!(metadata.port, server.port);
+        assert_eq!(metadata.username, server.username);
+        assert_eq!(metadata.auth_kind, WorkspaceSshAuthKind::PrivateKey);
+        assert_eq!(metadata.credential_ref, server.credential_ref);
+        assert_eq!(metadata.key_path, server.key_path);
+        assert_eq!(
+            metadata.host_key_fingerprint.as_deref(),
+            Some("SHA256:stored")
+        );
+        assert_eq!(metadata.remote_os.as_deref(), Some("linux"));
+        assert_eq!(metadata.remote_arch.as_deref(), Some("x86_64"));
+        assert_eq!(metadata.runtime_version.as_deref(), Some("1.0.0"));
+        assert_eq!(metadata.last_status.as_deref(), Some("reachable"));
+        assert_eq!(metadata.last_error, None);
+    }
+
+    #[tokio::test]
+    async fn server_auth_request_reads_password_and_passphrase_from_keychain() {
+        let dir = tempfile::tempdir().expect("temp");
+        let secrets = Arc::new(MemorySecrets::default());
+        let control = SshControl::new(
+            Some(Arc::clone(&secrets) as Arc<dyn SecretStore>),
+            dir.path().to_path_buf(),
+            None,
+            None,
+            tokio::runtime::Handle::current(),
+        );
+        let password_ref = KeychainRef::new("ssh-server", "password-server").expect("ref");
+        secrets
+            .set(&password_ref, &SecretValue::new("pw".to_owned()))
+            .expect("set password");
+        let auth = control
+            .server_auth_request(
+                WorkspaceSshAuthKind::Password,
+                None,
+                Some(&password_ref.to_uri()),
+            )
+            .expect("password auth");
+        assert_eq!(auth.kind, "password");
+        assert_eq!(auth.password.as_deref(), Some("pw"));
+
+        let key_ref = KeychainRef::new("ssh-server", "key-server").expect("ref");
+        secrets
+            .set(&key_ref, &SecretValue::new("passphrase".to_owned()))
+            .expect("set passphrase");
+        let auth = control
+            .server_auth_request(
+                WorkspaceSshAuthKind::PrivateKey,
+                Some("/home/deploy/.ssh/id_ed25519"),
+                Some(&key_ref.to_uri()),
+            )
+            .expect("key auth");
+        assert_eq!(auth.kind, "private_key");
+        assert_eq!(
+            auth.key_path.as_deref(),
+            Some("/home/deploy/.ssh/id_ed25519")
+        );
+        assert_eq!(auth.passphrase.as_deref(), Some("passphrase"));
+
+        let agent = control
+            .server_auth_request(WorkspaceSshAuthKind::Agent, None, None)
+            .expect("agent auth");
+        assert_eq!(agent.kind, "agent");
+
+        let missing = control
+            .server_auth_request(WorkspaceSshAuthKind::Password, None, None)
+            .expect_err("missing password must error");
+        assert_eq!(missing.code, IpcErrorCode::Internal);
+        assert!(control
+            .server_auth_request(WorkspaceSshAuthKind::PrivateKey, None, None)
+            .is_err());
+    }
+
+    #[test]
+    fn remote_directory_path_helpers_normalize_parent_and_join() {
+        assert_eq!(normalize_remote_path("/home/deploy/"), "/home/deploy");
+        assert_eq!(normalize_remote_path("///"), "/");
+        assert_eq!(join_remote_path("/", "srv"), "/srv");
+        assert_eq!(join_remote_path("/home/deploy/", "app"), "/home/deploy/app");
+        assert_eq!(parent_remote_path("/"), None);
+        assert_eq!(parent_remote_path("/home"), Some("/".to_owned()));
+        assert_eq!(
+            parent_remote_path("/home/deploy/"),
+            Some("/home".to_owned())
+        );
     }
 }

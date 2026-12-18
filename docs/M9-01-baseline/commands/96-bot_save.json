@@ -1,0 +1,99 @@
+{
+  "schema": "aether.m9-01.command-baseline.v1",
+  "command": "bot_save",
+  "index": 96,
+  "route": "daemon",
+  "exposure": "ui",
+  "reachable": true,
+  "params": {
+    "style": "strict",
+    "dto": "BotSaveRequest",
+    "required": [
+      "name",
+      "runtime_id"
+    ],
+    "optional": [
+      "bot_id",
+      "description",
+      "avatar_ref",
+      "execution_target",
+      "execution_server_id",
+      "model_id",
+      "thinking_depth",
+      "model_fallback",
+      "system_prompt",
+      "permission",
+      "tool_allowlist",
+      "delegate_limit",
+      "accepts_from",
+      "memory_enabled"
+    ],
+    "field_types": {
+      "bot_id": "Option<String>",
+      "name": "String",
+      "description": "Option<String>",
+      "avatar_ref": "Option<String>",
+      "runtime_id": "String",
+      "execution_target": "Option<String>",
+      "execution_server_id": "Option<String>",
+      "model_id": "Option<String>",
+      "thinking_depth": "Option<i64>",
+      "model_fallback": "Option<Vec<BotModelFallbackDto>>",
+      "system_prompt": "Option<String>",
+      "permission": "Option<BotPermissionDto>",
+      "tool_allowlist": "Option<Vec<String>>",
+      "delegate_limit": "Option<u32>",
+      "accepts_from": "Option<Vec<String>>",
+      "memory_enabled": "Option<bool>"
+    }
+  },
+  "accepted_shape": {
+    "name": "sample",
+    "runtime_id": "01J00000000000000000000000"
+  },
+  "rejects": [
+    {
+      "id": "unknown_field",
+      "stage": "strict_parse",
+      "params": {
+        "__unexpected_field": true
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "unknown_field",
+        "field": "__unexpected_field"
+      }
+    },
+    {
+      "id": "invalid_json",
+      "stage": "strict_parse",
+      "params": [],
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_json"
+      }
+    },
+    {
+      "id": "missing_field",
+      "stage": "strict_parse",
+      "params": {},
+      "expect": {
+        "result": "rejected",
+        "code": "missing_field",
+        "field": "name"
+      }
+    },
+    {
+      "id": "invalid_type",
+      "stage": "strict_parse",
+      "params": {
+        "name": 12345
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_type"
+      }
+    }
+  ],
+  "note": "rejects 的期望码由 strict 解析（deny_unknown_fields）确定性给出；accepted_shape 只声明请求形态，不声明后端成功。响应体 golden 由 M9-04 追加，不改本文件。"
+}

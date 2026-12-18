@@ -36,20 +36,64 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     let daemon_commands = daemon_commands();
     assert_eq!(
         daemon_commands.len(),
-        86,
-        "daemon 路由必须 86 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2）"
+        110,
+        "daemon 路由必须 110 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 5 + ADR-046 2 + ADR-047 20）"
     );
     let mut id = 100;
     for method in &daemon_commands {
-        let response = daemon.request(id, method, json!({ "__m9_04_unknown_member": true }));
+        // ADR-047：新命令含必填字段；注入未知字段时同时补齐必填项，
+        // 以保持「严格解析拒绝未知成员」的统一断言。
+        let params = match *method {
+            "bot_save" => json!({
+                "name": "x",
+                "runtime_id": "mock",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_delete" => json!({
+                "bot_id": ULID,
+                "confirm_name": "x",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_duplicate" | "bot_archive" | "bot_restore" | "bot_export" | "bot_memory_get"
+            | "bot_memory_undo" | "bot_memory_update" => json!({
+                "bot_id": ULID,
+                "content": "x",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_import_preview" | "bot_import_confirm" => json!({
+                "file_path": "x",
+                "__m9_04_unknown_member": true
+            }),
+            "runtime_list_tools" => json!({
+                "runtime_id": "mock",
+                "__m9_04_unknown_member": true
+            }),
+            "approval_resolve" => json!({
+                "ticket_ids": [ULID],
+                "decision": "allow",
+                "__m9_04_unknown_member": true
+            }),
+            "bot_delegation_confirm" => json!({
+                "request_id": ULID,
+                "allow": true,
+                "remember": false,
+                "__m9_04_unknown_member": true
+            }),
+            "bot_delegation_pending" => json!({
+                "__m9_04_unknown_member": true
+            }),
+            "bot_memory_write_pending" => json!({
+                "__m9_04_unknown_member": true
+            }),
+            "bot_memory_write_confirm" => json!({
+                "request_id": ULID,
+                "allow": true,
+                "__m9_04_unknown_member": true
+            }),
+            _ => json!({ "__m9_04_unknown_member": true }),
+        };
+        let response = daemon.request(id, method, params);
         id += 1;
-        if *method == "runtimes_list" {
-            assert!(
-                response.get("result").is_some(),
-                "runtimes_list 迁移前语义：忽略参数并执行：{response}"
-            );
-            continue;
-        }
         assert_eq!(
             response["error"]["code"],
             json!(-32602),
@@ -171,6 +215,53 @@ fn budget_and_cursor_failures_do_not_restart_the_daemon() {
         daemon.stderr_text().contains("aetherd 启动"),
         "stderr 日志仍在（同一进程）"
     );
+    let code = daemon.shutdown();
+    assert_eq!(code, 0);
+}
+
+/// ADR-047 的 Bot 派遣/记忆写入命令必须穿过最外层装饰器到达会话后端；
+/// 否则 UI 轮询会收到 trait 默认的 `not_implemented`。
+#[test]
+fn bot_memory_and_delegation_commands_survive_decorators() {
+    let _serial = harness::serial_guard();
+    let dirs = TestDirs::new();
+    let mut daemon = Daemon::spawn(&dirs);
+    daemon.initialize(1);
+    daemon.wait_ready();
+
+    let memory_pending = daemon.request(601, "bot_memory_write_pending", json!({}));
+    assert_eq!(
+        memory_pending["result"]["count"],
+        json!(0),
+        "{memory_pending}"
+    );
+    let delegation_pending = daemon.request(602, "bot_delegation_pending", json!({}));
+    assert_eq!(
+        delegation_pending["result"]["count"],
+        json!(0),
+        "{delegation_pending}"
+    );
+
+    for (id, method, params) in [
+        (
+            603,
+            "bot_memory_write_confirm",
+            json!({ "request_id": ULID, "allow": true }),
+        ),
+        (
+            604,
+            "bot_delegation_confirm",
+            json!({ "request_id": ULID, "allow": true, "remember": false }),
+        ),
+    ] {
+        let response = daemon.request(id, method, params);
+        assert_eq!(
+            response["error"]["data"]["aether_code"],
+            json!("invalid_value"),
+            "{method} 应到达后端并返回未命中待确认项，而不是被装饰器吞掉：{response}"
+        );
+    }
+
     let code = daemon.shutdown();
     assert_eq!(code, 0);
 }

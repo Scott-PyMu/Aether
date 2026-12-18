@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "file_path": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "file_path"
+  ]
+}

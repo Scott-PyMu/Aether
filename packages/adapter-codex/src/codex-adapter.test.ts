@@ -215,6 +215,65 @@ describe("CodexAdapter（D6 方法实现）", () => {
     expect(bad.error?.code).toBe(-32602);
   });
 
+  it("session.create.memory_tools → 原生 MCP 配置 + tool.resolve 回环（T2-3）", { timeout: 40_000 }, async () => {
+    const invocationFile = join(mkdtempSync(join(tmpdir(), "fake-codex-mem-")), "invocations.jsonl");
+    const previous = process.env.FAKE_CODEX_INVOCATION_FILE;
+    process.env.FAKE_CODEX_INVOCATION_FILE = invocationFile;
+    try {
+      const harness = new Harness();
+      await harness.start();
+      const created = await harness.requestResult("session.create", {
+        memory_tools: ["memory.read"],
+        aether_session_id: "01J00000000000000000000S01",
+      });
+      const runId = String(
+        (await send(harness, String(created.session_id), "chat", "t23-1")).run_id,
+      );
+      expect(await harness.waitTerminal(runId)).toBe("run.completed");
+      const record = JSON.parse(
+        readFileSync(invocationFile, "utf8").trim().split(/\r?\n/)[0] ?? "{}",
+      ) as { argv: string[] };
+      const override = record.argv.find((arg) =>
+        arg.startsWith("mcp_servers.aether-memory.url="),
+      );
+      expect(override).toBeTruthy();
+      const url = JSON.parse(override?.slice("mcp_servers.aether-memory.url=".length) ?? '""');
+      expect(String(url)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp\//);
+
+      const pending = fetch(String(url), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "memory_read", arguments: {} },
+        }),
+      });
+      const frame = await harness.waitForFrame(
+        (candidate) => candidate.method === "tool.request",
+        "tool.request",
+      );
+      expect(frame.params?.["tool_name"]).toBe("memory.read");
+      expect(frame.params?.["session_id"]).toBe("01J00000000000000000000S01");
+      await harness.requestResult("tool.resolve", {
+        tool_call_id: frame.params?.["tool_call_id"],
+        ok: true,
+        result: { content: "hello", archive: "", bytes: 5, hash: "h" },
+      });
+      const reply = (await (await pending).json()) as {
+        result: { content: Array<{ text: string }>; isError: boolean };
+      };
+      expect(reply.result.isError).toBe(false);
+      expect(JSON.parse(reply.result.content[0]?.text ?? "null")).toMatchObject({
+        content: "hello",
+      });
+    } finally {
+      if (previous === undefined) delete process.env.FAKE_CODEX_INVOCATION_FILE;
+      else process.env.FAKE_CODEX_INVOCATION_FILE = previous;
+    }
+  });
+
   it("流式 run：deltas 拼接等于 message.completed，含 usage", async () => {
     const harness = new Harness();
     await harness.start();

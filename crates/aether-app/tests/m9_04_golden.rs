@@ -111,6 +111,13 @@ impl ShellHost for FakeShell {
 }
 
 fn fixtures_dir() -> PathBuf {
+    // 共享 target 目录时优先按当前工作区根解析（测试 cwd = 工作区根）。
+    let from_cwd = std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("scripts/test/m9-04/fixtures");
+    if from_cwd.exists() {
+        return from_cwd;
+    }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")

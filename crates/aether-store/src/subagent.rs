@@ -400,7 +400,8 @@ impl ReadPool {
             let mut statement = connection.prepare(
                 "SELECT id, runtime_id, workspace_id, parent_session_id, title, status, model, \
                  system_prompt, config, token_usage, created_at, updated_at, closed_at, \
-                 thinking_depth, permission_mode, preset_id \
+                 thinking_depth, permission_mode, bot_id, session_type, bot_name_snapshot, \
+                 allowed_bots_json, bot_delegation_counts_json \
                  FROM sessions WHERE parent_session_id IS NOT NULL \
                  ORDER BY created_at ASC, id ASC",
             )?;

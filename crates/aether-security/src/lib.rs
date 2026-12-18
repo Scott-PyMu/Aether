@@ -12,6 +12,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod backup_crypto;
+pub mod bot_gate;
 mod encrypted_file;
 mod error;
 mod keyring_store;

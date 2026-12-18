@@ -148,8 +148,7 @@ pub fn run_boot(
                 reference: "keychain://aether/provider/<unmounted>".to_owned(),
                 status: "unavailable".to_owned(),
                 detail: Some(
-                    "OS 凭据库不可用且未提供口令降级（密钥存储未挂载；旧条目未删除）"
-                        .to_owned(),
+                    "OS 凭据库不可用且未提供口令降级（密钥存储未挂载；旧条目未删除）".to_owned(),
                 ),
             }],
         },
@@ -190,7 +189,9 @@ mod tests {
         }
 
         fn set(&self, _reference: &KeychainRef, _value: &SecretValue) -> Result<(), SecretError> {
-            Err(SecretError::KeychainUnavailable("read-only test".to_owned()))
+            Err(SecretError::KeychainUnavailable(
+                "read-only test".to_owned(),
+            ))
         }
 
         fn delete(&self, reference: &KeychainRef) -> Result<(), SecretError> {

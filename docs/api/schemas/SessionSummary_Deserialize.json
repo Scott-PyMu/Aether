@@ -99,6 +99,27 @@
         }
       ]
     },
+    "bot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "bot_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "preset_id": {
       "anyOf": [
         {
@@ -119,6 +140,18 @@
           "type": "null"
         }
       ]
+    },
+    "session_type": {
+      "type": "string"
+    },
+    "allowed_bots": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "bot_degraded": {
+      "type": "boolean"
     },
     "system_prompt": {
       "anyOf": [
@@ -189,8 +222,11 @@
     "model_state",
     "thinking_depth",
     "permission_mode",
+    "bot_id",
+    "bot_name",
     "preset_id",
     "preset_name",
+    "session_type",
     "system_prompt",
     "config",
     "token_usage",

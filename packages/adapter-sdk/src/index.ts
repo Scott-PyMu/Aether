@@ -77,6 +77,17 @@ export {
 } from "./adapter";
 export { stdinLines, stdoutWriter, stderrLogger, type LineWriter } from "./stdio";
 export {
+  createMemoryToolBridge,
+  MEMORY_MCP_CALL_TIMEOUT_MS,
+  MEMORY_MCP_PROTOCOL_VERSION,
+  MEMORY_MCP_SERVER_NAME,
+  MEMORY_MCP_TOOLS,
+  type MemoryMcpResolveOutcome,
+  type MemoryMcpTool,
+  type MemoryToolBridge,
+  type MemoryToolBridgeOptions,
+} from "./memory-bridge";
+export {
   appendMemory,
   atomicWriteMemory,
   MEMORY_CONFLICT_CODE,

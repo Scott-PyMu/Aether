@@ -1,5 +1,5 @@
-//! M7-09 DoD1：迁移 `0007`（`presets` 表 + 3 条内置播种 + `sessions.preset_id`）的
-//! 结构/播种/外键断言、增量迁移幂等，以及预设读写路径（ADR-026 §2.2 / 附录 A-1）。
+//! M7-09 DoD1：迁移 `0007`（`presets` 表 + 3 条内置播种 + `sessions.bot_id`）的
+//! 结构/播种/外键断言、增量迁移幂等，以及Bot读写路径（ADR-026 §2.2 / 附录 A-1）。
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use aether_core::{
@@ -49,7 +49,7 @@ async fn ensure_runtime(reads: &ReadPool, write: &aether_store::WriteQueue) {
     let _ = reads;
 }
 
-fn session_row(id: &str, preset_id: Option<&str>) -> Session {
+fn session_row(id: &str, bot_id: Option<&str>) -> Session {
     Session {
         id: SessionId::new(id).unwrap(),
         runtime_id: RuntimeId::new("mock").unwrap(),
@@ -60,7 +60,11 @@ fn session_row(id: &str, preset_id: Option<&str>) -> Session {
         model: None,
         thinking_depth: aether_core::THINKING_DEPTH_DEFAULT,
         permission_mode: aether_core::PermissionMode::default(),
-        preset_id: preset_id.map(|value| PresetId::new(value).unwrap()),
+        bot_id: bot_id.map(|value| PresetId::new(value).unwrap()),
+        session_type: aether_core::SessionType::General,
+        bot_name_snapshot: None,
+        allowed_bots: Vec::new(),
+        bot_delegation_counts: std::collections::BTreeMap::new(),
         system_prompt: None,
         config: serde_json::json!({}),
         token_usage: TokenUsage::default(),
@@ -81,7 +85,7 @@ fn custom_preset(id: &str, name: &str, prompt: &str) -> Preset {
     }
 }
 
-/// DoD1：迁移 `0007` 建表 + 三条内置播种 + `sessions.preset_id`（含
+/// DoD1：迁移 `0007` 建表 + 三条内置播种 + `sessions.bot_id`（含
 /// `ON DELETE SET NULL` 外键）；迁移幂等；历史库升级只增量应用 0007。
 #[tokio::test(flavor = "multi_thread")]
 async fn migration_0007_creates_presets_seeds_builtins_and_adds_session_column() {
@@ -98,19 +102,18 @@ async fn migration_0007_creates_presets_seeds_builtins_and_adds_session_column()
             .collect();
         migrate_with(&mut connection, &before).unwrap();
         let applied = migrate_with(&mut connection, EMBEDDED_MIGRATIONS).unwrap();
-        let expected: Vec<i64> =
-            (7..=i64::try_from(EMBEDDED_MIGRATIONS.len()).unwrap()).collect();
+        let expected: Vec<i64> = (7..=i64::try_from(EMBEDDED_MIGRATIONS.len()).unwrap()).collect();
         assert_eq!(
             applied.iter().map(|item| item.version).collect::<Vec<_>>(),
             expected,
             "增量应用 0007 起的全部已发布迁移（含 M10-01 的 0010）"
         );
 
-        // presets 表列清单（ADR-026 §2.2-1）。
+        // bots 表列清单（ADR-026 §2.2-1 + ADR-047 D-047-2 扩展）。
         let columns: Vec<(String, String, i64, Option<String>)> = {
             let mut statement = connection
                 .prepare(
-                    "SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info('presets') ORDER BY cid",
+                    "SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info('bots') ORDER BY cid",
                 )
                 .unwrap();
             statement
@@ -121,12 +124,10 @@ async fn migration_0007_creates_presets_seeds_builtins_and_adds_session_column()
                 .map(Result::unwrap)
                 .collect()
         };
+        let names: Vec<&str> = columns.iter().map(|(name, ..)| name.as_str()).collect();
         assert_eq!(
-            columns
-                .iter()
-                .map(|(name, ..)| name.as_str())
-                .collect::<Vec<_>>(),
-            vec![
+            names[..6],
+            [
                 "id",
                 "name",
                 "system_prompt",
@@ -135,12 +136,29 @@ async fn migration_0007_creates_presets_seeds_builtins_and_adds_session_column()
                 "updated_at"
             ]
         );
+        for required in [
+            "description",
+            "avatar_ref",
+            "runtime_id",
+            "model_id",
+            "thinking_depth",
+            "model_fallback_json",
+            "permission_json",
+            "tool_allowlist_json",
+            "delegate_limit",
+            "accepts_from_json",
+            "can_delegate_to_json",
+            "memory_enabled",
+            "archived_at",
+        ] {
+            assert!(names.contains(&required), "bots 缺少列 {required}");
+        }
         assert_eq!(columns[0].2, 0, "id 为主键非 NOT NULL 声明式");
         assert_eq!(columns[3].3.as_deref(), Some("0"), "is_builtin 缺省 0");
 
         // 三条内置播种（文案以原型 `deepseek_html_V0.0.1.html:684-690` 为准）。
         let seeded: Vec<(String, String, String, i64)> = connection
-            .prepare("SELECT id, name, system_prompt, is_builtin FROM presets ORDER BY rowid")
+            .prepare("SELECT id, name, system_prompt, is_builtin FROM bots ORDER BY rowid")
             .unwrap()
             .query_map([], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
@@ -148,16 +166,13 @@ async fn migration_0007_creates_presets_seeds_builtins_and_adds_session_column()
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        assert_eq!(seeded.len(), 3, "播种 3 条内置预设");
+        assert_eq!(seeded.len(), 3, "播种 3 条内置Bot");
         assert_eq!(
             seeded.iter().map(|row| row.0.as_str()).collect::<Vec<_>>(),
             BUILTIN_IDS.to_vec()
         );
         assert_eq!(
-            seeded
-                .iter()
-                .map(|row| row.1.as_str())
-                .collect::<Vec<_>>(),
+            seeded.iter().map(|row| row.1.as_str()).collect::<Vec<_>>(),
             vec!["默认助手", "代码专家", "代码审查"]
         );
         for row in &seeded {
@@ -168,26 +183,33 @@ async fn migration_0007_creates_presets_seeds_builtins_and_adds_session_column()
         assert!(seeded[1].2.contains("资深软件工程师"));
         assert!(seeded[2].2.contains("严格的代码审查者"));
 
-        // sessions.preset_id 列 + ON DELETE SET NULL 外键（ADR-026 §2.2-4）。
+        // sessions.bot_id 列 + ON DELETE SET NULL 外键（ADR-026 §2.2-4）。
         let (notnull, default): (i64, Option<String>) = connection
             .query_row(
                 "SELECT \"notnull\", dflt_value FROM pragma_table_info('sessions') \
-                 WHERE name = 'preset_id'",
+                 WHERE name = 'bot_id'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
-        assert_eq!(notnull, 0, "preset_id 可空");
+        assert_eq!(notnull, 0, "bot_id 可空");
         assert_eq!(default, None);
         let fk: (String, String, String) = connection
             .query_row(
                 "SELECT \"table\", \"from\", on_delete FROM pragma_foreign_key_list('sessions') \
-                 WHERE \"from\" = 'preset_id'",
+                 WHERE \"from\" = 'bot_id'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap();
-        assert_eq!(fk, ("presets".to_owned(), "preset_id".to_owned(), "SET NULL".to_owned()));
+        assert_eq!(
+            fk,
+            (
+                "bots".to_owned(),
+                "bot_id".to_owned(),
+                "SET NULL".to_owned()
+            )
+        );
 
         // 幂等：重复迁移返回空。
         let again = migrate_with(&mut connection, EMBEDDED_MIGRATIONS).unwrap();
@@ -204,13 +226,13 @@ async fn migration_0007_creates_presets_seeds_builtins_and_adds_session_column()
             Some(i64::try_from(EMBEDDED_MIGRATIONS.len()).unwrap())
         );
         let count: i64 = connection
-            .query_row("SELECT COUNT(*) FROM presets", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM bots", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 3);
     }
 }
 
-/// DoD2：预设读写路径（清单顺序：内置在前、创建时间升序；`preset` 按 id 读取；
+/// DoD2：Bot读写路径（清单顺序：内置在前、创建时间升序；`preset` 按 id 读取；
 /// 更新保持 `is_builtin`/`created_at`；删除影响 0/1 行）。
 #[tokio::test(flavor = "multi_thread")]
 async fn preset_commands_round_trip_and_list_order() {
@@ -284,8 +306,8 @@ async fn preset_commands_round_trip_and_list_order() {
     runtime.shutdown().await.unwrap();
 }
 
-/// DoD3/DoD4：`sessions.preset_id` 随会话行落库/回读；删除预设后既有会话
-/// `preset_id` 置空（`ON DELETE SET NULL`），提示词文本保持原样。
+/// DoD3/DoD4：`sessions.bot_id` 随会话行落库/回读；删除Bot后既有会话
+/// `bot_id` 置空（`ON DELETE SET NULL`），提示词文本保持原样。
 #[tokio::test(flavor = "multi_thread")]
 async fn session_preset_reference_is_persisted_and_set_null_on_delete() {
     let dir = tempfile::tempdir().unwrap();
@@ -294,7 +316,7 @@ async fn session_preset_reference_is_persisted_and_set_null_on_delete() {
     let write = runtime.queue().clone();
     ensure_runtime(&reads, &write).await;
 
-    let preset = custom_preset("01J00000000000000000000C02", "会话预设", "预设提示词");
+    let preset = custom_preset("01J00000000000000000000C02", "会话Bot", "Bot提示词");
     write
         .execute(StoreCommand::InsertPreset {
             preset: preset.clone(),
@@ -305,7 +327,7 @@ async fn session_preset_reference_is_persisted_and_set_null_on_delete() {
     let session_id = "01J00000000000000000000S01";
     let mut session = session_row(session_id, Some(preset.id.as_str()));
     session.system_prompt = Some(format!(
-        "<!-- aether:preset:{} -->\n预设提示词",
+        "<!-- aether:preset:{} -->\nBot提示词",
         preset.id.as_str()
     ));
     write
@@ -321,12 +343,12 @@ async fn session_preset_reference_is_persisted_and_set_null_on_delete() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        stored.preset_id.as_ref().map(PresetId::as_str),
+        stored.bot_id.as_ref().map(PresetId::as_str),
         Some(preset.id.as_str()),
-        "preset_id 随会话行持久化"
+        "bot_id 随会话行持久化"
     );
 
-    // 删除预设 → 会话 preset_id 置空（提示词文本保持原样）。
+    // 删除Bot → 会话 bot_id 置空（提示词文本保持原样）。
     write
         .execute(StoreCommand::DeletePreset {
             id: preset.id.clone(),
@@ -338,14 +360,14 @@ async fn session_preset_reference_is_persisted_and_set_null_on_delete() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.preset_id, None, "ON DELETE SET NULL");
+    assert_eq!(stored.bot_id, None, "ON DELETE SET NULL");
     assert_eq!(
         stored.system_prompt.as_deref(),
         session.system_prompt.as_deref(),
         "既有会话提示词保持原样"
     );
 
-    // 未选预设的会话：preset_id 为 NULL（与 P0 行为一致）。
+    // 未选Bot的会话：bot_id 为 NULL（与 P0 行为一致）。
     write
         .execute(StoreCommand::InsertSession {
             session: session_row("01J00000000000000000000S02", None),
@@ -357,7 +379,7 @@ async fn session_preset_reference_is_persisted_and_set_null_on_delete() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.preset_id, None);
+    assert_eq!(stored.bot_id, None);
 
     runtime.shutdown().await.unwrap();
 }

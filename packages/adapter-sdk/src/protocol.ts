@@ -76,6 +76,10 @@ export const METHOD_TIMEOUTS_MS = {
   "session.dispose": 15_000,
   "tools.list": 10_000,
   "permission.resolve": 5_000,
+  // ADR-047：核心执行注入工具后的结果回传。
+  "tool.resolve": 5_000,
+  // ADR-047 T3-2：会话内动态更新注入工具目录（派遣达上限后物理移除）。
+  "session.update_tools": 10_000,
   "health.ping": 5_000,
   shutdown: 5_000,
   // ADR-046：Grok Build 运行时级模型/登录探测（可选方法；未知方法仍回 -32601）。
@@ -96,6 +100,8 @@ export function isRpcMethod(value: string): value is RpcMethod {
 export const NOTIFICATION_HELLO = "hello";
 export const NOTIFICATION_EVENT = "event";
 export const NOTIFICATION_PERMISSION_REQUEST = "permission.request";
+/** ADR-047：适配器请求核心执行注入工具。 */
+export const NOTIFICATION_TOOL_REQUEST = "tool.request";
 export const NOTIFICATION_LOG = "log";
 
 /** 错误码（D6：JSON-RPC 标准码 + 应用码 1001–1005）。 */

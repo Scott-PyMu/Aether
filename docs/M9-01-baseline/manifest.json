@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-12T10:28:40+08:00",
-  "head_commit": "9a6266ea5f2af9770bf089d3faf5c06bef2acb35",
+  "recorded_at": "2026-12-17T19:47:17+08:00",
+  "head_commit": "d32ab85a0357e3749dcf9b0576c1d7fa06c7eac9",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -16,18 +16,18 @@
     "migrations": "migrations"
   },
   "counts": {
-    "commands": 90,
-    "reachable": 88,
+    "commands": 114,
+    "reachable": 112,
     "reserved": 2,
-    "daemon": 86,
+    "daemon": 110,
     "shell": 4,
     "ipc_error_codes": 32,
     "business_codes": 42,
     "event_envelope_fields": 9,
     "event_types": 32,
-    "settings_keys": 11,
-    "migrations": 16,
-    "response_types": 34,
+    "settings_keys": 13,
+    "migrations": 19,
+    "response_types": 43,
     "event_payload_types": 32
   },
   "commands": [
@@ -119,14 +119,38 @@
     "attachment_remove",
     "queue_list",
     "workspace_ssh_probe",
+    "ssh_server_list",
+    "ssh_server_save",
+    "ssh_server_delete",
+    "ssh_server_workspace_add",
     "runtime_auth_login",
-    "runtime_models_fetch"
+    "runtime_models_fetch",
+    "bots_list",
+    "bot_save",
+    "bot_duplicate",
+    "bot_archive",
+    "bot_restore",
+    "bot_delete",
+    "bot_export",
+    "bot_import_preview",
+    "bot_import_confirm",
+    "bot_memory_get",
+    "bot_memory_update",
+    "bot_memory_undo",
+    "runtime_list_tools",
+    "approval_list_pending",
+    "approval_resolve",
+    "bot_delegation_pending",
+    "bot_delegation_confirm",
+    "bot_memory_write_pending",
+    "bot_memory_write_confirm",
+    "ssh_server_list_dir"
   ],
   "entries": [
     {
       "path": "docs/M9-01-baseline/commands/01-runtimes_list.json",
       "command": "runtimes_list",
-      "sha256": "6fdd56a255ef1ad447b5299156270f2c79f1b0df9837cb1b9609e847c0f1d0ef"
+      "sha256": "2021eff3ec2d69af8e82e6ba5e15cbc395c45f7b2273c2392c3726833ba19a70"
     },
     {
       "path": "docs/M9-01-baseline/commands/02-session_list.json",
@@ -136,7 +160,7 @@
     {
       "path": "docs/M9-01-baseline/commands/03-session_create.json",
       "command": "session_create",
-      "sha256": "f7545461dbe48a16a3a15f9794b028887b00692004f303f59b3477d5e283a5fc"
+      "sha256": "09ee26d761b479f87d108e2ba48ce588c179e55f543304d85bf520208c47ce07"
     },
     {
       "path": "docs/M9-01-baseline/commands/04-session_search.json",
@@ -564,14 +588,134 @@
       "sha256": "334aca1a2103c238d8bbb1289e14e6da1c20fc38733c869dd30a237022503a41"
     },
     {
-      "path": "docs/M9-01-baseline/commands/89-runtime_auth_login.json",
-      "command": "runtime_auth_login",
-      "sha256": "d138f8e35c42c6102d0cd7a495d7e23519f003174625e12dd8abafa7198f7e87"
+      "path": "docs/M9-01-baseline/commands/89-ssh_server_list.json",
+      "command": "ssh_server_list",
+      "sha256": "c797dbb1ee65a2f20d8c0ccc580d962ef0fd21666164c026246a1891bf087fa6"
     },
     {
-      "path": "docs/M9-01-baseline/commands/90-runtime_models_fetch.json",
+      "path": "docs/M9-01-baseline/commands/90-ssh_server_save.json",
+      "command": "ssh_server_save",
+      "sha256": "bd1624af9e359cc3f622dbabc36f240ab72275ab860bdcae0d394f803abfbb8e"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/91-ssh_server_delete.json",
+      "command": "ssh_server_delete",
+      "sha256": "00d0ec03f6bba7cbdfd0f47066f837227bac2e2bf9cb5969d802a78536bb6106"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/92-ssh_server_workspace_add.json",
+      "command": "ssh_server_workspace_add",
+      "sha256": "845e0227f794ee8eea7aac2b1063c264aa8ef7bda55c48ea4024252a2cde23de"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/93-runtime_auth_login.json",
+      "command": "runtime_auth_login",
+      "sha256": "dc161d631c9cfbb5ab78107bbd5b87ecddb0591ad68e2034a46ee1906b5f4148"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/94-runtime_models_fetch.json",
       "command": "runtime_models_fetch",
-      "sha256": "04c373ea0ff0c2bdfc450802da8280281333155ab19d7b57251375ad91a6d962"
+      "sha256": "b1027d796cf4ca721a60ec7cf1d3278a2e520adde6a3a5996ceef91e07ce92df"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/95-bots_list.json",
+      "command": "bots_list",
+      "sha256": "303887cd99abbfb39f7049012bc4d7ad495b6bfb07085109136488626538fa5e"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/96-bot_save.json",
+      "command": "bot_save",
+      "sha256": "1ffa62814a4d571437e8512d038cca1c4da2c5b1ba263e8389a00936074b961c"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/97-bot_duplicate.json",
+      "command": "bot_duplicate",
+      "sha256": "f972d17c650f7b7869240e54a7cbccd99c98572bef4ba0e99ce4cdf2927bbfe6"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/98-bot_archive.json",
+      "command": "bot_archive",
+      "sha256": "12532e0476f40acc353f29fe8776d9fd736881cf694b62b422d95b51cc7514e9"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/99-bot_restore.json",
+      "command": "bot_restore",
+      "sha256": "f92ea3b0a7beab1e6ad666941452ede7b0a1d8b897b7c44a566655a1302f2a15"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/100-bot_delete.json",
+      "command": "bot_delete",
+      "sha256": "04b3b48a75e06bab1b81d029ec1ff146205ad65a6e26096ed6ef55f50f1e52aa"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/101-bot_export.json",
+      "command": "bot_export",
+      "sha256": "f01cce212b44232cceae84a337f68e989c933ddc981248206e678f91bc038f5c"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/102-bot_import_preview.json",
+      "command": "bot_import_preview",
+      "sha256": "268c8fdff4335f598d0758064f119e88cce96fd94cc246d26d40e2382fdaaed7"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/103-bot_import_confirm.json",
+      "command": "bot_import_confirm",
+      "sha256": "a24f5ecb901884c425eac818309e5807e51248db7636610aa58be28fe2c6d717"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/104-bot_memory_get.json",
+      "command": "bot_memory_get",
+      "sha256": "2b58a131b2113e9cb941ab7159664825eda0fc0335613f6053da2ac87f4b7578"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/105-bot_memory_update.json",
+      "command": "bot_memory_update",
+      "sha256": "d70a9e1067e87df74cd523713d42d2865d25ac63758bd93c20bc6971f609c8c2"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/106-bot_memory_undo.json",
+      "command": "bot_memory_undo",
+      "sha256": "28de23bac907d4a5b32d01376d6ab2eff96cc1d6bf24231a3da55c4f46953ac5"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/107-runtime_list_tools.json",
+      "command": "runtime_list_tools",
+      "sha256": "cd3db71cab1e7da164dfaf312340b613fc90ccc59bd0404b00eb494c5faa4229"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/108-approval_list_pending.json",
+      "command": "approval_list_pending",
+      "sha256": "32fe445a6920b5e44da15c415bc0b18a994b9a4fd34907cb6a553d67581e2e85"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/109-approval_resolve.json",
+      "command": "approval_resolve",
+      "sha256": "ba8e7c58421bd9f6e704737066e6b0054a8738b88235cb3789b3a65b1be34499"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/110-bot_delegation_pending.json",
+      "command": "bot_delegation_pending",
+      "sha256": "633b7b65f5c7af83af107441f9c92f47aae1394e89dd89d6a076eb2241405de7"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/111-bot_delegation_confirm.json",
+      "command": "bot_delegation_confirm",
+      "sha256": "d8e39bc28b9684853acbfabf0f671736a70a17da1c8a426d9b1baad88c8998ac"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/112-bot_memory_write_pending.json",
+      "command": "bot_memory_write_pending",
+      "sha256": "33917054d214a114b77da0e559f8f0bd244f634fb3958cc812ef674f6c580e5b"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/113-bot_memory_write_confirm.json",
+      "command": "bot_memory_write_confirm",
+      "sha256": "70f89ccf88126df35983de652595d573c7b79cc9cf5a24dfe2b82b8aaf6cca66"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/114-ssh_server_list_dir.json",
+      "command": "ssh_server_list_dir",
+      "sha256": "209dffa3ca86a3a6543fceff9aa43b33f288996b73ac27a2fa9868f677f35822"
     }
   ],
   "artifacts": [
@@ -585,11 +729,11 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/settings.json",
-      "sha256": "8aed806fdbf2fb6e8b2348a798ca48135ed9f1b66a81f8d16b17ac3134df5e95"
+      "sha256": "3d53fbfcc09d15ffe5ea5e64cda5f5517ab645127179e7f5c69dde01b7ce3c08"
     },
     {
       "path": "docs/M9-01-baseline/contract/migrations.json",
-      "sha256": "7c6682123b42f9a84398fb9c06490e6700a16cc0c604e0c0c379b295c942af0f"
+      "sha256": "7dfb011eb6cebcbbe0e4ba8da7bc698d0d1108468ee7b2466dcd9a3c43ea9036"
     },
     {
       "path": "docs/M9-01-baseline/contract/diagnostics.json",
@@ -601,7 +745,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/responses.json",
-      "sha256": "49a7e5c952d11e52b1faa36dfdb0e84d9790e916dd255f2f0225a0afeca40b54"
+      "sha256": "5ee9dd779f4b100c1bb262436731bb3b971fd093133ee849bb0fdf83dbf6a385"
     },
     {
       "path": "docs/M9-01-baseline/contract/event_payloads.json",
@@ -609,7 +753,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/stats.json",
-      "sha256": "234e4c79abeb716373d6b9ec33927ff4c72888043a777620a6e16c04b2436532"
+      "sha256": "c9f7ad5dbd4b8efb7e14a7dbcc4a9131388bc5e7bb8bdac6d003f64fe12c48b7"
     },
     {
       "path": "docs/M9-01-baseline/contract/risks.json",
@@ -632,7 +776,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "f967a24a207edc6522d23008eb807426f832a7124d782013fa0de1ae499261d4",
+  "contract_digest": "1dac836a78a3300d859bfbbbecdd0b5e68a34e11a6ef3bade7bc1b8fb5a9a835",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

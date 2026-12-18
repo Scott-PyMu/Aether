@@ -5,9 +5,10 @@
  * - DoD3：会话级模型覆盖透传（`session.create` 参数断言）。
  */
 import type { AetherEvent } from "@aether/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { BotEntry, BotsIpc } from "./bots";
 import { EventStore } from "./eventStore";
 import { fetchHealth } from "./health";
 import { publishHealthState, resetHealthBusForTests } from "./healthBus";
@@ -28,6 +29,8 @@ import type {
   SessionStatus,
   SessionSummary,
 } from "./session";
+import type { WorkspacesIpc } from "./workspace";
+import type { SshServerIpc } from "./sshServers";
 
 const SESSION = "01J8ZQ5R0N7W9Y8X6V4T2S0K1A";
 const RUN_1 = "01J8ZQ5R0N7W9Y8X6V4T2S0K1R";
@@ -194,6 +197,267 @@ describe("SessionWorkbench（M3-02）", () => {
     expect(badges).toEqual(["session.send", "tools.list"]);
     // 默认选中第一个 ready 运行时。
     expect(options[0]?.getAttribute("data-selected")).toBe("true");
+  });
+
+  it("打开设置时携带当前会话工作区，供 Bot 设置按工作区探测运行时", async () => {
+    const workspaceId = "01J0000000000000000000WSSH";
+    const listRuntimes = vi.fn(async () => [
+      runtime({ id: "grok-build", name: "Grok Build", status: "ready" }),
+    ]);
+    const ipc = fakeIpc({
+      listRuntimes,
+      listSessions: async () => [
+        sessionSummary("idle", { workspace_id: workspaceId, title: "远程会话" }),
+      ],
+    });
+    const onOpenSettings = vi.fn();
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={ipc}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(workspaceId));
+    fireEvent.click(screen.getByTestId("user-menu-toggle"));
+    fireEvent.click(screen.getByTestId("settings-open"));
+    expect(onOpenSettings).toHaveBeenCalledWith(workspaceId);
+  });
+
+  it("marks Bot agents unavailable in Bot mode when the active workspace runtime is disconnected", async () => {
+    const botEntry: BotEntry = {
+      id: "01J00000000000000000000B01",
+      name: "代码审查",
+      description: "对抗式审查",
+      avatar_ref: null,
+      runtime_id: "claude-code",
+      execution_target: "local",
+      execution_server_id: null,
+      model_id: null,
+      thinking_depth: null,
+      model_fallback: [],
+      system_prompt: "",
+      permission: { full_access: false, rules: {} },
+      tool_allowlist: [],
+      delegate_limit: 5,
+      accepts_from: ["general_assistant"],
+      can_delegate_to: [],
+      memory_enabled: true,
+      archived_at: null,
+      is_builtin: false,
+      created_at: 1,
+      updated_at: 1,
+      availability: {
+        available: true,
+        missing_dependencies: [],
+        isolation_level: "prompt_only",
+      },
+    };
+    const botsIpc = {
+      listBots: vi.fn(async () => [botEntry]),
+    } as unknown as BotsIpc;
+    const ipc = fakeIpc({
+      listRuntimes: async () => [
+        runtime({
+          id: "claude-code",
+          name: "Claude Code",
+          status: "degraded",
+          status_reason: "heartbeat_failed",
+        }),
+      ],
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} botsIpc={botsIpc} />);
+    fireEvent.click(await screen.findByTestId("mode-bot"));
+    const card = await screen.findByTestId("bot-status-card");
+    await waitFor(() => expect(card.getAttribute("data-status")).toBe("unavailable"));
+    expect(screen.getByTestId("bot-status-missing").textContent).toContain(
+      "运行时不可用: claude-code",
+    );
+  });
+
+  it("选择固定服务器 Bot 时自动切换新建会话草稿工作区并按该服务器工作区创建", async () => {
+    const serverId = "01J0000000000000000000S01";
+    const remoteId = "01J0000000000000000000WS1";
+    const listRuntimes = vi.fn(async () => [
+      runtime({ id: "mock", name: "Mock", status: "ready" }),
+    ]);
+    const createSession = vi.fn(async (input: Parameters<SessionIpc["createSession"]>[0]) =>
+      sessionSummary("idle", {
+        runtime_id: input.runtime_id ?? "mock",
+        workspace_id: input.workspace_id ?? null,
+        title: input.title,
+      }),
+    );
+    const ipc = fakeIpc({
+      listRuntimes,
+      listSessions: async () => [],
+      createSession,
+    });
+    const botEntry: BotEntry = {
+      id: "01J00000000000000000000B02",
+      name: "固定远端",
+      description: "",
+      avatar_ref: null,
+      runtime_id: "mock",
+      execution_target: "server",
+      execution_server_id: serverId,
+      model_id: null,
+      thinking_depth: null,
+      model_fallback: [],
+      system_prompt: "",
+      permission: { full_access: false, rules: {} },
+      tool_allowlist: [],
+      delegate_limit: 5,
+      accepts_from: ["general_assistant"],
+      can_delegate_to: [],
+      memory_enabled: true,
+      archived_at: null,
+      is_builtin: false,
+      created_at: 1,
+      updated_at: 1,
+      availability: {
+        available: true,
+        missing_dependencies: [],
+        isolation_level: "prompt_only",
+      },
+    };
+    const botsIpc = {
+      listBots: vi.fn(async () => [botEntry]),
+    } as unknown as BotsIpc;
+    const workspacesIpc: WorkspacesIpc = {
+      list: vi.fn(async () => ({
+        workspaces: [
+          {
+            workspace_id: remoteId,
+            name: "远端工作区",
+            root_path: "/srv/code",
+            memory_files: [],
+            transport: "ssh" as const,
+            ssh_host: "10.0.0.1",
+            ssh_port: 22,
+            ssh_username: "dev",
+            active_sessions: 0,
+            total_sessions: 0,
+            created_at: 1,
+            updated_at: 1,
+          },
+        ],
+        unassigned: {
+          name: "default",
+          root_path: "C:\\Local\\Aether",
+          active_sessions: 0,
+          total_sessions: 0,
+        },
+      })),
+      create: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
+      assignSession: vi.fn(),
+      pickDirectory: vi.fn(async () => null),
+    };
+    const sshServersIpc = {
+      list: vi.fn(async () => ({
+        servers: [
+          {
+            server_id: serverId,
+            name: "remote",
+            host: "10.0.0.1",
+            port: 22,
+            username: "dev",
+            auth_kind: "password" as const,
+            host_key_policy: "tofu",
+            created_at: 1,
+            updated_at: 1,
+          },
+        ],
+      })),
+    } as unknown as SshServerIpc;
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={ipc}
+        botsIpc={botsIpc}
+        sshServersIpc={sshServersIpc}
+        workspacesIpc={workspacesIpc}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId("new-session-open"));
+    await waitFor(() =>
+      expect(screen.getByTestId("session-create-form").getAttribute("data-open")).toBe("true"),
+    );
+    await screen.findByRole("option", { name: "固定远端" });
+    fireEvent.change(screen.getByTestId("session-bot-select"), {
+      target: { value: botEntry.id },
+    });
+    await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(remoteId));
+    fireEvent.click(screen.getByTestId("session-create-submit"));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bot_id: botEntry.id,
+        workspace_id: remoteId,
+      }),
+    );
+  });
+
+  it("uses Grok Build internal models in the main composer after selecting the runtime", async () => {
+    const fetchRuntimeModels = vi.fn(async () => ({
+      models: [
+        { id: "auto", display_name: "Auto", default: true },
+        { id: "grok-4.7", display_name: "Grok 4.7", default: false },
+      ],
+      source: "acp session/new",
+      fetched_at: 1,
+    }));
+    const createSession = vi.fn(async (input: Parameters<SessionIpc["createSession"]>[0]) =>
+      sessionSummary("idle", {
+        runtime_id: input.runtime_id ?? "mock",
+        title: input.title,
+        model: input.model ?? null,
+      }),
+    );
+    const ipc = fakeIpc({
+      listRuntimes: async () => [
+        runtime({ id: "mock", name: "Mock", status: "ready" }),
+        runtime({ id: "grok-build", name: "Grok Build", status: "ready" }),
+      ],
+      fetchRuntimeModels,
+      createSession,
+    });
+    const { container } = render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+    fireEvent.click(await screen.findByTestId("agent-picker-toggle"));
+    fireEvent.click(await screen.findByRole("radio", { name: /Grok Build/ }));
+    const composer = container.querySelector(".composer-toolbar") as HTMLElement;
+    await waitFor(() =>
+      expect(
+        within(composer).getByTestId("model-selector").getAttribute("data-value"),
+      ).toBe("auto"),
+    );
+    expect(within(composer).queryByTestId("grok-model-picker")).toBeNull();
+    fireEvent.click(within(composer).getByTestId("model-selector-toggle"));
+    fireEvent.click(within(composer).getByTestId("model-menu-model"));
+    const items = await within(composer).findAllByTestId("model-selector-item");
+    expect(items.map((item) => item.getAttribute("data-model-id"))).toEqual([
+      "auto",
+      "grok-4.7",
+    ]);
+    expect(within(composer).queryByTestId("model-selector-empty")).toBeNull();
+    fireEvent.click(
+      items.find((item) => item.getAttribute("data-model-id") === "grok-4.7") as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(
+        within(composer).getByTestId("model-selector").getAttribute("data-value"),
+      ).toBe("grok-4.7"),
+    );
+    expect(within(composer).getByTestId("model-selector-toggle").textContent).toContain(
+      "Grok 4.7",
+    );
+    fireEvent.click(screen.getByTestId("session-create-submit"));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ runtime_id: "grok-build", model: "grok-4.7" }),
+    );
   });
 
   it("DoD3：会话级模型覆盖透传（session.create 参数断言）", async () => {
@@ -747,4 +1011,82 @@ describe("SessionWorkbench（M3-02）", () => {
       expect(screen.getAllByTestId("session-item").length).toBeGreaterThan(1),
     );
   });
+  it("工作区选择器：名称后标记 Local 或服务器地址", async () => {
+    const listRuntimes = vi.fn(async () => [runtime({ status: "ready" })]);
+    const ipc = fakeIpc({
+      listRuntimes,
+      listSessions: async () => [],
+    });
+    const workspacesIpc: WorkspacesIpc = {
+      list: vi.fn(async () => ({
+        workspaces: [
+          {
+            workspace_id: "01J0000000000000000000W01",
+            name: "Local App",
+            root_path: "C:\\work\\app",
+            memory_files: [],
+            transport: "local" as const,
+            active_sessions: 0,
+            total_sessions: 0,
+            created_at: 1,
+            updated_at: 2,
+          },
+          {
+            workspace_id: "01J0000000000000000000W02",
+            name: "Remote API",
+            root_path: "/srv/api",
+            memory_files: [],
+            transport: "ssh" as const,
+            ssh_host: "203.0.113.7",
+            ssh_port: 2222,
+            ssh_username: "deploy",
+            active_sessions: 0,
+            total_sessions: 0,
+            created_at: 1,
+            updated_at: 1,
+          },
+        ],
+        unassigned: {
+          name: "default",
+          root_path: "C:\\Local\\Aether",
+          active_sessions: 0,
+          total_sessions: 0,
+        },
+      })),
+      create: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
+      assignSession: vi.fn(),
+      pickDirectory: vi.fn(async () => null),
+    };
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={ipc}
+        workspacesIpc={workspacesIpc}
+      />,
+    );
+    await screen.findByTestId("new-session-hero", {}, { timeout: 5000 });
+    expect(screen.getByTestId("hero-workspace-badge").textContent).toBe("Local");
+
+    fireEvent.click(screen.getByTestId("new-session-workspace-picker"));
+    const menu = await screen.findByTestId("new-session-workspace-menu", {}, { timeout: 5000 });
+    const localOption = within(menu).getByText("Local App").closest("button");
+    const remoteOption = within(menu).getByText("Remote API").closest("button");
+    expect(localOption?.textContent).toContain("Local");
+    expect(remoteOption?.textContent).toContain("deploy@203.0.113.7:2222");
+    expect(remoteOption?.textContent).toContain("/srv/api");
+
+    fireEvent.click(remoteOption as HTMLElement);
+    await waitFor(() => {
+      expect(screen.getByTestId("hero-workspace-badge").textContent).toContain(
+        "deploy@203.0.113.7:2222",
+      );
+    });
+    // 进入远端工作区后按该 SSH 工作区探测运行时（后端按服务器派生远端监督器）。
+    await waitFor(() =>
+      expect(ipc.listRuntimes).toHaveBeenCalledWith("01J0000000000000000000W02"),
+    );
+  });
+
 });

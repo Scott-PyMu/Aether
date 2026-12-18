@@ -149,9 +149,12 @@ migrations = []
 if "schema_migrations" in tables:
     migrations = [list(row) for row in conn.execute("SELECT version, checksum, applied_at FROM schema_migrations ORDER BY version")]
 counts = {}
-for table in ["sessions", "messages", "events", "settings", "presets", "workspaces", "audit_log", "providers", "backups", "runs"]:
+for table in ["sessions", "messages", "events", "settings", "presets", "bots", "workspaces", "audit_log", "providers", "backups", "runs"]:
     if table in tables:
         counts[table] = conn.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
+# ADR-047 原地演进：presets 已重命名为 bots，快照按逻辑表名兼容读取。
+if "presets" not in counts and "bots" in counts:
+    counts["presets"] = counts["bots"]
 quick = conn.execute("PRAGMA quick_check").fetchone()[0]
 print(json.dumps({"tables": tables, "migrations": migrations, "counts": counts, "quick_check": quick}, ensure_ascii=False))
 `;

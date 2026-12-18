@@ -74,12 +74,12 @@ mustContain(migration, [
 const migrations = readdirSync(path.join(root, "migrations"))
   .filter((file) => /^\d{4}_.*\.sql$/.test(file))
   .sort();
-check("迁移计数 16", migrations.length === 16, `实际 ${migrations.length}`);
+check("迁移计数 19", migrations.length === 19, `实际 ${migrations.length}`);
 
 // ---------- 2) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 90", total === 90, `实际 ${total}`);
+check("命令 114", total === 114, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",
@@ -95,7 +95,7 @@ const settings = read("crates/aether-app/src/ipc/dto.rs").match(
   /pub const SETTINGS_KEY_ALLOWLIST: &\[&str\] = &\[([\s\S]*?)\n\];/,
 );
 const settingsCount = settings ? [...settings[1].matchAll(/"([^"]+)"/g)].length : 0;
-check("设置键 11", settingsCount === 11, `实际 ${settingsCount}`);
+check("设置键 13", settingsCount === 13, `实际 ${settingsCount}`);
 
 // ---------- 3) 关键源码/契约存在 ----------
 mustContain("crates/aether-store/src/layout.rs", [

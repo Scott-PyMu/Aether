@@ -140,15 +140,13 @@ impl DeltaBuffer {
                 tool_name,
                 stream,
                 offset,
-            } => aether_core::EventPayload::ToolOutputDelta(
-                aether_core::ToolOutputDeltaPayload {
-                    tool_call_id,
-                    tool_name,
-                    stream,
-                    text: self.text,
-                    offset,
-                },
-            ),
+            } => aether_core::EventPayload::ToolOutputDelta(aether_core::ToolOutputDeltaPayload {
+                tool_call_id,
+                tool_name,
+                stream,
+                text: self.text,
+                offset,
+            }),
         };
         PendingEvent {
             id,
@@ -243,10 +241,8 @@ mod tests {
             DELTA_FLUSH_INTERVAL,
         );
         reasoning.push("think");
-        let pending = reasoning.into_pending(
-            EventId::new("01J0000000000000000000000E").expect("事件"),
-            1,
-        );
+        let pending =
+            reasoning.into_pending(EventId::new("01J0000000000000000000000E").expect("事件"), 1);
         match pending.payload {
             aether_core::EventPayload::MessageReasoningDelta(delta) => {
                 assert_eq!(delta.text, "think");
@@ -269,10 +265,8 @@ mod tests {
             DELTA_FLUSH_INTERVAL,
         );
         tool.push("out");
-        let pending = tool.into_pending(
-            EventId::new("01J0000000000000000000000F").expect("事件"),
-            2,
-        );
+        let pending =
+            tool.into_pending(EventId::new("01J0000000000000000000000F").expect("事件"), 2);
         match pending.payload {
             aether_core::EventPayload::ToolOutputDelta(delta) => {
                 assert_eq!(delta.text, "out");

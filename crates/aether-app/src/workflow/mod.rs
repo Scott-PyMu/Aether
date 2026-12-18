@@ -2,6 +2,7 @@
 //!
 //! 无画布（UI-04 仍属 P4）；本模块只提供 JSON 定义/运行视图与后台调度。
 
+pub(crate) mod artifact;
 pub mod control;
 pub mod definition;
 pub mod engine;

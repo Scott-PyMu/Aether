@@ -82,7 +82,11 @@ impl Harness {
             model: Some("mock-model".to_owned()),
             thinking_depth: 2,
             permission_mode: PermissionMode::WorkspaceWrite,
-            preset_id: None,
+            bot_id: None,
+            session_type: aether_core::SessionType::General,
+            bot_name_snapshot: None,
+            allowed_bots: Vec::new(),
+            bot_delegation_counts: std::collections::BTreeMap::new(),
             system_prompt: None,
             config: json!({"aether":{"provider_id":"p1"}}),
             token_usage: TokenUsage::default(),
@@ -141,6 +145,7 @@ impl Harness {
             input: json!({"seed": 1}),
             definition: parsed,
             definition_value: definition,
+            workspace_root: None,
         };
         engine.start(request).await.unwrap();
         run_id
@@ -341,6 +346,248 @@ fn definition_validation_rejects_and_accepts() {
     )
     .is_ok());
     assert!(parse_expression(&json!({"op": "call", "args": []})).is_err());
+
+    // ADR-047：失败策略 DSL。
+    let mut failure_policy = valid.clone();
+    failure_policy["nodes"][1]["on_failure"] = json!("retry(2)");
+    parse_and_validate(&failure_policy).expect("retry(n) 合法");
+    failure_policy["nodes"][1]["on_failure"] = json!("branch(summary)");
+    parse_and_validate(&failure_policy).expect("branch(target) 合法");
+    failure_policy["nodes"][1]["on_failure"] = json!("branch(no-such-node)");
+    let error = parse_and_validate(&failure_policy).expect_err("branch 目标必须存在");
+    assert!(error
+        .issues
+        .iter()
+        .any(|issue| issue.code == "dangling_edge"));
+    failure_policy["nodes"][1]["on_failure"] = json!("retry(9)");
+    let error = parse_and_validate(&failure_policy).expect_err("retry 上限");
+    assert!(error
+        .issues
+        .iter()
+        .any(|issue| issue.code == "invalid_enum"));
+
+    // ADR-047：边载荷产物路径与 Schema 子集。
+    let mut artifact_edge = valid.clone();
+    artifact_edge["edges"][0]["artifacts"] = json!([{
+        "path": ".aether/artifacts/{workflow_run_id}/report.json",
+        "schema": {
+            "type": "object",
+            "required": ["status"],
+            "properties": {"status": {"type": "string", "enum": ["success"]}}
+        }
+    }]);
+    parse_and_validate(&artifact_edge).expect("合法产物契约");
+
+    let mut bad_path = valid.clone();
+    bad_path["edges"][0]["artifacts"] = json!([{"path": "../outside.json"}]);
+    let error = parse_and_validate(&bad_path).expect_err("越界产物路径必须拒绝");
+    assert!(error
+        .issues
+        .iter()
+        .any(|issue| issue.code == "invalid_value"));
+
+    let mut bad_schema = valid.clone();
+    bad_schema["edges"][0]["artifacts"] = json!([{
+        "path": "reports/out.json",
+        "schema": {"type": "object", "$ref": "#/x"}
+    }]);
+    let error = parse_and_validate(&bad_schema).expect_err("未知 Schema 关键字必须拒绝");
+    assert!(error
+        .issues
+        .iter()
+        .any(|issue| issue.code == "invalid_value"));
+}
+
+fn artifact_contract_definition() -> Value {
+    json!({
+        "schema_version": 1,
+        "name": "artifact-contract",
+        "nodes": [
+            {"id": "start", "type": "task", "handler": "noop"},
+            {"id": "end", "type": "task", "handler": "noop"}
+        ],
+        "edges": [{
+            "from": "start",
+            "to": "end",
+            "artifacts": [{
+                "path": ".aether/artifacts/{workflow_run_id}/report.json",
+                "schema": {
+                    "type": "object",
+                    "required": ["status"],
+                    "additionalProperties": false,
+                    "properties": {"status": {"type": "string", "enum": ["success"]}}
+                }
+            }]
+        }]
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn edge_artifact_contract_accepts_valid_isolated_file() {
+    let harness = harness().await;
+    let session_id = "01J0000000000000000000000J";
+    harness.bootstrap_session(session_id).await;
+    let workspace = tempfile::tempdir().unwrap();
+    let run_id = ulid::Ulid::new().to_string();
+    let artifact_dir = workspace
+        .path()
+        .join(".aether")
+        .join("artifacts")
+        .join(&run_id);
+    std::fs::create_dir_all(&artifact_dir).unwrap();
+    std::fs::write(artifact_dir.join("report.json"), br#"{"status":"success"}"#).unwrap();
+
+    let definition = artifact_contract_definition();
+    let parsed = parse_and_validate(&definition).expect("定义合法");
+    let engine = harness.engine(Arc::new(ScriptedAgent::default()));
+    engine
+        .start(aether_app::workflow::engine::RunRequest {
+            run_id: run_id.clone(),
+            workflow_id: "wf-1".to_owned(),
+            session_id: session_id.to_owned(),
+            runtime_id: "mock".to_owned(),
+            priority: 0,
+            input: Value::Null,
+            definition: parsed,
+            definition_value: definition,
+            workspace_root: Some(workspace.path().to_path_buf()),
+        })
+        .await
+        .unwrap();
+    let run = harness.wait_run(&run_id).await;
+    assert_eq!(run.status, "succeeded", "run={run:?}");
+    let statuses = harness.node_statuses(&run_id).await;
+    assert_eq!(statuses.get("end#1").map(String::as_str), Some("succeeded"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn edge_artifact_contract_rejects_missing_file() {
+    let harness = harness().await;
+    let session_id = "01J0000000000000000000000K";
+    harness.bootstrap_session(session_id).await;
+    let workspace = tempfile::tempdir().unwrap();
+    let run_id = ulid::Ulid::new().to_string();
+    let definition = artifact_contract_definition();
+    let parsed = parse_and_validate(&definition).expect("定义合法");
+    let engine = harness.engine(Arc::new(ScriptedAgent::default()));
+    engine
+        .start(aether_app::workflow::engine::RunRequest {
+            run_id: run_id.clone(),
+            workflow_id: "wf-1".to_owned(),
+            session_id: session_id.to_owned(),
+            runtime_id: "mock".to_owned(),
+            priority: 0,
+            input: Value::Null,
+            definition: parsed,
+            definition_value: definition,
+            workspace_root: Some(workspace.path().to_path_buf()),
+        })
+        .await
+        .unwrap();
+    let run = harness.wait_run(&run_id).await;
+    assert_eq!(run.status, "failed", "run={run:?}");
+    let statuses = harness.node_statuses(&run_id).await;
+    assert_eq!(statuses.get("end#1").map(String::as_str), Some("failed"));
+    assert!(
+        run.error
+            .as_deref()
+            .is_some_and(|error| error.contains("产物")),
+        "run={run:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn edge_artifact_contract_rejects_schema_mismatch() {
+    let harness = harness().await;
+    let session_id = "01J0000000000000000000000L";
+    harness.bootstrap_session(session_id).await;
+    let workspace = tempfile::tempdir().unwrap();
+    let run_id = ulid::Ulid::new().to_string();
+    let artifact_dir = workspace
+        .path()
+        .join(".aether")
+        .join("artifacts")
+        .join(&run_id);
+    std::fs::create_dir_all(&artifact_dir).unwrap();
+    std::fs::write(artifact_dir.join("report.json"), br#"{"status":"failed"}"#).unwrap();
+
+    let definition = artifact_contract_definition();
+    let parsed = parse_and_validate(&definition).expect("定义合法");
+    let engine = harness.engine(Arc::new(ScriptedAgent::default()));
+    engine
+        .start(aether_app::workflow::engine::RunRequest {
+            run_id: run_id.clone(),
+            workflow_id: "wf-1".to_owned(),
+            session_id: session_id.to_owned(),
+            runtime_id: "mock".to_owned(),
+            priority: 0,
+            input: Value::Null,
+            definition: parsed,
+            definition_value: definition,
+            workspace_root: Some(workspace.path().to_path_buf()),
+        })
+        .await
+        .unwrap();
+    let run = harness.wait_run(&run_id).await;
+    assert_eq!(run.status, "failed", "run={run:?}");
+    let statuses = harness.node_statuses(&run_id).await;
+    assert_eq!(statuses.get("end#1").map(String::as_str), Some("failed"));
+    assert!(
+        run.error
+            .as_deref()
+            .is_some_and(|error| error.contains("enum")),
+        "run={run:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failure_branch_starts_recovery_node_after_failed_source() {
+    let harness = harness().await;
+    let session_id = "01J0000000000000000000000M";
+    harness.bootstrap_session(session_id).await;
+    let definition = json!({
+        "schema_version": 1,
+        "name": "failure-branch",
+        "nodes": [
+            {"id": "start", "type": "agent", "prompt": "fail", "on_failure": "branch(recover)"},
+            {"id": "recover", "type": "task", "handler": "noop"}
+        ],
+        "edges": [{"from": "start", "to": "recover"}]
+    });
+    let engine = harness.engine(Arc::new(ScriptedAgent::with_failure("start", 1)));
+    let run_id = harness.start(&engine, definition, session_id).await;
+    let run = harness.wait_run(&run_id).await;
+    assert_eq!(run.status, "failed", "run={run:?}");
+    let statuses = harness.node_statuses(&run_id).await;
+    assert_eq!(statuses.get("start#1").map(String::as_str), Some("failed"));
+    assert_eq!(
+        statuses.get("recover#1").map(String::as_str),
+        Some("succeeded")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failure_retry_policy_retries_source_node() {
+    let harness = harness().await;
+    let session_id = "01J0000000000000000000000N";
+    harness.bootstrap_session(session_id).await;
+    let definition = json!({
+        "schema_version": 1,
+        "name": "failure-retry",
+        "nodes": [
+            {"id": "start", "type": "agent", "prompt": "retry", "on_failure": "retry(2)"}
+        ],
+        "edges": []
+    });
+    let engine = harness.engine(Arc::new(ScriptedAgent::with_failure("start", 1)));
+    let run_id = harness.start(&engine, definition, session_id).await;
+    let run = harness.wait_run(&run_id).await;
+    assert_eq!(run.status, "succeeded", "run={run:?}");
+    let statuses = harness.node_statuses(&run_id).await;
+    assert_eq!(
+        statuses.get("start#2").map(String::as_str),
+        Some("succeeded")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -756,6 +1003,7 @@ async fn storage_failure_is_not_reported_as_success() {
             input: Value::Null,
             definition: parsed,
             definition_value: definition,
+            workspace_root: None,
         })
         .await;
     assert!(result.is_err(), "写队列关闭后不得启动成功");

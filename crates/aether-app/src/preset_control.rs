@@ -62,9 +62,12 @@ impl PresetControl {
         self.handle.spawn(async move {
             let _ = sender.send(future.await);
         });
-        receiver
-            .recv_timeout(self.timeout)
-            .map_err(|_| IpcError::internal(format!("预设命令超时（>{:?}，核心未在预算内返回）", self.timeout)))?
+        receiver.recv_timeout(self.timeout).map_err(|_| {
+            IpcError::internal(format!(
+                "预设命令超时（>{:?}，核心未在预算内返回）",
+                self.timeout
+            ))
+        })?
     }
 
     /// `presets_list`：预设清单（M7-09/ADR-026；内置在前、创建时间升序）。
@@ -88,9 +91,8 @@ impl PresetControl {
         self.call(async move {
             let now = now_ms();
             let preset = Preset {
-                id: PresetId::new(ulid::Ulid::new().to_string()).map_err(|error| {
-                    IpcError::internal(format!("preset_id 生成失败：{error}"))
-                })?,
+                id: PresetId::new(ulid::Ulid::new().to_string())
+                    .map_err(|error| IpcError::internal(format!("preset_id 生成失败：{error}")))?,
                 name,
                 system_prompt,
                 is_builtin: false,
@@ -269,9 +271,7 @@ fn ensure_applied(outcome: StoreOutcome) -> Result<usize, IpcError> {
 /// 新增路径的严格校验（影响 0 行属不变量破坏）。
 fn ensure_inserted(outcome: StoreOutcome) -> Result<(), IpcError> {
     match ensure_applied(outcome)? {
-        0 => Err(IpcError::internal(
-            "预设新增未影响任何行（不变量破坏）",
-        )),
+        0 => Err(IpcError::internal("预设新增未影响任何行（不变量破坏）")),
         _ => Ok(()),
     }
 }

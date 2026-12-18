@@ -75,8 +75,7 @@ fn p0_database_upgrades_to_p1_without_data_loss_and_backup_is_rollback_candidate
     // 当前程序打开 → 增量迁移到 0008。
     let store = Store::open(&db).expect("P1 迁移");
     let applied = store.applied_migrations().unwrap();
-    let expected: Vec<i64> =
-        (1..=i64::try_from(EMBEDDED_MIGRATIONS.len()).unwrap()).collect();
+    let expected: Vec<i64> = (1..=i64::try_from(EMBEDDED_MIGRATIONS.len()).unwrap()).collect();
     assert_eq!(
         applied.iter().map(|row| row.version).collect::<Vec<_>>(),
         expected,
@@ -104,19 +103,21 @@ fn p0_database_upgrades_to_p1_without_data_loss_and_backup_is_rollback_candidate
 
     // P1 新增列/表落地。
     let enabled: i64 = connection
-        .query_row("SELECT enabled FROM runtimes WHERE id = 'mock'", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    assert_eq!(enabled, 1, "0006 runtimes.enabled 默认 1");
-    let preset_id: Option<String> = connection
         .query_row(
-            "SELECT preset_id FROM sessions WHERE id = '01J8ZQ5R0N7W9Y8X6V4T2S0K1A'",
+            "SELECT enabled FROM runtimes WHERE id = 'mock'",
             [],
             |row| row.get(0),
         )
         .unwrap();
-    assert!(preset_id.is_none(), "0007 sessions.preset_id 历史行 NULL");
+    assert_eq!(enabled, 1, "0006 runtimes.enabled 默认 1");
+    let preset_id: Option<String> = connection
+        .query_row(
+            "SELECT bot_id FROM sessions WHERE id = '01J8ZQ5R0N7W9Y8X6V4T2S0K1A'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(preset_id.is_none(), "0007 sessions.bot_id 历史行 NULL");
     let permission_mode: String = connection
         .query_row(
             "SELECT permission_mode FROM sessions WHERE id = '01J8ZQ5R0N7W9Y8X6V4T2S0K1A'",
@@ -126,7 +127,7 @@ fn p0_database_upgrades_to_p1_without_data_loss_and_backup_is_rollback_candidate
         .unwrap();
     assert_eq!(permission_mode, "workspace_write", "0004 默认档位");
     let presets: i64 = connection
-        .query_row("SELECT COUNT(*) FROM presets", [], |row| row.get(0))
+        .query_row("SELECT COUNT(*) FROM bots", [], |row| row.get(0))
         .unwrap();
     assert_eq!(presets, 3, "0007 三条内置预设播种");
     let fts: i64 = connection

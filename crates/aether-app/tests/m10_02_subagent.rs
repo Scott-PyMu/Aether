@@ -95,7 +95,10 @@ impl IpcBackend for FakeBackend {
         Ok(json!({"storage_state": "normal"}))
     }
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(
+        &self,
+        _request: &aether_app::ipc::dto::RuntimesListRequest,
+    ) -> Result<Value, IpcError> {
         Ok(json!([{
             "id": "mock",
             "name": "Mock",
@@ -134,7 +137,11 @@ impl IpcBackend for FakeBackend {
                 .ok()
                 .flatten()
                 .unwrap_or_default(),
-            preset_id: None,
+            bot_id: None,
+            session_type: aether_core::SessionType::General,
+            bot_name_snapshot: None,
+            allowed_bots: Vec::new(),
+            bot_delegation_counts: std::collections::BTreeMap::new(),
             system_prompt: None,
             config: json!({"aether": {"provider_id": request.provider_id}}),
             token_usage: TokenUsage::default(),
@@ -408,7 +415,11 @@ impl Harness {
             model: None,
             thinking_depth: 2,
             permission_mode: PermissionMode::WorkspaceWrite,
-            preset_id: None,
+            bot_id: None,
+            session_type: aether_core::SessionType::General,
+            bot_name_snapshot: None,
+            allowed_bots: Vec::new(),
+            bot_delegation_counts: std::collections::BTreeMap::new(),
             system_prompt: None,
             config: json!({}),
             token_usage: TokenUsage::default(),
@@ -471,7 +482,11 @@ impl Harness {
             model: None,
             thinking_depth: 2,
             permission_mode: permission,
-            preset_id: None,
+            bot_id: None,
+            session_type: aether_core::SessionType::General,
+            bot_name_snapshot: None,
+            allowed_bots: Vec::new(),
+            bot_delegation_counts: std::collections::BTreeMap::new(),
             system_prompt: None,
             config: json!({}),
             token_usage: TokenUsage::default(),

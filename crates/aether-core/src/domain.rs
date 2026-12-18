@@ -3,6 +3,7 @@
 //! 实体字段与附录 C 表列一一对应（列名 = 字段名），与 `events` 列同规则；
 //! 状态枚举与 DDL 的 `CHECK (... IN (...))` 取值一一对应（D5/D8 状态机口径）。
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::attachments::MULTIMODAL_CAPABILITY;
 use crate::error::{parse_variant, UnknownValue};
-use crate::ids::{MessageId, PresetId, RunId, RuntimeId, SessionId, WorkspaceId};
+use crate::ids::{BotId, MessageId, PresetId, RunId, RuntimeId, SessionId, WorkspaceId};
 
 /// 事件/实体内嵌的 token 用量。
 ///
@@ -531,6 +532,249 @@ impl Workspace {
     }
 }
 
+/// Bot 名称上限（ADR-047 D-047-1；与预设语义保持一致：≤64 字符）。
+pub const BOT_NAME_MAX_CHARS: usize = 64;
+/// Bot 描述上限（作为派遣工具说明暴露；≤512 字符）。
+pub const BOT_DESCRIPTION_MAX_CHARS: usize = 512;
+/// Bot 系统提示词上限（≤32KiB；按 UTF-8 字节数）。
+pub const BOT_SYSTEM_PROMPT_MAX_BYTES: usize = 32 * 1024;
+/// Bot 自有记忆硬上限（ADR-047 D-047-7：8 KiB）。
+pub const BOT_MEMORY_MAX_BYTES: usize = 8 * 1024;
+/// Bot 默认派遣次数上限（ADR-047 D-047-9：每会话、每个 Bot 5 次）。
+pub const BOT_DELEGATE_LIMIT_DEFAULT: u32 = 5;
+/// Bot 派遣次数上限（配置校验上界）。
+pub const BOT_DELEGATE_LIMIT_MAX: u32 = 100;
+/// 会话内自主派遣深度上限（ADR-047 D-047-9：深度 1，被调起 Bot 不得再派遣）。
+pub const BOT_DELEGATION_DEPTH_MAX: u32 = 1;
+/// 结构化结果信封 `conclusion` 保底截断上限（ADR-047 D-047-9：4 KiB）。
+pub const BOT_ENVELOPE_CONCLUSION_MAX_BYTES: usize = 4 * 1024;
+/// Bot 记忆注入块标记前缀（`<!-- aether:bot-memory:<bot_id> -->`）。
+pub const BOT_MEMORY_MARKER_PREFIX: &str = "<!-- aether:bot-memory:";
+/// Bot 记忆注入块标记后缀。
+pub const BOT_MEMORY_MARKER_SUFFIX: &str = " -->";
+/// 会话内自主派遣熔断设置键（ADR-047 §7-3；默认 `true`）。
+pub const ENABLE_SESSION_BOT_DELEGATION_KEY: &str = "enable_session_bot_delegation";
+
+/// 会话形态（`sessions.session_type`；ADR-047 D-047-3）。
+///
+/// **严禁**以 `bot_id IS NULL` 推断形态：物理删除 Bot 后历史会话经
+/// `session_type = 'single_bot'` + `bot_name_snapshot` 保持只读归档态。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionType {
+    /// 普通助手会话（可经 `allowed_bots` 派遣已授权 Bot）。
+    #[default]
+    General,
+    /// 单 Bot 会话（创建时锁定 Bot，生命周期内不可更换，禁止再派遣）。
+    SingleBot,
+}
+
+impl SessionType {
+    pub const ALL: [Self; 2] = [Self::General, Self::SingleBot];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::SingleBot => "single_bot",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|value| value.as_str() == code)
+    }
+}
+
+/// Bot 允许被调用的来源（`bots.accepts_from_json`；ADR-047 D-047-9 双向授权）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BotCallSource {
+    /// 普通助手会话的模型自主派遣。
+    GeneralAssistant,
+    /// 工作流 Bot 节点。
+    Workflow,
+}
+
+impl BotCallSource {
+    pub const ALL: [Self; 2] = [Self::GeneralAssistant, Self::Workflow];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::GeneralAssistant => "general_assistant",
+            Self::Workflow => "workflow",
+        }
+    }
+}
+
+/// Bot 降级链条目（`model_fallback_json` 元素）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotModelFallback {
+    pub runtime_id: String,
+    #[serde(default)]
+    pub model_id: Option<String>,
+}
+
+/// Bot 权限配置（`permission_json`；ADR-047 D-047-5「仅能更严」）。
+///
+/// - `full_access = true`：白名单内资源策略均为 `allow`（仍受会话 `ask` 合成约束）；
+/// - `rules`：细粒度策略（键 = 资源名，值 = `allow|ask|deny`）；
+/// - 未声明资源沿用会话策略（交集取更严者）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotPermission {
+    pub full_access: bool,
+    pub rules: BTreeMap<String, PermissionDecision>,
+}
+
+impl BotPermission {
+    /// 解析资源级策略；未声明 → `None`（由调用方沿用会话策略）。
+    pub fn rule(&self, resource: &str) -> Option<PermissionDecision> {
+        if self.full_access {
+            return Some(PermissionDecision::Allow);
+        }
+        self.rules.get(resource).copied()
+    }
+}
+
+/// Bot 运行位置（`bots.execution_location`）。
+///
+/// - `Local`（默认）：固定使用本机运行时，不能绑定 SSH 会话工作区；
+/// - `Server`：固定到 `execution_server_id` 指定的 SSH 服务器，会话可使用该服务器下任意工作区。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BotExecutionTarget {
+    #[default]
+    Local,
+    Server,
+}
+
+impl BotExecutionTarget {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Server => "server",
+        }
+    }
+
+    pub fn from_code(value: &str) -> Option<Self> {
+        match value.trim() {
+            "local" => Some(Self::Local),
+            "server" => Some(Self::Server),
+            _ => None,
+        }
+    }
+}
+
+/// Bot 实体（`bots` 表；ADR-047 D-047-2：由原 `presets` 原地演进）。
+///
+/// 内置 Bot（`is_builtin=true`）**可编辑、不可删除**；归档为软删，物理删除
+/// 仅针对已归档且无活跃 Run 的记录。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bot {
+    pub id: BotId,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub avatar_ref: Option<String>,
+    /// 绑定的运行时 id（必填语义；空串 = 迁移时本机无可用运行时，UI 标记不可用）。
+    #[serde(default)]
+    pub runtime_id: String,
+    /// 运行位置（默认为本机；见 [`BotExecutionTarget`]）。
+    #[serde(default)]
+    pub execution_target: BotExecutionTarget,
+    /// `execution_target = server` 时的 SSH 服务器 id（`ssh.servers[].server_id`）；本机为 `None`。
+    #[serde(default)]
+    pub execution_server_id: Option<String>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub thinking_depth: Option<u8>,
+    #[serde(default)]
+    pub model_fallback: Vec<BotModelFallback>,
+    #[serde(default)]
+    pub permission: BotPermission,
+    /// 规范化工具 ID（ADR-047 D-047-5：`fs.read` / `fs.write` / `exec` / `net` / `memory.*`）。
+    #[serde(default)]
+    pub tool_allowlist: Vec<String>,
+    #[serde(default = "default_delegate_limit")]
+    pub delegate_limit: u32,
+    #[serde(default = "default_accepts_from")]
+    pub accepts_from: Vec<BotCallSource>,
+    /// V1 保留字段（UI 不暴露；Bot 互调关闭）。
+    #[serde(default)]
+    pub can_delegate_to: Vec<BotId>,
+    #[serde(default = "default_memory_enabled")]
+    pub memory_enabled: bool,
+    #[serde(default)]
+    pub archived_at: Option<i64>,
+    pub system_prompt: String,
+    #[serde(default)]
+    pub is_builtin: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+const fn default_delegate_limit() -> u32 {
+    BOT_DELEGATE_LIMIT_DEFAULT
+}
+
+fn default_memory_enabled() -> bool {
+    true
+}
+
+fn default_accepts_from() -> Vec<BotCallSource> {
+    vec![BotCallSource::GeneralAssistant, BotCallSource::Workflow]
+}
+
+impl Bot {
+    /// Bot 提示词块（沿用 ADR-026 附录 A-4 的预设块标记，历史会话可追溯）。
+    pub fn prompt_block(&self) -> String {
+        format!(
+            "{PRESET_PROMPT_MARKER_PREFIX}{}{PRESET_PROMPT_MARKER_SUFFIX}\n{}",
+            self.id.as_str(),
+            self.system_prompt
+        )
+    }
+
+    /// Bot 自有记忆注入块（`<!-- aether:bot-memory:<id> -->`）。
+    pub fn memory_block(&self, memory: &str) -> String {
+        format!(
+            "{BOT_MEMORY_MARKER_PREFIX}{}{BOT_MEMORY_MARKER_SUFFIX}\n{}",
+            self.id.as_str(),
+            memory
+        )
+    }
+
+    /// 是否已归档（软删）。
+    pub fn is_archived(&self) -> bool {
+        self.archived_at.is_some()
+    }
+
+    /// 是否接受指定来源调用（默认拒绝）。
+    pub fn accepts(&self, source: BotCallSource) -> bool {
+        self.accepts_from.contains(&source)
+    }
+
+    /// 转换为旧预设投影（兼容既有 `preset_*` 命令与历史调用方）。
+    pub fn as_preset(&self) -> Preset {
+        Preset {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            system_prompt: self.system_prompt.clone(),
+            is_builtin: self.is_builtin,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+impl From<&Bot> for Preset {
+    fn from(bot: &Bot) -> Self {
+        bot.as_preset()
+    }
+}
+
 /// Agent 预设名称上限（ADR-026 §2.2-2：≤64 字符）。
 pub const PRESET_NAME_MAX_CHARS: usize = 64;
 /// Agent 预设系统提示词上限（ADR-026 §2.2-2：≤32KiB；按 UTF-8 字节数）。
@@ -582,9 +826,21 @@ pub struct Session {
     /// 会话级权限模式（缺省 [`PermissionMode::WorkspaceWrite`]；ADR-014 决策 3）。
     #[serde(default)]
     pub permission_mode: PermissionMode,
-    /// 预设生效来源（`sessions.preset_id`；M7-09/ADR-026；`None` = 未选预设）。
+    /// Bot 生效来源（`sessions.bot_id`；ADR-047；`None` = 普通助手会话/来源已删除）。
     #[serde(default)]
-    pub preset_id: Option<PresetId>,
+    pub bot_id: Option<BotId>,
+    /// 显式会话形态（`sessions.session_type`；禁止以 `bot_id IS NULL` 推断）。
+    #[serde(default)]
+    pub session_type: SessionType,
+    /// 创建时 Bot 名称快照（Bot 物理删除后历史标题仍可完整展示）。
+    #[serde(default)]
+    pub bot_name_snapshot: Option<String>,
+    /// 普通助手会话可派遣的 Bot 名册（默认空 = 不可派遣）。
+    #[serde(default)]
+    pub allowed_bots: Vec<BotId>,
+    /// 每会话、每 Bot 派遣计数（键 = `bot_id`）。
+    #[serde(default)]
+    pub bot_delegation_counts: BTreeMap<String, u32>,
     pub system_prompt: Option<String>,
     pub config: serde_json::Value,
     pub token_usage: TokenUsage,

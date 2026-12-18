@@ -9,33 +9,39 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::dto::{
-    AppRestartRequest, ArchiveExportRequest, ArtifactAddRequest, ArtifactRemoveRequest,
-    ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest,
-    AuditExportRequest, AuditQueryRequest, BackupCreateRequest, BackupRestoreRequest,
+    AppRestartRequest, ApprovalListPendingRequest, ApprovalResolveRequest, ArchiveExportRequest,
+    ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest, AttachmentAddRequest,
+    AttachmentListRequest, AttachmentRemoveRequest, AuditExportRequest, AuditQueryRequest,
+    BackupCreateRequest, BackupRestoreRequest, BotDelegationConfirmRequest,
+    BotDelegationPendingRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
+    BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest, BotMemoryUpdateRequest,
+    BotMemoryWriteConfirmRequest, BotMemoryWritePendingRequest, BotSaveRequest, BotsListRequest,
     ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest,
     MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest,
     PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest,
     ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
     ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
     ProvidersListRequest, QueueListRequest, RuleAddRequest, RuleDeleteRequest, RuleToggleRequest,
-    RuleUpdateRequest, RunRetryRequest, RuntimeDisableRequest, RuntimeEnableRequest,
-    RuntimeAuthLoginRequest, RuntimeModelsFetchRequest, RuntimeRetryRequest, SessionCreateRequest,
-    SessionDeleteRequest, SessionExportRequest,
+    RuleUpdateRequest, RunRetryRequest, RuntimeAuthLoginRequest, RuntimeDisableRequest,
+    RuntimeEnableRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest, RuntimeRetryRequest,
+    RuntimesListRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
     SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
     SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest,
-    SettingsSetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
-    SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
-    WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
-    WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
-    WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
-    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
+    SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest, SshServerListRequest,
+    SshServerSaveRequest, SshServerWorkspaceAddRequest, SubagentCancelRequest, SubagentListRequest,
+    SubagentResolveRequest, SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest,
+    WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest,
+    WorkflowNodeRetryRequest, WorkflowRunCancelRequest, WorkflowRunGetRequest,
+    WorkflowRunListRequest, WorkflowRunRequest, WorkflowUpdateRequest, WorkspaceCreateRequest,
+    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
+    WorkspacesListRequest,
 };
 use super::error::IpcError;
 use super::path::ArtifactPath;
 
 /// 命令后端：默认实现全部返回 `not_implemented`（供未接线阶段使用）。
 pub trait IpcBackend: Send + Sync + 'static {
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(&self, _request: &RuntimesListRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("runtimes_list"))
     }
 
@@ -254,6 +260,37 @@ pub trait IpcBackend: Send + Sync + 'static {
         Err(IpcError::not_implemented("workspace_ssh_probe"))
     }
 
+    /// SSH server registry: list saved servers.
+    fn ssh_server_list(&self, _request: &SshServerListRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_list"))
+    }
+
+    /// SSH server registry: login/probe and save server metadata + keychain credential.
+    fn ssh_server_save(&self, _request: &SshServerSaveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_save"))
+    }
+
+    /// SSH server registry: delete server (blocked while workspaces still reference it).
+    fn ssh_server_delete(&self, _request: &SshServerIdRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_delete"))
+    }
+
+    /// SSH server registry: add a remote workspace path under a saved server.
+    fn ssh_server_workspace_add(
+        &self,
+        _request: &SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_workspace_add"))
+    }
+
+    /// SSH server registry: browse remote directories under a saved server.
+    fn ssh_server_list_dir(
+        &self,
+        _request: &SshServerListDirRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("ssh_server_list_dir"))
+    }
+
     /// ADR-045 内部辅助（**不是命令**）：SSH 工作区创建流程（探测 + 默认安装 + 落库）。
     fn workspace_create_ssh(&self, _request: &WorkspaceCreateRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("workspace_create_ssh"))
@@ -376,6 +413,99 @@ pub trait IpcBackend: Send + Sync + 'static {
     /// M7-09/ADR-026：删除预设（内置 → `builtin_preset_undeletable`）。
     fn preset_delete(&self, _request: &PresetDeleteRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("preset_delete"))
+    }
+
+    // ===== ADR-047：Bot 模式命令面 =====
+
+    fn bots_list(&self, _request: &BotsListRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bots_list"))
+    }
+
+    fn bot_save(&self, _request: &BotSaveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_save"))
+    }
+
+    fn bot_duplicate(&self, _request: &BotDuplicateRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_duplicate"))
+    }
+
+    fn bot_archive(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_archive"))
+    }
+
+    fn bot_restore(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_restore"))
+    }
+
+    fn bot_delete(&self, _request: &BotDeleteRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_delete"))
+    }
+
+    fn bot_export(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_export"))
+    }
+
+    fn bot_import_preview(&self, _request: &BotImportRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_import_preview"))
+    }
+
+    fn bot_import_confirm(&self, _request: &BotImportRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_import_confirm"))
+    }
+
+    fn bot_memory_get(&self, _request: &BotMemoryGetRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_memory_get"))
+    }
+
+    fn bot_memory_update(&self, _request: &BotMemoryUpdateRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_memory_update"))
+    }
+
+    fn bot_memory_undo(&self, _request: &BotMemoryUndoRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_memory_undo"))
+    }
+
+    fn runtime_list_tools(&self, _request: &RuntimeListToolsRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("runtime_list_tools"))
+    }
+
+    fn approval_list_pending(
+        &self,
+        _request: &ApprovalListPendingRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("approval_list_pending"))
+    }
+
+    fn approval_resolve(&self, _request: &ApprovalResolveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("approval_resolve"))
+    }
+
+    fn bot_delegation_pending(
+        &self,
+        _request: &BotDelegationPendingRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_delegation_pending"))
+    }
+
+    fn bot_delegation_confirm(
+        &self,
+        _request: &BotDelegationConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_delegation_confirm"))
+    }
+
+    fn bot_memory_write_pending(
+        &self,
+        _request: &BotMemoryWritePendingRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_memory_write_pending"))
+    }
+
+    fn bot_memory_write_confirm(
+        &self,
+        _request: &BotMemoryWriteConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("bot_memory_write_confirm"))
     }
 
     /// M7-06/ADR-024：供应商连通性测试（真实网络请求；总超时 10s / 连接 5s；

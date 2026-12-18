@@ -75,14 +75,14 @@ pub use lifecycle::{
     ResumeReport, RetryAck, RunExecutor, RunRequest, RunScheduleOptions, SendAck,
     SessionCreateOptions, SessionManager, IDLE_CAP_MS, MAX_WAITING_RUNS_PER_SESSION,
     QUEUE_LIST_MAX_LIMIT, REASONING_INLINE_MAX_BYTES, RUN_INTERRUPTED_CODE, RUN_NO_PROGRESS_CODE,
-    RUN_STREAM_TIMEOUT_CODE,
-    RUN_TASK_PANIC_CODE, RUN_TIMEOUT_CODE, SESSION_CONFIG_TITLE_AUTO_KEY,
+    RUN_STREAM_TIMEOUT_CODE, RUN_TASK_PANIC_CODE, RUN_TIMEOUT_CODE, SESSION_CONFIG_TITLE_AUTO_KEY,
     SESSION_CONFIG_TITLE_SECTION, WATCHDOG_TICK,
 };
 pub use memory::{
-    compose_memory_injection, compose_system_prompt, evaluate_memory_tool,
-    memory_write_within_limit, MemoryInjection, MemoryTool, MEMORY_FILE_PRIORITY,
-    MEMORY_INJECTION_HEADER, MEMORY_INJECTION_MAX_BYTES, MEMORY_TRUNCATION_MARKER,
+    compose_bot_system_prompt, compose_memory_injection, compose_system_prompt,
+    evaluate_memory_tool, memory_write_within_limit, MemoryInjection, MemoryTool,
+    MEMORY_FILE_PRIORITY, MEMORY_INJECTION_HEADER, MEMORY_INJECTION_MAX_BYTES,
+    MEMORY_TRUNCATION_MARKER,
 };
 pub use normalizer::{Normalizer, PendingEvent};
 pub use permission::{

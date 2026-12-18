@@ -312,10 +312,34 @@ export function parseAuthJson(raw: string): { authenticated?: boolean; account?:
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
   const record = parsed as Record<string, unknown>;
+  const status =
+    readString(record["status"]) ??
+    readString(record["state"]) ??
+    readString(record["loginStatus"]);
+  const statusAuth = (() => {
+    if (status === undefined) return undefined;
+    const lower = status.toLowerCase();
+    if (
+      lower.includes("not logged") ||
+      lower.includes("not_logged") ||
+      lower.includes("not authenticated") ||
+      lower.includes("not_authenticated") ||
+      lower.includes("unauthenticated") ||
+      lower.includes("logged_out") ||
+      lower.includes("loggedout")
+    ) {
+      return false;
+    }
+    if (lower.includes("authenticated") || lower.includes("logged_in") || lower.includes("loggedin")) {
+      return true;
+    }
+    return undefined;
+  })();
   const authenticated =
     readBoolean(record["isAuthenticated"]) ??
     readBoolean(record["authenticated"]) ??
-    readBoolean(record["loggedIn"]);
+    readBoolean(record["loggedIn"]) ??
+    statusAuth;
   const user = record["user"];
   const account =
     readString(record["account"]) ??
@@ -424,7 +448,7 @@ export function probeAuthFile(options: {
   }
 }
 
-/** 探测登录态；本地 auth.json 优先，`about --format json` / `whoami` 兜底。 */
+/** 探测登录态；本地 auth.json 优先，`status` / `about` / `whoami` 兜底。 */
 export async function probeAuth(
   bin: string,
   options: RunCaptureOptions = {},
@@ -432,8 +456,38 @@ export async function probeAuth(
   const local = probeAuthFile({ env: options.env });
   if (local.state === "authenticated") return local;
 
-  // 新 Grok Build 的 `about` 会访问远端账号信息，实测 10–17s；旧 Cursor CLI
-  // 通常更快。20s 预算覆盖慢网，避免把网络延迟误判为未登录。
+  // `status --format json` 在旧 Cursor CLI 上优先可用且不触发网络/交互；先探测它，
+  // 避免 D6 `auth.status`/`models.list` 的 10s 预算被 `about` 命令耗尽。
+  const status = await runCapture(bin, ["status", "--format", "json"], {
+    timeoutMs: 10_000,
+    ...options,
+  });
+  if (status.spawnError !== null) {
+    return { state: "cli_missing", detail: status.spawnError };
+  }
+  const statusJson =
+    status.stdout.trim().length > 0 ? parseAuthJson(status.stdout) : null;
+  const statusText = parseAuthText(`${status.stdout}\n${status.stderr}`);
+  const statusAuthenticated = statusJson?.authenticated ?? statusText.authenticated;
+  const statusAccount = statusJson?.account ?? statusText.account;
+  if (statusAuthenticated === true) {
+    return {
+      state: "authenticated",
+      ...(statusAccount !== undefined ? { account: statusAccount } : {}),
+    };
+  }
+  if (statusAuthenticated === false) {
+    return {
+      state: "unauthenticated",
+      ...(statusAccount !== undefined ? { account: statusAccount } : {}),
+    };
+  }
+  if (status.timedOut || status.code === 0) {
+    return {
+      state: "unknown",
+      detail: (status.stderr || status.stdout).trim().slice(-400),
+    };
+  }
   const about = await runCapture(bin, ["about", "--format", "json"], {
     timeoutMs: 20_000,
     ...options,

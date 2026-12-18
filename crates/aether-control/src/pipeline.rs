@@ -845,11 +845,9 @@ impl Actor {
 
     async fn process(&mut self, pending: PendingEvent) -> Result<SubmitOutcome, PipelineError> {
         let target = match &pending.payload {
-            EventPayload::MessageDelta(delta) => {
-                Some(crate::delta::DeltaTarget::Message {
-                    message_id: delta.message_id.clone(),
-                })
-            }
+            EventPayload::MessageDelta(delta) => Some(crate::delta::DeltaTarget::Message {
+                message_id: delta.message_id.clone(),
+            }),
             EventPayload::MessageReasoningDelta(delta) => {
                 Some(crate::delta::DeltaTarget::Reasoning {
                     message_id: delta.message_id.clone(),
