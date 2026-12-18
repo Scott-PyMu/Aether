@@ -43,16 +43,16 @@ function unique(values) {
 
 function assertManifest(manifest) {
   const counts = manifest.counts ?? {};
-  if (counts.total !== 90 || counts.daemon !== 86 || counts.shell !== 4) {
+  if (counts.total !== 117 || counts.daemon !== 113 || counts.shell !== 4) {
     throw new Error(
-      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 86/4/90`,
+      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 113/4/117`,
     );
   }
-  if (counts.ui !== 88 || counts.reserved !== 2) {
-    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 88/2`);
+  if (counts.ui !== 115 || counts.reserved !== 2) {
+    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 115/2`);
   }
-  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 90) {
-    throw new Error("[protocol-client] command-manifest.commands 必须恰好 90 条");
+  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 117) {
+    throw new Error("[protocol-client] command-manifest.commands 必须恰好 117 条");
   }
 }
 
@@ -71,8 +71,8 @@ export function buildProtocolClient() {
   if (!Array.isArray(errors.ipc) || errors.ipc.length !== 32) {
     throw new Error("[protocol-client] error_codes.json 的 ipc 必须恰好 32 项");
   }
-  if (!Array.isArray(errors.business) || errors.business.length !== 42) {
-    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 42 项（ADR-046 增量）");
+  if (!Array.isArray(errors.business) || errors.business.length !== 50) {
+    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 50 项（ADR-046 增量）");
   }
 
   const commands = manifest.commands;
@@ -361,9 +361,9 @@ export function describeAetherError(error: unknown): string {
   return normalized?.message ?? String(error);
 }
 
-/** 90 方法 typed client + 底层 \`rpc\` / \`onEvent\`。 */
+/** 117 方法 typed client + 底层 \`rpc\` / \`onEvent\`。 */
 export interface AetherClient {
-  /** 底层 JSON-RPC 调用（method 仍受 90 命令联合类型约束）。 */
+  /** 底层 JSON-RPC 调用（method 仍受 117 命令联合类型约束）。 */
   rpc<T = unknown>(method: AetherCommand, params?: unknown): Promise<T>;
   /** 订阅 \`aether:event\`；返回解除函数。 */
   onEvent(handler: AetherEventHandler): () => void;
@@ -387,7 +387,7 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     if (!COMMAND_SET.has(method)) {
       throw new AetherError({
         aether_code: "invalid_enum",
-        message: \`未知命令：\${method}（不在 90 命令清单内）\`,
+        message: \`未知命令：\${method}（不在 117 命令清单内）\`,
         field: "method",
       });
     }
@@ -452,7 +452,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const targetPath = path.join(root, TARGET);
   if (MODE === "generate") {
     writeFileSync(targetPath, rendered, "utf8");
-    console.log(`[protocol-client] 生成完成：${TARGET}（90 方法；86/4；32+42 错误码）`);
+    console.log(`[protocol-client] 生成完成：${TARGET}（117 方法；86/4；32+50 错误码）`);
     process.exit(0);
   }
   let current;
@@ -466,5 +466,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`[protocol-client] 阻断：${TARGET} 与重新生成结果不一致（diff=0 要求）。`);
     process.exit(1);
   }
-  console.log("[protocol-client] 通过：90 方法 / 86+4 / 32+42 / diff=0");
+  console.log("[protocol-client] 通过：117 方法 / 86+4 / 32+50 / diff=0");
 }

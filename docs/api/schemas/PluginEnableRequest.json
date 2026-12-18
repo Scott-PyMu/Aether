@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin_id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "runtime_id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "expected_trust_epoch": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "plugin_id",
+    "runtime_id",
+    "expected_trust_epoch"
+  ]
+}

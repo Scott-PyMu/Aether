@@ -205,7 +205,8 @@ fn session_create(backend: &dyn IpcBackend, title: &str, model: Option<&str>) ->
         workspace_id: None,
         model: model.map(str::to_owned),
         thinking_depth: None,
-        permission_mode: None,
+        // 旧用例显式使用 workspace_write（ADR-047 起省略值默认为 danger_full_access）。
+        permission_mode: Some("workspace_write".to_owned()),
         preset_id: None,
         provider_id: None,
         auto_title: None,
@@ -576,7 +577,8 @@ fn auto_title_fills_from_first_message_and_manual_rename_wins() {
         model: None,
         provider_id: None,
         thinking_depth: None,
-        permission_mode: None,
+        // 旧自动标题用例显式使用 workspace_write（ADR-047 起省略值默认为 danger_full_access）。
+        permission_mode: Some("workspace_write".to_owned()),
         preset_id: None,
         auto_title: Some(auto_title),
     };

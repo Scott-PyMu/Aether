@@ -12,7 +12,7 @@
     "typed": false,
     "note": "63 条命令统一返回 JsonPayload（自由 JSON）；HEAD 没有按命令的响应 DTO，故 commands[].response.type 恒为 null，响应契约按『序列化类型清单』冻结。"
   },
-  "dto_note": "ipc/dto.rs 只有 86 个 *Request 请求 DTO、4 个非请求结构体（SubagentContextInput/ReferenceEntry/WorkspaceSshConfig/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
+  "dto_note": "ipc/dto.rs 只有 113 个 *Request 请求 DTO、4 个非请求结构体（SubagentContextInput/ReferenceEntry/WorkspaceSshConfig/SubagentContextRef）与若干序列化枚举；响应结构体分布在 error/session_backend/core_health/core::domain。",
   "commands": [
     {
       "command": "runtimes_list",
@@ -639,6 +639,195 @@
     },
     {
       "command": "runtime_models_fetch",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "extensions_snapshot",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_install",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_trust",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_untrust",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_enable",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_disable",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_update_prepare",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_update_commit",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_update_discard",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "plugin_remove",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "skill_import",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "skill_trust",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "skill_untrust",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "skill_update",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "skill_enable",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "skill_disable",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "skill_remove",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_add",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_trust",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_untrust",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_update",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_test",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_tools",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_enable",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_disable",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "mcp_remove",
+      "response": {
+        "kind": "json",
+        "type": null
+      }
+    },
+    {
+      "command": "catalog_refresh",
       "response": {
         "kind": "json",
         "type": null
@@ -2345,7 +2534,7 @@
     }
   ],
   "counts": {
-    "commands": 90,
+    "commands": 117,
     "types": 34
   }
 }

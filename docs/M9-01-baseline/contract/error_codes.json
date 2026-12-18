@@ -447,6 +447,54 @@
       "owner": "M14-02",
       "first_adr": "ADR-046",
       "kind": "business"
+    },
+    {
+      "code": "trust_required",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
+    },
+    {
+      "code": "trust_stale",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
+    },
+    {
+      "code": "extension_unsupported",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
+    },
+    {
+      "code": "link_conflict",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
+    },
+    {
+      "code": "update_conflict",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
+    },
+    {
+      "code": "update_in_progress",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
+    },
+    {
+      "code": "update_rolled_back",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
+    },
+    {
+      "code": "not_user_controllable",
+      "owner": "M15-01",
+      "first_adr": "ADR-047",
+      "kind": "business"
     }
   ]
 }

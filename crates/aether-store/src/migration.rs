@@ -119,6 +119,12 @@ pub const EMBEDDED_MIGRATIONS: &[MigrationFile] = &[
         name: "0016_workspace_ssh_transport.sql",
         bytes: include_bytes!("../../../migrations/0016_workspace_ssh_transport.sql"),
     },
+    // ADR-047：扩展中心（Skill / MCP / Plugin）10 张表 + 4 个触发器。
+    MigrationFile {
+        version: 17,
+        name: "0017_extension_hub.sql",
+        bytes: include_bytes!("../../../migrations/0017_extension_hub.sql"),
+    },
 ];
 
 /// 迁移文件 sha256（小写十六进制）。

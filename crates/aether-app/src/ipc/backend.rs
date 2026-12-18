@@ -29,6 +29,13 @@ use super::dto::{
     WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
     WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
     WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
+    CatalogRefreshRequest, ExtensionsSnapshotRequest, McpAddRequest, McpDisableRequest,
+    McpEnableRequest, McpRemoveRequest, McpTestRequest, McpToolsRequest, McpTrustRequest,
+    McpUntrustRequest, McpUpdateRequest, PluginDisableRequest, PluginEnableRequest,
+    PluginInstallRequest, PluginRemoveRequest, PluginTrustRequest, PluginUntrustRequest,
+    PluginUpdateCommitRequest, PluginUpdateDiscardRequest, PluginUpdatePrepareRequest,
+    SkillDisableRequest, SkillEnableRequest, SkillImportRequest, SkillRemoveRequest,
+    SkillTrustRequest, SkillUntrustRequest, SkillUpdateRequest,
 };
 use super::error::IpcError;
 use super::path::ArtifactPath;
@@ -545,6 +552,128 @@ pub trait IpcBackend: Send + Sync + 'static {
     }
 
     /// 维护窗口原因（M10-04/ADR-034）：`Some` 时命令层拒绝变更类命令。
+    // ===== ADR-047 扩展中心（27 命令） =====
+
+    fn extensions_snapshot(
+        &self,
+        _request: &ExtensionsSnapshotRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("extensions_snapshot"))
+    }
+
+    fn plugin_install(&self, _request: &PluginInstallRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_install"))
+    }
+
+    fn plugin_trust(&self, _request: &PluginTrustRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_trust"))
+    }
+
+    fn plugin_untrust(&self, _request: &PluginUntrustRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_untrust"))
+    }
+
+    fn plugin_enable(&self, _request: &PluginEnableRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_enable"))
+    }
+
+    fn plugin_disable(&self, _request: &PluginDisableRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_disable"))
+    }
+
+    fn plugin_update_prepare(
+        &self,
+        _request: &PluginUpdatePrepareRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_update_prepare"))
+    }
+
+    fn plugin_update_commit(
+        &self,
+        _request: &PluginUpdateCommitRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_update_commit"))
+    }
+
+    fn plugin_update_discard(
+        &self,
+        _request: &PluginUpdateDiscardRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_update_discard"))
+    }
+
+    fn plugin_remove(&self, _request: &PluginRemoveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("plugin_remove"))
+    }
+
+    fn skill_import(&self, _request: &SkillImportRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("skill_import"))
+    }
+
+    fn skill_trust(&self, _request: &SkillTrustRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("skill_trust"))
+    }
+
+    fn skill_untrust(&self, _request: &SkillUntrustRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("skill_untrust"))
+    }
+
+    fn skill_update(&self, _request: &SkillUpdateRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("skill_update"))
+    }
+
+    fn skill_enable(&self, _request: &SkillEnableRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("skill_enable"))
+    }
+
+    fn skill_disable(&self, _request: &SkillDisableRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("skill_disable"))
+    }
+
+    fn skill_remove(&self, _request: &SkillRemoveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("skill_remove"))
+    }
+
+    fn mcp_add(&self, _request: &McpAddRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_add"))
+    }
+
+    fn mcp_trust(&self, _request: &McpTrustRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_trust"))
+    }
+
+    fn mcp_untrust(&self, _request: &McpUntrustRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_untrust"))
+    }
+
+    fn mcp_update(&self, _request: &McpUpdateRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_update"))
+    }
+
+    fn mcp_test(&self, _request: &McpTestRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_test"))
+    }
+
+    fn mcp_tools(&self, _request: &McpToolsRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_tools"))
+    }
+
+    fn mcp_enable(&self, _request: &McpEnableRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_enable"))
+    }
+
+    fn mcp_disable(&self, _request: &McpDisableRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_disable"))
+    }
+
+    fn mcp_remove(&self, _request: &McpRemoveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("mcp_remove"))
+    }
+
+    fn catalog_refresh(&self, _request: &CatalogRefreshRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("catalog_refresh"))
+    }
+
     fn maintenance_state(&self) -> Option<String> {
         None
     }

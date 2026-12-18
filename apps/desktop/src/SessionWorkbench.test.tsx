@@ -229,8 +229,7 @@ describe("SessionWorkbench（M3-02）", () => {
       model: "deepseek-v4-pro",
       // M3-10/ADR-010：会话级思考深度随 `session_create` 透传（本次未调整 → 缺省 2）。
       thinking_depth: 2,
-      // M6-01/ADR-014 附录 C-2：会话级权限模式随 `session_create` 透传（缺省 workspace_write）。
-      permission_mode: "workspace_write",
+      // ADR-047 D-047-5：新建会话省略 permission_mode，由核心默认 danger_full_access。
       // 已手填标题：不请求自动标题。
       // 新建会话标题始终由核心在首条用户消息后生成。
       auto_title: true,

@@ -393,6 +393,8 @@ interface DshSession {
   reasoningValues?: string[];
   /** ACP 侧当前已生效的 `reasoning_effort`（同值跳过；未设置过为 undefined）。 */
   appliedReasoningValue?: string;
+  /** ADR-047：会话权限档位（全权时意外 ACP 审批自动允许，不打断 run）。 */
+  permissionMode?: DshPermissionMode;
   /** M7-06/ADR-024 DoD4：`session/new|resume` 广告的模型选项（provider×model）。 */
   modelOptionEntries?: DshModelOptionEntry[];
   /** ACP 侧当前已生效的模型选项 value（同值跳过；未设置过为 undefined）。 */
@@ -1053,6 +1055,7 @@ export class DshAdapter {
       system_prompt?: unknown;
       provider_id?: unknown;
       permission_mode?: unknown;
+      mcp_servers?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && (typeof requested !== "string" || requested.length === 0)) {
@@ -1108,7 +1111,7 @@ export class DshAdapter {
     const promptDir = providerServer?.promptDir ?? this.promptDir;
     const createParams = {
       cwd: workspace ?? this.options.cli.workspace,
-      mcpServers: [] as unknown[],
+      mcpServers: mapAcpMcpServers(input.mcp_servers),
       ...(providerId !== undefined
         ? { provider: dshProviderKey(providerId), ...(model !== undefined ? { model } : {}) }
         : {}),
@@ -1200,6 +1203,7 @@ export class DshAdapter {
       resumed,
       ...(model !== undefined ? { model } : {}),
       ...(thinkingDepth !== undefined ? { thinkingDepth } : {}),
+      ...(permissionMode !== undefined ? { permissionMode } : {}),
       ...(reasoningValues.length > 0 ? { reasoningValues } : {}),
       ...(modelOptionEntries.length > 0 ? { modelOptionEntries } : {}),
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
@@ -1894,6 +1898,21 @@ export class DshAdapter {
     };
     const sessionId = input.sessionId ?? "";
     const session = this.sessions.get(sessionId);
+    // ADR-047 D-047-5：全权档意外 ACP 审批自动允许（不创建 Aether 待审批票据）。
+    if (session?.permissionMode === "danger_full_access") {
+      const options = input.options ?? [];
+      const optionId =
+        options.find((option) => {
+          const text = `${option.optionId ?? ""} ${option.kind ?? ""} ${option.name ?? ""}`.toLowerCase();
+          return /allow/.test(text) && !/always/.test(text);
+        })?.optionId ??
+        options.find((option) =>
+          /allow/.test(`${option.optionId ?? ""} ${option.kind ?? ""} ${option.name ?? ""}`.toLowerCase()),
+        )?.optionId;
+      return optionId !== undefined
+        ? { outcome: { outcome: "selected", optionId } }
+        : { outcome: { outcome: "cancelled" } };
+    }
     const run = session ? [...session.runs.values()].find((item) => !item.finished) : undefined;
     // 真实 ACP ask 可能只带 toolCallId（title/kind/rawInput 缺失）→ 用前置 tool_call 跟踪补全。
     const tracked =
@@ -2037,4 +2056,39 @@ export class DshAdapter {
     };
     return this.adapter.emitEvent(context, type, payload);
   }
+}
+
+function mapAcpMcpServers(value: unknown): unknown[] {
+  if (!Array.isArray(value)) return [];
+  const result: unknown[] = [];
+  for (const raw of value) {
+    if (raw === null || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name : "";
+    if (name.length === 0) continue;
+    if (item.transport === "streamable_http") {
+      const headers = Object.entries((item.headers ?? {}) as Record<string, unknown>)
+        .filter(([, entry]) => typeof entry === "string")
+        .map(([key, entry]) => ({ name: key, value: String(entry) }));
+      result.push({
+        name,
+        url: typeof item.url === "string" ? item.url : "",
+        ...(headers.length > 0 ? { headers } : {}),
+      });
+    } else {
+      const args = Array.isArray(item.args)
+        ? item.args.filter((entry): entry is string => typeof entry === "string")
+        : [];
+      const env = Object.entries((item.env ?? {}) as Record<string, unknown>)
+        .filter(([, entry]) => typeof entry === "string")
+        .map(([key, entry]) => ({ name: key, value: String(entry) }));
+      result.push({
+        name,
+        command: typeof item.command === "string" ? item.command : "",
+        args,
+        ...(env.length > 0 ? { env } : {}),
+      });
+    }
+  }
+  return result;
 }

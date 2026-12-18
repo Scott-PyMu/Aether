@@ -43,7 +43,17 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE workspaces DROP COLUMN ssh_username;\
                  ALTER TABLE workspaces DROP COLUMN ssh_port;\
                  ALTER TABLE workspaces DROP COLUMN ssh_host;\
-                 ALTER TABLE workspaces DROP COLUMN transport;",
+                 ALTER TABLE workspaces DROP COLUMN transport;\
+                 DROP TABLE IF EXISTS skill_view_entries;\
+                 DROP TABLE IF EXISTS skill_bindings;\
+                 DROP TABLE IF EXISTS mcp_bindings;\
+                 DROP TABLE IF EXISTS mcp_tool_cache;\
+                 DROP TABLE IF EXISTS plugin_update_journal;\
+                 DROP TABLE IF EXISTS session_mcp_snapshots;\
+                 DROP TABLE IF EXISTS mcp_servers;\
+                 DROP TABLE IF EXISTS skills;\
+                 DROP TABLE IF EXISTS plugin_bindings;\
+                 DROP TABLE IF EXISTS plugins;",
             )
             .expect("drop 0016 columns");
     }
@@ -88,7 +98,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
     let new_generation = read_current(dir.path()).expect("current").generation;
     assert_ne!(new_generation, old_generation);
 
-    let rollback = rollback_generation(dir.path(), &old_generation, 16, 14, 10).expect("rollback");
+    let rollback = rollback_generation(dir.path(), &old_generation, 17, 14, 10).expect("rollback");
     assert_eq!(rollback.to_generation, old_generation);
     assert_eq!(
         read_current(dir.path()).expect("CURRENT").generation,
@@ -119,7 +129,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
     assert_eq!(sessions, 0);
     drop(old_db);
     assert!(matches!(
-        apply_pending_rollback_marker(dir.path(), 16, 14).expect("gate"),
+        apply_pending_rollback_marker(dir.path(), 17, 14).expect("gate"),
         Some(RollbackMarker { .. })
     ));
 
@@ -144,7 +154,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
             .expect("preflight")
             .main
             .schema_version,
-        16
+        17
     );
 }
 
@@ -174,7 +184,7 @@ fn stale_pending_marker_is_completed_from_pre_upgrade_target() {
         reason: "crash_window".to_owned(),
     };
     write_rollback_marker(dir.path(), &marker).expect("marker");
-    let gate = apply_pending_rollback_marker(dir.path(), 16, 14)
+    let gate = apply_pending_rollback_marker(dir.path(), 17, 14)
         .expect("gate")
         .expect("marker");
     assert_eq!(gate.phase, "committed");
@@ -189,7 +199,7 @@ fn stale_pending_marker_is_completed_from_pre_upgrade_target() {
 #[test]
 fn rollback_rejects_unknown_generation_without_marker() {
     let (dir, _) = v14_fixture();
-    let error = rollback_generation(dir.path(), "gen-01J8ZQ00000000000000000099", 16, 14, 2)
+    let error = rollback_generation(dir.path(), "gen-01J8ZQ00000000000000000099", 17, 14, 2)
         .expect_err("unknown target must fail");
     assert!(
         matches!(error, StoreError::LayoutInvalid { .. }),
@@ -232,7 +242,7 @@ fn rollback_accepts_journal_recorded_old_generation_after_rename_failure() {
     )
     .expect("recovery");
     let report =
-        rollback_generation(dir.path(), &old_generation, 16, 14, 4).expect("fallback rollback");
+        rollback_generation(dir.path(), &old_generation, 17, 14, 4).expect("fallback rollback");
     assert_eq!(report.target_kind, "generation");
     assert_eq!(
         read_current(dir.path()).expect("CURRENT").generation,
@@ -248,7 +258,7 @@ fn rollback_refuses_ambiguous_pre_upgrade_targets() {
     fs::create_dir_all(generations.join(format!(".pre-upgrade-1-{target}"))).expect("first");
     fs::create_dir_all(generations.join(format!(".pre-upgrade-2-{target}"))).expect("second");
     let error =
-        rollback_generation(dir.path(), target, 16, 14, 1).expect_err("ambiguous must fail");
+        rollback_generation(dir.path(), target, 17, 14, 1).expect_err("ambiguous must fail");
     assert!(error.to_string().contains("不唯一"), "{error:?}");
     assert!(read_rollback_marker(dir.path()).expect("marker").is_none());
 }

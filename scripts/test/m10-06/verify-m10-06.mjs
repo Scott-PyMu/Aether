@@ -76,7 +76,7 @@ const en = readJson("apps/desktop/src/i18n/locales/en-US.json");
 const allowlist = read("crates/aether-app/src/ipc/dto.rs");
 check("settings allowlist 含 ui.locale", allowlist.includes('"ui.locale"'));
 check("settings allowlist 含 ui.theme", allowlist.includes('"ui.theme"'));
-check("settings key 计数登记为 11", /SETTINGS_KEY_ALLOWLIST[\s\S]*?"ui.theme",\s*\];/.test(allowlist));
+check("settings key 计数登记为 11", /SETTINGS_KEY_ALLOWLIST[\s\S]*?"extensions.catalog_url",\s*\];/.test(allowlist));
 const diagnostics = read("crates/aether-app/src/diagnostics_control.rs");
 check("ui.locale 缺省 system", /UI_LOCALE_KEY \| UI_THEME_KEY => Value::String\("system"/.test(diagnostics));
 check(

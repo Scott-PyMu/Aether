@@ -32,6 +32,7 @@ pub mod credential_broker;
 pub mod diagnostics_control;
 pub mod disk;
 pub mod event_bridge;
+pub mod extensions;
 pub mod import_control;
 pub mod ipc;
 pub mod isolation;

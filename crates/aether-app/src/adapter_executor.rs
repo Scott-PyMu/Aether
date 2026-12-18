@@ -930,6 +930,56 @@ impl AdapterRunExecutor {
     /// ADR-028 v0.9：`selection` 为旧会话补选目标（provider + 可选 model）；
     /// `force_create=true` 时即使已有适配器会话映射也重新下发 `session.create`
     /// （携带同一 `native_id`，由适配器复制/采用原生状态；不静默重建）。
+    /// ADR-047：核验会话 MCP 快照并解析凭据（凭据仅在内存解析；失败条目先过滤重写）。
+    async fn session_mcp_servers(
+        &self,
+        session: &Session,
+    ) -> Result<serde_json::Value, ErrorInfo> {
+        let servers = crate::extensions::snapshot::prepare_session_mcp(
+            &self.reads,
+            &self.write,
+            self.secrets.as_ref(),
+            session.id.as_str(),
+            session.runtime_id.as_str(),
+        )
+        .await
+        .map_err(|error| match error {
+            crate::extensions::snapshot::SnapshotError::Storage(detail) => {
+                error_info("storage_error", detail)
+            }
+            crate::extensions::snapshot::SnapshotError::SecretUnavailable(detail) => {
+                error_info("credential_store_unavailable", detail)
+            }
+        })?;
+        Ok(serde_json::Value::Array(servers))
+    }
+
+    /// ADR-047：读取当前 runtime 已同步的 Skill 视图目录（适配器按需投影到会话私有位置）。
+    async fn session_skill_dirs(
+        &self,
+        session: &Session,
+    ) -> Result<Option<serde_json::Value>, ErrorInfo> {
+        let entries = self
+            .reads
+            .extension_view_entries()
+            .await
+            .map_err(|error| error_info("storage_error", error.to_string()))?;
+        let dirs: Vec<String> = entries
+            .into_iter()
+            .filter(|entry| {
+                entry.runtime_id == session.runtime_id.as_str()
+                    && entry.sync_status == "synced"
+                    && std::path::Path::new(&entry.view_path).is_dir()
+            })
+            .map(|entry| entry.view_path)
+            .collect();
+        if dirs.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(json!(dirs)))
+        }
+    }
+
     async fn ensure_adapter_session(
         &self,
         client: &AdapterSessionClient,
@@ -981,6 +1031,8 @@ impl AdapterRunExecutor {
                 "session.create 下发会话工作区（适配器 CLI 工作目录）"
             );
         }
+        let session_mcp_servers = self.session_mcp_servers(session).await?;
+        let session_skill_dirs = self.session_skill_dirs(session).await?;
         let created = client
             .create_session_with_all_options(SessionCreateParams {
                 title: Some(&session.title),
@@ -991,6 +1043,8 @@ impl AdapterRunExecutor {
                 permission_mode: Some(session.permission_mode.as_str()),
                 provider_id: provider_id.as_deref(),
                 workspace: workspace.as_deref(),
+                mcp_servers: Some(&session_mcp_servers),
+                skill_dirs: session_skill_dirs.as_ref(),
             })
             .await
             .map_err(request_error_info)?;

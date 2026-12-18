@@ -41,6 +41,7 @@ import {
   ClaudeCliRun,
   cleanupSystemPromptFile,
   claudePermissionMode,
+  materializeMcpConfigFile,
   materializeSystemPromptFile,
   thinkingBudgetForDepth,
   type ClaudeCliConfig,
@@ -175,6 +176,8 @@ interface ClaudeSession {
    * 每次 CLI 调用以 `--append-system-prompt-file` 下发（`undefined` = 无系统提示词）。
    */
   systemPromptFile?: string;
+  /** ADR-047：会话级 MCP 配置临时文件（dispose/shutdown 清理）。 */
+  mcpConfigFile?: string;
   /** ADR-028：会话选中的供应商 id（broker 按需取凭据；缺省 = 旧单供应商 env）。 */
   providerId?: string;
   /**
@@ -305,6 +308,7 @@ export class ClaudeCodeAdapter {
           }
           // M7-09/ADR-026：适配器退出清理全部系统提示词临时文件。
           cleanupSystemPromptFile(session.systemPromptFile);
+          cleanupSystemPromptFile(session.mcpConfigFile);
         }
         this.sessions.clear();
         this.adapter.stop();
@@ -323,6 +327,7 @@ export class ClaudeCodeAdapter {
       permission_mode?: unknown;
       system_prompt?: unknown;
       provider_id?: unknown;
+      mcp_servers?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && !isUuid(requested)) {
@@ -345,6 +350,7 @@ export class ClaudeCodeAdapter {
     const systemPromptFile = systemPrompt !== undefined
       ? materializeSystemPromptFile(systemPrompt)
       : undefined;
+    const mcpConfigFile = materializeMcpConfigFile(input.mcp_servers);
     const providerId =
       typeof input.provider_id === "string" && input.provider_id.length > 0
         ? input.provider_id
@@ -367,6 +373,7 @@ export class ClaudeCodeAdapter {
       ...(thinkingDepth !== undefined ? { thinkingDepth } : {}),
       ...(permissionMode !== undefined ? { permissionMode } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
+      ...(mcpConfigFile !== undefined ? { mcpConfigFile } : {}),
       ...(providerId !== undefined ? { providerId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
       lastInit: null,
@@ -509,6 +516,9 @@ export class ClaudeCodeAdapter {
         ...(session.systemPromptFile !== undefined
           ? { appendSystemPromptFile: session.systemPromptFile }
           : {}),
+        ...(session.mcpConfigFile !== undefined
+          ? { mcpConfigFile: session.mcpConfigFile }
+          : {}),
       },
       onEvent: (event) => this.onCliEvent(session, run, event),
       onMalformedLine: (line) => this.onCliMalformedLine(run, line),
@@ -607,6 +617,7 @@ export class ClaudeCodeAdapter {
     }
     // M7-09/ADR-026：会话销毁即清理系统提示词临时文件（不保留用户提示词副本）。
     cleanupSystemPromptFile(session.systemPromptFile);
+    cleanupSystemPromptFile(session.mcpConfigFile);
     this.sessions.delete(sessionId);
     return { disposed: true };
   }

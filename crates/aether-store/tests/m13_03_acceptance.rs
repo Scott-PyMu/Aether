@@ -41,7 +41,17 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE workspaces DROP COLUMN ssh_username;\
                  ALTER TABLE workspaces DROP COLUMN ssh_port;\
                  ALTER TABLE workspaces DROP COLUMN ssh_host;\
-                 ALTER TABLE workspaces DROP COLUMN transport;",
+                 ALTER TABLE workspaces DROP COLUMN transport;\
+                 DROP TABLE IF EXISTS skill_view_entries;\
+                 DROP TABLE IF EXISTS skill_bindings;\
+                 DROP TABLE IF EXISTS mcp_bindings;\
+                 DROP TABLE IF EXISTS mcp_tool_cache;\
+                 DROP TABLE IF EXISTS plugin_update_journal;\
+                 DROP TABLE IF EXISTS session_mcp_snapshots;\
+                 DROP TABLE IF EXISTS mcp_servers;\
+                 DROP TABLE IF EXISTS skills;\
+                 DROP TABLE IF EXISTS plugin_bindings;\
+                 DROP TABLE IF EXISTS plugins;",
             )
             .expect("drop 0016 columns");
     }

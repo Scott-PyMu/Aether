@@ -39,6 +39,7 @@ export const BASELINE_DIR = "docs/M9-01-baseline";
 const COMMANDS_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const DTO_SRC = "crates/aether-app/src/ipc/dto.rs";
+const EXTENSION_DTO_SRC = "crates/aether-app/src/ipc/extension_dto.rs";
 const ERROR_SRC = "crates/aether-app/src/ipc/error.rs";
 const EVENT_SRC = "crates/aether-core/src/event.rs";
 const MIGRATIONS_DIR = "migrations";
@@ -46,7 +47,7 @@ const MIGRATIONS_DIR = "migrations";
 // M10-01/ADR-031：命令面增量登记 11 条（workflow_*）；M10-02 子 Agent +5；
 // M10-04/ADR-034：导入 +4；M10-05/ADR-035：附件 +3；M10-07/ADR-037：队列 +1；
 // 基线随实现任务重录为 87/83/4。
-export const EXPECTED_COMMANDS = 90;
+export const EXPECTED_COMMANDS = 117;
 const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 const SHELL_COMMANDS = ["app_exit", "app_restart", "ref_pick", "startup_pick_target"];
 
@@ -580,7 +581,7 @@ function buildRejects(fields, enums, style) {
 export function collectContract() {
   const commandsSource = read(COMMANDS_SRC);
   const handlersSource = read(HANDLERS_SRC);
-  const dtoSource = read(DTO_SRC);
+  const dtoSource = `${read(DTO_SRC)}\n${read(EXTENSION_DTO_SRC)}`;
   const errorSource = read(ERROR_SRC);
   const eventSource = read(EVENT_SRC);
 
@@ -795,7 +796,7 @@ function record() {
   const contract = collectContract();
   if (contract.commands.length !== EXPECTED_COMMANDS) {
     throw new Error(
-      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（90 = 86 daemon + 4 shell）`,
+      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（117 = 113 daemon + 4 shell）`,
     );
   }
   const shell = contract.commands.filter((command) => command.route === "shell").length;
@@ -804,7 +805,7 @@ function record() {
     throw new Error(`[m9-01-baseline] 壳本地命令数 ${shell} ≠ ${SHELL_COMMANDS.length}`);
   }
   if (reachable !== EXPECTED_COMMANDS - RESERVED_COMMANDS.length) {
-    throw new Error(`[m9-01-baseline] 可达命令数 ${reachable} ≠ 72`);
+    throw new Error(`[m9-01-baseline] 可达命令数 ${reachable} ≠ 115`);
   }
 
   const entries = [];

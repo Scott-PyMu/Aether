@@ -9,8 +9,8 @@
  */
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 
 /**
  * 档位投影表（M7-06/ADR-024 附录 A-4；ADR-014 附录 C-3）。
@@ -88,6 +88,88 @@ export function materializeCodexProviderConfig(
   mkdirSync(home, { recursive: true });
   writeFileSync(path, renderCodexProviderConfig(providerId, baseUrl, envKey), "utf8");
   return path;
+}
+
+const CODEX_MCP_MARKER = "\n# Aether MCP servers (ADR-047)\n";
+
+/** ADR-047：把会话级 MCP 定义写入隔离 CODEX_HOME/config.toml（仅 Aether 生成的配置）。 */
+export function materializeCodexMcpConfig(home: string, servers: unknown): string | undefined {
+  if (!Array.isArray(servers)) return undefined;
+  const path = join(home, "config.toml");
+  const exists = existsSync(path);
+  // 过滤后空集合且从未物化过配置：不创建新文件（保持旧行为）。
+  if (servers.length === 0 && !exists) return undefined;
+  let base = exists ? readFileSync(path, "utf8") : `${CODEX_CONFIG_MARKER}\n`;
+  if (!base.startsWith(CODEX_CONFIG_MARKER)) {
+    throw new Error(`隔离 CODEX_HOME 内已存在非 Aether 生成的 config.toml（拒绝覆盖）：${path}`);
+  }
+  const existingMarker = base.indexOf(CODEX_MCP_MARKER);
+  if (existingMarker >= 0) base = base.slice(0, existingMarker);
+  if (servers.length === 0) {
+    // 明确覆盖旧 MCP 段：仅保留 Aether provider 配置头部。
+    mkdirSync(home, { recursive: true });
+    writeFileSync(path, base, { encoding: "utf8", mode: 0o600 });
+    return path;
+  }
+  const lines: string[] = [CODEX_MCP_MARKER];
+  for (const raw of servers) {
+    if (raw === null || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name : "";
+    if (name.length === 0) continue;
+    lines.push(`[mcp_servers.${JSON.stringify(name)}]`);
+    if (item.transport === "streamable_http") {
+      lines.push(`url = ${JSON.stringify(typeof item.url === "string" ? item.url : "")}`);
+      const headers = (item.headers ?? {}) as Record<string, unknown>;
+      const entries = Object.entries(headers).filter(([, value]) => typeof value === "string");
+      if (entries.length > 0) {
+        lines.push(`[mcp_servers.${JSON.stringify(name)}.http_headers]`);
+        for (const [key, value] of entries) {
+          lines.push(`${JSON.stringify(key)} = ${JSON.stringify(String(value))}`);
+        }
+      }
+    } else {
+      lines.push(`command = ${JSON.stringify(typeof item.command === "string" ? item.command : "")}`);
+      const args = Array.isArray(item.args)
+        ? item.args.filter((value): value is string => typeof value === "string")
+        : [];
+      lines.push(`args = ${JSON.stringify(args)}`);
+      const env = (item.env ?? {}) as Record<string, unknown>;
+      const entries = Object.entries(env).filter(([, value]) => typeof value === "string");
+      if (entries.length > 0) {
+        lines.push(`[mcp_servers.${JSON.stringify(name)}.env]`);
+        for (const [key, value] of entries) {
+          lines.push(`${JSON.stringify(key)} = ${JSON.stringify(String(value))}`);
+        }
+      }
+    }
+    lines.push("");
+  }
+  mkdirSync(home, { recursive: true });
+  writeFileSync(path, `${base}${lines.join("\n")}`, { encoding: "utf8", mode: 0o600 });
+  return path;
+}
+
+/**
+ * ADR-047：把当前会话已核验的 Skill 视图目录投影到隔离 CODEX_HOME/skills。
+ * 仅创建会话私有目录链接；不删除或认领共享视图；已存在同名项保留不动。
+ */
+export function materializeCodexSkillLinks(home: string, skillDirs: unknown): void {
+  if (!Array.isArray(skillDirs) || skillDirs.length === 0) return;
+  const root = join(home, "skills");
+  mkdirSync(root, { recursive: true });
+  for (const raw of skillDirs) {
+    if (typeof raw !== "string" || raw.length === 0) continue;
+    const name = basename(raw);
+    if (name.length === 0 || name === "." || name === "..") continue;
+    const link = join(root, name);
+    if (existsSync(link)) continue;
+    try {
+      symlinkSync(raw, link, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      /* 单个 Skill 投影失败不阻断会话创建（该 Skill 对该会话不可见） */
+    }
+  }
 }
 
 /** 适配器 CLI 配置（`--codex-bin` 等，见 `cli.ts`）。 */

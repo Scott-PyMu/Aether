@@ -181,6 +181,10 @@ pub struct SessionCreateParams<'a> {
     /// 会话工作区根（绝对路径；适配器投影为 CLI 工作目录——Claude `cwd` /
     /// Codex `--cd` / DSH ACP `session/new.cwd`）。缺省 = 适配器自身 cwd。
     pub workspace: Option<&'a str>,
+    /// ADR-047 会话 MCP 快照解析后的配置数组（缺省 = 不传，保持既有行为）。
+    pub mcp_servers: Option<&'a serde_json::Value>,
+    /// ADR-047：当前会话已同步的 Skill 视图目录列表（缺省 = 不传，保持既有行为）。
+    pub skill_dirs: Option<&'a serde_json::Value>,
 }
 
 impl AdapterSessionClient {
@@ -304,6 +308,8 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id: None,
             workspace: None,
+            mcp_servers: None,
+            skill_dirs: None,
         })
         .await
     }
@@ -322,6 +328,8 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id,
             workspace,
+            mcp_servers,
+            skill_dirs,
         } = options;
         let mut params = json!({});
         if let Some(title) = title {
@@ -347,6 +355,12 @@ impl AdapterSessionClient {
         }
         if let Some(workspace) = workspace {
             params["workspace"] = Value::String(workspace.to_owned());
+        }
+        if let Some(mcp_servers) = mcp_servers {
+            params["mcp_servers"] = mcp_servers.clone();
+        }
+        if let Some(skill_dirs) = skill_dirs {
+            params["skill_dirs"] = skill_dirs.clone();
         }
         let response = self
             .connection

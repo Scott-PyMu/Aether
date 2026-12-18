@@ -220,8 +220,8 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
     files.sort();
     assert_eq!(
         files.len(),
-        90,
-        "基线条目必须 90 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-046 2）"
+        117,
+        "基线条目必须 117 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-046 2 + ADR-047 27）"
     );
     let mut seen = Vec::new();
     let mut rejects = 0usize;
@@ -259,8 +259,8 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
             semantic += 1;
         }
     }
-    assert_eq!(seen.len(), 90);
-    // ADR-046 起 COMMANDS 为 90（M9 的 63 条顺序不变）；基线覆盖全部 90 条。
+    assert_eq!(seen.len(), 117);
+    // ADR-047 起 COMMANDS 为 117（M9 的 63 条顺序不变）；基线覆盖全部 117 条。
     for command in COMMANDS {
         assert!(
             seen.iter().any(|name| name == command),
@@ -326,8 +326,8 @@ fn m9_04_error_code_matrix_is_32_plus_9_and_all_reachable() {
     assert_eq!(IpcErrorCode::ALL.len(), 32);
     assert_eq!(
         BusinessCode::ALL.len(),
-        42,
-        "业务码 35 项（M9 的 9 + M10-01/ADR-031 的 9 + M10-02/ADR-032 的 6 + M10-04/ADR-034 的 7 + M10-05/ADR-035 的 4）"
+        50,
+        "业务码 50 项（M9 9 + M10-01 9 + M10-02 6 + M10-04 7 + M10-05 4 + ADR-045 5 + ADR-046 2 + ADR-047 8）"
     );
 
     let mut seen_ipc = Vec::new();

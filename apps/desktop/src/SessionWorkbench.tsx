@@ -57,7 +57,6 @@ import { GrokModelPicker } from "./GrokModelPicker";
 import { Markdown } from "./markdown";
 import { ModelSelector } from "./ModelSelector";
 import { permissionIpc as productionPermissionIpc, type PermissionIpc } from "./permission";
-import { PermissionModeSelector } from "./PermissionModeSelector";
 import { PermissionPanel } from "./PermissionPanel";
 import { presetsIpc as productionPresetsIpc, type PresetEntry, type PresetsIpc } from "./presets";
 import {
@@ -318,6 +317,7 @@ export interface SessionWorkbenchProps {
   onOpenBackup?: () => void;
   onOpenAudit?: () => void;
   onOpenWorkflows?: () => void;
+  onOpenExtensions?: () => void;
   onOpenAbout?: () => void;
   appVersion?: string;
   protocolVersion?: { major: number; minor: number };
@@ -386,6 +386,7 @@ export function SessionWorkbench({
   onOpenBackup,
   onOpenAudit,
   onOpenWorkflows,
+  onOpenExtensions,
   onOpenAbout,
   appVersion,
   protocolVersion,
@@ -1444,33 +1445,16 @@ export function SessionWorkbench({
 
   // M6-01/ADR-014：会话切换/生效值变化时回显档位；非法值回退缺省 `workspace_write`
   // （会话列表刷新但档位不变时不重置用户当前调整，与思考深度回显同口径）。
-  const activeSessionPermissionMode = normalizePermissionMode(
-    activeSession?.permission_mode ?? null,
-  );
+  // ADR-047 D-047-5：新建会话省略 permission_mode 时由核心落 danger_full_access；
+  // 草稿态无活动会话时按实际默认档位展示，旧会话仍按存储值回显。
+  const activeSessionPermissionMode: PermissionMode = activeSession
+    ? normalizePermissionMode(activeSession.permission_mode)
+    : "danger_full_access";
   useEffect(() => {
     setPermissionMode(activeSessionPermissionMode);
   }, [activeSessionId, activeSessionPermissionMode]);
 
   /** M6-01/ADR-014：档位切换（`session_permission_mode_set`；失败走既有错误呈现）。 */
-  const onChangePermissionMode = useCallback(
-    async (mode: PermissionMode) => {
-      if (!activeSessionId) {
-        // 首屏草稿态：选择器只更新待创建会话的权限模式（不调用 IPC）。
-        if (isNewSessionHero) setPermissionMode(mode);
-        return;
-      }
-      clearError();
-      try {
-        await ipc.setPermissionMode(activeSessionId, mode);
-        setPermissionMode(mode);
-        await refreshSessions();
-      } catch (failure) {
-        reportError(failure);
-      }
-    },
-    [activeSessionId, clearError, ipc, isNewSessionHero, refreshSessions, reportError],
-  );
-
   /**
    * M3-10：推理强度变更——有活动会话时写入该会话的 UI 覆盖（随 `session.send`
    * 的 `thinking_depth` 生效，不串到其他会话）；无会话时更新新建会话草稿。
@@ -1710,7 +1694,7 @@ export function SessionWorkbench({
       // M3-10/ADR-010：会话级思考深度随 `session_create` 透传（缺省 2）。
       thinking_depth: thinkingDepth,
       // M6-01/ADR-014：会话级权限模式随 `session_create` 透传（缺省 workspace_write）。
-      permission_mode: permissionMode,
+      // ADR-047 D-047-5: 新建会话省略 permission_mode（默认 danger_full_access）。
       // M7-09/ADR-026：预设随 `session_create` 透传（合成提示词由核心完成）。
       ...(selectedPresetId ? { preset_id: selectedPresetId } : {}),
       // 新建会话标题由核心在首条用户消息后生成。
@@ -2476,6 +2460,20 @@ export function SessionWorkbench({
             >
               {t("session.new_session")}
             </button>
+            {onOpenExtensions ? (
+              <button
+                type="button"
+                className="newbtn extensions-entry"
+                data-testid="extensions-open"
+                title={t("extensions.title")}
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onOpenExtensions();
+                }}
+              >
+                {t("extensions.nav_label")}
+              </button>
+            ) : null}
           </div>
 
           <div className="ws-list">
@@ -3818,22 +3816,17 @@ export function SessionWorkbench({
               </div>
               {/* M6-01/ADR-014：会话级权限模式选择器（无激活会话禁用 + 空态；
                   常驻边界声明 `permission-mode-boundary` 在弹层内，见组件）。 */}
-              <PermissionModeSelector
-                ipc={ipc}
-                sessionId={activeSessionId ?? (isNewSessionHero ? NO_SESSION : null)}
-                value={activeSessionId || isNewSessionHero ? permissionMode : null}
-                onChange={(mode) => void onChangePermissionMode(mode)}
-                disabled={writesBlocked || (!activeSessionId && !isNewSessionHero)}
-              />
-              {permissionMode === "danger_full_access" ? (
-                <p
-                  className="full-access-warning"
-                  data-testid="full-access-warning"
-                  role="status"
-                >
-                  {t("permission.full_access.cli_bypass_warning")}
-                </p>
-              ) : null}
+              {/* ADR-047 D-047-5：隐藏 selector，按实际档位显示徽标。 */}
+              <span
+                className="permission-mode-badge"
+                data-testid="permission-mode-boundary"
+                data-mode={permissionMode}
+                role="status"
+              >
+                {permissionMode === "danger_full_access"
+                  ? t("permissions.mode.full_access_short")
+                  : t("permissions.mode.restricted_short")}
+              </span>
               <button
                 type="button"
                 className="ic"

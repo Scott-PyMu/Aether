@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-12T10:28:40+08:00",
-  "head_commit": "9a6266ea5f2af9770bf089d3faf5c06bef2acb35",
+  "recorded_at": "2026-12-15T21:30:31+08:00",
+  "head_commit": "9a80e0635847633f8d8b9ced668266064ec2e86e",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -16,17 +16,17 @@
     "migrations": "migrations"
   },
   "counts": {
-    "commands": 90,
-    "reachable": 88,
+    "commands": 117,
+    "reachable": 115,
     "reserved": 2,
-    "daemon": 86,
+    "daemon": 113,
     "shell": 4,
     "ipc_error_codes": 32,
-    "business_codes": 42,
+    "business_codes": 50,
     "event_envelope_fields": 9,
     "event_types": 32,
-    "settings_keys": 11,
-    "migrations": 16,
+    "settings_keys": 12,
+    "migrations": 17,
     "response_types": 34,
     "event_payload_types": 32
   },
@@ -120,7 +120,34 @@
     "queue_list",
     "workspace_ssh_probe",
     "runtime_auth_login",
-    "runtime_models_fetch"
+    "runtime_models_fetch",
+    "extensions_snapshot",
+    "plugin_install",
+    "plugin_trust",
+    "plugin_untrust",
+    "plugin_enable",
+    "plugin_disable",
+    "plugin_update_prepare",
+    "plugin_update_commit",
+    "plugin_update_discard",
+    "plugin_remove",
+    "skill_import",
+    "skill_trust",
+    "skill_untrust",
+    "skill_update",
+    "skill_enable",
+    "skill_disable",
+    "skill_remove",
+    "mcp_add",
+    "mcp_trust",
+    "mcp_untrust",
+    "mcp_update",
+    "mcp_test",
+    "mcp_tools",
+    "mcp_enable",
+    "mcp_disable",
+    "mcp_remove",
+    "catalog_refresh"
   ],
   "entries": [
     {
@@ -572,12 +599,147 @@
       "path": "docs/M9-01-baseline/commands/90-runtime_models_fetch.json",
       "command": "runtime_models_fetch",
       "sha256": "04c373ea0ff0c2bdfc450802da8280281333155ab19d7b57251375ad91a6d962"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/91-extensions_snapshot.json",
+      "command": "extensions_snapshot",
+      "sha256": "1d95f7c316d1127a6b301f2cb3e43782d94be84641a4d4407de761212729fe97"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/92-plugin_install.json",
+      "command": "plugin_install",
+      "sha256": "7309ee1583b289a0bd5ce1081f875a6fe646d2eea19b8f3c4398cf3de76c9583"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/93-plugin_trust.json",
+      "command": "plugin_trust",
+      "sha256": "9f9b14020b8d6467e92e888fd54106716d8fd24b32577fdc3a5508b70e467cff"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/94-plugin_untrust.json",
+      "command": "plugin_untrust",
+      "sha256": "498188f765833c47b5a1a56efbc15046c84ca6a6f6e1980dda6f0f96614b9bde"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/95-plugin_enable.json",
+      "command": "plugin_enable",
+      "sha256": "4245be67fc292857949799566f6e2ddb913887aebc697ef1c28edc792390efcc"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/96-plugin_disable.json",
+      "command": "plugin_disable",
+      "sha256": "79b6319c7dc3edf1d442c587d5652630047bb84c6c403b60814348e25140c557"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/97-plugin_update_prepare.json",
+      "command": "plugin_update_prepare",
+      "sha256": "798eb37f9683947d85a78a73775bc90f8bf47d74e462a13e0460151599e220fe"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/98-plugin_update_commit.json",
+      "command": "plugin_update_commit",
+      "sha256": "c8e06ed0e62fad655d39393c27054e4147ab48cc253e94a8afef6721e6f59941"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/99-plugin_update_discard.json",
+      "command": "plugin_update_discard",
+      "sha256": "b9fbe237c6c40898b38a5281a94b890c7e7d04eff7744ead4654273ca7833c5f"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/100-plugin_remove.json",
+      "command": "plugin_remove",
+      "sha256": "ff38c370a3b1072b7dcecbb6cc500db184dec901c44fd25c62816551057e0795"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/101-skill_import.json",
+      "command": "skill_import",
+      "sha256": "a8f730e98f4f7865b4312314ffa2146e2bc5b45f3bb0d316e7ba3177f11b8ee7"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/102-skill_trust.json",
+      "command": "skill_trust",
+      "sha256": "46131923dd8889f1419cb8fbfbd294c8b6926484f552696d87db7932333768a1"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/103-skill_untrust.json",
+      "command": "skill_untrust",
+      "sha256": "3b4dc13556130fca3c23491ee5957675912a06133b1dc452ab17e4d927720683"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/104-skill_update.json",
+      "command": "skill_update",
+      "sha256": "8f26409b1aaf121a800e00b910e07a0b8aa9842c8cf9b20b341566c6d0cd44bc"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/105-skill_enable.json",
+      "command": "skill_enable",
+      "sha256": "667a22eb3a99a1ae308c136e286e7b4be339ec308bf9ad78969b173dd243b8ad"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/106-skill_disable.json",
+      "command": "skill_disable",
+      "sha256": "6fd702f66fc4c7c8c81b47cab8ff190e6d074710cc641d38250aeae3a610da12"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/107-skill_remove.json",
+      "command": "skill_remove",
+      "sha256": "ff3a00e39924fee15cda8b0178d1112e033c7306ff7ce923c9e7d557f0323cee"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/108-mcp_add.json",
+      "command": "mcp_add",
+      "sha256": "d45d518dbbe1fe9d2492ad1149e23f0a3517fa9cf114aa89764e01a94b4b9ce6"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/109-mcp_trust.json",
+      "command": "mcp_trust",
+      "sha256": "2d5a1b524b469b91f52d5df51139b10a73f3eda492452b6dff7ccea3d6978203"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/110-mcp_untrust.json",
+      "command": "mcp_untrust",
+      "sha256": "9fd4a74158735f9cfdacefb5148b8ac5372aef80e2e3d4ae70e50fe9dbdf5f77"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/111-mcp_update.json",
+      "command": "mcp_update",
+      "sha256": "f2876a29e20746c49eeaa1a3ea2fcb7132e7ff576aa7807a49e883efd98eeaea"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/112-mcp_test.json",
+      "command": "mcp_test",
+      "sha256": "ffc37470d0fea3d0695e339d7385295c185ee64816890092b66d5af0ce2086f7"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/113-mcp_tools.json",
+      "command": "mcp_tools",
+      "sha256": "c1460b454fa0afd1ec4a9ab4d24a09f7487611800344c06ad2698a4c63d07827"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/114-mcp_enable.json",
+      "command": "mcp_enable",
+      "sha256": "8c4726305d3f7b2acc6bab6f5385b17117adb1fcb391863f38620b5309ccd908"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/115-mcp_disable.json",
+      "command": "mcp_disable",
+      "sha256": "7e121ce3c3342814f990f476a10ae07691bd0686ad711129ac035d36ded18cff"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/116-mcp_remove.json",
+      "command": "mcp_remove",
+      "sha256": "12f572177b24e30d2f03ddd5501b8d0abe7d7014d37e0c98a59daa8199bf93a9"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/117-catalog_refresh.json",
+      "command": "catalog_refresh",
+      "sha256": "c0fa291dabc7e84ef3db5c4954a0f5beedccfec4124ee58dafcafbc9fe60222b"
     }
   ],
   "artifacts": [
     {
       "path": "docs/M9-01-baseline/contract/error_codes.json",
-      "sha256": "e995350ca8454df1e4a490a835d9a4462e5fc45fd987448354d0f71ce712ab8c"
+      "sha256": "589c6c9240bd7956cbce929af0d842e685d71a489ca95a0cb7772531eacaccac"
     },
     {
       "path": "docs/M9-01-baseline/contract/events.json",
@@ -585,11 +747,11 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/settings.json",
-      "sha256": "8aed806fdbf2fb6e8b2348a798ca48135ed9f1b66a81f8d16b17ac3134df5e95"
+      "sha256": "f40a01498dbeb5ba9815bad02d2daf19dc8a4f9f6ba184d40613e16864039114"
     },
     {
       "path": "docs/M9-01-baseline/contract/migrations.json",
-      "sha256": "7c6682123b42f9a84398fb9c06490e6700a16cc0c604e0c0c379b295c942af0f"
+      "sha256": "2b97c2bc4e4b12bdee20372dd192e3d6e3e61449c67e2649bf7adf52a8c5c8d7"
     },
     {
       "path": "docs/M9-01-baseline/contract/diagnostics.json",
@@ -601,7 +763,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/responses.json",
-      "sha256": "49a7e5c952d11e52b1faa36dfdb0e84d9790e916dd255f2f0225a0afeca40b54"
+      "sha256": "0ff499dacabc5c8fbf14c3db214a89e449df9339a6cecc2ffbba7974efad33ab"
     },
     {
       "path": "docs/M9-01-baseline/contract/event_payloads.json",
@@ -609,7 +771,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/stats.json",
-      "sha256": "234e4c79abeb716373d6b9ec33927ff4c72888043a777620a6e16c04b2436532"
+      "sha256": "c7ce463aa9d3cd3f4c67691f11737356aa863ddfc1d744adb24fb974b06bce4e"
     },
     {
       "path": "docs/M9-01-baseline/contract/risks.json",
@@ -632,7 +794,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "f967a24a207edc6522d23008eb807426f832a7124d782013fa0de1ae499261d4",
+  "contract_digest": "98ee086c0c5c75416798c81fe5797d65afdb27ea7711296296f98dbbf78f0da3",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

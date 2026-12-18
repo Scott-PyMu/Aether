@@ -495,6 +495,8 @@ pub struct SessionBackend {
     presets: Option<PresetControl>,
     /// ADR-045：SSH 工作区命令执行体（`None` = 未接线 → SSH 命令回 `core_not_ready`）。
     ssh: Option<crate::ssh_control::SshControl>,
+    /// ADR-047 扩展中心服务。
+    extensions: Option<crate::extensions::ExtensionsService>,
     /// ADR-028 v0.9：供应商凭据预检（broker 可用性 + key 可读；读取后立即丢弃）。
     provider_env: Option<Arc<crate::provider_env::ProviderEnvHook>>,
     /// 当前工作区绑定（M3-08；`None` = 未绑定）。
@@ -529,6 +531,7 @@ impl SessionBackend {
             providers: None,
             presets: None,
             ssh: None,
+            extensions: None,
             provider_env: None,
             workspace: Arc::new(Mutex::new(None)),
             data_dir: None,
@@ -583,6 +586,19 @@ impl SessionBackend {
     pub fn with_ssh(mut self, ssh: crate::ssh_control::SshControl) -> Self {
         self.ssh = Some(ssh);
         self
+    }
+
+    /// ADR-047 扩展中心服务注入。
+    #[must_use]
+    pub fn with_extensions(mut self, extensions: crate::extensions::ExtensionsService) -> Self {
+        self.extensions = Some(extensions);
+        self
+    }
+
+    fn extensions_required(&self) -> Result<&crate::extensions::ExtensionsService, IpcError> {
+        self.extensions.as_ref().ok_or_else(|| {
+            IpcError::core_not_ready("扩展中心服务未启用（core_not_ready）")
+        })
     }
 
     fn ssh_required(&self) -> Result<&crate::ssh_control::SshControl, IpcError> {
@@ -1260,8 +1276,12 @@ impl IpcBackend for SessionBackend {
         let model = request.model.clone();
         let provider_id_request = request.provider_id.clone();
         let provider_env = self.provider_env.clone();
+        let extensions = self.extensions.clone();
         let thinking_depth_request = request.thinking_depth_value()?;
-        let permission_mode = request.permission_mode_value()?.unwrap_or_default();
+        // ADR-047 D-047-5：省略权限档位默认完全放行；显式受限档位与旧会话一致。
+        let permission_mode = request
+            .permission_mode_value()?
+            .unwrap_or(PermissionMode::DangerFullAccess);
         let preset_id = request.preset_id.clone();
         let auto_title = request.auto_title.unwrap_or(false);
         let command_timeout = if permission_mode == PermissionMode::DangerFullAccess {
@@ -1573,6 +1593,23 @@ impl IpcBackend for SessionBackend {
             }
             // 记忆注入读取最终工作区（sandbox）：全权会话不会把 base 的未提交
             // 记忆文件带进 prompt，而 git worktree 只包含 HEAD 内容。
+            // ADR-047：创建会话前按当前有效绑定生成 MCP 快照种子（与 sessions 同事务落库）。
+            let mcp_snapshot = match extensions.as_ref() {
+                Some(service) => match service
+                    .session_mcp_plan("", runtime.id.as_str())
+                    .await
+                {
+                    Ok(plan) => Some(aether_control::SessionMcpSnapshotSeed {
+                        servers_json: plan.servers_json,
+                        snapshot_hash: plan.snapshot_hash,
+                    }),
+                    Err(error) => {
+                        tracing::warn!(error = %error, "生成会话 MCP 快照失败，将写入空快照");
+                        None
+                    }
+                },
+                None => None,
+            };
             let (workspace_id, memory_prompt) = match &resolved_workspace {
                 Some(workspace) => {
                     let injection: MemoryInjection =
@@ -1606,6 +1643,7 @@ impl IpcBackend for SessionBackend {
                         route,
                         // 标题自动生成：首条用户消息后由核心生成（新建会话默认启用）。
                         auto_title,
+                        mcp_snapshot,
                     },
                 )
                 .await
@@ -3886,6 +3924,126 @@ impl IpcBackend for SessionBackend {
         canonical_target_dir: Option<&std::path::Path>,
     ) -> Result<Value, IpcError> {
         self.inner.audit_export(request, canonical_target_dir)
+    }
+
+    fn extensions_snapshot(
+        &self,
+        request: &crate::ipc::dto::ExtensionsSnapshotRequest,
+    ) -> Result<Value, IpcError> {
+        self.extensions_required()?.extensions_snapshot(request)
+    }
+
+    fn plugin_install(&self, request: &crate::ipc::dto::PluginInstallRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_install(request)
+    }
+
+    fn plugin_trust(&self, request: &crate::ipc::dto::PluginTrustRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_trust(request)
+    }
+
+    fn plugin_untrust(&self, request: &crate::ipc::dto::PluginUntrustRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_untrust(request)
+    }
+
+    fn plugin_enable(&self, request: &crate::ipc::dto::PluginEnableRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_enable(request)
+    }
+
+    fn plugin_disable(&self, request: &crate::ipc::dto::PluginDisableRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_disable(request)
+    }
+
+    fn plugin_update_prepare(
+        &self,
+        request: &crate::ipc::dto::PluginUpdatePrepareRequest,
+    ) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_update_prepare(request)
+    }
+
+    fn plugin_update_commit(
+        &self,
+        request: &crate::ipc::dto::PluginUpdateCommitRequest,
+    ) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_update_commit(request)
+    }
+
+    fn plugin_update_discard(
+        &self,
+        request: &crate::ipc::dto::PluginUpdateDiscardRequest,
+    ) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_update_discard(request)
+    }
+
+    fn plugin_remove(&self, request: &crate::ipc::dto::PluginRemoveRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.plugin_remove(request)
+    }
+
+    fn skill_import(&self, request: &crate::ipc::dto::SkillImportRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.skill_import(request)
+    }
+
+    fn skill_trust(&self, request: &crate::ipc::dto::SkillTrustRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.skill_trust(request)
+    }
+
+    fn skill_untrust(&self, request: &crate::ipc::dto::SkillUntrustRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.skill_untrust(request)
+    }
+
+    fn skill_update(&self, request: &crate::ipc::dto::SkillUpdateRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.skill_update(request)
+    }
+
+    fn skill_enable(&self, request: &crate::ipc::dto::SkillEnableRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.skill_enable(request)
+    }
+
+    fn skill_disable(&self, request: &crate::ipc::dto::SkillDisableRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.skill_disable(request)
+    }
+
+    fn skill_remove(&self, request: &crate::ipc::dto::SkillRemoveRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.skill_remove(request)
+    }
+
+    fn mcp_add(&self, request: &crate::ipc::dto::McpAddRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_add(request)
+    }
+
+    fn mcp_trust(&self, request: &crate::ipc::dto::McpTrustRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_trust(request)
+    }
+
+    fn mcp_untrust(&self, request: &crate::ipc::dto::McpUntrustRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_untrust(request)
+    }
+
+    fn mcp_update(&self, request: &crate::ipc::dto::McpUpdateRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_update(request)
+    }
+
+    fn mcp_test(&self, request: &crate::ipc::dto::McpTestRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_test(request)
+    }
+
+    fn mcp_tools(&self, request: &crate::ipc::dto::McpToolsRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_tools(request)
+    }
+
+    fn mcp_enable(&self, request: &crate::ipc::dto::McpEnableRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_enable(request)
+    }
+
+    fn mcp_disable(&self, request: &crate::ipc::dto::McpDisableRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_disable(request)
+    }
+
+    fn mcp_remove(&self, request: &crate::ipc::dto::McpRemoveRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.mcp_remove(request)
+    }
+
+    fn catalog_refresh(&self, request: &crate::ipc::dto::CatalogRefreshRequest) -> Result<Value, IpcError> {
+        self.extensions_required()?.catalog_refresh(request)
     }
 }
 

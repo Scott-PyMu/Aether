@@ -31,6 +31,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useAppearance } from "./appearance";
 import { localizeError, type LocaleSetting } from "./i18n";
+import { extensionsIpc as productionExtensionsIpc, type ExtensionsIpc } from "./extensions";
 import { PresetsPage } from "./PresetsPage";
 import { presetsIpc as productionPresetsIpc, type PresetsIpc } from "./presets";
 import { ProvidersPage } from "./ProvidersPage";
@@ -45,6 +46,7 @@ import {
   BACKUP_REMINDER_KEY,
   EVENTS_RETENTION_DAYS_KEY,
   EVENTS_RETENTION_ENABLED_KEY,
+  EXTENSIONS_CATALOG_URL_KEY,
   settingsIpc,
   type SettingsIpc,
 } from "./settings";
@@ -72,6 +74,8 @@ export interface SettingsPageProps {
   rulesIpc?: RulesIpc;
   /** Agent 预设 IPC 契约（M7-09；缺省 = 生产实现；测试注入替身）。 */
   presetsIpc?: PresetsIpc;
+  /** 扩展中心 IPC 契约（ADR-047：设置页目录源刷新；缺省 = 生产实现）。 */
+  extensionsIpc?: ExtensionsIpc;
   /** 新建会话入口当前选中的预设（M7-09「使用中」标记数据源；`null` = 未选）。 */
   activePresetId?: string | null;
   /** 预设选择变更（与新建会话入口同步；缺省 = 只读展示）。 */
@@ -85,7 +89,7 @@ export interface SettingsPageProps {
 }
 
 /** 设置页子导航（M3-11：基本设置 / 模型与供应商配置；M6-01：权限规则；M7-09：预设）。 */
-export type SettingsTab = "general" | "providers" | "rules" | "presets";
+export type SettingsTab = "general" | "providers" | "rules" | "presets" | "extensions";
 
 export function SettingsPage({
   dataDir,
@@ -95,6 +99,7 @@ export function SettingsPage({
   providersIpc = productionProvidersIpc,
   rulesIpc = productionRulesIpc,
   presetsIpc: presetsIpcProp = productionPresetsIpc,
+  extensionsIpc: extensionsIpcProp = productionExtensionsIpc,
   activePresetId = null,
   onActivePresetChange,
   onPresetsChanged,
@@ -128,6 +133,11 @@ export function SettingsPage({
   const [appearanceBusy, setAppearanceBusy] = useState(false);
   const [appearanceNotice, setAppearanceNotice] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
+  // ADR-047：设置页「插件」tab 管理目录源与刷新（仅 HTTPS 元数据）。
+  const [catalogUrl, setCatalogUrl] = useState("");
+  const [catalogBusy, setCatalogBusy] = useState(false);
+  const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [workspaceResult, setWorkspaceResult] = useState<{
     result: "ok" | "failed";
     text: string;
@@ -373,6 +383,58 @@ export function SettingsPage({
     [ipc, setTheme],
   );
 
+  useEffect(() => {
+    if (tab !== "extensions") return;
+    let active = true;
+    setCatalogNotice(null);
+    setCatalogError(null);
+    ipc
+      .get(EXTENSIONS_CATALOG_URL_KEY)
+      .then((result) => {
+        if (active) {
+          setCatalogUrl(typeof result.value === "string" ? result.value : "");
+        }
+      })
+      .catch((failure: unknown) => {
+        if (active) {
+          setCatalogError(localizeError(failure).message);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [ipc, tab]);
+
+  const saveCatalogSource = useCallback(async () => {
+    setCatalogBusy(true);
+    setCatalogNotice(null);
+    setCatalogError(null);
+    try {
+      const trimmed = catalogUrl.trim();
+      await ipc.set(EXTENSIONS_CATALOG_URL_KEY, trimmed.length > 0 ? trimmed : null);
+      setCatalogUrl(trimmed);
+      setCatalogNotice(t("extensions.catalog_saved"));
+    } catch (failure) {
+      setCatalogError(localizeError(failure).message);
+    } finally {
+      setCatalogBusy(false);
+    }
+  }, [catalogUrl, ipc]);
+
+  const refreshExtensionCatalog = useCallback(async () => {
+    setCatalogBusy(true);
+    setCatalogNotice(null);
+    setCatalogError(null);
+    try {
+      await extensionsIpcProp.catalogRefresh({});
+      setCatalogNotice(t("extensions.notice_catalog"));
+    } catch (failure) {
+      setCatalogError(localizeError(failure).message);
+    } finally {
+      setCatalogBusy(false);
+    }
+  }, [extensionsIpcProp]);
+
   const securityLevelValue = securityLevel?.level ?? "unknown";
   const securityLevelText =
     securityLevel === null
@@ -424,12 +486,12 @@ export function SettingsPage({
             </button>
             <button
               type="button"
-              data-testid="settings-tab-rules"
-              data-active={String(tab === "rules")}
-              className={tab === "rules" ? "settings-tab on" : "settings-tab"}
-              onClick={() => setTab("rules")}
+              data-testid="settings-tab-extensions"
+              data-active={String(tab === "extensions")}
+              className={tab === "extensions" ? "settings-tab on" : "settings-tab"}
+              onClick={() => setTab("extensions")}
             >
-              {t("app.common.permission_rules")}
+              {t("extensions.settings_tab")}
             </button>
             <button
               type="button"
@@ -455,6 +517,55 @@ export function SettingsPage({
         {tab === "providers" ? <ProvidersPage ipc={providersIpc} /> : null}
 
         {tab === "rules" ? <RulesPage ipc={rulesIpc} /> : null}
+
+        {tab === "extensions" ? (
+          <section
+            className="settings-section settings-extensions"
+            data-testid="extensions-catalog"
+          >
+            <h3>{t("extensions.catalog_source")}</h3>
+            <p className="settings-note">{t("extensions.catalog_hint")}</p>
+            <input
+              type="url"
+              data-testid="extensions-catalog-url"
+              className="settings-input"
+              value={catalogUrl}
+              placeholder="https://example.com/extensions.json"
+              disabled={catalogBusy}
+              onChange={(event) => setCatalogUrl(event.target.value)}
+            />
+            <div className="settings-actions">
+              <button
+                type="button"
+                className="btn primary"
+                data-testid="extensions-catalog-save"
+                disabled={catalogBusy}
+                onClick={() => void saveCatalogSource()}
+              >
+                {t("extensions.catalog_save")}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                data-testid="extensions-catalog-refresh"
+                disabled={catalogBusy}
+                onClick={() => void refreshExtensionCatalog()}
+              >
+                {t("extensions.catalog_refresh")}
+              </button>
+            </div>
+            {catalogNotice ? (
+              <p className="settings-notice" data-testid="extensions-catalog-notice">
+                {catalogNotice}
+              </p>
+            ) : null}
+            {catalogError ? (
+              <p className="settings-error" data-testid="extensions-catalog-error">
+                {catalogError}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
 
         {tab === "presets" ? (
           <PresetsPage

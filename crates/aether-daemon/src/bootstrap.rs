@@ -665,7 +665,7 @@ mod tests {
         let context = sample_context(PlatformKind::Other, None);
         let bootstrap = bootstrap_with_gate(gate_at(dir.path(), context)).expect("预检应通过");
         // ADR-045/M14-01：迁移 0016（SSH 工作区传输）后 schema_version = 16。
-        assert_eq!(bootstrap.preflight.main.schema_version, 16);
+        assert_eq!(bootstrap.preflight.main.schema_version, 17);
         assert_eq!(bootstrap.preflight.shards.len(), 8);
         assert!(bootstrap.lock_path().exists());
         // 同目录第二个核心必须被锁拒绝（data_dir_locked / 20）。

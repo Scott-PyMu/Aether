@@ -752,6 +752,22 @@ pub fn build_backend(
         )),
         None => inner,
     };
+    let extensions_service = match (reads.as_ref(), write_slot.as_ref()) {
+        (Some(reads), Some(write)) => {
+            let service = crate::extensions::ExtensionsService::new(
+                reads.clone(),
+                write.clone(),
+                data_dir.clone(),
+                boot_secrets.clone(),
+                handle.clone(),
+            );
+            if let Err(error) = handle.block_on(service.recover_on_startup()) {
+                tracing::warn!(error = %error, "扩展中心启动恢复存在未完成项（继续启动，稍后可重试）");
+            }
+            Some(service)
+        }
+        _ => None,
+    };
     let mut session_backend = session_backend::SessionBackend::new(
         inner,
         session_manager,
@@ -762,6 +778,9 @@ pub fn build_backend(
     );
     if let Some(service) = permission_service {
         session_backend = session_backend.with_permissions(service);
+    }
+    if let Some(service) = extensions_service {
+        session_backend = session_backend.with_extensions(service);
     }
     // ADR-028 v0.9：供应商凭据预检（session_create fail-fast / 旧会话补选准备）。
     session_backend = session_backend.with_provider_env(provider_env_hook.clone());
