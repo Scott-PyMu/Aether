@@ -26,10 +26,10 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 90;
-const EXPECTED_DAEMON = 86;
+const EXPECTED_TOTAL = 114;
+const EXPECTED_DAEMON = 110;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 88;
+const EXPECTED_UI = 112;
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */
 export const M10_WORKFLOW_COMMANDS = [
@@ -62,12 +62,45 @@ export const M10_ATTACHMENT_COMMANDS = [
 ];
 /** M10-07/ADR-037 队列可观测命令（同一增量分组口径）。 */
 export const M10_SCHEDULER_COMMANDS = ["queue_list"];
-export const M14_RUNTIME_COMMANDS = ["runtime_auth_login", "runtime_models_fetch"];
 export const M10_IMPORT_COMMANDS = [
   "session_import",
   "archive_import",
   "import_status",
   "import_cancel",
+];
+/** ADR-046：Grok Build 运行时命令（模型/登录；与 M10 增量同口径）。 */
+export const M14_RUNTIME_COMMANDS = ["runtime_auth_login", "runtime_models_fetch"];
+/** ADR-047 T4-4：全局待审批队列命令。 */
+export const ADR047_APPROVAL_COMMANDS = ["approval_list_pending", "approval_resolve"];
+export const ADR047_DELEGATION_COMMANDS = ["bot_delegation_pending", "bot_delegation_confirm"];
+/** ADR-047 T4-3：Agent 记忆写入确认命令。 */
+export const ADR047_MEMORY_WRITE_COMMANDS = [
+  "bot_memory_write_pending",
+  "bot_memory_write_confirm",
+];
+/** ADR-047：Bot 模式命令（生命周期/记忆/导入导出/工具目录）。 */
+export const ADR047_BOT_COMMANDS = [
+  "bots_list",
+  "bot_save",
+  "bot_duplicate",
+  "bot_archive",
+  "bot_restore",
+  "bot_delete",
+  "bot_export",
+  "bot_import_preview",
+  "bot_import_confirm",
+  "bot_memory_get",
+  "bot_memory_update",
+  "bot_memory_undo",
+  "runtime_list_tools",
+];
+/** ADR-045：SSH 服务器管理与服务器下工作路径新增命令。 */
+export const ADR045_SSH_SERVER_COMMANDS = [
+  "ssh_server_list",
+  "ssh_server_save",
+  "ssh_server_delete",
+  "ssh_server_workspace_add",
+  "ssh_server_list_dir",
 ];
 
 const MODE = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "check";
@@ -138,7 +171,6 @@ function commandParams(handlers, command) {
   if (/\bparse_strict\s*\(/.test(body)) {
     return { style: "strict", dto };
   }
-  if (command === "runtimes_list") return { style: "none", dto: null };
   return { style: "none", dto };
 }
 
@@ -228,6 +260,51 @@ export function buildCommandManifest() {
     }
     groupOf.set(command, "grok-build");
   }
+  for (const command of ADR047_BOT_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-047 命令 ${command} 不在 COMMANDS 清单内`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-047 命令 ${command} 与既有分组重复`);
+    }
+    groupOf.set(command, "bot");
+  }
+  for (const command of ADR047_APPROVAL_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-047 审批命令 ${command} 不在 COMMANDS 清单内`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-047 审批命令 ${command} 与既有分组重复`);
+    }
+    groupOf.set(command, "approval");
+  }
+  for (const command of ADR047_DELEGATION_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-047 派遣确认命令 ${command} 不在 COMMANDS 清单内`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-047 派遣确认命令 ${command} 与既有分组重复`);
+    }
+    groupOf.set(command, "bot-delegation");
+  }
+  for (const command of ADR047_MEMORY_WRITE_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-047 记忆写入命令 ${command} 不在 COMMANDS 清单内`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-047 记忆写入命令 ${command} 与既有分组重复`);
+    }
+    groupOf.set(command, "bot-memory-write");
+  }
+  for (const command of ADR045_SSH_SERVER_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-045 SSH server 命令 ${command} 不在 COMMANDS 中`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-045 SSH server 命令 ${command} 已在其它分组`);
+    }
+    groupOf.set(command, "ssh-server");
+  }
   for (const command of commands) {
     if (!groupOf.has(command)) {
       throw new Error(`[command-manifest] 命令 ${command} 未在分组表中登记`);
@@ -256,10 +333,12 @@ export function buildCommandManifest() {
   const shellCount = entries.filter((entry) => entry.route === "shell").length;
   const ui = entries.filter((entry) => entry.exposure === "ui").length;
   if (daemon !== EXPECTED_DAEMON || shellCount !== EXPECTED_SHELL) {
-    throw new Error(`[command-manifest] 路由计数 ${daemon}/${shellCount} ≠ 88/4`);
+    throw new Error(
+      `[command-manifest] 路由计数 ${daemon}/${shellCount} ≠ ${EXPECTED_DAEMON}/${EXPECTED_SHELL}`,
+    );
   }
   if (ui !== EXPECTED_UI) {
-    throw new Error(`[command-manifest] UI 暴露 ${ui} ≠ 88`);
+    throw new Error(`[command-manifest] UI 暴露 ${ui} ≠ ${EXPECTED_UI}`);
   }
 
   return {
@@ -285,6 +364,11 @@ export function buildCommandManifest() {
       { group: "attachment", count: M10_ATTACHMENT_COMMANDS.length },
       { group: "scheduler", count: M10_SCHEDULER_COMMANDS.length },
       { group: "grok-build", count: M14_RUNTIME_COMMANDS.length },
+      { group: "bot", count: ADR047_BOT_COMMANDS.length },
+      { group: "approval", count: ADR047_APPROVAL_COMMANDS.length },
+      { group: "bot-delegation", count: ADR047_DELEGATION_COMMANDS.length },
+      { group: "bot-memory-write", count: ADR047_MEMORY_WRITE_COMMANDS.length },
+      { group: "ssh-server", count: ADR045_SSH_SERVER_COMMANDS.length },
     ],
     commands: entries,
   };
@@ -300,7 +384,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const targetPath = path.join(root, TARGET);
   if (MODE === "generate") {
     writeFileSync(targetPath, rendered, "utf8");
-    console.log(`[command-manifest] 生成完成：${TARGET}（90/86/4；UI 88）`);
+    console.log(`[command-manifest] 生成完成：${TARGET}（${EXPECTED_TOTAL}/${EXPECTED_DAEMON}/4；UI ${EXPECTED_UI}）`);
     process.exit(0);
   }
   let current;
@@ -314,5 +398,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`[command-manifest] 阻断：${TARGET} 与重新生成结果不一致（diff=0 要求）。`);
     process.exit(1);
   }
-  console.log("[command-manifest] 通过：90/86/4；UI 88；M9 分组与 ADR §16.1 一致；diff=0");
+  console.log(
+    `[command-manifest] 通过：${EXPECTED_TOTAL}/${EXPECTED_DAEMON}/4；UI ${EXPECTED_UI}；M9 分组与 ADR §16.1 一致；diff=0`,
+  );
 }

@@ -155,8 +155,16 @@ pub struct SessionCreateOptions {
     pub workspace_id: Option<WorkspaceId>,
     pub model: Option<String>,
     pub system_prompt: Option<String>,
-    /// 预设生效来源（M7-09/ADR-026：`sessions.preset_id`；`None` = 未选预设）。
-    pub preset_id: Option<aether_core::PresetId>,
+    /// Bot 生效来源（`sessions.bot_id`；ADR-047；`None` = 普通助手会话）。
+    pub bot_id: Option<aether_core::BotId>,
+    /// 显式会话形态（ADR-047 D-047-3）。
+    pub session_type: aether_core::SessionType,
+    /// 创建时 Bot 名称快照。
+    pub bot_name_snapshot: Option<String>,
+    /// 普通助手会话可派遣的 Bot 名册（默认空）。
+    pub allowed_bots: Vec<aether_core::BotId>,
+    /// ADR-047：Bot 会话命中降级链（持久化到 `sessions.config.aether.bot_degraded`）。
+    pub bot_degraded: bool,
     /// 会话级思考深度（0–4；缺省 [`aether_core::THINKING_DEPTH_DEFAULT`]）。
     pub thinking_depth: u8,
     /// 会话级权限模式（缺省 `workspace_write`）。
@@ -176,7 +184,11 @@ impl Default for SessionCreateOptions {
             workspace_id: None,
             model: None,
             system_prompt: None,
-            preset_id: None,
+            bot_id: None,
+            session_type: aether_core::SessionType::General,
+            bot_name_snapshot: None,
+            allowed_bots: Vec::new(),
+            bot_degraded: false,
             thinking_depth: aether_core::THINKING_DEPTH_DEFAULT,
             permission_mode: aether_core::PermissionMode::default(),
             provider_id: None,
@@ -1013,6 +1025,9 @@ impl SessionManager {
         if options.auto_title {
             aether.insert(SESSION_CONFIG_TITLE_AUTO_KEY.to_owned(), Value::Bool(true));
         }
+        if options.bot_degraded {
+            aether.insert("bot_degraded".to_owned(), Value::Bool(true));
+        }
         let config = if aether.is_empty() {
             json!({})
         } else {
@@ -1033,7 +1048,11 @@ impl SessionManager {
             model: options.model,
             thinking_depth: options.thinking_depth,
             permission_mode: options.permission_mode,
-            preset_id: options.preset_id,
+            bot_id: options.bot_id,
+            session_type: options.session_type,
+            bot_name_snapshot: options.bot_name_snapshot,
+            allowed_bots: options.allowed_bots,
+            bot_delegation_counts: std::collections::BTreeMap::new(),
             system_prompt: options.system_prompt,
             config,
             token_usage: TokenUsage::default(),
@@ -3073,8 +3092,7 @@ impl SessionManager {
         for session in state.sessions.values() {
             if let Some(active) = session.active.as_ref() {
                 if &active.run_id == run_id {
-                    let mut tools: Vec<String> =
-                        active.open_tool_calls.iter().cloned().collect();
+                    let mut tools: Vec<String> = active.open_tool_calls.iter().cloned().collect();
                     tools.sort();
                     return Some((active.last_activity_ms, tools));
                 }
@@ -3173,9 +3191,9 @@ impl SessionManager {
                                     if active.run_id == run_id {
                                         match &envelope.payload {
                                             EventPayload::ToolCallStarted(payload) => {
-                                                active
-                                                    .open_tool_calls
-                                                    .insert(payload.tool_call_id.as_str().to_owned());
+                                                active.open_tool_calls.insert(
+                                                    payload.tool_call_id.as_str().to_owned(),
+                                                );
                                             }
                                             EventPayload::ToolCallCompleted(payload) => {
                                                 active
@@ -4638,9 +4656,7 @@ async fn watchdog_once_inner(inner: &Arc<ManagerInner>, idle_cap_ms: i64) -> Vec
             }
             if matches!(
                 session.fsm.status(),
-                SessionStatus::WaitingPermission
-                    | SessionStatus::Paused
-                    | SessionStatus::Creating
+                SessionStatus::WaitingPermission | SessionStatus::Paused | SessionStatus::Creating
             ) {
                 continue;
             }
@@ -4652,12 +4668,7 @@ async fn watchdog_once_inner(inner: &Arc<ManagerInner>, idle_cap_ms: i64) -> Vec
             if idle_ms >= idle_cap_ms {
                 let mut tools: Vec<String> = active.open_tool_calls.iter().cloned().collect();
                 tools.sort();
-                candidates.push((
-                    session_id.clone(),
-                    active.run_id.clone(),
-                    idle_ms,
-                    tools,
-                ));
+                candidates.push((session_id.clone(), active.run_id.clone(), idle_ms, tools));
             }
         }
         candidates
@@ -4686,7 +4697,8 @@ async fn finalize_no_progress(
     idle_ms: i64,
     open_tools: &[String],
 ) -> Result<bool, LifecycleError> {
-    let Some((detached, schedule)) = detach_and_prepare_with(inner, session_id, run_id, true).await?
+    let Some((detached, schedule)) =
+        detach_and_prepare_with(inner, session_id, run_id, true).await?
     else {
         return Ok(false);
     };
@@ -5201,7 +5213,11 @@ mod tests {
     #[test]
     fn default_config_matches_d8() {
         let config = LifecycleConfig::default();
-        assert_eq!(config.idle_cap_ms, 30 * 60 * 1000, "ADR-043：30min 空闲上限");
+        assert_eq!(
+            config.idle_cap_ms,
+            30 * 60 * 1000,
+            "ADR-043：30min 空闲上限"
+        );
         assert_eq!(config.max_waiting_runs, 1, "D8：等待队列 1");
         assert_eq!(config.watchdog_tick, Duration::from_secs(1));
         assert_eq!(

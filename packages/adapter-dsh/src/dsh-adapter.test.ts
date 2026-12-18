@@ -951,6 +951,52 @@ describe("DshAdapter: per-session provider（ADR-028 v0.9）", () => {
 });
 
 describe("DshAdapter：会话工作区（session.create.workspace）", () => {
+  it("memory_tools → ACP session/new.mcpServers + tool.resolve 回环（T2-3）", { timeout: 60_000 }, async () => {
+    const { harness } = await initializedHarness();
+    const created = await harness.requestResult("session.create", {
+      memory_tools: ["memory.read"],
+      aether_session_id: "01J00000000000000000000S01",
+    });
+    const sessions = JSON.parse(
+      readFileSync(join(harness.home, "fake-dsh-sessions.json"), "utf8"),
+    ) as {
+      sessions: Record<string, { mcpServers?: Array<{ type?: string; name?: string; url?: string }> }>;
+    };
+    const server = sessions.sessions[String(created.session_id)]?.mcpServers?.[0];
+    expect(server?.type).toBe("http");
+    expect(server?.name).toBe("aether-memory");
+    expect(server?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp\//);
+
+    const pending = fetch(String(server?.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "memory_read", arguments: {} },
+      }),
+    });
+    const frame = await harness.waitForFrame(
+      (candidate) => candidate.method === "tool.request",
+      "tool.request",
+    );
+    expect(frame.params?.["tool_name"]).toBe("memory.read");
+    expect(frame.params?.["session_id"]).toBe("01J00000000000000000000S01");
+    await harness.requestResult("tool.resolve", {
+      tool_call_id: frame.params?.["tool_call_id"],
+      ok: true,
+      result: { content: "hello", archive: "", bytes: 5, hash: "h" },
+    });
+    const reply = (await (await pending).json()) as {
+      result: { content: Array<{ text: string }>; isError: boolean };
+    };
+    expect(reply.result.isError).toBe(false);
+    expect(JSON.parse(reply.result.content[0]?.text ?? "null")).toMatchObject({
+      content: "hello",
+    });
+  });
+
   it("workspace → ACP session/new.cwd；未提供时使用适配器 CLI 缺省", { timeout: 60_000 }, async () => {
     const { harness } = await initializedHarness();
     const workspace = mkdtempSync(join(tmpdir(), "aether-dsh-ws-"));

@@ -15,6 +15,8 @@ function log(entry) {
   if (LOG) appendFileSync(LOG, `${JSON.stringify(entry)}\n`, "utf8");
 }
 
+log({ kind: "spawn", grokHome: process.env.GROK_HOME ?? null });
+
 function send(message) {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 }
@@ -50,6 +52,7 @@ rl.on("line", (line) => {
       send({ id, result: { authenticated: true } });
       return;
     case "session/new":
+      log({ kind: "session/new", mcpServers: message.params?.mcpServers ?? [] });
       send({ id, result: { sessionId: "sess-1" } });
       return;
     case "session/load":

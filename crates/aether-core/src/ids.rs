@@ -96,3 +96,6 @@ string_id!(
     /// Agent 预设 ID（`presets.id`；M7-09/ADR-026）。
     PresetId
 );
+
+/// Bot ID（`bots.id`；ADR-047：由原 `presets.id` 原地演进，沿用同一标识空间）。
+pub type BotId = PresetId;

@@ -197,6 +197,56 @@ pub fn request_title(
     parse_title_response(protocol, &body)
 }
 
+/// 结构化结果提取请求（ADR-047 T3-3 第二阶段；阻塞，调用方经 spawn_blocking）。
+pub fn request_structured_completion(
+    protocol: &str,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    prompt: &str,
+    session_header: Option<&str>,
+) -> Result<String, String> {
+    let (url, anthropic) = title_endpoint(protocol, base_url)?;
+    let agent = tls_agent();
+    let mut request = agent.post(&url).header("content-type", "application/json");
+    if let Some(session_id) = session_header {
+        request = request.header("x-opencode-session", session_id);
+    }
+    request = if anthropic {
+        request
+            .header("x-api-key", api_key)
+            .header("anthropic-version", "2023-06-01")
+    } else {
+        request.header("authorization", &format!("Bearer {api_key}"))
+    };
+    let body = if anthropic {
+        json!({
+            "model": model,
+            "max_tokens": 1024,
+            "messages": [{ "role": "user", "content": prompt }],
+        })
+    } else {
+        json!({
+            "model": model,
+            "messages": [{ "role": "user", "content": prompt }],
+        })
+    };
+    let response = request
+        .send(body.to_string())
+        .map_err(|error| match error {
+            ureq::Error::StatusCode(status) => format!("结构化提取 HTTP 状态 {status}"),
+            other => format!("结构化提取请求失败：{other}"),
+        })?;
+    let body = response
+        .into_body()
+        .read_to_string()
+        .map_err(|error| format!("结构化提取响应读取失败：{error}"))?;
+    if body.len() > TITLE_RESPONSE_MAX_BYTES {
+        return Err("结构化提取响应过大".to_owned());
+    }
+    parse_title_response(protocol, &body)
+}
+
 /// 使用会话已选 provider/model 生成标题；无 provider/失败 → `None`。
 pub async fn generate_title_for_session(
     provider_env: &ProviderEnvHook,

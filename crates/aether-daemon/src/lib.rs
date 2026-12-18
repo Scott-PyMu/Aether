@@ -6,7 +6,7 @@
 //!   DB 严格预检（主库 + 8 分片 schema == program + checksum）；
 //! - **stdio 传输**（[`serve`]）：JSON-RPC 2.0 over JSONL；stdout 只允许 JSONL，
 //!   stderr 只放日志；`initialize` 首个请求；`shutdown` 干净退出；stdin EOF 优雅关闭；
-//! - **请求路由**：59 条 daemon 命令 → `aether-app::dispatch`（业务/校验/错误映射全部在
+//! - **请求路由**：99 条 daemon 命令 → `aether-app::dispatch`（业务/校验/错误映射全部在
 //!   应用层；本 crate 不做业务判断）；4 条壳本地命令按 `method_not_found` 拒绝。
 //!
 //! 硬约束（AGENTS §2.1 / ADR-029 §3.3）：**不得**依赖 `aether-tauri`；不依赖

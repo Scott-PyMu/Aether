@@ -464,6 +464,39 @@ describe("SettingsPage 集成（M3-11）", () => {
 });
 
 describe("ModelSelector（M3-11 DoD6）", () => {
+  it("external source uses same selector interaction and keeps provider empty", async () => {
+    const onChange = vi.fn();
+    const onProviderChange = vi.fn();
+    render(
+      <ModelSelector
+        ipc={fakeProvidersIpc([]).ipc}
+        value={null}
+        onChange={onChange}
+        onProviderChange={onProviderChange}
+        external={{
+          groupId: "grok-build",
+          groupLabel: "Grok Build",
+          models: [
+            { id: "auto", display_name: "Auto", default: true },
+            { id: "grok-4.7", display_name: "Grok 4.7", default: false },
+          ],
+        }}
+      />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("auto"));
+    expect(onProviderChange).toHaveBeenCalledWith(null);
+    fireEvent.click(screen.getByTestId("model-selector-toggle"));
+    fireEvent.click(screen.getByTestId("model-menu-model"));
+    const items = await screen.findAllByTestId("model-selector-item");
+    expect(items.map((item) => item.getAttribute("data-model-id"))).toEqual([
+      "auto",
+      "grok-4.7",
+    ]);
+    fireEvent.click(items[1] as HTMLElement);
+    expect(onChange).toHaveBeenLastCalledWith("grok-4.7");
+    expect(onProviderChange).toHaveBeenLastCalledWith(null);
+  });
+
   it("仅启用供应商的启用模型出现；空态文案", async () => {
     const providers = fakeProvidersIpc([
       providerEntry(),

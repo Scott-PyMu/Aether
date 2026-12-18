@@ -1,22 +1,22 @@
 {
   "schema": "aether.m9-01.command-baseline.v1",
-  "command": "runtime_models_fetch",
-  "index": 90,
+  "command": "runtime_list_tools",
+  "index": 107,
   "route": "daemon",
   "exposure": "ui",
   "reachable": true,
   "params": {
     "style": "strict",
-    "dto": "RuntimeModelsFetchRequest",
+    "dto": "RuntimeListToolsRequest",
     "required": [
       "runtime_id"
     ],
     "optional": [
-      "workspace_id"
+      "force_refresh"
     ],
     "field_types": {
       "runtime_id": "String",
-      "workspace_id": "Option<String>"
+      "force_refresh": "Option<bool>"
     }
   },
   "accepted_shape": {

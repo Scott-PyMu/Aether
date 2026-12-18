@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 use crate::connection::{AdapterConnection, AdapterNotification, ConnectionState, RequestError};
 use crate::permission_loop::PermissionLoop;
 use crate::protocol::Method;
+use crate::tool_loop::{ToolLoop, ToolLoopRequest};
 
 /// 连接在 run 在途时断开的错误码（核心据此将 run 标 failed）。
 pub const ADAPTER_DISCONNECTED_CODE: &str = "adapter_disconnected";
@@ -152,6 +153,8 @@ struct ClientState {
     permission_requests: Vec<Value>,
     /// M2-10 权限回环（接线后每条通知经网关决议并下发 `permission.resolve`）。
     permission_loop: Option<Arc<PermissionLoop>>,
+    /// ADR-047 注入工具回环（`tool.request` → 核心工具门 → `tool.resolve`）。
+    tool_loop: Option<Arc<ToolLoop>>,
     /// M3-02 事件出口（接线后每条 `event` 通知原样转发；未接线仅本地缓冲）。
     event_sink: Option<EventSink>,
     /// `log` 通知。
@@ -181,6 +184,18 @@ pub struct SessionCreateParams<'a> {
     /// 会话工作区根（绝对路径；适配器投影为 CLI 工作目录——Claude `cwd` /
     /// Codex `--cd` / DSH ACP `session/new.cwd`）。缺省 = 适配器自身 cwd。
     pub workspace: Option<&'a str>,
+    /// ADR-047：核心注入的工具目录（`delegate_to_*` / `memory.*` /
+    /// `submit_task_result`）。仅对声明 `supports_dynamic_tools` 的适配器下发；
+    /// 旧适配器忽略未知字段。
+    pub tools: Option<&'a [ToolDefinition]>,
+    /// ADR-047：核心会话 id（工具回环时原样回传，避免适配器/核心 id 双映射）。
+    pub aether_session_id: Option<&'a str>,
+    /// ADR-047 T0-1：Bot 原生工具白名单（canonical id；`Some(空)` = 移除全部）。
+    /// 仅对 `isolation_level=enforced` 的运行时下发；`None` = 不做硬过滤。
+    pub tool_allowlist: Option<&'a [String]>,
+    /// ADR-047 T2-3：Bot 记忆工具（canonical `memory.*`；通过运行时原生 MCP 暴露）。
+    /// `None` = 本会话不暴露记忆工具。
+    pub memory_tools: Option<&'a [String]>,
 }
 
 impl AdapterSessionClient {
@@ -233,6 +248,16 @@ impl AdapterSessionClient {
     /// 当前权限回环（诊断/关闭序列用）。
     pub async fn permission_loop(&self) -> Option<Arc<PermissionLoop>> {
         self.state.lock().await.permission_loop.clone()
+    }
+
+    /// 运行期接线/替换注入工具回环（`None` 解除接线）。
+    pub async fn attach_tool_loop(&self, tool_loop: Option<Arc<ToolLoop>>) {
+        self.state.lock().await.tool_loop = tool_loop;
+    }
+
+    /// 当前工具回环（诊断用）。
+    pub async fn tool_loop(&self) -> Option<Arc<ToolLoop>> {
+        self.state.lock().await.tool_loop.clone()
     }
 
     /// 底层连接（诊断/高级用法）。
@@ -304,6 +329,10 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id: None,
             workspace: None,
+            tools: None,
+            aether_session_id: None,
+            tool_allowlist: None,
+            memory_tools: None,
         })
         .await
     }
@@ -322,6 +351,10 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id,
             workspace,
+            tools,
+            aether_session_id,
+            tool_allowlist,
+            memory_tools,
         } = options;
         let mut params = json!({});
         if let Some(title) = title {
@@ -347,6 +380,39 @@ impl AdapterSessionClient {
         }
         if let Some(workspace) = workspace {
             params["workspace"] = Value::String(workspace.to_owned());
+        }
+        if let Some(aether_session_id) = aether_session_id {
+            params["aether_session_id"] = Value::String(aether_session_id.to_owned());
+        }
+        if let Some(tool_allowlist) = tool_allowlist {
+            params["tool_allowlist"] = Value::Array(
+                tool_allowlist
+                    .iter()
+                    .map(|id| Value::String(id.clone()))
+                    .collect(),
+            );
+        }
+        if let Some(memory_tools) = memory_tools {
+            params["memory_tools"] = Value::Array(
+                memory_tools
+                    .iter()
+                    .map(|id| Value::String(id.clone()))
+                    .collect(),
+            );
+        }
+        if let Some(tools) = tools {
+            params["tools"] = Value::Array(
+                tools
+                    .iter()
+                    .map(|tool| {
+                        json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "input_schema": tool.input_schema,
+                        })
+                    })
+                    .collect(),
+            );
         }
         let response = self
             .connection
@@ -450,10 +516,7 @@ impl AdapterSessionClient {
                 SessionClientError::Protocol(format!("subagent_context 序列化失败：{error}"))
             })?;
         }
-        let response = self
-            .connection
-            .request(Method::SessionSend, params)
-            .await?;
+        let response = self.connection.request(Method::SessionSend, params).await?;
         let run_id = response["run_id"]
             .as_str()
             .ok_or_else(|| SessionClientError::Protocol("session.send 缺少 run_id".to_owned()))?
@@ -462,9 +525,7 @@ impl AdapterSessionClient {
             run_id,
             duplicate: response["duplicate"].as_bool().unwrap_or(false),
             applied_context_version: response["applied_context_version"].as_u64(),
-            applied_context_mode: response["applied_context_mode"]
-                .as_str()
-                .map(str::to_owned),
+            applied_context_mode: response["applied_context_mode"].as_str().map(str::to_owned),
         })
     }
 
@@ -486,6 +547,32 @@ impl AdapterSessionClient {
         Ok(self
             .connection
             .request(Method::SessionPause, json!({ "session_id": session_id }))
+            .await?)
+    }
+
+    /// `session.update_tools`（ADR-047 T3-2，D6 10s 超时）：会话内动态更新注入
+    /// 工具目录。仅支持动态工具的适配器会真正更新；其它适配器可回 `-32601`。
+    pub async fn update_tools(
+        &self,
+        session_id: &str,
+        tools: &[ToolDefinition],
+    ) -> Result<Value, SessionClientError> {
+        let tools = tools
+            .iter()
+            .map(|tool| {
+                json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.input_schema,
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(self
+            .connection
+            .request(
+                Method::SessionUpdateTools,
+                json!({ "session_id": session_id, "tools": tools }),
+            )
             .await?)
     }
 
@@ -541,19 +628,67 @@ impl AdapterSessionClient {
             .await?)
     }
 
+    /// `tool.resolve`（ADR-047：核心执行注入工具后的成功回传）。
+    pub async fn resolve_tool(
+        &self,
+        tool_call_id: &str,
+        result: Value,
+    ) -> Result<Value, SessionClientError> {
+        Ok(self
+            .connection
+            .request(
+                Method::ToolResolve,
+                json!({
+                    "tool_call_id": tool_call_id,
+                    "ok": true,
+                    "result": result,
+                }),
+            )
+            .await?)
+    }
+
+    /// `tool.resolve` 失败回传（核心拒绝/执行异常）。
+    pub async fn fail_tool(
+        &self,
+        tool_call_id: &str,
+        code: &str,
+        message: &str,
+    ) -> Result<Value, SessionClientError> {
+        Ok(self
+            .connection
+            .request(
+                Method::ToolResolve,
+                json!({
+                    "tool_call_id": tool_call_id,
+                    "ok": false,
+                    "error": { "code": code, "message": message },
+                }),
+            )
+            .await?)
+    }
+
     /// `models.list`（ADR-046：10s 超时；运行时级模型清单）。
     pub async fn models_list(&self) -> Result<Value, SessionClientError> {
-        Ok(self.connection.request(Method::ModelsList, json!({})).await?)
+        Ok(self
+            .connection
+            .request(Method::ModelsList, json!({}))
+            .await?)
     }
 
     /// `auth.status`（ADR-046：10s 超时；登录态探测）。
     pub async fn auth_status(&self) -> Result<Value, SessionClientError> {
-        Ok(self.connection.request(Method::AuthStatus, json!({})).await?)
+        Ok(self
+            .connection
+            .request(Method::AuthStatus, json!({}))
+            .await?)
     }
 
     /// `auth.login`（ADR-046：30s 超时；启动设备码登录并返回 URL/设备码）。
     pub async fn auth_login(&self) -> Result<Value, SessionClientError> {
-        Ok(self.connection.request(Method::AuthLogin, json!({})).await?)
+        Ok(self
+            .connection
+            .request(Method::AuthLogin, json!({}))
+            .await?)
     }
 
     /// `health.ping`（D6 5s 超时）。
@@ -835,6 +970,28 @@ async fn pump_notifications(
                                     params,
                                     runtime_id,
                                 );
+                            }
+                        }
+                        AdapterNotification::ToolRequest(request) => {
+                            if let Some(tool_loop) = guard.tool_loop.clone() {
+                                let runtime_id = match connection.state() {
+                                    ConnectionState::Ready(hello)
+                                    | ConnectionState::Degraded { hello, .. } => {
+                                        Some(hello.runtime.name)
+                                    }
+                                    ConnectionState::Connecting
+                                    | ConnectionState::Disconnected(_) => None,
+                                };
+                                tool_loop.dispatch(ToolLoopRequest::from_params(
+                                    request.as_ref(),
+                                    runtime_id,
+                                ));
+                            } else {
+                                guard.logs.push(serde_json::json!({
+                                    "event": "tool.request.unwired",
+                                    "tool_call_id": request.tool_call_id,
+                                    "tool_name": request.tool_name,
+                                }));
                             }
                         }
                         AdapterNotification::Log(params) => guard.logs.push(params),
@@ -1446,6 +1603,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn update_tools_serializes_tool_definitions() {
+        let (client, mut peer) = setup();
+        let client = Arc::new(client);
+        let tools = vec![ToolDefinition {
+            name: "delegate_to_01J00000".to_owned(),
+            description: Some("【目标角色：审查】".to_owned()),
+            input_schema: json!({"type": "object"}),
+        }];
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move { client.update_tools("s-1", &tools).await }
+        });
+        let request = peer.next_line().await.expect("session.update_tools");
+        assert_eq!(request["method"], "session.update_tools");
+        assert_eq!(request["params"]["session_id"], "s-1");
+        assert_eq!(
+            request["params"]["tools"][0]["name"],
+            "delegate_to_01J00000"
+        );
+        peer.respond(request["id"].as_u64().unwrap(), json!({"updated": true}))
+            .await;
+        assert_eq!(task.await.unwrap().unwrap()["updated"], true);
+    }
+
+    #[tokio::test]
     async fn create_session_includes_workspace_only_when_provided() {
         let (client, mut peer) = setup();
         let client = Arc::new(client);
@@ -1493,5 +1675,97 @@ mod tests {
         )
         .await;
         assert_eq!(task.await.unwrap().unwrap().session_id, "s-no-ws");
+    }
+
+    #[tokio::test]
+    async fn create_session_includes_tool_allowlist_only_when_provided() {
+        let (client, mut peer) = setup();
+        let client = Arc::new(client);
+        let allowlist = vec!["fs.read".to_owned(), "exec".to_owned()];
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move {
+                client
+                    .create_session_with_all_options(SessionCreateParams {
+                        title: Some("bot"),
+                        tool_allowlist: Some(&allowlist),
+                        ..SessionCreateParams::default()
+                    })
+                    .await
+            }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create with tool_allowlist");
+        assert_eq!(
+            request["params"]["tool_allowlist"],
+            json!(["fs.read", "exec"])
+        );
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-bot"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-bot");
+
+        // 空白名单必须下发空数组（= 移除全部工具），不能省略。
+        let empty: Vec<String> = Vec::new();
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move {
+                client
+                    .create_session_with_all_options(SessionCreateParams {
+                        title: Some("bot"),
+                        tool_allowlist: Some(&empty),
+                        ..SessionCreateParams::default()
+                    })
+                    .await
+            }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create with empty tool_allowlist");
+        assert_eq!(request["params"]["tool_allowlist"], json!([]));
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-bot-empty"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-bot-empty");
+    }
+
+    #[tokio::test]
+    async fn create_session_includes_memory_tools_only_when_provided() {
+        let (client, mut peer) = setup();
+        let client = Arc::new(client);
+        let memory_tools = vec!["memory.read".to_owned(), "memory.append".to_owned()];
+        let task = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move {
+                client
+                    .create_session_with_all_options(SessionCreateParams {
+                        title: Some("bot"),
+                        memory_tools: Some(&memory_tools),
+                        ..SessionCreateParams::default()
+                    })
+                    .await
+            }
+        });
+        let request = peer
+            .next_line()
+            .await
+            .expect("session.create with memory_tools");
+        assert_eq!(
+            request["params"]["memory_tools"],
+            json!(["memory.read", "memory.append"])
+        );
+        peer.respond(
+            request["id"].as_u64().unwrap(),
+            json!({"session_id": "s-memory"}),
+        )
+        .await;
+        assert_eq!(task.await.unwrap().unwrap().session_id, "s-memory");
     }
 }

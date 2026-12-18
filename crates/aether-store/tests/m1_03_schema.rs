@@ -11,14 +11,15 @@ use aether_store::StoreError;
 use rusqlite::Connection;
 
 /// 附录 C 全部表（设计文档 v1.33；含 schema_migrations、ADR-010 的 3 张表、
-/// M6-01 的 permission_rules、M7-09 的 presets、M10-01 编排与 M10-02 子 Agent
-/// 结果/注入表，共 26 张）。
+/// M6-01 的 permission_rules、ADR-047 的 bots、M10-01 编排与 M10-02 子 Agent
+/// 结果/注入表，共 27 张）。
 const APPENDIX_C_TABLES: &[&str] = &[
     "adapter_plugins",
     "artifacts",
     "attachments",
     "audit_log",
     "backups",
+    "bots",
     "events",
     "memories",
     "messages",
@@ -26,7 +27,6 @@ const APPENDIX_C_TABLES: &[&str] = &[
     "node_runs",
     "permission_rules",
     "permissions",
-    "presets",
     "provider_models",
     "providers",
     "runs",
@@ -241,6 +241,9 @@ fn appendix_c_explicit_indexes_exist_with_expected_columns() {
             &["transport", "root_path"],
             false,
         ),
+        ("idx_bots_archived_at", "bots", &["archived_at"], false),
+        ("idx_bots_runtime_id", "bots", &["runtime_id"], false),
+        ("idx_sessions_bot_id", "sessions", &["bot_id"], false),
     ];
 
     let mut expected_names: Vec<String> = expected
@@ -419,7 +422,7 @@ fn appendix_c_foreign_keys_exist() {
         ("sessions", "runtime_id", "runtimes", "id", "NO ACTION"),
         ("sessions", "workspace_id", "workspaces", "id", "NO ACTION"),
         // M7-09/ADR-026：预设生效来源（删除预设后置空，提示词保持原样）。
-        ("sessions", "preset_id", "presets", "id", "SET NULL"),
+        ("sessions", "bot_id", "bots", "id", "SET NULL"),
         ("tasks", "session_id", "sessions", "id", "CASCADE"),
         (
             "workflow_runs",

@@ -33,9 +33,9 @@ use crate::ipc::dto::{
     AppRestartRequest, ArchiveExportRequest, AuditExportRequest, AuditQueryRequest,
     BackupCreateRequest, BackupRestoreRequest, ExportDiagnosticsRequest, MessagesPageRequest,
     PermissionResolveRequest, PermissionsPendingRequest, QueueListRequest, RunRetryRequest,
-    RuntimeEnableRequest, RuntimeRetryRequest, SessionCreateRequest, SessionExportRequest,
-    SessionIdRequest, SessionListRequest, SessionSendRequest, SettingsGetRequest,
-    SettingsSetRequest, WorkspaceSetRequest,
+    RuntimeEnableRequest, RuntimeRetryRequest, RuntimesListRequest, SessionCreateRequest,
+    SessionExportRequest, SessionIdRequest, SessionListRequest, SessionSendRequest,
+    SettingsGetRequest, SettingsSetRequest, WorkspaceSetRequest,
 };
 use crate::ipc::error::{IpcError, IpcErrorCode};
 use crate::logging::LogSink;
@@ -259,8 +259,9 @@ impl DiagnosticsControlBackend {
         let manifest_path = files_dir.join("manifest.json");
         std::fs::write(
             &manifest_path,
-            serde_json::to_vec_pretty(&manifest)
-                .map_err(|error| IpcError::internal(format!("诊断包 manifest 序列化失败：{error}")))?,
+            serde_json::to_vec_pretty(&manifest).map_err(|error| {
+                IpcError::internal(format!("诊断包 manifest 序列化失败：{error}"))
+            })?,
         )
         .map_err(|error| {
             IpcError::invalid_value(format!(
@@ -324,7 +325,8 @@ impl DiagnosticsControlBackend {
             BACKUP_REMINDER_KEY
             | BACKUP_AUTO_ENABLED_KEY
             | BACKUP_ENCRYPTION_ENABLED_KEY
-            | EVENTS_RETENTION_ENABLED_KEY => {
+            | EVENTS_RETENTION_ENABLED_KEY
+            | aether_core::ENABLE_SESSION_BOT_DELEGATION_KEY => {
                 if !value.is_boolean() {
                     return Err(IpcError::new(
                         IpcErrorCode::InvalidType,
@@ -357,6 +359,9 @@ impl DiagnosticsControlBackend {
             }
             UI_THEME_KEY => {
                 validate_enum_setting(key, value, &["system", "light", "dark"])?;
+            }
+            crate::ipc::dto::SSH_SERVERS_KEY => {
+                validate_json_array_setting(key, value, crate::ipc::dto::SSH_SERVERS_MAX_BYTES)?;
             }
             _ => {}
         }
@@ -652,14 +657,16 @@ impl DiagnosticsControlBackend {
 /// `pub(crate)`：自动备份调度器（M5-02）与设置命令共用同一缺省语义。
 pub(crate) fn default_setting_value(key: &str) -> Value {
     match key {
-        BACKUP_REMINDER_KEY | BACKUP_AUTO_ENABLED_KEY | BACKUP_ENCRYPTION_ENABLED_KEY => {
-            Value::Bool(true)
-        }
+        BACKUP_REMINDER_KEY
+        | BACKUP_AUTO_ENABLED_KEY
+        | BACKUP_ENCRYPTION_ENABLED_KEY
+        | aether_core::ENABLE_SESSION_BOT_DELEGATION_KEY => Value::Bool(true),
         EVENTS_RETENTION_ENABLED_KEY => Value::Bool(false),
         BACKUP_AUTO_FREQUENCY_KEY => Value::String("daily".to_owned()),
         BACKUP_AUTO_RETENTION_KEY => Value::from(10),
         EVENTS_RETENTION_DAYS_KEY => Value::from(30),
         UI_LAYOUT_KEY | UI_PROVIDER_SELECTION_KEY => Value::String("{}".to_owned()),
+        crate::ipc::dto::SSH_SERVERS_KEY => Value::String("[]".to_owned()),
         UI_LOCALE_KEY | UI_THEME_KEY => Value::String("system".to_owned()),
         _ => Value::Null,
     }
@@ -680,6 +687,22 @@ fn validate_json_object_setting(
             IpcErrorCode::InvalidValue,
             "value",
             format!("设置键 {key} 的值必须是 ≤{max_bytes} 字节的 JSON 对象字符串"),
+        ));
+    }
+    Ok(())
+}
+
+/// 校验 JSON 数组字符串设置（≤max_bytes；用于 `ssh.servers`）。
+fn validate_json_array_setting(key: &str, value: &Value, max_bytes: usize) -> Result<(), IpcError> {
+    let valid = value.as_str().is_some_and(|text| {
+        text.len() <= max_bytes
+            && serde_json::from_str::<Value>(text).is_ok_and(|parsed| parsed.is_array())
+    });
+    if !valid {
+        return Err(IpcError::at_field(
+            IpcErrorCode::InvalidValue,
+            "value",
+            format!("设置项 {key} 必须是 ≤{max_bytes} 字节的 JSON 数组字符串"),
         ));
     }
     Ok(())
@@ -727,6 +750,93 @@ fn validate_enum_setting(key: &str, value: &Value, allowed: &[&str]) -> Result<(
 }
 
 impl IpcBackend for DiagnosticsControlBackend {
+    fn bots_list(&self, request: &crate::ipc::dto::BotsListRequest) -> Result<Value, IpcError> {
+        self.inner.bots_list(request)
+    }
+
+    fn bot_save(&self, request: &crate::ipc::dto::BotSaveRequest) -> Result<Value, IpcError> {
+        self.inner.bot_save(request)
+    }
+
+    fn bot_duplicate(
+        &self,
+        request: &crate::ipc::dto::BotDuplicateRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_duplicate(request)
+    }
+
+    fn bot_archive(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_archive(request)
+    }
+
+    fn bot_restore(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_restore(request)
+    }
+
+    fn bot_delete(&self, request: &crate::ipc::dto::BotDeleteRequest) -> Result<Value, IpcError> {
+        self.inner.bot_delete(request)
+    }
+
+    fn bot_export(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
+        self.inner.bot_export(request)
+    }
+
+    fn bot_import_preview(
+        &self,
+        request: &crate::ipc::dto::BotImportRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_import_preview(request)
+    }
+
+    fn bot_import_confirm(
+        &self,
+        request: &crate::ipc::dto::BotImportRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_import_confirm(request)
+    }
+
+    fn bot_memory_get(
+        &self,
+        request: &crate::ipc::dto::BotMemoryGetRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_get(request)
+    }
+
+    fn bot_memory_update(
+        &self,
+        request: &crate::ipc::dto::BotMemoryUpdateRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_update(request)
+    }
+
+    fn bot_memory_undo(
+        &self,
+        request: &crate::ipc::dto::BotMemoryUndoRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.bot_memory_undo(request)
+    }
+
+    fn runtime_list_tools(
+        &self,
+        request: &crate::ipc::dto::RuntimeListToolsRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.runtime_list_tools(request)
+    }
+
+    fn approval_list_pending(
+        &self,
+        request: &crate::ipc::dto::ApprovalListPendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.approval_list_pending(request)
+    }
+
+    fn approval_resolve(
+        &self,
+        request: &crate::ipc::dto::ApprovalResolveRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.approval_resolve(request)
+    }
+
     /// M3-05/D11：诊断包导出（脱敏 + 0 命中守门；日志/库摘要/健康/容量/任务 dump 整合）。
     fn export_diagnostics(
         &self,
@@ -874,8 +984,8 @@ impl IpcBackend for DiagnosticsControlBackend {
     // ===== 装饰器透传（未覆写的方法必须显式委派给内层，否则命中 trait 默认
     // `not_implemented`，令内层已实现命令在真实链路上不可达）。=====
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
-        self.inner.runtimes_list()
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
+        self.inner.runtimes_list(request)
     }
 
     fn runtime_auth_login(
@@ -1027,8 +1137,8 @@ mod tests {
         }
         assert_eq!(
             crate::ipc::dto::SETTINGS_KEY_ALLOWLIST.len(),
-            11,
-            "M10-06/ADR-036 后设置键共 11 个（`ui.locale`/`ui.theme` 新增）"
+            13,
+            "ADR-047 后设置键共 12 个（新增 `enable_session_bot_delegation`）"
         );
     }
 

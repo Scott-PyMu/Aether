@@ -2,7 +2,7 @@
 //!
 //! 覆盖：
 //! - loopback 监听 + 发现文件 + bearer token（无 token 401）；
-//! - `/v1/meta` 只列 daemon 命令（79；不含 shell 命令）；
+//! - `/v1/meta` 只列 daemon 命令（110；不含 shell 命令）；
 //! - `/v1/rpc` JSON-RPC 成功/参数错误/未知方法；`health.api=listening`；
 //! - CORS 预检 403、body >2MiB 413；
 //! - token 轮换（旧 token 立即失效；发现文件同步）；
@@ -132,11 +132,11 @@ fn http_api_auth_meta_rpc_limits_and_rotation() {
     let (status, _) = get_json(&client, &format!("{base}/v1/meta"), Some("wrong"));
     assert_eq!(status, 401, "错 token 必须 401");
 
-    // 2) /v1/meta 只列 86 daemon 命令；不含 shell 命令。
+    // 2) /v1/meta 只列 110 daemon 命令；不含 shell 命令。
     let (status, meta) = get_json(&client, &format!("{base}/v1/meta"), Some(&discovery.token));
     assert_eq!(status, 200, "meta：{meta}");
     let commands = meta["commands"].as_array().expect("commands");
-    assert_eq!(commands.len(), 86, "meta 必须只列 86 daemon 命令");
+    assert_eq!(commands.len(), 110, "meta 必须只列 110 daemon 命令");
     assert!(meta["commands"]
         .as_array()
         .unwrap()

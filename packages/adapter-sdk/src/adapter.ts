@@ -17,6 +17,7 @@ import {
   NOTIFICATION_EVENT,
   NOTIFICATION_HELLO,
   NOTIFICATION_PERMISSION_REQUEST,
+  NOTIFICATION_TOOL_REQUEST,
   PROTOCOL_VERSION,
   type ArtifactRefParams,
 } from "./protocol";
@@ -103,6 +104,11 @@ export class Adapter {
   /** 发送 `permission.request` 通知（D6/D9 回环的适配器侧入口）。 */
   async emitPermissionRequest(payload: Record<string, unknown>): Promise<void> {
     await this.peer.notify(NOTIFICATION_PERMISSION_REQUEST, payload);
+  }
+
+  /** 发送 `tool.request` 通知（ADR-047 注入工具回环）。 */
+  async emitToolRequest(payload: Record<string, unknown>): Promise<void> {
+    await this.peer.notify(NOTIFICATION_TOOL_REQUEST, payload);
   }
 
   /** 发送 `log` 通知。 */

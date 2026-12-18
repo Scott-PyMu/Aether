@@ -71,6 +71,17 @@ impl Server for FakeServer {
 }
 
 fn fixture_root() -> PathBuf {
+    // 共享 target 目录时 `CARGO_MANIFEST_DIR` 可能来自另一 worktree；优先按当前
+    // 工作区根解析（测试二进制默认 cwd = 工作区根），回退到清单目录。
+    let from_cwd = std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("scripts")
+        .join("test")
+        .join("m9-03")
+        .join("fixtures");
+    if from_cwd.exists() {
+        return from_cwd;
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")

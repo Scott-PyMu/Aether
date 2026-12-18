@@ -4,12 +4,12 @@
 //! 持久化、事件与后台调度。`health` 增量附带 `workflows` 队列/健康指标。
 
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use aether_control::Clock;
-use aether_core::EventType;
+use aether_core::{EventType, WorkspaceTransport};
 use aether_store::{
     ReadPool, StoreCommand, StoreOutcome, WorkflowCommand, WorkflowRecord, WriteQueue,
 };
@@ -55,6 +55,8 @@ pub struct WorkflowControlBackend {
     write: WriteQueue,
     clock: Arc<dyn Clock>,
     handle: Handle,
+    /// ADR-047：取消运行时同步清理审批上下文。
+    approvals: Option<Arc<crate::approval_center::ApprovalCenter>>,
 }
 
 impl WorkflowControlBackend {
@@ -73,7 +75,18 @@ impl WorkflowControlBackend {
             write,
             clock,
             handle,
+            approvals: None,
         }
+    }
+
+    /// ADR-047：注入审批中心（取消运行时清理挂起上下文）。
+    #[must_use]
+    pub fn with_approvals(
+        mut self,
+        approvals: Arc<crate::approval_center::ApprovalCenter>,
+    ) -> Self {
+        self.approvals = Some(approvals);
+        self
     }
 
     fn call<T, F>(&self, future: F) -> Result<T, IpcError>
@@ -150,12 +163,32 @@ impl IpcBackend for WorkflowControlBackend {
         preset_add: PresetAddRequest,
         preset_update: PresetUpdateRequest,
         preset_delete: PresetDeleteRequest,
+        bots_list: BotsListRequest,
+        bot_save: BotSaveRequest,
+        bot_duplicate: BotDuplicateRequest,
+        bot_archive: BotIdRequest,
+        bot_restore: BotIdRequest,
+        bot_delete: BotDeleteRequest,
+        bot_export: BotIdRequest,
+        bot_import_preview: BotImportRequest,
+        bot_import_confirm: BotImportRequest,
+        bot_memory_get: BotMemoryGetRequest,
+        bot_memory_update: BotMemoryUpdateRequest,
+        bot_memory_undo: BotMemoryUndoRequest,
+        bot_memory_write_pending: BotMemoryWritePendingRequest,
+        bot_memory_write_confirm: BotMemoryWriteConfirmRequest,
+        bot_delegation_pending: BotDelegationPendingRequest,
+        bot_delegation_confirm: BotDelegationConfirmRequest,
+        runtime_list_tools: RuntimeListToolsRequest,
+        approval_list_pending: ApprovalListPendingRequest,
+        approval_resolve: ApprovalResolveRequest,
         provider_test: ProviderTestRequest,
         provider_models_fetch: ProviderModelsFetchRequest,
         audit_query: AuditQueryRequest,
+        runtimes_list: RuntimesListRequest,
     );
 
-    forward_none!(runtimes_list, rules_list, backup_list);
+    forward_none!(rules_list, backup_list);
 
     fn runtime_auth_login(
         &self,
@@ -170,6 +203,7 @@ impl IpcBackend for WorkflowControlBackend {
     ) -> Result<Value, IpcError> {
         self.inner.runtime_models_fetch(request)
     }
+
 
     fn attachment_add(
         &self,
@@ -205,6 +239,41 @@ impl IpcBackend for WorkflowControlBackend {
         canonical_external_path: Option<&Path>,
     ) -> Result<Value, IpcError> {
         self.inner.backup_restore(request, canonical_external_path)
+    }
+
+    fn ssh_server_list(
+        &self,
+        request: &crate::ipc::dto::SshServerListRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_list(request)
+    }
+
+    fn ssh_server_save(
+        &self,
+        request: &crate::ipc::dto::SshServerSaveRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_save(request)
+    }
+
+    fn ssh_server_delete(
+        &self,
+        request: &crate::ipc::dto::SshServerIdRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_delete(request)
+    }
+
+    fn ssh_server_workspace_add(
+        &self,
+        request: &crate::ipc::dto::SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_workspace_add(request)
+    }
+
+    fn ssh_server_list_dir(
+        &self,
+        request: &crate::ipc::dto::SshServerListDirRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_list_dir(request)
     }
 
     fn workspace_set(
@@ -340,7 +409,11 @@ impl IpcBackend for WorkflowControlBackend {
             let next_definition = match definition {
                 Some(definition) => {
                     parse_and_validate(&definition).map_err(definition_error)?;
-                    let statuses = vec!["queued".to_owned(), "running".to_owned()];
+                    let statuses = vec![
+                        "queued".to_owned(),
+                        "running".to_owned(),
+                        "paused_for_approval".to_owned(),
+                    ];
                     let active = reads
                         .workflow_run_count(Some(&workflow_id), None, &statuses)
                         .await
@@ -390,7 +463,11 @@ impl IpcBackend for WorkflowControlBackend {
         self.call(async move {
             if force {
                 // 先取消本进程内活动运行，避免软删除后后台任务继续改写状态。
-                let statuses = vec!["queued".to_owned(), "running".to_owned()];
+                let statuses = vec![
+                    "queued".to_owned(),
+                    "running".to_owned(),
+                    "paused_for_approval".to_owned(),
+                ];
                 let active = reads
                     .workflow_runs(Some(&workflow_id), None, &statuses, 100, 0)
                     .await
@@ -478,6 +555,27 @@ impl IpcBackend for WorkflowControlBackend {
                         format!("会话不存在（{session_id}）"),
                     )
                 })?;
+            // 只有声明了产物的定义才需要工作区；普通工作流不增加读库失败面。
+            let needs_workspace = definition.edges.iter().any(|edge| {
+                edge.artifacts
+                    .as_ref()
+                    .is_some_and(|items| !items.is_empty())
+            });
+            let workspace_root = if needs_workspace {
+                match session.workspace_id.as_ref() {
+                    Some(workspace_id) => reads
+                        .workspace(workspace_id)
+                        .await
+                        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                        .and_then(|workspace| {
+                            (workspace.transport == WorkspaceTransport::Local)
+                                .then(|| PathBuf::from(workspace.root_path))
+                        }),
+                    None => None,
+                }
+            } else {
+                None
+            };
             let run_id = ulid::Ulid::new().to_string();
             let request = RunRequest {
                 run_id: run_id.clone(),
@@ -488,6 +586,7 @@ impl IpcBackend for WorkflowControlBackend {
                 input,
                 definition,
                 definition_value,
+                workspace_root,
             };
             engine
                 .start(request)
@@ -578,10 +677,20 @@ impl IpcBackend for WorkflowControlBackend {
 
     fn workflow_run_cancel(&self, request: &WorkflowRunCancelRequest) -> Result<Value, IpcError> {
         let engine = Arc::clone(&self.engine);
+        let approvals = self.approvals.clone();
         let run_id = request.workflow_run_id.clone();
         let reason = request.reason.clone().unwrap_or_else(|| "user".to_owned());
         self.call(async move {
-            match engine.cancel(&run_id, &reason).await {
+            let outcome = engine.cancel(&run_id, &reason).await;
+            if matches!(
+                &outcome,
+                Ok(CancelOutcome::Cancelled) | Ok(CancelOutcome::Timeout)
+            ) {
+                if let Some(approvals) = &approvals {
+                    approvals.clear_run(&run_id);
+                }
+            }
+            match outcome {
                 Ok(CancelOutcome::Cancelled) => Ok(json!({"status": "cancelled"})),
                 Ok(CancelOutcome::Timeout) => Err(IpcError::new(
                     IpcErrorCode::Internal,

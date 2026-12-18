@@ -42,6 +42,13 @@ import { FilePanel } from "./FilePanel";
 import { fetchHealth, STORAGE_L2_THRESHOLD } from "./health";
 import { publishHealthState, useStorageHealth } from "./healthBus";
 import { HistoryOverflowNotice } from "./HistoryOverflowNotice";
+import { BotAvatar } from "./BotAvatar";
+import { MemoryWriteConfirm } from "./MemoryWriteConfirm";
+import {
+  BotProcessPanel,
+  BotSidebarList,
+  computeBotRows,
+} from "./BotStatusBoard";
 import {
   activateTab,
   clampLayout,
@@ -53,12 +60,25 @@ import {
   setSplit,
   type WorkbenchLayout,
 } from "./layout";
-import { GrokModelPicker } from "./GrokModelPicker";
+import { GrokModelPicker, useGrokRuntimeModels } from "./GrokModelPicker";
 import { Markdown } from "./markdown";
-import { ModelSelector } from "./ModelSelector";
+import { ModelSelector, type ModelSelectorExternalSource } from "./ModelSelector";
 import { permissionIpc as productionPermissionIpc, type PermissionIpc } from "./permission";
 import { PermissionModeSelector } from "./PermissionModeSelector";
 import { PermissionPanel } from "./PermissionPanel";
+import {
+  botsIpc as productionBotsIpc,
+  usesAccountLoginRuntime,
+  withRuntimeAvailabilityForBots,
+  type BotEntry,
+  type BotsIpc,
+} from "./bots";
+import {
+  sshServersIpc as productionSshServersIpc,
+  workspaceMatchesServer,
+  type SshServerIpc,
+  type SshServerSummary,
+} from "./sshServers";
 import { presetsIpc as productionPresetsIpc, type PresetEntry, type PresetsIpc } from "./presets";
 import {
   firstEnabledModel,
@@ -294,6 +314,12 @@ export interface SessionWorkbenchProps {
    * 缺省 = 生产 Tauri 实现；测试注入替身）。
    */
   presetsIpc?: PresetsIpc;
+  /** ADR-047：Bot 清单（单 Bot 会话入口；缺省 = 生产 IPC）。 */
+  botsIpc?: BotsIpc;
+  /** SSH 服务器清单（Bot 服务器运行位置可用性/工作区匹配；缺省 = 生产 IPC）。 */
+  sshServersIpc?: SshServerIpc;
+  /** 设置页服务器/工作区变更后递增，用于刷新工作区树与新会话工作区列表。 */
+  workspaceRefreshSignal?: number;
   /**
    * M10-05/ADR-035：附件 IPC（`attachment_add/list/remove`；缺省 = 生产 typed client；
    * 测试注入替身以覆盖上传/失败/删除/能力门）。
@@ -314,7 +340,7 @@ export interface SessionWorkbenchProps {
    * UI 版式（对齐 P0 原型）：侧栏用户菜单入口与版本信息。
    * 均为可选——嵌入/测试场景缺省不渲染入口，不影响既有锚点。
    */
-  onOpenSettings?: () => void;
+  onOpenSettings?: (workspaceId?: string | null) => void;
   onOpenBackup?: () => void;
   onOpenAudit?: () => void;
   onOpenWorkflows?: () => void;
@@ -324,6 +350,8 @@ export interface SessionWorkbenchProps {
   dataDir?: string;
   /** 侧栏底部状态槽（健康横幅 / 事件通道指示；由 App 注入）。 */
   statusSlot?: ReactNode;
+  /** ADR-047 T4-4：顶栏待审批队列入口（由 App 注入）。 */
+  approvalSlot?: ReactNode;
 }
 
 function mergeMessages(previous: MessageRow[], incoming: MessageRow[]): MessageRow[] {
@@ -348,6 +376,11 @@ export interface PendingAttachment {
   summary?: AttachmentSummary;
   errorCode?: string;
 }
+
+/** `@` 提及菜单条目：文件引用动作 + 可用 Bot。 */
+export type MentionMenuItem =
+  | { key: string; kind: "file" }
+  | { key: string; kind: "bot"; bot: BotEntry };
 
 /**
  * 拖拽路径 → 引用类型（拖拽事件只携带路径，无类型信息）。
@@ -377,6 +410,9 @@ export function SessionWorkbench({
   eventListener = defaultAetherEventListener,
   settingsIpc: settingsIpcProp = productionSettingsIpc,
   presetsIpc: presetsIpcProp = productionPresetsIpc,
+  botsIpc: botsIpcProp = productionBotsIpc,
+  sshServersIpc: sshServersIpcProp = productionSshServersIpc,
+  workspaceRefreshSignal = 0,
   attachmentIpc: attachmentIpcProp = productionAttachmentIpc,
   activePresetId = null,
   onActivePresetChange,
@@ -391,6 +427,7 @@ export function SessionWorkbench({
   protocolVersion,
   dataDir,
   statusSlot,
+  approvalSlot,
 }: SessionWorkbenchProps) {
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -515,7 +552,15 @@ export function SessionWorkbench({
    * 预设为可选能力，不阻断工作台）。
    */
   const [presets, setPresets] = useState<PresetEntry[]>([]);
+  const [bots, setBots] = useState<BotEntry[]>([]);
+  const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
+  /** ADR-047 T4-2：Bot 工作台包含子会话（派遣子任务），与普通会话列表分开。 */
+  const [botBoardSessions, setBotBoardSessions] = useState<SessionSummary[]>([]);
+  const [botBoardSelectedId, setBotBoardSelectedId] = useState<string | null>(null);
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [mentionIndex, setMentionIndex] = useState(0);
   const [draft, setDraft] = useState("");
+  const mentionMenuRef = useRef<HTMLDivElement | null>(null);
   /**
    * M7-06/ADR-024：随消息附带的文件引用（待发送；`@` 入口 + 拖拽添加，≤32 条；
    * 发送成功后清空；**引用 ≠ 预授权**——Agent 读取仍走 `fs.read` 权限门）。
@@ -562,8 +607,8 @@ export function SessionWorkbench({
   const [retryingRunId, setRetryingRunId] = useState<string | null>(null);
   /** 右栏默认折叠（启动不展开）；由顶栏按钮按需展开。 */
   const [rightOpen, setRightOpen] = useState(false);
-  /** 原型版式：Agent / Chat 双模式（Chat 为 P2 占位，仅切换展示）。 */
-  const [mode, setMode] = useState<"agent" | "chat">("agent");
+  /** 原型版式：Agent / Bot 双模式；Bot 模式展示各 Bot 工作状态看板。 */
+  const [mode, setMode] = useState<"agent" | "bot">("agent");
   /** 原型版式：左栏折叠 / 新建会话展开 / 用户菜单。 */
   const [sideCollapsed, setSideCollapsed] = useState(false);
   /** 原型版式：左栏宽度可拖拽调整（默认 280px，仅内存状态）。 */
@@ -588,6 +633,8 @@ export function SessionWorkbench({
   }, [agentPickerOpen]);
   /** DSH 新会话首屏：工作区选择（下拉）与切换中的忙碌态。 */
   const [heroWorkspaces, setHeroWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [sshServers, setSshServers] = useState<SshServerSummary[]>([]);
+  const [heroWorkspacesVersion, setHeroWorkspacesVersion] = useState(0);
   const [heroWorkspaceMenuOpen, setHeroWorkspaceMenuOpen] = useState(false);
   const [heroWorkspaceBusy, setHeroWorkspaceBusy] = useState(false);
   /** 新建会话配置面板（Agent/模型/推理强度；不要求标题）。 */
@@ -699,6 +746,93 @@ export function SessionWorkbench({
     const base = root?.split(/[\\/]/).filter((part) => part.length > 0).pop();
     return base ?? t("workspace.workspaces");
   }, [activeSession, heroWorkspaceId, heroWorkspaces]);
+  const heroWorkspaceBadge = useMemo(() => {
+    if (!heroWorkspaceId) {
+      return t("workspace.local_badge");
+    }
+    const known = heroWorkspaces.find(
+      (workspace) => workspace.workspace_id === heroWorkspaceId,
+    );
+    if (!known || known.transport !== "ssh") {
+      return t("workspace.local_badge");
+    }
+    const port =
+      known.ssh_port && known.ssh_port !== 22 ? `:${known.ssh_port}` : "";
+    return `${known.ssh_username ?? ""}@${known.ssh_host ?? ""}${port}`;
+  }, [heroWorkspaceId, heroWorkspaces]);
+  const heroWorkspaceTransport = useMemo<"local" | "ssh" | null>(() => {
+    if (!heroWorkspaceId) return "local";
+    const known = heroWorkspaces.find(
+      (workspace) => workspace.workspace_id === heroWorkspaceId,
+    );
+    return known?.transport ?? null;
+  }, [heroWorkspaceId, heroWorkspaces]);
+  const heroServerId = useMemo<string | null>(() => {
+    if (!heroWorkspaceId) return null;
+    const workspace = heroWorkspaces.find(
+      (item) => item.workspace_id === heroWorkspaceId,
+    );
+    if (!workspace || workspace.transport !== "ssh") return null;
+    const server = sshServers.find((item) => workspaceMatchesServer(workspace, item));
+    return server?.server_id ?? null;
+  }, [heroWorkspaceId, heroWorkspaces, sshServers]);
+  /** 当前工作区/服务器运行时状态并入 Bot 可用性（断开/重启中 → Agent 不可用）。 */
+  const effectiveBots = useMemo(
+    () =>
+      withRuntimeAvailabilityForBots(bots, runtimes, {
+        serverId: heroServerId,
+        transport: heroWorkspaceTransport,
+      }),
+    [bots, heroServerId, heroWorkspaceTransport, runtimes],
+  );
+  const mentionItems = useMemo<MentionMenuItem[]>(
+    () => [
+      { key: "file", kind: "file" },
+      ...effectiveBots.map((bot) => ({ key: `bot:${bot.id}`, kind: "bot" as const, bot })),
+    ],
+    [effectiveBots],
+  );
+  const selectedBotEntry = useMemo(
+    () => bots.find((bot) => bot.id === selectedBotId) ?? null,
+    [bots, selectedBotId],
+  );
+  // 固定运行位置的 Bot 被选为单 Bot 会话时，自动把新建会话草稿切到兼容的工作区：
+  // - server 目标：若当前工作区不在该服务器下，切到该服务器下第一个远端工作区；
+  // - local 目标：若当前是 SSH 工作区则回到本机默认。
+  useEffect(() => {
+    if (selectedBotEntry === null) return;
+    if (selectedBotEntry.execution_target === "server") {
+      const server = sshServers.find(
+        (item) => item.server_id === selectedBotEntry.execution_server_id,
+      );
+      if (!server) return;
+      const current = heroWorkspaces.find(
+        (workspace) => workspace.workspace_id === heroWorkspaceId,
+      );
+      if (current && workspaceMatchesServer(current, server)) return;
+      const target = heroWorkspaces.find((workspace) =>
+        workspaceMatchesServer(workspace, server),
+      );
+      if (target) {
+        setNewSessionDraft({ workspaceId: target.workspace_id });
+        setCreateWorkspaceId(target.workspace_id);
+        setHeroWorkspaceMenuOpen(false);
+      }
+    } else if (
+      selectedBotEntry.execution_target === "local" &&
+      heroWorkspaceTransport === "ssh"
+    ) {
+      setNewSessionDraft({ workspaceId: null });
+      setCreateWorkspaceId(null);
+      setHeroWorkspaceMenuOpen(false);
+    }
+  }, [
+    heroWorkspaceId,
+    heroWorkspaceTransport,
+    heroWorkspaces,
+    selectedBotEntry,
+    sshServers,
+  ]);
   /** ADR-028 v0.9：活动会话的供应商/模型状态（只读、补选与优先级）。 */
   const activeRequiresProvider =
     activeSession?.provider_state !== undefined &&
@@ -762,7 +896,23 @@ export function SessionWorkbench({
     return () => {
       active = false;
     };
-  }, [activeSessionId, isNewSessionHero, workspacesIpcProp]);
+  }, [activeSessionId, heroWorkspacesVersion, isNewSessionHero, workspaceRefreshSignal, workspacesIpcProp]);
+
+  // SSH 服务器清单：Bot 服务器运行位置可用性映射 + 选择 Bot 时匹配工作区归属。
+  useEffect(() => {
+    let active = true;
+    void sshServersIpcProp
+      .list()
+      .then((result) => {
+        if (active) setSshServers(result.servers ?? []);
+      })
+      .catch(() => {
+        // 服务器列表读取失败不影响工作台主流程。
+      });
+    return () => {
+      active = false;
+    };
+  }, [sshServersIpcProp, workspaceRefreshSignal]);
 
   useEffect(() => {
     if (!heroWorkspaceMenuOpen) {
@@ -792,6 +942,25 @@ export function SessionWorkbench({
       active = false;
     };
   }, [presetsIpcProp, presetsVersion]);
+  // ADR-047：Bot 清单（新建单 Bot 会话入口；失败静默降级）。
+  useEffect(() => {
+    let active = true;
+    void botsIpcProp
+      .listBots(false)
+      .then((list) => {
+        if (active) {
+          setBots(list);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setBots([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [botsIpcProp]);
   // ADR-028 v0.9：供应商目录 + 全局供应商记忆（读取失败静默降级：不自动选择）。
   useEffect(() => {
     let active = true;
@@ -872,6 +1041,41 @@ export function SessionWorkbench({
     ? selectedProviderId
     : activeSession?.provider_id ?? null;
   const displayModelId = draftPickers ? selectedModelId : activeSession?.model ?? null;
+  // ADR-046：账号登录型运行时（Grok Build）使用同一模型选择器入口，仅数据源换成
+  // 运行时内部模型清单；provider 始终保持为空。
+  const grokComposerActive =
+    draftPickers && !displayAutoRoute && displayRuntimeId === "grok-build";
+  const grokWorkspaceId = heroWorkspaceId ?? createWorkspaceId ?? null;
+  const grokRuntime = useGrokRuntimeModels(ipc, grokWorkspaceId, grokComposerActive);
+  const grokExternalSource = useMemo<ModelSelectorExternalSource | undefined>(() => {
+    if (!grokComposerActive) return undefined;
+    return {
+      groupId: "grok-build",
+      groupLabel: "Grok Build",
+      models: grokRuntime.models,
+      loading: grokRuntime.loading,
+      error: grokRuntime.error,
+      hint: grokRuntime.authHint,
+      login:
+        grokRuntime.authRequired && ipc.loginRuntime !== undefined
+          ? {
+              label: "登录 Grok Build",
+              busyLabel: "登录中…",
+              busy: grokRuntime.loginBusy,
+              onClick: () => void grokRuntime.login(),
+            }
+          : null,
+      refresh:
+        ipc.fetchRuntimeModels !== undefined
+          ? {
+              label: "刷新模型",
+              busyLabel: "刷新中…",
+              busy: grokRuntime.loading,
+              onClick: () => void grokRuntime.refresh(true),
+            }
+          : null,
+    };
+  }, [grokComposerActive, grokRuntime, ipc]);
   /**
    * M10-05：附件入口可用性 = 有活动会话 + 该会话运行时声明 `multimodal`。
    *
@@ -930,44 +1134,61 @@ export function SessionWorkbench({
   /** 启动过渡窗口：`core_not_ready` 时等待健康就绪后重试（最多 3 次）。 */
   const errorCodeRef = useRef<string | null>(null);
   errorCodeRef.current = errorCode;
+  /** 当前运行时探测作用域：工作区 id（SSH 工作区由后端按服务器探测）；null = 本机。 */
+  const runtimeScopeRef = useRef<string | null>(null);
+  const runtimeRequestSeq = useRef(0);
   const refreshRuntimesRef = useRef<() => Promise<void>>(async () => {});
   const refreshSessionsRef = useRef<() => Promise<void>>(async () => {});
+  const refreshBotBoardSessionsRef = useRef<() => Promise<void>>(async () => {});
+  const modeRef = useRef(mode);
   const coreRetryRuntimes = useRef(0);
   const coreRetrySessions = useRef(0);
 
-  const refreshRuntimes = useCallback(async () => {
-    try {
-      const list = await ipc.listRuntimes();
-      setRuntimes(list);
-      setSelectedRuntime((current) => {
-        if (current && list.some((runtime) => runtime.id === current)) {
-          return current;
+  const refreshRuntimes = useCallback(
+    async (workspaceId?: string | null) => {
+      const scope =
+        workspaceId === undefined ? runtimeScopeRef.current : workspaceId;
+      const requestId = ++runtimeRequestSeq.current;
+      try {
+        const list = await ipc.listRuntimes(scope ?? undefined);
+        if (requestId !== runtimeRequestSeq.current) {
+          return;
         }
-        // M3-03 DoD3：`disabled` 运行时不可选（不可创建会话）；默认优先 ready。
-        const firstReady =
-          list.find((runtime) => runtime.status === "ready") ??
-          list.find((runtime) => runtime.status !== "disabled");
-        return firstReady?.id ?? "";
-      });
-      coreRetryRuntimes.current = 0;
-      if (errorCodeRef.current === "core_not_ready") {
-        clearError();
-      }
-    } catch (failure) {
-      if (ipcErrorCode(failure) === "core_not_ready" && coreRetryRuntimes.current < 3) {
-        coreRetryRuntimes.current += 1;
-        void (async () => {
-          if (await waitForCoreReady()) {
-            await refreshRuntimesRef.current();
-          } else {
-            reportError(failure);
+        setRuntimes(list);
+        setSelectedRuntime((current) => {
+          if (current && list.some((runtime) => runtime.id === current)) {
+            return current;
           }
-        })();
-        return;
+          // M3-03 DoD3：`disabled` 运行时不可选（不可创建会话）；默认优先 ready。
+          const firstReady =
+            list.find((runtime) => runtime.status === "ready") ??
+            list.find((runtime) => runtime.status !== "disabled");
+          return firstReady?.id ?? "";
+        });
+        coreRetryRuntimes.current = 0;
+        if (errorCodeRef.current === "core_not_ready") {
+          clearError();
+        }
+      } catch (failure) {
+        if (requestId !== runtimeRequestSeq.current) {
+          return;
+        }
+        if (ipcErrorCode(failure) === "core_not_ready" && coreRetryRuntimes.current < 3) {
+          coreRetryRuntimes.current += 1;
+          void (async () => {
+            if (await waitForCoreReady()) {
+              await refreshRuntimesRef.current();
+            } else {
+              reportError(failure);
+            }
+          })();
+          return;
+        }
+        reportError(failure);
       }
-      reportError(failure);
-    }
-  }, [clearError, ipc, reportError]);
+    },
+    [clearError, ipc, reportError],
+  );
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -1051,6 +1272,46 @@ export function SessionWorkbench({
       workspacesIpcProp,
     ],
   );
+
+  /** ADR-047 T4-2：Bot 工作台会话（含派遣子会话）。 */
+  const refreshBotBoardSessions = useCallback(async () => {
+    try {
+      const list = await ipc.listSessions({ include_children: true, limit: 500 });
+      setBotBoardSessions(list.filter((session) => !archivedSessionIdSet.has(session.id)));
+    } catch {
+      /* 保留上次成功结果，下一轮事件/进入模式时重试 */
+    }
+  }, [archivedSessionIdSet, ipc]);
+
+  // ADR-047 T4-2：进入 Bot 模式时刷新 Bot 清单与会话状态。
+  useEffect(() => {
+    if (mode !== "bot") return;
+    let active = true;
+    void botsIpcProp
+      .listBots(false)
+      .then((list) => {
+        if (active) setBots(list);
+      })
+      .catch(() => {
+        /* Bot 清单读取失败保留既有数据 */
+      });
+    void refreshBotBoardSessions();
+    return () => {
+      active = false;
+    };
+  }, [botsIpcProp, mode, refreshBotBoardSessions]);
+
+  const botBoardRows = useMemo(
+    () => computeBotRows(effectiveBots, botBoardSessions),
+    [effectiveBots, botBoardSessions],
+  );
+  const activeBotBoardId =
+    botBoardSelectedId !== null &&
+    effectiveBots.some((bot) => bot.id === botBoardSelectedId)
+      ? botBoardSelectedId
+      : botBoardRows[0]?.bot.id ?? null;
+  const activeBoardBot =
+    effectiveBots.find((bot) => bot.id === activeBotBoardId) ?? null;
 
   // M7-07/ADR-025 §2.1-2：搜索防抖（250ms）；空查询回到常规分组列表。
   useEffect(() => {
@@ -1318,9 +1579,16 @@ export function SessionWorkbench({
   );
 
   useEffect(() => {
-    void refreshRuntimes();
     void refreshSessions();
-  }, [refreshRuntimes, refreshSessions]);
+  }, [refreshSessions]);
+
+  // ADR-045/ADR-046：进入工作区时按其作用域探测运行时；SSH 工作区由后端按所选
+  // 服务器/工作区派生远端监督器，避免把本机 CLI 缺失误判为远端不可用。
+  useEffect(() => {
+    runtimeScopeRef.current = heroWorkspaceId;
+    setRuntimes([]);
+    void refreshRuntimes(heroWorkspaceId);
+  }, [heroWorkspaceId, refreshRuntimes]);
 
   // M9-09：daemon 崩溃重启后，健康状态会从 `normal` 掉到 `loading/core_not_ready`
   // （或 `unresponsive`）再回到 `normal`；此时重新拉 `session_list`，并重读当前会话
@@ -1381,6 +1649,8 @@ export function SessionWorkbench({
   // 角标（运行中/等待审批/失败）与 M3-12 分组口径同源（`sessionGroupOf`）。
   refreshRuntimesRef.current = refreshRuntimes;
   refreshSessionsRef.current = refreshSessions;
+  refreshBotBoardSessionsRef.current = refreshBotBoardSessions;
+  modeRef.current = mode;
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | null = null;
@@ -1392,6 +1662,9 @@ export function SessionWorkbench({
         event.type === "session.updated"
       ) {
         void refreshSessionsRef.current();
+        if (modeRef.current === "bot") {
+          void refreshBotBoardSessionsRef.current();
+        }
       }
     })
       .then((dispose) => {
@@ -1528,6 +1801,15 @@ export function SessionWorkbench({
   useEffect(() => {
     if (autoRoute) {
       lastPrefillRuntime.current = "";
+      return;
+    }
+    if (usesAccountLoginRuntime(selectedRuntime)) {
+      // 账号登录型运行时（Grok Build/Cursor）使用内部模型清单，不走供应商目录；
+      // 切换过来时清空供应商模型草稿，避免把其它运行时的模型带给它。
+      lastPrefillRuntime.current = selectedRuntime;
+      setSelectedProviderId(null);
+      setSelectedModelId(null);
+      setModelDraft("");
       return;
     }
     if (!providerCatalogLoaded || !selectedRuntime || lastPrefillRuntime.current === selectedRuntime) {
@@ -1699,7 +1981,8 @@ export function SessionWorkbench({
     const startedAt = performance.now();
     const createPayload: Parameters<SessionIpc["createSession"]>[0] = {
       // M7-02/ADR-022：缺省 = 自动路由（不带 `runtime_id`）；显式 = 手动优先。
-      ...(autoRoute ? {} : { runtime_id: selectedRuntime }),
+      // ADR-047：单 Bot 会话的运行时由 Bot 配置锁定，不再透传会话选择。
+      ...(autoRoute || selectedBotId ? {} : { runtime_id: selectedRuntime }),
       title,
       // DSH 口径：工作区行/新增工作区创建时显式落到目标工作区。
       ...(workspaceId ? { workspace_id: workspaceId } : {}),
@@ -1712,7 +1995,12 @@ export function SessionWorkbench({
       // M6-01/ADR-014：会话级权限模式随 `session_create` 透传（缺省 workspace_write）。
       permission_mode: permissionMode,
       // M7-09/ADR-026：预设随 `session_create` 透传（合成提示词由核心完成）。
-      ...(selectedPresetId ? { preset_id: selectedPresetId } : {}),
+      // ADR-047：Bot 与预设互斥（bot_id 为主入口）。
+      ...(selectedBotId
+        ? { bot_id: selectedBotId }
+        : selectedPresetId
+          ? { preset_id: selectedPresetId }
+          : {}),
       // 新建会话标题由核心在首条用户消息后生成。
       auto_title: true,
     };
@@ -1795,6 +2083,7 @@ export function SessionWorkbench({
     reportError,
     runtimes,
     settingsIpcProp,
+    selectedBotId,
     selectedRuntime,
     selectedProviderId,
     selectedModelId,
@@ -2132,6 +2421,53 @@ export function SessionWorkbench({
     }
   }, [addReference, artifactsIpcProp, reportError]);
 
+  const openMentionMenu = useCallback(() => {
+    setMentionOpen(true);
+    setMentionIndex(0);
+    // 首次加载可能早于核心就绪；打开菜单时补刷一次，避免只看到文件项。
+    void botsIpcProp
+      .listBots(false)
+      .then((list) => setBots(list))
+      .catch(() => {
+        /* 保留既有 Bot 列表 */
+      });
+  }, [botsIpcProp]);
+
+  const activateMentionItem = useCallback(
+    (item: MentionMenuItem | undefined) => {
+      if (!item) return;
+      setMentionOpen(false);
+      if (item.kind === "file") {
+        void onPickReference();
+        return;
+      }
+      setSelectedBotId(item.bot.id);
+      setDraft(`@${item.bot.name} `);
+    },
+    [onPickReference],
+  );
+
+  useEffect(() => {
+    if (!mentionOpen) return;
+    setMentionIndex((current) =>
+      mentionItems.length === 0 ? 0 : Math.min(current, mentionItems.length - 1),
+    );
+    const active = mentionMenuRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    active?.scrollIntoView?.({ block: "nearest" });
+  }, [mentionIndex, mentionItems.length, mentionOpen]);
+
+  useEffect(() => {
+    if (!mentionOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const root = composerRef.current;
+      if (root !== null && !root.contains(event.target as Node)) {
+        setMentionOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [mentionOpen]);
+
   /**
    * M7-06/ADR-024：拖拽注入（DOM `drop` + preload `pathForFile`；ADR-029 §7）。
    * 命中输入区即接收；非 Electron 环境（vitest/jsdom）无 `window.aether` 时静默跳过。
@@ -2439,17 +2775,24 @@ export function SessionWorkbench({
                   data-testid="mode-agent"
                   onClick={() => setMode("agent")}
                 >
-                  {t("session.mode.agent")}
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 2.2l1.7 4.1 4.1 1.7-4.1 1.7L8 13.8 6.3 9.7 2.2 8l4.1-1.7L8 2.2z" />
+                  </svg>
+                  <span>{t("session.mode.agent")}</span>
                 </button>
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={mode === "chat"}
-                  className={mode === "chat" ? "on" : ""}
-                  data-testid="mode-chat"
-                  onClick={() => setMode("chat")}
+                  aria-selected={mode === "bot"}
+                  className={mode === "bot" ? "on" : ""}
+                  data-testid="mode-bot"
+                  onClick={() => setMode("bot")}
                 >
-                  {t("session.mode.chat")}
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="2.6" y="4.6" width="10.8" height="8.2" rx="2.2" />
+                    <path d="M8 2.6v2M5.6 8.4h.01M10.4 8.4h.01M5.5 11h5" />
+                  </svg>
+                  <span>{t("session.mode.bot")}</span>
                 </button>
               </div>
               <button
@@ -2466,19 +2809,32 @@ export function SessionWorkbench({
                 </svg>
               </button>
             </div>
-            <button
-              type="button"
-              className={newSessionDraft !== null ? "newbtn active" : "newbtn"}
-              data-testid="new-session-open"
-              aria-expanded={newSessionDraft !== null}
-              title={t("session.new_session_hint")}
-              onClick={toggleCreateSessionPanel}
-            >
-              {t("session.new_session")}
-            </button>
+            {mode === "agent" ? (
+              <button
+                type="button"
+                className={newSessionDraft !== null ? "newbtn active" : "newbtn"}
+                data-testid="new-session-open"
+                aria-expanded={newSessionDraft !== null}
+                title={t("session.new_session_hint")}
+                onClick={toggleCreateSessionPanel}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 3v10M3 8h10" />
+                </svg>
+                <span>{t("session.new_session")}</span>
+              </button>
+            ) : null}
           </div>
 
           <div className="ws-list">
+            {mode === "bot" ? (
+              <BotSidebarList
+                bots={effectiveBots}
+                sessions={botBoardSessions}
+                selectedBotId={activeBotBoardId}
+                onSelectBot={(botId) => setBotBoardSelectedId(botId)}
+              />
+            ) : (
             <div className="workbench-sidebar side-sessions">
           {/* M7-08/ADR-026 §2.1：工作区树（分组/计数/折叠 + 创建/改名/删除/改派；
               锚点 `workspace-tree` / `workspace-item` / `workspace-create`）。 */}
@@ -2493,12 +2849,14 @@ export function SessionWorkbench({
             onRenameSession={renameSessionFromTree}
             onDeleteSession={deleteSessionFromTree}
             onCreateSession={openCreateSessionPanel}
-            onWorkspaceCreated={(workspace) =>
-              openCreateSessionPanel(workspace.workspace_id)
-            }
+            onWorkspaceCreated={(workspace) => {
+              setHeroWorkspacesVersion((value) => value + 1);
+              openCreateSessionPanel(workspace.workspace_id);
+            }}
             archivedSessionIds={archivedSessionIdSet}
             onArchiveSession={archiveSessionFromTree}
             onUnarchiveSession={unarchiveSessionFromTree}
+            refreshKey={workspaceRefreshSignal}
           />
           <h2 className="workbench-title">{t("app.common.sessions")}</h2>
           {/* M7-07/ADR-025 §2.1-2：会话搜索（Ctrl+K；锚点 `session-search` /
@@ -2632,13 +2990,32 @@ export function SessionWorkbench({
                             }
                             onClick={() => openSessionView(session.id)}
                           >
-                            <span className="session-item-title">{session.title}</span>
+                            <span className="session-item-title">
+                              {session.session_type === "single_bot" ? (
+                                <span
+                                  className="session-type-prefix"
+                                  data-testid="session-bot-badge"
+                                  title={session.bot_name ?? session.preset_name ?? "Bot"}
+                                >
+                                  ◆{" "}
+                                </span>
+                              ) : null}
+                              {session.title}
+                            </span>
                             <span className="session-item-status" data-testid="session-item-status">
                               {t(SESSION_STATUS_LABELS[session.status])}
                             </span>
                             {session.model ? (
                               <span className="session-item-model" data-testid="session-item-model">
                                 {session.model}
+                              </span>
+                            ) : null}
+                            {session.bot_degraded ? (
+                              <span
+                                className="session-item-model"
+                                data-testid="session-bot-degraded"
+                              >
+                                {t("bots.degraded_badge")}
                               </span>
                             ) : null}
                           </button>
@@ -2851,6 +3228,34 @@ export function SessionWorkbench({
                 </option>
               ))}
             </select>
+            {/* ADR-047：单 Bot 会话入口（会话内锁定 Bot；与预设互斥）。 */}
+            <p className="session-create-runtime">{t("bots.select_for_session")}</p>
+            <select
+              data-testid="session-bot-select"
+              aria-label={t("bots.select_for_session")}
+              value={selectedBotId ?? ""}
+              onChange={(event) => {
+                const value = event.target.value === "" ? null : event.target.value;
+                setSelectedBotId(value);
+                if (value) {
+                  onActivePresetChange?.(null);
+                }
+              }}
+            >
+              <option value="">{t("bots.no_bot")}</option>
+              {effectiveBots
+                .filter((bot) => bot.archived_at === null && bot.availability.available)
+                .map((bot) => (
+                  <option key={bot.id} value={bot.id}>
+                    {bot.is_builtin ? t("session.built_in", { p0: bot.name }) : bot.name}
+                  </option>
+                ))}
+            </select>
+            {selectedBotId ? (
+              <p className="settings-note" data-testid="session-bot-lock">
+                {t("bots.session_locked_hint")}
+              </p>
+            ) : null}
             <button
               type="button"
               data-testid="session-create-submit"
@@ -2861,6 +3266,7 @@ export function SessionWorkbench({
             </button>
           </div>
             </div>
+            )}
           </div>
 
           {statusSlot ? <div className="side-status">{statusSlot}</div> : null}
@@ -2887,7 +3293,7 @@ export function SessionWorkbench({
                   data-testid="settings-open"
                   onClick={() => {
                     setUserMenuOpen(false);
-                    onOpenSettings();
+                    onOpenSettings(heroWorkspaceId);
                   }}
                 >
                   {t("session.settings")}
@@ -3038,6 +3444,7 @@ export function SessionWorkbench({
           pauseDisabled={pauseDisabled}
           onTogglePause={activeSession ? () => void onTogglePause() : undefined}
           pauseBusy={pauseBusy}
+          approvalSlot={approvalSlot}
         />
         {/* M7-04：标签页（UI-01 完整；锚点 `workbench-tabs` / `session-tab` /
             `session-tab-badge` / `session-tab-close` / `split-toggle`）。 */}
@@ -3051,17 +3458,19 @@ export function SessionWorkbench({
           splitEnabled={splitEnabled}
         />
 
-        <div className="chat-ph" data-testid="chat-placeholder">
-          <div className="chat-card">
-            <div className="em">◫</div>
-            <h3>{t("session.multi_agent_chat")}</h3>
-            <p>{t("session.talk_to_multiple_agents_route")}</p>
-            <p>
-              {t("session.current_stage")}<b className="chat-phase">{t("session.p2_roadmap")}</b> {t("session.not_yet_available")}
-            </p>
-            <div className="tag">{t("session.p0_placeholder_switch_back_to")}</div>
-          </div>
-        </div>
+        {mode === "bot" ? (
+          <BotProcessPanel
+            bot={activeBoardBot}
+            bots={effectiveBots}
+            sessions={botBoardSessions}
+            store={store}
+            ipc={ipc}
+            onOpenSession={(sessionId) => {
+              setMode("agent");
+              openSessionView(sessionId);
+            }}
+          />
+        ) : null}
 
         <div className="workbench-main-pair" data-split={String(splitSession !== null)}>
           <div
@@ -3469,6 +3878,9 @@ export function SessionWorkbench({
                     disabled={heroWorkspaceBusy}
                     onClick={(event) => {
                       event.stopPropagation();
+                      if (!heroWorkspaceMenuOpen) {
+                        setHeroWorkspacesVersion((value) => value + 1);
+                      }
                       setHeroWorkspaceMenuOpen((open) => !open);
                     }}
                   >
@@ -3476,6 +3888,13 @@ export function SessionWorkbench({
                       <path d="M1.8 3.8h4l1.3 1.4h7.1v7H1.8v-8.4z" />
                     </svg>
                     <span>{heroWorkspaceLabel}</span>
+                    <span
+                      className="workspace-transport-badge workspace-option-badge"
+                      data-testid="hero-workspace-badge"
+                      data-transport={heroWorkspaceBadge === t("workspace.local_badge") ? "local" : "ssh"}
+                    >
+                      {heroWorkspaceBadge}
+                    </span>
                     <svg viewBox="0 0 16 16" aria-hidden="true" className="hero-chevron">
                       <path d={heroWorkspaceMenuOpen ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"} />
                     </svg>
@@ -3497,12 +3916,28 @@ export function SessionWorkbench({
                           onClick={() => setHeroWorkspaceMenuOpen(false)}
                         >
                           <span className="nm">{t(DEFAULT_WORKSPACE_LABEL_KEY)}</span>
+                          <span
+                            className="workspace-transport-badge workspace-option-badge"
+                            data-transport="local"
+                          >
+                            {t("workspace.local_badge")}
+                          </span>
                           <span className="ck">✓</span>
                         </button>
                       )}
                       {heroWorkspaces.map((workspace) => {
                         const current =
                           workspace.workspace_id === heroWorkspaceId;
+                        const sshEndpoint =
+                          workspace.transport === "ssh" && workspace.ssh_host
+                            ? `${workspace.ssh_username ?? ""}@${workspace.ssh_host}${
+                                 workspace.ssh_port && workspace.ssh_port !== 22
+                                   ? `:${workspace.ssh_port}`
+                                   : ""
+                              }`
+                            : null;
+                        const badgeLabel =
+                          sshEndpoint ?? t("workspace.local_badge");
                         return (
                           <button
                             key={workspace.workspace_id}
@@ -3512,11 +3947,18 @@ export function SessionWorkbench({
                                 ? "new-session-workspace-option on"
                                 : "new-session-workspace-option"
                             }
+                            data-transport={workspace.transport ?? "local"}
                             aria-pressed={current}
                             disabled={heroWorkspaceBusy}
                             onClick={() => void onSelectHeroWorkspace(workspace)}
                           >
                             <span className="nm">{workspace.name}</span>
+                            <span
+                              className="workspace-transport-badge workspace-option-badge"
+                              data-transport={sshEndpoint ? "ssh" : "local"}
+                            >
+                              {badgeLabel}
+                            </span>
                             <span className="path" title={workspace.root_path}>
                               {workspace.root_path}
                             </span>
@@ -3648,7 +4090,9 @@ export function SessionWorkbench({
                         onClick={() => removeAttachment(item)}
                         aria-label={t("session.remove_attachment", { p0: attachmentDisplayName(item.sourcePath) })}
                       >
-                        ×
+                        <svg viewBox="0 0 16 16" aria-hidden="true" className="icon-x">
+                          <path d="M4 4l8 8M12 4l-8 8" />
+                        </svg>
                       </button>
                     </li>
                   ))}
@@ -3656,6 +4100,11 @@ export function SessionWorkbench({
               )}
             </div>
             )}
+            {/* ADR-047 T4-3：仅单 Bot 会话可能存在 Agent 记忆写入确认；普通助手会话不轮询。 */}
+            {activeSessionId &&
+            (activeSession?.session_type === "single_bot" || activeSession?.bot_id) ? (
+              <MemoryWriteConfirm sessionId={activeSessionId} />
+            ) : null}
             {/* M7-06/ADR-024 A-3：随消息附带的文件引用（拖拽 / `@` 入口；锚点
                 `file-reference`）。**引用 ≠ 预授权**：Agent 读取仍走 fs.read 权限门。 */}
             <div
@@ -3688,7 +4137,9 @@ export function SessionWorkbench({
                         onClick={() => removeReference(reference.path)}
                         aria-label={t("session.remove_reference", { p0: reference.path })}
                       >
-                        ×
+                        <svg viewBox="0 0 16 16" aria-hidden="true" className="icon-x">
+                          <path d="M4 4l8 8M12 4l-8 8" />
+                        </svg>
                       </button>
                     </li>
                   ))}
@@ -3706,9 +4157,65 @@ export function SessionWorkbench({
                 activeSession?.status === "paused" ||
                 (!activeSessionId && !isNewSessionHero)
               }
-              onChange={(event) => setDraft(event.target.value)}
+              aria-haspopup="listbox"
+              aria-expanded={mentionOpen}
+              aria-controls={mentionOpen ? "composer-mention-menu" : undefined}
+              aria-activedescendant={
+                mentionOpen && mentionItems[mentionIndex]
+                  ? `composer-mention-${mentionItems[mentionIndex].key}`
+                  : undefined
+              }
+              onChange={(event) => {
+                const next = event.target.value;
+                if (draft.length === 0 && next === "@") {
+                  openMentionMenu();
+                  return;
+                }
+                setDraft(next);
+                if (mentionOpen) {
+                  setMentionOpen(false);
+                }
+              }}
               onPaste={onComposerPaste}
               onKeyDown={(event) => {
+                if (mentionOpen && !event.nativeEvent.isComposing) {
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setMentionIndex((current) =>
+                      mentionItems.length === 0 ? 0 : (current + 1) % mentionItems.length,
+                    );
+                    return;
+                  }
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setMentionIndex((current) =>
+                      mentionItems.length === 0
+                        ? 0
+                        : (current - 1 + mentionItems.length) % mentionItems.length,
+                    );
+                    return;
+                  }
+                  if (event.key === "Home") {
+                    event.preventDefault();
+                    setMentionIndex(0);
+                    return;
+                  }
+                  if (event.key === "End") {
+                    event.preventDefault();
+                    setMentionIndex(Math.max(0, mentionItems.length - 1));
+                    return;
+                  }
+                  if (event.key === "Enter" || event.key === "Tab") {
+                    event.preventDefault();
+                    activateMentionItem(mentionItems[mentionIndex]);
+                    return;
+                  }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    setMentionOpen(false);
+                    return;
+                  }
+                }
                 // DSH：Enter 发送，Shift+Enter 换行，Ctrl/Cmd+Enter 同样发送。
                 if (
                   event.key === "Enter" &&
@@ -3719,13 +4226,86 @@ export function SessionWorkbench({
                   void onSend();
                   return;
                 }
-                // M7-06/ADR-024：`@` 入口（空输入框按 @ → 文件选择器；非空不劫持）。
+                // ADR-047 T4-2：空输入框 `@` 打开提及菜单（文件引用 / Bot）。
                 if (event.key === "@" && draft.length === 0 && !event.ctrlKey && !event.metaKey) {
                   event.preventDefault();
-                  void onPickReference();
+                  openMentionMenu();
+                  return;
+                }
+                if (event.key === "Escape") {
+                  setMentionOpen(false);
                 }
               }}
             />
+            {mentionOpen ? (
+              <div
+                className="composer-mention-menu"
+                data-testid="composer-mention-menu"
+                id="composer-mention-menu"
+                role="listbox"
+                aria-label={t("session.mention_menu_title")}
+                ref={mentionMenuRef}
+              >
+                <div className="composer-mention-head" aria-hidden="true">
+                  <span>{t("session.mention_menu_title")}</span>
+                  <span className="composer-mention-keys">
+                    {t("session.mention_menu_keys")}
+                  </span>
+                </div>
+                {mentionItems.map((item, index) => {
+                  const active = index === mentionIndex;
+                  return (
+                    <button
+                      key={item.key}
+                      id={`composer-mention-${item.key}`}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      tabIndex={-1}
+                      className={
+                        active
+                          ? "composer-mention-item active"
+                          : "composer-mention-item"
+                      }
+                      data-testid={item.kind === "file" ? "mention-file" : "mention-bot"}
+                      data-bot-id={item.kind === "bot" ? item.bot.id : undefined}
+                      data-active={String(active)}
+                      onMouseEnter={() => setMentionIndex(index)}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => activateMentionItem(item)}
+                    >
+                      {item.kind === "file" ? (
+                        <span className="composer-mention-icon" aria-hidden="true">
+                          @
+                        </span>
+                      ) : (
+                        <BotAvatar
+                          bot={item.bot}
+                          size="xs"
+                          animated={false}
+                          state={item.bot.availability.available ? "idle" : "unavailable"}
+                        />
+                      )}
+                      <span className="composer-mention-copy">
+                        <span className="composer-mention-title">
+                          {item.kind === "file"
+                            ? t("session.mention_file")
+                            : t("session.mention_bot", { p0: item.bot.name })}
+                        </span>
+                        {item.kind === "bot" && item.bot.description.trim().length > 0 ? (
+                          <span className="composer-mention-meta">
+                            {item.bot.description}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="composer-mention-enter" aria-hidden="true">
+                        ↵
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="input-bar composer-toolbar">
               {/* M3-10/ADR-010：思考深度 5 档滑块（关闭/低/高/极高/最高，默认高）；
                   运行时未声明 `thinking_depth` 能力时滑块置灰 + tooltip。 */}
@@ -3996,7 +4576,9 @@ export function SessionWorkbench({
                 </div>
               </div>
               {/* M3-11：输入区模型选择器——活动会话只读展示各自模型；无会话时作为
-                  新建会话草稿（Agent/模型作用于 `session_create`）。 */}
+                  新建会话草稿（Agent/模型作用于 `session_create`）。
+                  ADR-046：Grok Build 复用同一 ModelSelector，数据源为账号登录下发的
+                  内部模型清单（external source），交互与其他运行时一致。 */}
               <ModelSelector
                 ipc={providersIpcProp}
                 value={displayModelId}
@@ -4008,6 +4590,7 @@ export function SessionWorkbench({
                 thinkingDepth={effectiveThinkingDepth}
                 onThinkingDepthChange={onThinkingDepthChange}
                 thinkingSupported={thinkingSupported}
+                external={grokExternalSource}
               />
               {interruptible && !composerPrimaryStops ? (
                 <button

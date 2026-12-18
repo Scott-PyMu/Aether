@@ -188,6 +188,8 @@ describe("GrokBuildAdapter：初始化 / 会话 / 运行时命令（ADR-046）",
     expect(cached.state).toBe("authenticated");
     expect(auth).toHaveBeenCalledTimes(1);
     (adapter as any).authCache = null;
+    (adapter as any).authState = "unknown";
+    (adapter as any).authAccount = undefined;
     expect((await (adapter as any).onAuthStatus()).state).toBe("unauthenticated");
 
     const failing = adapterWith({

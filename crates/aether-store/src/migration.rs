@@ -119,6 +119,24 @@ pub const EMBEDDED_MIGRATIONS: &[MigrationFile] = &[
         name: "0016_workspace_ssh_transport.sql",
         bytes: include_bytes!("../../../migrations/0016_workspace_ssh_transport.sql"),
     },
+    // ADR-047：presets → bots 原地演进 + sessions 显式会话形态/派遣名册。
+    MigrationFile {
+        version: 17,
+        name: "0017_bot_mode.sql",
+        bytes: include_bytes!("../../../migrations/0017_bot_mode.sql"),
+    },
+    // Bot 运行位置（跟随会话 / 本机 / 指定工作区）+ 目标工作区 id（历史列保留）。
+    MigrationFile {
+        version: 18,
+        name: "0018_bot_execution_target.sql",
+        bytes: include_bytes!("../../../migrations/0018_bot_execution_target.sql"),
+    },
+    // Bot 运行位置改为本机 / 服务器绑定（新列 execution_location + execution_server_id）。
+    MigrationFile {
+        version: 19,
+        name: "0019_bot_execution_server.sql",
+        bytes: include_bytes!("../../../migrations/0019_bot_execution_server.sql"),
+    },
 ];
 
 /// 迁移文件 sha256（小写十六进制）。

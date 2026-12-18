@@ -28,7 +28,7 @@ export interface WorkflowsPageProps {
   sessionId?: string;
 }
 
-const ACTIVE_STATUSES = new Set(["queued", "running"]);
+const ACTIVE_STATUSES = new Set(["queued", "running", "paused_for_approval"]);
 const RETRYABLE_STATUSES = new Set(["failed", "timeout", "cancelled"]);
 
 const SAMPLE_DEFINITION = `{
@@ -98,6 +98,8 @@ function statusLabel(status: string): string {
       return t("app.common.failed");
     case "cancelled":
       return t("app.common.cancelled");
+    case "paused_for_approval":
+      return t("workflow.paused_for_approval");
     case "interrupted":
       return t("workflow.interrupted_awaiting_manual_retry");
     case "skipped":
@@ -468,10 +470,16 @@ export function WorkflowsPage({
                   {nodes.map((node) => (
                     <li
                       key={node.node_run_id}
+                      className={
+                        node.status === "paused_for_approval"
+                          ? "workflow-node workflow-node-paused"
+                          : "workflow-node"
+                      }
                       data-testid="workflow-node-status"
                       data-node-id={node.node_id}
                       data-attempt={node.attempt}
                       data-status={node.status}
+                      data-paused={node.status === "paused_for_approval" ? "true" : undefined}
                     >
                       <span>
                         {node.node_id}{t("app.punct.open_paren")}{node.type} / #{node.attempt}{t("app.punct.close_paren_dash")} {statusLabel(node.status)}

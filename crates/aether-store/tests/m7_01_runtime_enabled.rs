@@ -46,7 +46,11 @@ fn session_row(id: &str, status: SessionStatus) -> Session {
         model: None,
         thinking_depth: aether_core::THINKING_DEPTH_DEFAULT,
         permission_mode: aether_core::PermissionMode::default(),
-        preset_id: None,
+        bot_id: None,
+        session_type: aether_core::SessionType::General,
+        bot_name_snapshot: None,
+        allowed_bots: Vec::new(),
+        bot_delegation_counts: std::collections::BTreeMap::new(),
         system_prompt: None,
         config: serde_json::json!({}),
         token_usage: TokenUsage::default(),
@@ -93,8 +97,7 @@ async fn migration_0006_adds_runtime_enabled_with_default_and_is_idempotent() {
             )
             .unwrap();
         let applied = migrate_with(&mut connection, EMBEDDED_MIGRATIONS).unwrap();
-        let expected: Vec<i64> =
-            (6..=i64::try_from(EMBEDDED_MIGRATIONS.len()).unwrap()).collect();
+        let expected: Vec<i64> = (6..=i64::try_from(EMBEDDED_MIGRATIONS.len()).unwrap()).collect();
         assert_eq!(
             applied.iter().map(|item| item.version).collect::<Vec<_>>(),
             expected,
@@ -114,9 +117,11 @@ async fn migration_0006_adds_runtime_enabled_with_default_and_is_idempotent() {
         assert!(kind.to_uppercase().contains("INT"), "列类型: {kind}");
         // 历史行升级后缺省 enabled=1（DEFAULT 生效于 ALTER）。
         let enabled: i64 = connection
-            .query_row("SELECT enabled FROM runtimes WHERE id = 'mock'", [], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT enabled FROM runtimes WHERE id = 'mock'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         assert_eq!(enabled, 1);
         // 幂等：重复迁移返回空。
@@ -269,7 +274,11 @@ async fn active_work_counts_follow_adr_015_in_flight_definition() {
         .unwrap();
 
     let counts = runtime.reads().active_work_counts().await.unwrap();
-    assert_eq!(counts.get("mock"), Some(&2), "1 running 会话 + 1 queued run");
+    assert_eq!(
+        counts.get("mock"),
+        Some(&2),
+        "1 running 会话 + 1 queued run"
+    );
 
     // 终态收口后归零。
     runtime

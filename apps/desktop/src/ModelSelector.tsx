@@ -21,6 +21,27 @@ import {
 } from "./providers";
 import { describeIpcError } from "./startup";
 import { t } from "./i18n";
+import type { RuntimeModel } from "./session";
+
+/** 账号登录型运行时（如 Grok Build）的外部模型源：复用同一模型选择器交互。 */
+export interface ModelSelectorExternalAction {
+  label: string;
+  busyLabel?: string;
+  busy?: boolean;
+  onClick: () => void;
+}
+
+export interface ModelSelectorExternalSource {
+  /** 分组 id（仅展示/测试锚点；不写入 provider_id）。 */
+  groupId?: string;
+  groupLabel: string;
+  models: RuntimeModel[];
+  loading?: boolean;
+  error?: string | null;
+  hint?: string | null;
+  login?: ModelSelectorExternalAction | null;
+  refresh?: ModelSelectorExternalAction | null;
+}
 
 export interface ModelSelectorProps {
   /** 供应商 IPC（测试/E2E 注入替身；缺省 = 生产 Tauri 实现）。 */
@@ -40,6 +61,11 @@ export interface ModelSelectorProps {
   thinkingDepth?: number;
   onThinkingDepthChange?: (value: number) => void;
   thinkingSupported?: boolean;
+  /**
+   * 外部模型源：提供时替代供应目录分组（账号登录运行时的内部模型清单），
+   * 仍使用与供应商模型相同的按钮/菜单/搜索/选择交互；provider_id 保持为空。
+   */
+  external?: ModelSelectorExternalSource;
 }
 
 /** DSH 推理等级（Off / Low / High / Max）→ Aether thinking_depth。 */
@@ -68,6 +94,7 @@ export function ModelSelector({
   thinkingDepth,
   onThinkingDepthChange,
   thinkingSupported = false,
+  external,
 }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -109,12 +136,30 @@ export function ModelSelector({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  const groups = useMemo(() => deriveModelGroups(providers), [providers]);
+  const providerGroups = useMemo(() => deriveModelGroups(providers), [providers]);
+  const externalGroups = useMemo<ModelGroup[]>(() => {
+    if (external === undefined) return [];
+    const models: ModelGroup["models"] = external.models.map((model) => ({
+      id: model.id,
+      model_id: model.id,
+      display_name: model.display_name || model.id,
+      enabled: true,
+    }));
+    if (models.length === 0) return [];
+    return [
+      {
+        id: external.groupId ?? "runtime-models",
+        name: external.groupLabel,
+        models,
+      },
+    ];
+  }, [external]);
+  const groups = external !== undefined ? externalGroups : providerGroups;
 
   // 选中失效回退（UI-UX §2.4 M3-11 前置登记：已选择但已失效 → 首个可用模型；
   // 此前未选择 → 保持空选择，不自动为新建会话预选模型）。
   useEffect(() => {
-    if (disabled || !loaded || value === null) {
+    if (external !== undefined || disabled || !loaded || value === null) {
       return;
     }
     const selection = findModelProvider(providers, value);
@@ -148,7 +193,28 @@ export function ModelSelector({
     } else {
       onProviderChange?.(next.providerId);
     }
-  }, [disabled, groups, loaded, onChange, onProviderChange, providers, value]);
+  }, [disabled, external, groups, loaded, onChange, onProviderChange, providers, value]);
+
+  // 外部模型源（如 Grok Build）：未选择或原值失效时默认选中 Auto（或首选模型），
+  // provider 保持为空，避免把外部模型误报成供应商模型。
+  useEffect(() => {
+    if (external === undefined || disabled) return;
+    const list = external.models;
+    const currentValid =
+      value !== null && value.length > 0 && list.some((model) => model.id === value);
+    if (currentValid) return;
+    const preferred =
+      list.find((model) => model.id === "auto") ??
+      list.find((model) => model.default) ??
+      list[0];
+    if (preferred) {
+      onChange(preferred.id);
+      onProviderChange?.(null);
+    } else if (value !== null) {
+      onChange(null);
+      onProviderChange?.(null);
+    }
+  }, [disabled, external, onChange, onProviderChange, value]);
 
   const toggle = useCallback(async () => {
     const next = !open;
@@ -156,26 +222,37 @@ export function ModelSelector({
     if (next) {
       setPane("root");
       setSearch("");
-      await refresh();
+      if (external === undefined) {
+        await refresh();
+      }
     }
-  }, [open, refresh]);
+  }, [external, open, refresh]);
 
-  const selectedProvider = value
-    ? (providerValue
+  const selectedProvider =
+    external === undefined && value
+      ? providerValue
         ? providers.find(
             (provider) =>
               provider.id === providerValue &&
               provider.models.some((model) => model.model_id === value),
           ) ?? findModelProvider(providers, value)
-        : findModelProvider(providers, value))
-    : null;
-  const selectedModel = selectedProvider?.models.find((model) => model.model_id === value);
+        : findModelProvider(providers, value)
+      : null;
+  const selectedModel =
+    external !== undefined
+      ? value !== null && value.length > 0
+        ? groups.flatMap((group) => group.models).find((model) => model.model_id === value) ?? null
+        : null
+      : value
+        ? selectedProvider?.models.find((model) => model.model_id === value)
+        : undefined;
   // 输入区仅展示模型（DSH 口径：供应商由模型选择隐式确定，不占对话区文案）。
   const label = selectedModel
     ? selectedModel.display_name
-    : value !== null
+    : value !== null && value.length > 0
       ? value
       : t("provider.models.select_model");
+  const shownError = external !== undefined ? (external.error ?? null) : error;
 
   const keyword = search.trim().toLowerCase();
   const filtered: ModelGroup[] = groups
@@ -190,6 +267,14 @@ export function ModelSelector({
       ),
     }))
     .filter((group) => group.models.length > 0);
+  const emptyMessage =
+    keyword.length > 0
+      ? t("provider.models.no_matching_models")
+      : external !== undefined
+        ? external.loading
+          ? t("bots.model_loading")
+          : t("session.no_available_models")
+        : t("provider.models.no_available_models_enable_providers");
 
   return (
     <div
@@ -301,16 +386,53 @@ export function ModelSelector({
                 onChange={(event) => setSearch(event.target.value)}
               />
             </div>
+            {external?.hint ? (
+              <p className="model-selector-hint" data-testid="model-selector-hint">
+                {external.hint}
+              </p>
+            ) : null}
+            {external?.login || external?.refresh ? (
+              <div className="model-selector-actions">
+                {external.login ? (
+                  <button
+                    type="button"
+                    className="model-selector-action"
+                    data-testid="model-selector-login"
+                    disabled={external.login.busy}
+                    onClick={external.login.onClick}
+                  >
+                    {external.login.busy
+                      ? (external.login.busyLabel ?? external.login.label)
+                      : external.login.label}
+                  </button>
+                ) : null}
+                {external.refresh ? (
+                  <button
+                    type="button"
+                    className="model-selector-action"
+                    data-testid="model-selector-refresh"
+                    disabled={external.refresh.busy}
+                    onClick={external.refresh.onClick}
+                  >
+                    {external.refresh.busy
+                      ? (external.refresh.busyLabel ?? external.refresh.label)
+                      : external.refresh.label}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             <div className="model-list">
-              {error ? <p className="model-selector-error">{error}</p> : null}
+              {shownError ? (
+                <p className="model-selector-error" data-testid="model-selector-error">
+                  {shownError}
+                </p>
+              ) : null}
               {filtered.length === 0 ? (
                 <p
                   className="model-selector-empty model-empty"
                   data-testid="model-selector-empty"
                 >
-                  {keyword.length > 0
-                    ? t("provider.models.no_matching_models")
-                    : t("provider.models.no_available_models_enable_providers")}
+                  {emptyMessage}
                 </p>
               ) : (
                 filtered.map((group) => (
@@ -338,7 +460,7 @@ export function ModelSelector({
                           data-enabled={String(model.enabled)}
                           onClick={() => {
                             onChange(model.model_id);
-                            onProviderChange?.(group.id);
+                            onProviderChange?.(external !== undefined ? null : group.id);
                             setOpen(false);
                           }}
                         >

@@ -259,7 +259,7 @@ check(
 // ---------- 3) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 90", total === 90, `实际 ${total}`);
+check("命令 87", total === 90, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",

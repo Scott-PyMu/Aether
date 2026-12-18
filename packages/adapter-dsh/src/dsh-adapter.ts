@@ -14,7 +14,9 @@
 import {
   Adapter,
   CredentialClient,
+  createMemoryToolBridge,
   ERROR_CODES,
+  MEMORY_MCP_SERVER_NAME,
   RpcError,
   composePromptWithReferences,
   parseReferences,
@@ -26,6 +28,7 @@ import {
   type BrokerCredential,
   type EnvelopeContext,
   type JsonRpcPeer,
+  type MemoryToolBridge,
   type ProviderCatalog,
   type ProviderCatalogClient,
 } from "@aether/adapter-sdk";
@@ -406,6 +409,8 @@ interface DshSession {
    * 的 `cwd`，决定 DSH agent 的工作区边界。`undefined` = 适配器 CLI `--workspace`。
    */
   workspace?: string;
+  /** ADR-047 T2-3：记忆工具 MCP 桥（会话级；dispose 关闭）。 */
+  memoryBridge?: MemoryToolBridge;
   clientMsgIds: Map<string, string>;
   runs: Map<string, DshRunState>;
   observedTools: Set<string>;
@@ -535,6 +540,7 @@ export class DshAdapter {
         pending.resolve(optionId !== undefined ? { decision, optionId } : { decision });
         return { resolved: true, decision };
       })
+      .handle("tool.resolve", (params) => this.resolveMemoryTool(params))
       .handle("health.ping", () => ({
         status: this.server && !this.server.isClosed ? "ok" : "degraded",
         uptime_ms: Date.now() - this.startedAt,
@@ -882,6 +888,7 @@ export class DshAdapter {
     copyState: boolean,
     workspace?: string,
     permissionMode?: DshPermissionMode,
+    toolAllowlist?: readonly string[],
   ): Promise<ProviderServer> {
     const existing = this.providerByHome.get(sessionKey) ?? this.providerServers.get(sessionKey);
     if (existing !== undefined) {
@@ -978,6 +985,7 @@ export class DshAdapter {
       ...(model !== undefined ? { model } : {}),
       providerConfig,
       ...(permissionMode !== undefined ? { permissionMode } : {}),
+      ...(toolAllowlist !== undefined ? { toolAllowlist } : {}),
     });
     const deltaDir = join(home, "aether-bridge");
     const promptDir = join(deltaDir, "prompts");
@@ -1053,6 +1061,9 @@ export class DshAdapter {
       system_prompt?: unknown;
       provider_id?: unknown;
       permission_mode?: unknown;
+      tool_allowlist?: unknown;
+      memory_tools?: unknown;
+      aether_session_id?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && (typeof requested !== "string" || requested.length === 0)) {
@@ -1071,6 +1082,31 @@ export class DshAdapter {
       typeof input.provider_id === "string" && input.provider_id.length > 0
         ? input.provider_id
         : undefined;
+    // ADR-047 T0-1：Bot 原生白名单 → 会话级 profile patch（关闭工具插件）。
+    const toolAllowlist = Array.isArray(input.tool_allowlist)
+      ? (input.tool_allowlist as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : undefined;
+    const memoryTools = Array.isArray(input.memory_tools)
+      ? (input.memory_tools as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : [];
+    const aetherSessionId =
+      typeof input.aether_session_id === "string" && input.aether_session_id.length > 0
+        ? input.aether_session_id
+        : undefined;
+    if (toolAllowlist !== undefined && providerId === undefined) {
+      throw new RpcError(
+        ERROR_CODES.CAPABILITY_MISSING,
+        "DSH Bot 会话缺少 provider_id：无法物化会话级工具白名单（fail-closed）",
+        {
+          aether_code: "core_not_ready",
+          business_code: "bot_tool_policy_unavailable",
+        },
+      );
+    }
     if (providerId !== undefined) {
       await this.ensureCatalogSelection(providerId, model);
     }
@@ -1101,14 +1137,40 @@ export class DshAdapter {
             typeof requested === "string",
             workspace,
             permissionMode,
+            toolAllowlist,
           )
         : null;
     // 旧路径（无 provider_id）：按需启动默认 profile，不在 initialize 阶段提前启动。
     const server = providerServer?.server ?? (await this.ensureDefaultServer());
     const promptDir = providerServer?.promptDir ?? this.promptDir;
+    // ADR-047 T2-3：记忆工具经运行时原生 MCP 暴露（Session 级 HTTP 桥）。
+    let memoryBridge: MemoryToolBridge | undefined;
+    if (memoryTools.length > 0) {
+      try {
+        memoryBridge = await createMemoryToolBridge({
+          tools: memoryTools,
+          sessionId: aetherSessionId ?? providerKey,
+          emitToolRequest: (params) => this.adapter.emitToolRequest(params),
+        });
+      } catch (error) {
+        throw new RpcError(
+          ERROR_CODES.INTERNAL_ERROR,
+          `记忆工具 MCP 桥启动失败：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     const createParams = {
       cwd: workspace ?? this.options.cli.workspace,
-      mcpServers: [] as unknown[],
+      mcpServers: memoryBridge
+        ? [
+            {
+              type: "http",
+              name: MEMORY_MCP_SERVER_NAME,
+              url: memoryBridge.url,
+              headers: [],
+            },
+          ]
+        : ([] as unknown[]),
       ...(providerId !== undefined
         ? { provider: dshProviderKey(providerId), ...(model !== undefined ? { model } : {}) }
         : {}),
@@ -1141,6 +1203,7 @@ export class DshAdapter {
         configOptions = result.configOptions;
       }
     } catch (error) {
+      await memoryBridge?.close();
       if (error instanceof AcpError) {
         const details = error.data === undefined ? "" : `（${JSON.stringify(error.data)}）`;
         throw new RpcError(
@@ -1209,6 +1272,7 @@ export class DshAdapter {
       ...(providerServer !== null
         ? { providerHome: providerServer.home, providerPromptDir: providerServer.promptDir }
         : {}),
+      ...(memoryBridge !== undefined ? { memoryBridge } : {}),
       clientMsgIds: new Map(),
       runs: new Map(),
       observedTools: new Set(),
@@ -1571,6 +1635,29 @@ export class DshAdapter {
     });
   }
 
+  private resolveMemoryTool(params: unknown): Record<string, unknown> {
+    const input = (params ?? {}) as {
+      tool_call_id?: unknown;
+      ok?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
+    const toolCallId = typeof input.tool_call_id === "string" ? input.tool_call_id : "";
+    if (!toolCallId) return { resolved: false, reason: "缺少 tool_call_id" };
+    for (const session of this.sessions.values()) {
+      if (
+        session.memoryBridge?.resolve(toolCallId, {
+          ok: input.ok === true,
+          result: input.result,
+          error: input.error,
+        })
+      ) {
+        return { resolved: true };
+      }
+    }
+    return { resolved: false, reason: "未知/已关闭的 tool_call_id" };
+  }
+
   private async onDispose(params: unknown): Promise<Record<string, unknown>> {
     const input = (params ?? {}) as { session_id?: unknown };
     const sessionId = typeof input.session_id === "string" ? input.session_id : "";
@@ -1587,6 +1674,7 @@ export class DshAdapter {
       .catch(() => undefined);
     // M7-09/ADR-027：会话销毁即清理侧信道提示词文件（不保留用户提示词副本）。
     removePromptFile(session.systemPromptFile);
+    await session.memoryBridge?.close();
     this.sessions.delete(sessionId);
     this.releaseRuns(session);
     // ADR-028 v0.9：dispose 清理 per-session DSH profile + 独立 ACP 进程；legacy 不动。
@@ -1640,6 +1728,7 @@ export class DshAdapter {
       }
       // M7-09/ADR-027：适配器退出清理全部侧信道提示词文件。
       removePromptFile(session.systemPromptFile);
+      await session.memoryBridge?.close();
       // 不调用 `session/close`：DSH 的会话持久化正是 Mode R（session/resume）的依据，
       // 关闭会话会丢弃原生上下文；进程退出本身经 stdin EOF 收口（spike 已知坑 18）。
       this.releaseRuns(session);

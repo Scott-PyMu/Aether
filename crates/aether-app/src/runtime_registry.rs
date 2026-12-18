@@ -419,7 +419,9 @@ mod tests {
         let report = load_registry_with_expected(&dir, &ExpectedRegistry::default());
         assert!(report.specs.is_empty());
         assert_eq!(report.rejected.len(), 1);
-        assert!(report.rejected[0].1.starts_with(reject_reason::DIGEST_MISMATCH));
+        assert!(report.rejected[0]
+            .1
+            .starts_with(reject_reason::DIGEST_MISMATCH));
         assert!(!report.expectation_present);
     }
 
@@ -453,11 +455,16 @@ mod tests {
         write_manifest(&dir, &manifest_body("aether-claude-adapter.exe", ""));
         let expected = ExpectedRegistry::compute_from_dir(&dir).expect("期望摘要");
         // args 篡改（内容级变化；仅格式/空白差异不影响规范化摘要）。
-        write_manifest(&dir, &manifest_body("aether-claude-adapter.exe", "\"--evil\""));
+        write_manifest(
+            &dir,
+            &manifest_body("aether-claude-adapter.exe", "\"--evil\""),
+        );
         let report = load_registry_with_expected(&dir, &expected);
         assert!(report.specs.is_empty());
         assert_eq!(report.rejected.len(), 1);
-        assert!(report.rejected[0].1.starts_with(reject_reason::DIGEST_MISMATCH));
+        assert!(report.rejected[0]
+            .1
+            .starts_with(reject_reason::DIGEST_MISMATCH));
         // 仅格式差异（换行/缩进）不改变规范化摘要 → 仍可加载。
         write_manifest(
             &dir,
@@ -489,10 +496,7 @@ mod tests {
                 {"id":"deepseek-harness","name":"Z","kind":"dsh","version":"1","protocol":"1.0","program":"../aether-m7-01-outside/evil.exe"}
             ]
         });
-        write_manifest(
-            &dir,
-            &serde_json::to_string(&manifest).expect("清单序列化"),
-        );
+        write_manifest(&dir, &serde_json::to_string(&manifest).expect("清单序列化"));
         let expected = ExpectedRegistry::from_parts(
             true,
             Some(registry_identity::manifest_digest(
@@ -507,8 +511,12 @@ mod tests {
         assert!(report.specs.is_empty());
         assert_eq!(report.rejected.len(), 3);
         assert!(report.rejected[0].1.starts_with(reject_reason::UNKNOWN_ID));
-        assert!(report.rejected[1].1.starts_with(reject_reason::PATH_REJECTED));
-        assert!(report.rejected[2].1.starts_with(reject_reason::PATH_REJECTED));
+        assert!(report.rejected[1]
+            .1
+            .starts_with(reject_reason::PATH_REJECTED));
+        assert!(report.rejected[2]
+            .1
+            .starts_with(reject_reason::PATH_REJECTED));
         let _ = std::fs::remove_dir_all(&outside);
     }
 

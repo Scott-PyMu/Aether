@@ -117,7 +117,10 @@ impl Normalizer {
                 })?;
         // ADR-031：`workflow.*` 精确子类型由核心编排引擎产出；
         // ADR-032：`subagent.*` 精确子类型由子 Agent 控制层产出。
-        if event_type.is_reserved() && !is_workflow_event(event_type) && !is_subagent_event(event_type) {
+        if event_type.is_reserved()
+            && !is_workflow_event(event_type)
+            && !is_subagent_event(event_type)
+        {
             return Err(NormalizeError::ReservedEventType {
                 event_type: draft.event_type,
             });
@@ -210,7 +213,10 @@ mod tests {
             json!({"message_id": "m", "text": "x", "kind": "raw"}),
         ))
         .expect("reasoning_delta 已启用");
-        assert_eq!(pending.payload.event_type(), EventType::MessageReasoningDelta);
+        assert_eq!(
+            pending.payload.event_type(),
+            EventType::MessageReasoningDelta
+        );
 
         let pending = Normalizer::normalize(&raw(
             "tool.output_delta",

@@ -72,6 +72,10 @@ describe("D6 协议常量", () => {
       "session.dispose": 15_000,
       "tools.list": 10_000,
       "permission.resolve": 5_000,
+      // ADR-047：工具回传（14）。
+      "tool.resolve": 5_000,
+      // ADR-047 T3-2：动态工具目录更新（15）。
+      "session.update_tools": 10_000,
       "health.ping": 5_000,
       shutdown: 5_000,
       // ADR-046：Grok Build 模型/登录探测（可选方法；10 → 13）。
@@ -79,7 +83,7 @@ describe("D6 协议常量", () => {
       "auth.status": 10_000,
       "auth.login": 30_000,
     });
-    expect(RPC_METHODS).toHaveLength(13);
+    expect(RPC_METHODS).toHaveLength(15);
     expect(isRpcMethod("session.send")).toBe(true);
     expect(isRpcMethod("session.listen")).toBe(false);
     expect(isRpcMethod("toString")).toBe(false);

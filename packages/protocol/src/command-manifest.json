@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 90,
-    "daemon": 86,
+    "total": 114,
+    "daemon": 110,
     "shell": 4,
-    "ui": 88,
+    "ui": 112,
     "reserved": 2,
     "groups": 18
   },
@@ -109,6 +109,26 @@
     {
       "group": "grok-build",
       "count": 2
+    },
+    {
+      "group": "bot",
+      "count": 13
+    },
+    {
+      "group": "approval",
+      "count": 2
+    },
+    {
+      "group": "bot-delegation",
+      "count": 2
+    },
+    {
+      "group": "bot-memory-write",
+      "count": 2
+    },
+    {
+      "group": "ssh-server",
+      "count": 5
     }
   ],
   "commands": [
@@ -119,8 +139,8 @@
       "exposure": "ui",
       "group": "runtime",
       "params": {
-        "style": "none",
-        "dto": null
+        "style": "no_params",
+        "dto": "RuntimesListRequest"
       }
     },
     {
@@ -1082,6 +1102,50 @@
     },
     {
       "index": 89,
+      "name": "ssh_server_list",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "no_params",
+        "dto": "SshServerListRequest"
+      }
+    },
+    {
+      "index": 90,
+      "name": "ssh_server_save",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerSaveRequest"
+      }
+    },
+    {
+      "index": 91,
+      "name": "ssh_server_delete",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerIdRequest"
+      }
+    },
+    {
+      "index": 92,
+      "name": "ssh_server_workspace_add",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerWorkspaceAddRequest"
+      }
+    },
+    {
+      "index": 93,
       "name": "runtime_auth_login",
       "route": "daemon",
       "exposure": "ui",
@@ -1092,7 +1156,7 @@
       }
     },
     {
-      "index": 90,
+      "index": 94,
       "name": "runtime_models_fetch",
       "route": "daemon",
       "exposure": "ui",
@@ -1100,6 +1164,226 @@
       "params": {
         "style": "strict",
         "dto": "RuntimeModelsFetchRequest"
+      }
+    },
+    {
+      "index": 95,
+      "name": "bots_list",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotsListRequest"
+      }
+    },
+    {
+      "index": 96,
+      "name": "bot_save",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotSaveRequest"
+      }
+    },
+    {
+      "index": 97,
+      "name": "bot_duplicate",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotDuplicateRequest"
+      }
+    },
+    {
+      "index": 98,
+      "name": "bot_archive",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 99,
+      "name": "bot_restore",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 100,
+      "name": "bot_delete",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotDeleteRequest"
+      }
+    },
+    {
+      "index": 101,
+      "name": "bot_export",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 102,
+      "name": "bot_import_preview",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotImportRequest"
+      }
+    },
+    {
+      "index": 103,
+      "name": "bot_import_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotImportRequest"
+      }
+    },
+    {
+      "index": 104,
+      "name": "bot_memory_get",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryGetRequest"
+      }
+    },
+    {
+      "index": 105,
+      "name": "bot_memory_update",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryUpdateRequest"
+      }
+    },
+    {
+      "index": 106,
+      "name": "bot_memory_undo",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryUndoRequest"
+      }
+    },
+    {
+      "index": 107,
+      "name": "runtime_list_tools",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "RuntimeListToolsRequest"
+      }
+    },
+    {
+      "index": 108,
+      "name": "approval_list_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "approval",
+      "params": {
+        "style": "strict",
+        "dto": "ApprovalListPendingRequest"
+      }
+    },
+    {
+      "index": 109,
+      "name": "approval_resolve",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "approval",
+      "params": {
+        "style": "strict",
+        "dto": "ApprovalResolveRequest"
+      }
+    },
+    {
+      "index": 110,
+      "name": "bot_delegation_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-delegation",
+      "params": {
+        "style": "strict",
+        "dto": "BotDelegationPendingRequest"
+      }
+    },
+    {
+      "index": 111,
+      "name": "bot_delegation_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-delegation",
+      "params": {
+        "style": "strict",
+        "dto": "BotDelegationConfirmRequest"
+      }
+    },
+    {
+      "index": 112,
+      "name": "bot_memory_write_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-memory-write",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryWritePendingRequest"
+      }
+    },
+    {
+      "index": 113,
+      "name": "bot_memory_write_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-memory-write",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryWriteConfirmRequest"
+      }
+    },
+    {
+      "index": 114,
+      "name": "ssh_server_list_dir",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerListDirRequest"
       }
     }
   ]

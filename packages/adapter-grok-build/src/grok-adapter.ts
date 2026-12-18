@@ -23,7 +23,9 @@ import { join } from "node:path";
 
 import {
   Adapter,
+  createMemoryToolBridge,
   ERROR_CODES,
+  MEMORY_MCP_SERVER_NAME,
   RpcError,
   composePromptWithReferences,
   parseReferences,
@@ -31,9 +33,11 @@ import {
   ulid,
   type AdapterRuntimeInfo,
   type EnvelopeContext,
+  type MemoryToolBridge,
 } from "@aether/adapter-sdk";
 
 import { GrokAcpClient, type AcpUpdateParams } from "./grok-acp-client";
+import { cleanupGrokHome, prepareGrokHome } from "./grok-tool-policy";
 import {
   GrokProbeError,
   detectNoAutoUpdate,
@@ -169,6 +173,10 @@ interface GrokSession {
   systemPrompt?: string;
   systemPromptFile?: string;
   systemPromptApplied: boolean;
+  /** ADR-047 T0-1：会话级 Grok home（原生工具白名单）；`undefined` = 未下发白名单。 */
+  grokHome?: string;
+  /** ADR-047 T2-3：记忆工具 MCP 桥（会话级；dispose 关闭）。 */
+  memoryBridge?: MemoryToolBridge;
   observedTools: Set<string>;
   clientMsgIds: Map<string, string>;
   runs: Map<string, GrokRunState>;
@@ -391,6 +399,7 @@ export class GrokBuildAdapter {
   private noAutoUpdate = false;
   private authCache: { at: number; result: Record<string, unknown> } | null = null;
   private modelsCache: { at: number; result: Record<string, unknown> } | null = null;
+  private modelsPending: Promise<Record<string, unknown>> | null = null;
   private login: GrokLoginProcess | null = null;
   private loginExpiresAt: number | null = null;
   private loginTimer: NodeJS.Timeout | null = null;
@@ -484,6 +493,7 @@ export class GrokBuildAdapter {
       .handle("session.dispose", (params) => this.onDispose(params))
       .handle("tools.list", (params) => this.onToolsList(params))
       .handle("permission.resolve", (params) => this.onPermissionResolve(params))
+      .handle("tool.resolve", (params) => this.resolveMemoryTool(params))
       .handle("models.list", () => this.onModelsList())
       .handle("auth.status", () => this.onAuthStatus())
       .handle("auth.login", () => this.onAuthLogin())
@@ -527,6 +537,9 @@ export class GrokBuildAdapter {
         );
       }
     }
+    // 连接建立（initialize）后即后台预热模型清单：首次在 Bot/会话入口选择
+    // Grok Build 时直接命中缓存，不再等待 ACP 探测 CLI 的数秒耗时。
+    this.prewarmModels();
     return {
       capabilities: this.runtime.capabilities,
       protocol: "1.0",
@@ -557,6 +570,20 @@ export class GrokBuildAdapter {
     const systemPrompt =
       typeof input["system_prompt"] === "string" && input["system_prompt"].length > 0
         ? input["system_prompt"]
+        : undefined;
+    const toolAllowlist = Array.isArray(input["tool_allowlist"])
+      ? (input["tool_allowlist"] as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : undefined;
+    const memoryTools = Array.isArray(input["memory_tools"])
+      ? (input["memory_tools"] as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : [];
+    const aetherSessionId =
+      typeof input["aether_session_id"] === "string" && input["aether_session_id"].length > 0
+        ? input["aether_session_id"]
         : undefined;
 
     // 新会话使用别名作为 Aether native_id；ACP 会话在首个 run 的 session/new
@@ -605,6 +632,47 @@ export class GrokBuildAdapter {
       !resumed && systemPrompt !== undefined && this.systemPromptMode === "file"
         ? this.materializeSystemPrompt(systemPrompt)
         : undefined;
+    // ADR-047 T0-1/T2-3：Bot 原生白名单 + 记忆 MCP（会话级 GROK_HOME）。
+    let memoryBridge: MemoryToolBridge | undefined;
+    if (memoryTools.length > 0) {
+      try {
+        memoryBridge = await createMemoryToolBridge({
+          tools: memoryTools,
+          sessionId: aetherSessionId ?? alias,
+          emitToolRequest: (params) => this.adapter.emitToolRequest(params),
+        });
+      } catch (error) {
+        throw new RpcError(
+          ERROR_CODES.INTERNAL_ERROR,
+          `记忆工具 MCP 桥启动失败：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    let grokHome: string | undefined;
+    if (toolAllowlist !== undefined || memoryBridge !== undefined) {
+      try {
+        // 以 Aether 会话 id 作为稳定 key：适配器重启后 Mode R 仍能 `session/load`
+        // 到同一 GROK_HOME 下的 ACP 会话；`session.dispose` 才删除。
+        const key = aetherSessionId ?? alias;
+        const homeDir = join(this.sessionStorePath, "..", "bot-homes", key);
+        grokHome = prepareGrokHome(
+          toolAllowlist ?? [],
+          undefined,
+          homeDir,
+          memoryBridge !== undefined,
+        );
+      } catch (error) {
+        await memoryBridge?.close();
+        throw new RpcError(
+          ERROR_CODES.CAPABILITY_MISSING,
+          error instanceof Error ? error.message : String(error),
+          {
+            aether_code: "core_not_ready",
+            business_code: "bot_tool_policy_unavailable",
+          },
+        );
+      }
+    }
     const session: GrokSession = {
       id: alias,
       nativeId: alias,
@@ -616,6 +684,8 @@ export class GrokBuildAdapter {
       ...(workspace !== undefined ? { workspace } : {}),
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
+      ...(grokHome !== undefined ? { grokHome } : {}),
+      ...(memoryBridge !== undefined ? { memoryBridge } : {}),
       // 恢复会话不重复应用；新会话在首个 send 应用。
       systemPromptApplied: resumed,
       observedTools: new Set(),
@@ -723,6 +793,16 @@ export class GrokBuildAdapter {
     try {
       client = await this.openClient(session, run);
       run.client = client;
+      const mcpServers = session.memoryBridge
+        ? [
+            {
+              type: "http",
+              name: MEMORY_MCP_SERVER_NAME,
+              url: session.memoryBridge.url,
+              headers: [],
+            },
+          ]
+        : [];
       let acpSessionId = session.nativeRealId;
       if (session.needsCreate || acpSessionId === null) {
         // 旧 Cursor CLI 的 create-only session 不会持久化；首个 run 必须 session/new。
@@ -730,7 +810,7 @@ export class GrokBuildAdapter {
           "session/new",
           {
             cwd: session.workspace ?? this.options.cli.workspace,
-            mcpServers: [],
+            mcpServers,
           },
           SESSION_LOAD_TIMEOUT_MS,
         )) as { sessionId?: unknown } | null;
@@ -747,7 +827,7 @@ export class GrokBuildAdapter {
           {
             sessionId: acpSessionId,
             cwd: session.workspace ?? this.options.cli.workspace,
-            mcpServers: [],
+            mcpServers,
           },
           SESSION_LOAD_TIMEOUT_MS,
         );
@@ -832,6 +912,9 @@ export class GrokBuildAdapter {
           !session.systemPromptApplied && this.systemPromptMode === "append"
             ? session.systemPrompt
             : undefined,
+        ...(session.grokHome !== undefined
+          ? { env: { ...process.env, GROK_HOME: session.grokHome } }
+          : {}),
       },
       (params) => this.onAcpUpdate(run, params),
       (params) => this.onPermissionRequest(session, run, params),
@@ -844,6 +927,7 @@ export class GrokBuildAdapter {
       model?: string;
       systemPromptFile?: string;
       systemPrompt?: string;
+      env?: NodeJS.ProcessEnv;
     },
     onUpdate: (params: AcpUpdateParams) => void,
     onPermissionRequest: (params: unknown, requestId: number | string) => Promise<unknown> | unknown,
@@ -852,6 +936,7 @@ export class GrokBuildAdapter {
       bin: this.options.cli.bin,
       args: this.buildArgs(config),
       cwd: config.workspace ?? this.options.cli.workspace,
+      ...(config.env !== undefined ? { env: config.env } : {}),
       onUpdate,
       onPermissionRequest,
       onStderr: (line) => this.options.stderr?.(line),
@@ -1218,6 +1303,24 @@ export class GrokBuildAdapter {
     return { paused: true, session_id: session.id, cancelled_runs: cancelled };
   }
 
+  private resolveMemoryTool(params: unknown): Record<string, unknown> {
+    const input = asRecord(params);
+    const toolCallId = typeof input["tool_call_id"] === "string" ? input["tool_call_id"] : "";
+    if (!toolCallId) return { resolved: false, reason: "缺少 tool_call_id" };
+    for (const session of this.sessions.values()) {
+      if (
+        session.memoryBridge?.resolve(toolCallId, {
+          ok: input["ok"] === true,
+          result: input["result"],
+          error: input["error"],
+        })
+      ) {
+        return { resolved: true };
+      }
+    }
+    return { resolved: false, reason: "未知/已关闭的 tool_call_id" };
+  }
+
   private onDispose(params: unknown): Record<string, unknown> {
     const input = asRecord(params);
     const sessionId = typeof input["session_id"] === "string" ? input["session_id"] : "";
@@ -1231,6 +1334,8 @@ export class GrokBuildAdapter {
       void run.client?.kill();
     }
     this.cleanupSystemPrompt(session);
+    cleanupGrokHome(session.grokHome);
+    void session.memoryBridge?.close();
     this.sessions.delete(sessionId);
     return { disposed: true };
   }
@@ -1246,6 +1351,7 @@ export class GrokBuildAdapter {
         void run.client?.kill();
       }
       this.cleanupSystemPrompt(session);
+      void session.memoryBridge?.close();
     }
     this.sessions.clear();
     this.pendingPermissions.clear();
@@ -1256,15 +1362,85 @@ export class GrokBuildAdapter {
 
   // ===== 模型/登录（ADR-046 D6 扩展） =====
 
-  private async onModelsList(): Promise<Record<string, unknown>> {
-    if (this.modelsCache !== null && Date.now() - this.modelsCache.at < 300_000) {
-      return this.modelsCache.result;
+  private prewarmModels(): void {
+    // skipProbe 仅测试夹具使用；其假 CLI 不支持 status/models 探测，避免后台拉起子进程。
+    if (this.options.skipProbe) return;
+    // 仅确定未登录/缺 CLI 时跳过；unknown（初始化探测超时）仍后台补探并预热，
+    // 避免个别远端首次 status 命令较慢导致“连接已建立但没有预热”。
+    if (this.authState === "unauthenticated" || this.authState === "cli_missing") {
+      return;
     }
+    if (this.modelsCache !== null && Date.now() - this.modelsCache.at < 300_000) {
+      return;
+    }
+    void this.onModelsList().catch((error) => {
+      this.options.stderr?.(
+        `[grok-build] 模型列表预热失败：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+  }
+
+  private onModelsList(): Promise<Record<string, unknown>> {
+    if (this.modelsCache !== null) {
+      // 已有清单直接返回（含过期缓存），过期时后台刷新：Bot/会话配置选模型不再阻塞在
+      // 远端 CLI 的 ACP 探测上；下次调用即可看到刷新后的结果。
+      if (Date.now() - this.modelsCache.at >= 300_000) {
+        this.refreshModelsInBackground();
+      }
+      return Promise.resolve(this.modelsCache.result);
+    }
+    return this.startModelsFetch();
+  }
+
+  private startModelsFetch(): Promise<Record<string, unknown>> {
+    if (this.modelsPending !== null) {
+      return this.modelsPending;
+    }
+    let pending: Promise<Record<string, unknown>>;
+    pending = this.fetchModels().finally(() => {
+      if (this.modelsPending === pending) {
+        this.modelsPending = null;
+      }
+    });
+    this.modelsPending = pending;
+    return pending;
+  }
+
+  private refreshModelsInBackground(): void {
+    if (this.modelsPending !== null) return;
+    void this.startModelsFetch().catch((error) => {
+      this.options.stderr?.(
+        `[grok-build] 模型列表后台刷新失败：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+  }
+
+  private async fetchModels(): Promise<Record<string, unknown>> {
     try {
-      const auth = await this.probe.auth(this.options.cli.bin);
-      this.authState = auth.state;
-      this.authAccount = auth.account;
-      if (auth.state === "unauthenticated") throw rpcAuthRequired();
+      let authState = this.authState;
+      if (
+        authState !== "authenticated" &&
+        authState !== "unauthenticated" &&
+        authState !== "cli_missing"
+      ) {
+        // 初始化阶段已探测；未知时用短预算补探，避免耗尽 D6 10s。
+        const auth = await this.probe.auth(this.options.cli.bin, { timeoutMs: 3_000 });
+        this.authState = auth.state;
+        this.authAccount = auth.account;
+        authState = auth.state;
+      }
+      if (authState === "unauthenticated") throw rpcAuthRequired();
+      if (authState === "cli_missing") {
+        throw new RpcError(
+          ERROR_CODES.CAPABILITY_MISSING,
+          "未找到可用的 Grok Build CLI（grok / cursor-agent）；请安装后重试（本轮不自动安装）",
+          { aether_code: "core_not_ready", business_code: "runtime_cli_missing" },
+        );
+      }
       // ACP `session/new` 的模型 id 才是 set_model 可接受的权威 id（旧 Cursor
       // CLI 的 `models` 输出是打印模式 id，二者可能不同）；失败再回退命令输出。
       try {
@@ -1315,8 +1491,23 @@ export class GrokBuildAdapter {
     if (this.authCache !== null && Date.now() - this.authCache.at < 30_000) {
       return this.authCache.result;
     }
+    // 初始化已完成一次探测：确定态直接复用，避免 `auth.status` 再次拉起 CLI 并
+    // 撞上 D6 10s 预算（旧 Cursor CLI 的 `about` 在远端可能很慢）。
+    if (
+      this.authState === "authenticated" ||
+      this.authState === "unauthenticated" ||
+      this.authState === "cli_missing"
+    ) {
+      const result: Record<string, unknown> = {
+        state: this.authState,
+        ...(this.authAccount !== undefined ? { account: this.authAccount } : {}),
+        ...(this.cliVersion !== null ? { cli_version: this.cliVersion } : {}),
+      };
+      this.authCache = { at: Date.now(), result };
+      return result;
+    }
     try {
-      const auth = await this.probe.auth(this.options.cli.bin);
+      const auth = await this.probe.auth(this.options.cli.bin, { timeoutMs: 3_000 });
       this.authState = auth.state;
       this.authAccount = auth.account;
       const result: Record<string, unknown> = {
@@ -1342,6 +1533,7 @@ export class GrokBuildAdapter {
     if (auth.state === "authenticated") {
       this.authCache = null;
       this.modelsCache = null;
+      this.prewarmModels();
       return { state: "authenticated", ...(auth.account !== undefined ? { account: auth.account } : {}) };
     }
     try {
@@ -1394,6 +1586,7 @@ export class GrokBuildAdapter {
       this.authAccount = auth.account;
       this.authCache = null;
       this.modelsCache = null;
+      this.prewarmModels();
       this.login.stop();
       this.login = null;
       this.loginExpiresAt = null;

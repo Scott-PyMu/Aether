@@ -400,6 +400,7 @@ function handleMessage(message) {
         memory: null,
         created_at: Date.now(),
         cwd: message.params?.cwd ?? null,
+        mcpServers: message.params?.mcpServers ?? [],
       };
       saveSessions();
       reply(message.id, { sessionId, configOptions: reasoningConfigOptions(sessionId) });

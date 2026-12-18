@@ -436,7 +436,14 @@ fn import_command(endpoint: &Endpoint, args: &[String], pretty: bool) -> Result<
     let (positional, values) = flags(
         args,
         &["mode", "status", "cancel"],
-        &["archive", "dry-run", "watch", "include-warnings", "json", "pretty"],
+        &[
+            "archive",
+            "dry-run",
+            "watch",
+            "include-warnings",
+            "json",
+            "pretty",
+        ],
     )?;
     if let Some(job_id) = values.get("status") {
         let mut params = json!({"job_id": job_id});
