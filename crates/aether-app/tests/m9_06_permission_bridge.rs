@@ -275,9 +275,14 @@ impl Harness {
     }
 
     fn create_session(&self, runtime_id: &str, title: &str) -> String {
+        // ADR-047 D-047-5：省略档位默认全权并要求绑定工作区；权限桥回归显式使用受限档位。
         let created = self.call(
             "session_create",
-            json!({ "runtime_id": runtime_id, "title": title }),
+            json!({
+                "runtime_id": runtime_id,
+                "title": title,
+                "permission_mode": "workspace_write"
+            }),
         );
         created["id"].as_str().expect("会话 id").to_owned()
     }
