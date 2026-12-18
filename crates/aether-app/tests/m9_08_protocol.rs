@@ -71,6 +71,10 @@ fn register_all(types: &mut Types) {
         types,
         AppExitRequest,
         AppRestartRequest,
+        ApprovalListPendingRequest,
+        ApprovalResolveRequest,
+        BotDelegationConfirmRequest,
+        BotDelegationPendingRequest,
         ArchiveExportRequest,
         ArtifactAddRequest,
         ArtifactRemoveRequest,
@@ -84,6 +88,19 @@ fn register_all(types: &mut Types) {
         BackupListRequest,
         BackupRestoreRequest,
         BackupSource,
+        BotDeleteRequest,
+        BotDuplicateRequest,
+        BotIdRequest,
+        BotImportRequest,
+        BotMemoryGetRequest,
+        BotMemoryUpdateRequest,
+        BotMemoryUndoRequest,
+        BotMemoryWriteConfirmRequest,
+        BotMemoryWritePendingRequest,
+        BotModelFallbackDto,
+        BotPermissionDto,
+        BotSaveRequest,
+        BotsListRequest,
         ExportDiagnosticsRequest,
         HealthRequest,
         QueueListRequest,
@@ -121,8 +138,10 @@ fn register_all(types: &mut Types) {
         RuntimeAuthLoginRequest,
         RuntimeDisableRequest,
         RuntimeEnableRequest,
+        RuntimeListToolsRequest,
         RuntimeModelsFetchRequest,
         RuntimeRetryRequest,
+        RuntimesListRequest,
         SessionCreateRequest,
         SessionDeleteRequest,
         SessionIdRequest,
@@ -136,6 +155,11 @@ fn register_all(types: &mut Types) {
         SessionExportRequest,
         SettingsGetRequest,
         SettingsSetRequest,
+        SshServerIdRequest,
+        SshServerListDirRequest,
+        SshServerListRequest,
+        SshServerSaveRequest,
+        SshServerWorkspaceAddRequest,
         StartupGetRequest,
         StartupMigrateRequest,
         StartupPickTargetRequest,
@@ -199,6 +223,13 @@ fn register_all(types: &mut Types) {
 
 /// `packages/protocol/src/types.ts`（生成物；相对 crate 清单目录）。
 fn protocol_types_path() -> PathBuf {
+    // 共享 target 目录时优先按当前工作区根解析，避免写回旧 worktree。
+    let from_cwd = std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("packages/protocol/src/types.ts");
+    if from_cwd.parent().is_some_and(std::path::Path::exists) {
+        return from_cwd;
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")

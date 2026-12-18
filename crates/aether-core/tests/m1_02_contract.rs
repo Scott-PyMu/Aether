@@ -36,7 +36,10 @@ const MIGRATION_0004_SQL: &str =
     include_str!("../../../migrations/0004_permission_mode_and_rules.sql");
 /// M7-09/ADR-026：`sessions.preset_id`（预设生效来源；实体字段 `Session.preset_id`）。
 const MIGRATION_0007_SQL: &str = include_str!("../../../migrations/0007_presets.sql");
-const MIGRATION_0016_SQL: &str = include_str!("../../../migrations/0016_workspace_ssh_transport.sql");
+const MIGRATION_0016_SQL: &str =
+    include_str!("../../../migrations/0016_workspace_ssh_transport.sql");
+/// ADR-047：`presets → bots` 原地演进 + `sessions` 显式形态/派遣列。
+const MIGRATION_0017_SQL: &str = include_str!("../../../migrations/0017_bot_mode.sql");
 
 // ===== 附录 C DDL 静态解析（无 DB 依赖，Windows 本地可运行） =====
 
@@ -150,7 +153,9 @@ fn check_values(table: &str, column: &str) -> Vec<String> {
 }
 
 fn columns_set(table: &str) -> BTreeSet<String> {
-    let mut columns: BTreeSet<String> = table_columns(table).into_iter().collect();
+    // ADR-047：`presets` 原地重命名为 `bots`；基础列沿用 0007 的 CREATE TABLE。
+    let base_table = if table == "bots" { "presets" } else { table };
+    let mut columns: BTreeSet<String> = table_columns(base_table).into_iter().collect();
     columns.extend(incremental_columns(table));
     columns
 }
@@ -164,6 +169,7 @@ fn incremental_columns(table: &str) -> BTreeSet<String> {
         MIGRATION_0004_SQL,
         MIGRATION_0007_SQL,
         MIGRATION_0016_SQL,
+        MIGRATION_0017_SQL,
     ] {
         for statement in strip_sql_comments(sql).split(';') {
             let Some(rest) = statement.trim().strip_prefix("ALTER TABLE") else {
@@ -173,10 +179,16 @@ fn incremental_columns(table: &str) -> BTreeSet<String> {
             if tokens.next() != Some(table) {
                 continue;
             }
-            if tokens.next() == Some("ADD") && tokens.next() == Some("COLUMN") {
-                if let Some(name) = tokens.next() {
+            match (tokens.next(), tokens.next(), tokens.next()) {
+                (Some("ADD"), Some("COLUMN"), Some(name)) => {
                     columns.insert(name.to_string());
                 }
+                // ADR-047：`sessions.preset_id` → `bot_id`。
+                (Some("RENAME"), Some("COLUMN"), Some("preset_id")) if table == "sessions" => {
+                    columns.remove("preset_id");
+                    columns.insert("bot_id".to_owned());
+                }
+                _ => {}
             }
         }
     }
@@ -1248,7 +1260,11 @@ fn sample_session() -> Session {
         model: None,
         thinking_depth: aether_core::THINKING_DEPTH_DEFAULT,
         permission_mode: aether_core::PermissionMode::default(),
-        preset_id: None,
+        bot_id: None,
+        session_type: aether_core::SessionType::General,
+        bot_name_snapshot: None,
+        allowed_bots: Vec::new(),
+        bot_delegation_counts: std::collections::BTreeMap::new(),
         system_prompt: None,
         config: json!({"native_id": "n-1"}),
         token_usage: TokenUsage {
@@ -1292,11 +1308,20 @@ fn sample_run() -> Run {
 }
 
 fn assert_entity_matches_table(label: &str, value: &Value, table: &str) {
-    assert_eq!(
-        json_object_keys(value),
-        columns_set(table),
-        "{label} 字段集合与 {table} 表列不一致"
-    );
+    let columns = columns_set(table);
+    // 域实体对 JSON 列使用去掉 `_json` 后缀的字段名（如
+    // `allowed_bots` ↔ `sessions.allowed_bots_json`）。
+    let fields: BTreeSet<String> = json_object_keys(value)
+        .into_iter()
+        .map(|field| {
+            if !columns.contains(&field) && columns.contains(&format!("{field}_json")) {
+                format!("{field}_json")
+            } else {
+                field
+            }
+        })
+        .collect();
+    assert_eq!(fields, columns, "{label} 字段集合与 {table} 表列不一致");
 }
 
 #[test]
@@ -1307,8 +1332,9 @@ fn entity_fields_match_table_columns() {
         "runtimes",
     );
     let workspace_value = serde_json::to_value(sample_workspace()).unwrap();
-    let actual: std::collections::BTreeSet<String> =
-        workspace_column_keys(&workspace_value).into_iter().collect();
+    let actual: std::collections::BTreeSet<String> = workspace_column_keys(&workspace_value)
+        .into_iter()
+        .collect();
     assert_eq!(
         actual,
         columns_set("workspaces"),

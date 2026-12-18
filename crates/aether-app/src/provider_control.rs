@@ -157,9 +157,11 @@ impl ProviderControl {
         self.handle.spawn(async move {
             let _ = sender.send(future.await);
         });
-        receiver
-            .recv_timeout(timeout)
-            .map_err(|_| IpcError::internal(format!("供应商命令超时（>{timeout:?}，核心未在预算内返回）")))?
+        receiver.recv_timeout(timeout).map_err(|_| {
+            IpcError::internal(format!(
+                "供应商命令超时（>{timeout:?}，核心未在预算内返回）"
+            ))
+        })?
     }
 
     /// `providers_list`：供应商 + 模型清单（按 `created_at` 升序）。
@@ -445,7 +447,9 @@ impl ProviderControl {
                             display_name: display_name.clone(),
                         })
                         .await
-                        .map_err(|error| IpcError::internal(format!("模型刷新落库失败：{error}")))?;
+                        .map_err(|error| {
+                            IpcError::internal(format!("模型刷新落库失败：{error}"))
+                        })?;
                     if let StoreOutcome::Applied { affected } = outcome {
                         if affected == 0 {
                             return Err(IpcError::internal("模型刷新未影响任何行（不变量破坏）"));
@@ -640,9 +644,7 @@ impl ProviderControl {
                     }
                     // 并发竞争：独立写入者已插入 → 计刷新（幂等）。
                     Err(StoreError::DuplicateProviderModel { .. }) => refreshed += 1,
-                    Err(error) => {
-                        return Err(IpcError::internal(format!("模型落库失败：{error}")))
-                    }
+                    Err(error) => return Err(IpcError::internal(format!("模型落库失败：{error}"))),
                 }
             }
             Ok(json!({

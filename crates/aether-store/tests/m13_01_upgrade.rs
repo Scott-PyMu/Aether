@@ -112,6 +112,32 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE workspaces DROP COLUMN ssh_port;\
                  ALTER TABLE workspaces DROP COLUMN ssh_host;\
                  ALTER TABLE workspaces DROP COLUMN transport;\
+                 DROP INDEX IF EXISTS idx_bots_archived_at;\
+                 DROP INDEX IF EXISTS idx_bots_runtime_id;\
+                 DROP INDEX IF EXISTS idx_sessions_bot_id;\
+                 ALTER TABLE sessions DROP COLUMN session_type;\
+                 ALTER TABLE sessions DROP COLUMN bot_name_snapshot;\
+                 ALTER TABLE sessions DROP COLUMN allowed_bots_json;\
+                 ALTER TABLE sessions DROP COLUMN bot_delegation_counts_json;\
+                 ALTER TABLE sessions RENAME COLUMN bot_id TO preset_id;\
+                 ALTER TABLE bots DROP COLUMN execution_server_id;\
+                 ALTER TABLE bots DROP COLUMN execution_location;\
+                 ALTER TABLE bots DROP COLUMN execution_workspace_id;\
+                 ALTER TABLE bots DROP COLUMN execution_target;\
+                 ALTER TABLE bots RENAME TO presets;\
+                 ALTER TABLE presets DROP COLUMN description;\
+                 ALTER TABLE presets DROP COLUMN avatar_ref;\
+                 ALTER TABLE presets DROP COLUMN runtime_id;\
+                 ALTER TABLE presets DROP COLUMN model_id;\
+                 ALTER TABLE presets DROP COLUMN thinking_depth;\
+                 ALTER TABLE presets DROP COLUMN model_fallback_json;\
+                 ALTER TABLE presets DROP COLUMN permission_json;\
+                 ALTER TABLE presets DROP COLUMN tool_allowlist_json;\
+                 ALTER TABLE presets DROP COLUMN delegate_limit;\
+                 ALTER TABLE presets DROP COLUMN accepts_from_json;\
+                 ALTER TABLE presets DROP COLUMN can_delegate_to_json;\
+                 ALTER TABLE presets DROP COLUMN memory_enabled;\
+                 ALTER TABLE presets DROP COLUMN archived_at;\
                  DROP TABLE IF EXISTS skill_view_entries;\
                  DROP TABLE IF EXISTS skill_bindings;\
                  DROP TABLE IF EXISTS mcp_bindings;\
@@ -123,7 +149,7 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  DROP TABLE IF EXISTS plugin_bindings;\
                  DROP TABLE IF EXISTS plugins;",
             )
-            .expect("drop 0016 columns");
+            .expect("drop 0016/0017/0018 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))
@@ -196,7 +222,7 @@ fn journal_for(
         abandoned: false,
         abandoned_at: None,
         from_schema: 14,
-        to_schema: 17,
+        to_schema: 20,
         requested_at: 1,
         updated_at: 1,
     }
@@ -217,7 +243,7 @@ fn fresh_install_uses_original_initialize_path() {
     assert_eq!(outcome, BootUpgradeOutcome::FreshInstall);
     assert!(!dir.path().join(UPGRADE_JOURNAL_NAME).exists());
     let preflight = preflight_generation(dir.path(), "0.1.0", 2).expect("preflight");
-    assert_eq!(preflight.main.schema_version, 17);
+    assert_eq!(preflight.main.schema_version, 20);
 }
 
 #[test]
@@ -228,7 +254,7 @@ fn v14_upgrade_preserves_rows_and_providers() {
         detection.state,
         UpgradeState::SchemaOlder {
             schema: 14,
-            program: 17,
+            program: 20,
             below_floor: false
         }
     );
@@ -238,14 +264,14 @@ fn v14_upgrade_preserves_rows_and_providers() {
         panic!("期望 Upgraded，实际 {outcome:?}");
     };
     assert_eq!(report.from_schema, 14);
-    assert_eq!(report.to_schema, 17);
+    assert_eq!(report.to_schema, 20);
     assert_eq!(report.old_generation, old_generation);
     assert_ne!(report.new_generation, old_generation);
 
     let layout = read_layout(dir.path()).expect("new layout");
     assert_eq!(layout.generation(), report.new_generation);
     let preflight = preflight_generation(dir.path(), "0.1.0", 3).expect("preflight");
-    assert_eq!(preflight.main.schema_version, 17);
+    assert_eq!(preflight.main.schema_version, 20);
 
     // 旧 generation 保留为 .pre-upgrade-*。
     let generations = list_generations(dir.path());
@@ -339,7 +365,7 @@ fn v14_upgrade_preserves_rows_and_providers() {
     // shards.json 重写为 program。
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read")).expect("json");
-    assert_eq!(manifest["schema_version"], 17);
+    assert_eq!(manifest["schema_version"], 20);
     assert_eq!(manifest["app_version"], "0.1.0");
 }
 
@@ -348,13 +374,13 @@ fn schema_policy_any_and_allow_supported_accept_v14_generation() {
     let (dir, _) = v14_fixture();
     let layout = read_layout(dir.path()).expect("layout");
     let any =
-        aether_store::verify_generation_dir(layout.generation_dir(), SchemaPolicy::Any, 17, 14)
+        aether_store::verify_generation_dir(layout.generation_dir(), SchemaPolicy::Any, 20, 14)
             .expect("Any");
     assert_eq!(any.schema_version, 14);
     let supported = aether_store::verify_generation_dir(
         layout.generation_dir(),
         SchemaPolicy::AllowSupported,
-        17,
+        20,
         14,
     )
     .expect("AllowSupported");
@@ -362,7 +388,7 @@ fn schema_policy_any_and_allow_supported_accept_v14_generation() {
     let error = aether_store::verify_generation_dir(
         layout.generation_dir(),
         SchemaPolicy::RequireProgram,
-        17,
+        20,
         14,
     )
     .expect_err("RequireProgram must reject v14");
@@ -408,17 +434,17 @@ fn schema_newer_and_too_old_are_rejected() {
     {
         let main = Connection::open(layout.main_db()).expect("main");
         main.execute(
-            "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (18, 'future', 1)",
+            "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (21, 'future', 1)",
             [],
         )
-        .expect("v16");
+        .expect("future schema row");
     }
     let detection = detect_upgrade_state(dir.path()).expect("detect");
     assert!(matches!(
         detection.state,
         UpgradeState::SchemaNewer {
-            schema: 18,
-            program: 17
+            schema: 21,
+            program: 20
         }
     ));
     let error = boot_prepare(dir.path(), "0.1.0", 2, false, 2 * 1024 * 1024 * 1024)
@@ -427,8 +453,8 @@ fn schema_newer_and_too_old_are_rejected() {
         matches!(
             error,
             StoreError::SchemaNewerThanProgram {
-                database: 18,
-                program: 17
+                database: 21,
+                program: 20
             }
         ),
         "{error:?}"
@@ -447,7 +473,7 @@ fn schema_newer_and_too_old_are_rejected() {
         detection.state,
         UpgradeState::SchemaOlder {
             schema: 13,
-            program: 17,
+            program: 20,
             below_floor: true
         }
     );
@@ -552,7 +578,7 @@ fn pre_switch_phases_are_recovered_as_failed_without_touching_old() {
             ),
         )
         .expect("journal");
-        let recovery = recover_upgrade_journal(dir.path(), 17, 14, 5)
+        let recovery = recover_upgrade_journal(dir.path(), 20, 14, 5)
             .expect("recover")
             .expect("outcome");
         assert!(
@@ -589,7 +615,7 @@ fn staged_and_switching_recovery_commits() {
         ),
     )
     .expect("journal");
-    let recovery = recover_upgrade_journal(dir.path(), 17, 14, 6)
+    let recovery = recover_upgrade_journal(dir.path(), 20, 14, 6)
         .expect("recover")
         .expect("outcome");
     assert!(matches!(recovery, UpgradeRecovery::Committed { .. }));
@@ -610,7 +636,7 @@ fn staged_and_switching_recovery_commits() {
         &journal_for(&old_generation, new_generation, "switching", 1, hash),
     )
     .expect("journal");
-    let recovery = recover_upgrade_journal(dir.path(), 17, 14, 7)
+    let recovery = recover_upgrade_journal(dir.path(), 20, 14, 7)
         .expect("recover")
         .expect("outcome");
     assert!(matches!(recovery, UpgradeRecovery::Committed { .. }));
@@ -636,7 +662,7 @@ fn staged_and_switching_recovery_commits() {
     )
     .expect("journal");
     let error =
-        recover_upgrade_journal(dir.path(), 17, 14, 8).expect_err("hash mismatch must fail");
+        recover_upgrade_journal(dir.path(), 20, 14, 8).expect_err("hash mismatch must fail");
     assert!(
         matches!(error, StoreError::LayoutInvalid { .. }),
         "{error:?}"
@@ -672,7 +698,7 @@ fn switched_and_done_recovery_is_idempotent() {
         &journal_for(&old_generation, new_generation, "switched", 1, hash),
     )
     .expect("journal");
-    let recovery = recover_upgrade_journal(dir.path(), 17, 14, 8)
+    let recovery = recover_upgrade_journal(dir.path(), 20, 14, 8)
         .expect("recover")
         .expect("outcome");
     assert!(matches!(recovery, UpgradeRecovery::Committed { .. }));
@@ -690,7 +716,7 @@ fn switched_and_done_recovery_is_idempotent() {
         &journal_for(&old_generation, new_generation, "done", 2, hash),
     )
     .expect("journal");
-    let recovery = recover_upgrade_journal(dir.path(), 17, 14, 9)
+    let recovery = recover_upgrade_journal(dir.path(), 20, 14, 9)
         .expect("recover")
         .expect("outcome");
     assert!(matches!(recovery, UpgradeRecovery::Failed { .. }));
@@ -722,7 +748,7 @@ fn verify_generation_dir_checks_foreign_keys_and_invariants() {
     let error = aether_store::verify_generation_dir(
         layout.generation_dir(),
         SchemaPolicy::RequireProgram,
-        17,
+        20,
         14,
     )
     .expect_err("foreign key violation must fail");

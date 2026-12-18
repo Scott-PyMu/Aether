@@ -10,6 +10,7 @@ import {
   checkVersionLatch,
   clearPromptDir,
   DEFAULT_DSH_VERSION_PIN,
+  dshToolPolicyPatchLines,
   materializePlugin,
   materializePromptPlugin,
   PLUGIN_CONTRACT,
@@ -126,6 +127,29 @@ describe("插件落盘与 overlay（DoD2）", () => {
     const readonly = buildPatchText({ permissionMode: "read_only" });
     expect(readonly).toContain("mode: read-only");
     expect(readonly).toContain("defaultPreset: read-only");
+  });
+
+  it("toolAllowlist 关闭/裁剪工具插件（T0-1 硬移除）", () => {
+    const readOnly = buildPatchText({ toolAllowlist: ["fs.read"] });
+    expect(readOnly).toContain("- id: tool-fs");
+    expect(readOnly).toContain("read: true");
+    expect(readOnly).toContain("write: false");
+    expect(readOnly).toContain("edit: false");
+    expect(readOnly).toContain("- id: tool-bash");
+    expect(readOnly).toContain("- id: tool-pwsh");
+    expect(readOnly).toContain("- id: tool-web\n  disabled: true");
+    // fs.read 保留：不禁用搜索工具（glob/grep）。
+    expect(readOnly).not.toContain("- id: tool-fs-search\n  disabled: true");
+
+    const noRead = buildPatchText({ toolAllowlist: ["exec"] });
+    expect(noRead).toContain("- id: tool-fs-search\n  disabled: true");
+    expect(noRead).toContain("read: false");
+    expect(noRead).not.toContain("- id: tool-bash\n  disabled: true");
+
+    // 空数组 = 全部关闭（仍保留 patch 自身）。
+    const none = dshToolPolicyPatchLines([]);
+    expect(none.join("\n")).toContain("read: false");
+    expect(none.join("\n")).toContain("- id: tool-web\n  disabled: true");
   });
 
   it("validateProviderConfig 拒绝空/畸形形状", () => {

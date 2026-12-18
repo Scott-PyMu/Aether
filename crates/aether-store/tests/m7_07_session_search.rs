@@ -51,7 +51,11 @@ fn session_row(id: &str, title: &str) -> Session {
         model: None,
         thinking_depth: THINKING_DEPTH_DEFAULT,
         permission_mode: PermissionMode::default(),
-        preset_id: None,
+        bot_id: None,
+        session_type: aether_core::SessionType::General,
+        bot_name_snapshot: None,
+        allowed_bots: Vec::new(),
+        bot_delegation_counts: std::collections::BTreeMap::new(),
         system_prompt: None,
         config: serde_json::json!({}),
         token_usage: TokenUsage::default(),
@@ -139,7 +143,11 @@ async fn fts_indexes_title_and_body_and_syncs_on_rename() {
         .await
         .unwrap();
     assert_eq!(hits.len(), 2, "标题与正文各一条命中");
-    assert_eq!(hits[0].session.id.as_str(), SESSION_TITLE, "标题命中权重更高");
+    assert_eq!(
+        hits[0].session.id.as_str(),
+        SESSION_TITLE,
+        "标题命中权重更高"
+    );
     assert_eq!(hits[0].source, "title");
     assert_eq!(hits[1].session.id.as_str(), SESSION_BODY);
     assert_eq!(hits[1].source, "message");
@@ -250,9 +258,7 @@ async fn search_perf_p95_under_300ms_at_1e5_sessions_1e6_messages() {
         for index in 0..100_000_i64 {
             let id = format!("01J{index:023}");
             let title = format!("session {index} needle-{}", index % 1_000);
-            session_stmt
-                .execute(params![id, title, index])
-                .unwrap();
+            session_stmt.execute(params![id, title, index]).unwrap();
         }
     }
     {
@@ -448,14 +454,12 @@ async fn delete_session_refuses_busy_and_cascades_without_events() {
         other => panic!("预期 SessionDeleted，实际 {other:?}"),
     }
 
-    assert!(
-        runtime
-            .reads()
-            .session(&SessionId::new(SESSION_TITLE).unwrap())
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(runtime
+        .reads()
+        .session(&SessionId::new(SESSION_TITLE).unwrap())
+        .await
+        .unwrap()
+        .is_none());
     let messages: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM messages WHERE session_id = ?1",

@@ -887,7 +887,10 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
             disabled={busy}
             onClick={() => openCreate("official")}
           >
-            {t("providers.add_provider_2")}
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+            <span>{t("providers.add_provider_2")}</span>
           </button>
           <button
             type="button"
@@ -896,7 +899,10 @@ export function ProvidersPage({ ipc = productionProvidersIpc }: ProvidersPagePro
             disabled={busy}
             onClick={() => openCreate("custom")}
           >
-            {t("providers.add_custom_provider_2")}
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+            <span>{t("providers.add_custom_provider_2")}</span>
           </button>
         </div>
       </div>

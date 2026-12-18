@@ -57,9 +57,7 @@ pub struct AetherEvent {
 
 impl AetherEvent {
     /// 从核心事件信封构造（字段一一对应；payload 为 payload 本体 JSON）。
-    pub fn from_envelope(
-        envelope: &aether_core::EventEnvelope,
-    ) -> Result<Self, serde_json::Error> {
+    pub fn from_envelope(envelope: &aether_core::EventEnvelope) -> Result<Self, serde_json::Error> {
         Ok(Self {
             v: envelope.v,
             id: envelope.id.as_str().to_owned(),

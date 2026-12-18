@@ -160,6 +160,8 @@ pub enum AdapterNotification {
     Event(Box<EventEnvelope>),
     /// `permission.request`：权限请求（D9 回环的适配器侧入口）。
     PermissionRequest(Value),
+    /// `tool.request`：ADR-047 适配器请求核心执行注入工具。
+    ToolRequest(Box<ToolRequestParams>),
     /// `log`：日志通知。
     Log(Value),
     /// `artifact_ref`：附件引用帧（D6；M2-09 落全帧形状）。
@@ -169,6 +171,18 @@ pub enum AdapterNotification {
     ArtifactRef(Box<ArtifactRefParams>),
     /// 其它通知（前向兼容，未知字段/方法忽略，不断连）。
     Other { method: String, params: Value },
+}
+
+/// ADR-047：适配器请求核心执行一个注入工具。
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct ToolRequestParams {
+    pub tool_call_id: String,
+    pub tool_name: String,
+    #[serde(default)]
+    pub arguments: Value,
+    /// 所属会话（可选；适配器通常从会话上下文补全）。
+    #[serde(default)]
+    pub session_id: Option<String>,
 }
 
 /// 连接断开原因（结构化，「断连记错」的诊断字段）。
@@ -876,8 +890,7 @@ impl ReaderContext {
         let outbound = self.outbound.clone();
         tokio::spawn(async move {
             let timeout = subagent_timeout(&method);
-            let result =
-                tokio::time::timeout(timeout, source.request(&method, params)).await;
+            let result = tokio::time::timeout(timeout, source.request(&method, params)).await;
             let frame = match result {
                 Ok(Ok(value)) => {
                     let text = json!({"jsonrpc":"2.0","id":id,"result":value}).to_string();
@@ -910,10 +923,8 @@ impl ReaderContext {
                 })
                 .to_string(),
                 Err(_) => {
-                    let error = CatalogError::internal(format!(
-                        "{method} 超时（{}s）",
-                        timeout.as_secs()
-                    ));
+                    let error =
+                        CatalogError::internal(format!("{method} 超时（{}s）", timeout.as_secs()));
                     json!({
                         "jsonrpc": "2.0",
                         "id": id,
@@ -1024,9 +1035,8 @@ async fn dispatch_frame(raw: RawLine, ctx: &ReaderContext) -> bool {
                         ctx.spawn_subagent_request(id, name, params, Arc::clone(source));
                     }
                     None => {
-                        let error = CatalogError::method_not_found(format!(
-                            "{name} 未接线（旧核心）"
-                        ));
+                        let error =
+                            CatalogError::method_not_found(format!("{name} 未接线（旧核心）"));
                         ctx.reply_error(&id, &error);
                     }
                 }
@@ -1094,6 +1104,15 @@ fn dispatch_notification(
             ctx.push_notification(AdapterNotification::PermissionRequest(params));
             ctx.clear_invalid_streak();
         }
+        notify::TOOL_REQUEST => match serde_json::from_value::<ToolRequestParams>(params) {
+            Ok(request) => {
+                ctx.push_notification(AdapterNotification::ToolRequest(Box::new(request)));
+                ctx.clear_invalid_streak();
+            }
+            Err(error) => {
+                return ctx.record_invalid_frame(format!("tool.request 校验失败: {error}"));
+            }
+        },
         notify::LOG => {
             ctx.push_notification(AdapterNotification::Log(params));
             ctx.clear_invalid_streak();

@@ -1405,11 +1405,19 @@ fn insert_session_row(connection: &Connection, session: &Session) -> Result<usiz
             reason: format!("sessions.token_usage 序列化失败：{error}"),
         })?;
     let shard_id = i64::from(crate::layout::shard_for(session.id.as_str()));
+    let allowed_bots = serde_json::to_string(&session.allowed_bots).map_err(|error| StoreError::Internal {
+        reason: format!("sessions.allowed_bots_json 序列化失败：{error}"),
+    })?;
+    let delegation_counts = serde_json::to_string(&session.bot_delegation_counts).map_err(|error| {
+        StoreError::Internal {
+            reason: format!("sessions.bot_delegation_counts_json 序列化失败：{error}"),
+        }
+    })?;
     connection
         .execute(
             "INSERT INTO sessions (id, runtime_id, workspace_id, parent_session_id, title, status, \
-             model, thinking_depth, permission_mode, system_prompt, config, token_usage, created_at, updated_at, closed_at, preset_id, shard_id, deletion_pending) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, 0)",
+             model, thinking_depth, permission_mode, system_prompt, config, token_usage, created_at, updated_at, closed_at, bot_id, session_type, bot_name_snapshot, allowed_bots_json, bot_delegation_counts_json, shard_id, deletion_pending) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, 0)",
             params![
                 session.id.as_str(),
                 session.runtime_id.as_str(),
@@ -1426,7 +1434,11 @@ fn insert_session_row(connection: &Connection, session: &Session) -> Result<usiz
                 session.created_at,
                 session.updated_at,
                 session.closed_at,
-                session.preset_id.as_ref().map(|value| value.as_str()),
+                session.bot_id.as_ref().map(|value| value.as_str()),
+                session.session_type.as_str(),
+                session.bot_name_snapshot,
+                allowed_bots,
+                delegation_counts,
                 shard_id,
             ],
         )

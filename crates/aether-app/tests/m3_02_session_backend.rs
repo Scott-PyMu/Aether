@@ -23,9 +23,9 @@ use std::time::{Duration, Instant};
 use aether_app::core_health::{boot_core_full, CoreBoot, StaticRuntimeSummaries};
 use aether_app::ipc::backend::{IpcBackend, NotImplementedBackend};
 use aether_app::ipc::dto::{
-    MessagesPageRequest, SessionCreateRequest, SessionDeleteRequest, SessionIdRequest,
-    SessionListRequest, SessionRenameRequest, SessionSendRequest, WorkspaceSetRequest,
-    WorkspacesListRequest,
+    MessagesPageRequest, RuntimesListRequest, SessionCreateRequest, SessionDeleteRequest,
+    SessionIdRequest, SessionListRequest, SessionRenameRequest, SessionSendRequest,
+    WorkspaceSetRequest, WorkspacesListRequest,
 };
 use aether_app::ipc::error::IpcErrorCode;
 use aether_app::runtime_control::{boot_supervisor, mock_spec};
@@ -36,7 +36,8 @@ use aether_control::{
 };
 use aether_core::{
     Message, MessageId, MessageRole, PermissionMode, RuntimeId, Session, SessionId, SessionStatus,
-    TokenUsage, THINKING_DEPTH_DEFAULT,
+    TokenUsage, Workspace, WorkspaceId, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
+    THINKING_DEPTH_DEFAULT,
 };
 use aether_store::{ReadPool, StoreCommand, WriteQueue};
 use serde_json::{json, Value};
@@ -205,9 +206,11 @@ fn session_create(backend: &dyn IpcBackend, title: &str, model: Option<&str>) ->
         workspace_id: None,
         model: model.map(str::to_owned),
         thinking_depth: None,
-        // 旧用例显式使用 workspace_write（ADR-047 起省略值默认为 danger_full_access）。
+        // ????? workspace_write?ADR-047 ?????? danger_full_access??
         permission_mode: Some("workspace_write".to_owned()),
+        bot_id: None,
         preset_id: None,
+        allowed_bots: None,
         provider_id: None,
         auto_title: None,
     };
@@ -226,7 +229,11 @@ fn insert_empty_session(h: &Harness, session_id: &str) {
         model: None,
         thinking_depth: THINKING_DEPTH_DEFAULT,
         permission_mode: PermissionMode::default(),
-        preset_id: None,
+        bot_id: None,
+        session_type: aether_core::SessionType::General,
+        bot_name_snapshot: None,
+        allowed_bots: Vec::new(),
+        bot_delegation_counts: std::collections::BTreeMap::new(),
         system_prompt: None,
         config: json!({}),
         token_usage: TokenUsage::default(),
@@ -577,9 +584,11 @@ fn auto_title_fills_from_first_message_and_manual_rename_wins() {
         model: None,
         provider_id: None,
         thinking_depth: None,
-        // 旧自动标题用例显式使用 workspace_write（ADR-047 起省略值默认为 danger_full_access）。
+        // ????? workspace_write?ADR-047 ?????? danger_full_access??
         permission_mode: Some("workspace_write".to_owned()),
+        bot_id: None,
         preset_id: None,
+        allowed_bots: None,
         auto_title: Some(auto_title),
     };
     let send = |session_id: &str, text: &str, client_msg_id: &str| SessionSendRequest {
@@ -667,7 +676,10 @@ fn auto_title_fills_from_first_message_and_manual_rename_wins() {
 #[test]
 fn runtimes_list_reports_registry_and_requires_supervisor() {
     let h = harness();
-    let list = h.backend.runtimes_list().expect("runtimes_list");
+    let list = h
+        .backend
+        .runtimes_list(&RuntimesListRequest::default())
+        .expect("runtimes_list");
     let list = list.as_array().expect("数组");
     assert_eq!(list.len(), 1);
     assert_eq!(list[0]["id"], "mock");
@@ -692,9 +704,86 @@ fn runtimes_list_reports_registry_and_requires_supervisor() {
         None,
         runtime.handle().clone(),
     );
-    let error = backend.runtimes_list().expect_err("未接线必须拒绝");
+    let error = backend
+        .runtimes_list(&RuntimesListRequest::default())
+        .expect_err("未接线必须拒绝");
     assert_eq!(error.code, IpcErrorCode::CoreNotReady);
     let _ = storage;
+}
+
+#[test]
+fn runtimes_list_is_workspace_scoped_and_requires_executor_for_ssh() {
+    let h = harness();
+    let local_id = WorkspaceId::new("01J0000000000000000000W01").unwrap();
+    let local = Workspace::local(
+        local_id.clone(),
+        "Local",
+        h.dir.path().join("local").to_string_lossy(),
+        1,
+        1,
+    );
+    h.runtime
+        .block_on(
+            h.write
+                .execute(StoreCommand::UpsertWorkspace { workspace: local }),
+        )
+        .expect("本地工作区落库");
+    let scoped = h
+        .backend
+        .runtimes_list(&RuntimesListRequest {
+            workspace_id: Some(local_id.to_string()),
+            server_id: None,
+        })
+        .expect("本地工作区运行时列表");
+    assert_eq!(scoped.as_array().expect("数组")[0]["id"], "mock");
+
+    let ssh_id = WorkspaceId::new("01J0000000000000000000W02").unwrap();
+    let remote = Workspace {
+        id: ssh_id.clone(),
+        name: "Remote".to_owned(),
+        root_path: "/srv/app".to_owned(),
+        memory_files: Vec::new(),
+        transport: WorkspaceTransport::Ssh,
+        ssh: Some(WorkspaceSsh {
+            host: "203.0.113.7".to_owned(),
+            port: 22,
+            username: "deploy".to_owned(),
+            auth_kind: WorkspaceSshAuthKind::Password,
+            credential_ref: None,
+            key_path: None,
+            host_key_fingerprint: None,
+            remote_os: Some("linux".to_owned()),
+            remote_arch: Some("x86_64".to_owned()),
+            runtime_version: Some("0.1.0".to_owned()),
+            last_status: Some("reachable".to_owned()),
+            last_error: None,
+        }),
+        created_at: 1,
+        updated_at: 1,
+    };
+    h.runtime
+        .block_on(
+            h.write
+                .execute(StoreCommand::UpsertWorkspace { workspace: remote }),
+        )
+        .expect("SSH 工作区落库");
+    let error = h
+        .backend
+        .runtimes_list(&RuntimesListRequest {
+            workspace_id: Some(ssh_id.to_string()),
+            server_id: None,
+        })
+        .expect_err("SSH 工作区探测必须要求执行器接线");
+    assert_eq!(error.code, IpcErrorCode::CoreNotReady);
+
+    let missing = h
+        .backend
+        .runtimes_list(&RuntimesListRequest {
+            workspace_id: Some("01J0000000000000000000W03".to_owned()),
+            server_id: None,
+        })
+        .expect_err("不存在的工作区必须拒绝");
+    assert_eq!(missing.code, IpcErrorCode::WorkspaceNotFound);
 }
 
 #[test]
@@ -861,7 +950,9 @@ fn full_access_session_requires_bound_workspace() {
             model: None,
             thinking_depth: None,
             permission_mode: Some("danger_full_access".to_owned()),
+            bot_id: None,
             preset_id: None,
+            allowed_bots: None,
             provider_id: None,
             auto_title: None,
         })
@@ -907,7 +998,9 @@ fn full_access_session_uses_git_sandbox_workspace() {
             model: None,
             thinking_depth: None,
             permission_mode: Some("danger_full_access".to_owned()),
+            bot_id: None,
             preset_id: None,
+            allowed_bots: None,
             provider_id: None,
             auto_title: None,
         })
@@ -977,7 +1070,9 @@ fn full_access_session_copies_non_git_workspace() {
             model: None,
             thinking_depth: None,
             permission_mode: Some("danger_full_access".to_owned()),
+            bot_id: None,
             preset_id: None,
+            allowed_bots: None,
             provider_id: None,
             auto_title: None,
         })

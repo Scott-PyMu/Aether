@@ -7,9 +7,9 @@ import {
   parseAuthJson,
   parseAuthText,
   parseLoginOutput,
-  probeAuthFile,
   parseModelsOutput,
   parseVersionOutput,
+  probeAuthFile,
   resolveBinary,
   resolveGrokBinary,
   sanitizeGrokEnv,
@@ -61,6 +61,13 @@ Tip: use --model <id>
     expect(parseAuthJson('{"user":{"email":"u@example.com"}}')).toEqual({
       authenticated: true,
       account: "u@example.com",
+    });
+    expect(parseAuthJson('{"status":"authenticated","email":"s@b.com"}')).toEqual({
+      authenticated: true,
+      account: "s@b.com",
+    });
+    expect(parseAuthJson('{"status":"not_logged_in"}')).toEqual({
+      authenticated: false,
     });
     expect(parseAuthJson("not json")).toBeNull();
   });

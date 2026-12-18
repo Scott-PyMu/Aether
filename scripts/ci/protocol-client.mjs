@@ -43,16 +43,16 @@ function unique(values) {
 
 function assertManifest(manifest) {
   const counts = manifest.counts ?? {};
-  if (counts.total !== 117 || counts.daemon !== 113 || counts.shell !== 4) {
+  if (counts.total !== 141 || counts.daemon !== 137 || counts.shell !== 4) {
     throw new Error(
-      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 113/4/117`,
+      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 137/4/141`,
     );
   }
-  if (counts.ui !== 115 || counts.reserved !== 2) {
-    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 115/2`);
+  if (counts.ui !== 139 || counts.reserved !== 2) {
+    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 139/2`);
   }
-  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 117) {
-    throw new Error("[protocol-client] command-manifest.commands 必须恰好 117 条");
+  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 141) {
+    throw new Error("[protocol-client] command-manifest.commands 必须恰好 141 条");
   }
 }
 
@@ -72,7 +72,7 @@ export function buildProtocolClient() {
     throw new Error("[protocol-client] error_codes.json 的 ipc 必须恰好 32 项");
   }
   if (!Array.isArray(errors.business) || errors.business.length !== 50) {
-    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 50 项（ADR-046 增量）");
+    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 50 项（ADR-046 + ADR-047 扩展中心增量）");
   }
 
   const commands = manifest.commands;
@@ -361,9 +361,9 @@ export function describeAetherError(error: unknown): string {
   return normalized?.message ?? String(error);
 }
 
-/** 117 方法 typed client + 底层 \`rpc\` / \`onEvent\`。 */
+/** 74 方法 typed client + 底层 \`rpc\` / \`onEvent\`。 */
 export interface AetherClient {
-  /** 底层 JSON-RPC 调用（method 仍受 117 命令联合类型约束）。 */
+  /** 底层 JSON-RPC 调用（method 仍受 63 命令联合类型约束）。 */
   rpc<T = unknown>(method: AetherCommand, params?: unknown): Promise<T>;
   /** 订阅 \`aether:event\`；返回解除函数。 */
   onEvent(handler: AetherEventHandler): () => void;
@@ -387,7 +387,7 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     if (!COMMAND_SET.has(method)) {
       throw new AetherError({
         aether_code: "invalid_enum",
-        message: \`未知命令：\${method}（不在 117 命令清单内）\`,
+        message: \`未知命令：\${method}（不在 63 命令清单内）\`,
         field: "method",
       });
     }
@@ -452,7 +452,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const targetPath = path.join(root, TARGET);
   if (MODE === "generate") {
     writeFileSync(targetPath, rendered, "utf8");
-    console.log(`[protocol-client] 生成完成：${TARGET}（117 方法；86/4；32+50 错误码）`);
+    console.log(
+      `[protocol-client] 生成完成：${TARGET}（141 方法；137/4；32+50 错误码）`,
+    );
     process.exit(0);
   }
   let current;
@@ -466,5 +468,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`[protocol-client] 阻断：${TARGET} 与重新生成结果不一致（diff=0 要求）。`);
     process.exit(1);
   }
-  console.log("[protocol-client] 通过：117 方法 / 86+4 / 32+50 / diff=0");
+  console.log("[protocol-client] 通过：141 方法 / 137+4 / 32+50 / diff=0");
 }

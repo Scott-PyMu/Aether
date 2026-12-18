@@ -420,7 +420,9 @@ impl SubagentControlBackend {
             provider_id: provider_id.clone(),
             thinking_depth: Some(i64::from(parent.thinking_depth)),
             permission_mode: Some(child_mode.as_str().to_owned()),
-            preset_id: parent.preset_id.as_ref().map(|id| id.as_str().to_owned()),
+            preset_id: None,
+            bot_id: parent.bot_id.as_ref().map(|id| id.as_str().to_owned()),
+            allowed_bots: None,
             auto_title: None,
         };
         let created = self.inner_create(create).await?;
@@ -584,9 +586,11 @@ impl SubagentControlBackend {
             return Ok(());
         }
         let inner = Arc::clone(&self.inner);
-        let runtimes = tokio::task::spawn_blocking(move || inner.runtimes_list())
-            .await
-            .map_err(|error| IpcError::internal(format!("运行时列表任务失败：{error}")))??;
+        let runtimes = tokio::task::spawn_blocking(move || {
+            inner.runtimes_list(&RuntimesListRequest::default())
+        })
+        .await
+        .map_err(|error| IpcError::internal(format!("运行时列表任务失败：{error}")))??;
         let declared = runtimes
             .as_array()
             .and_then(|items| items.iter().find(|item| item["id"] == runtime_id))
@@ -1065,6 +1069,8 @@ impl SubagentControlBackend {
             thinking_depth: Some(i64::from(parent.thinking_depth)),
             permission_mode: Some(parent.permission_mode.as_str().to_owned()),
             preset_id: None,
+            bot_id: None,
+            allowed_bots: None,
             auto_title: None,
         };
         let created = match self.inner_create(create).await {
@@ -1635,8 +1641,8 @@ impl IpcBackend for SubagentControlBackend {
         Ok(value)
     }
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
-        self.inner.runtimes_list()
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
+        self.inner.runtimes_list(request)
     }
 
     fn runtime_auth_login(
@@ -1652,6 +1658,7 @@ impl IpcBackend for SubagentControlBackend {
     ) -> Result<Value, IpcError> {
         self.inner.runtime_models_fetch(request)
     }
+
 
     fn attachment_add(
         &self,
@@ -1705,6 +1712,25 @@ impl IpcBackend for SubagentControlBackend {
         preset_add: PresetAddRequest,
         preset_update: PresetUpdateRequest,
         preset_delete: PresetDeleteRequest,
+        bots_list: BotsListRequest,
+        bot_save: BotSaveRequest,
+        bot_duplicate: BotDuplicateRequest,
+        bot_archive: BotIdRequest,
+        bot_restore: BotIdRequest,
+        bot_delete: BotDeleteRequest,
+        bot_export: BotIdRequest,
+        bot_import_preview: BotImportRequest,
+        bot_import_confirm: BotImportRequest,
+        bot_memory_get: BotMemoryGetRequest,
+        bot_memory_update: BotMemoryUpdateRequest,
+        bot_memory_undo: BotMemoryUndoRequest,
+        bot_memory_write_pending: BotMemoryWritePendingRequest,
+        bot_memory_write_confirm: BotMemoryWriteConfirmRequest,
+        bot_delegation_pending: BotDelegationPendingRequest,
+        bot_delegation_confirm: BotDelegationConfirmRequest,
+        runtime_list_tools: RuntimeListToolsRequest,
+        approval_list_pending: ApprovalListPendingRequest,
+        approval_resolve: ApprovalResolveRequest,
         provider_test: ProviderTestRequest,
         provider_models_fetch: ProviderModelsFetchRequest,
         audit_query: AuditQueryRequest,
@@ -1777,6 +1803,41 @@ impl IpcBackend for SubagentControlBackend {
         canonical_external_path: Option<&Path>,
     ) -> Result<Value, IpcError> {
         self.inner.backup_restore(request, canonical_external_path)
+    }
+
+    fn ssh_server_list(
+        &self,
+        request: &crate::ipc::dto::SshServerListRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_list(request)
+    }
+
+    fn ssh_server_save(
+        &self,
+        request: &crate::ipc::dto::SshServerSaveRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_save(request)
+    }
+
+    fn ssh_server_delete(
+        &self,
+        request: &crate::ipc::dto::SshServerIdRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_delete(request)
+    }
+
+    fn ssh_server_workspace_add(
+        &self,
+        request: &crate::ipc::dto::SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_workspace_add(request)
+    }
+
+    fn ssh_server_list_dir(
+        &self,
+        request: &crate::ipc::dto::SshServerListDirRequest,
+    ) -> Result<Value, IpcError> {
+        self.inner.ssh_server_list_dir(request)
     }
 
     fn workspace_set(

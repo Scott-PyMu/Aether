@@ -19,7 +19,7 @@
 //! 桥接口径与 `runtime_control` 一致：async 服务 spawn 到核心运行时 + `std::sync::mpsc`
 //! 同步等待（不阻塞运行时线程），30s 硬超时。
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -28,18 +28,19 @@ use std::time::Duration;
 use aether_adapters::connection::ConnectionState;
 use aether_adapters::supervisor::Supervisor;
 use aether_control::{
-    compose_memory_injection, compose_system_prompt, config_with_session_baseline,
-    session_baseline_from_config, session_title_auto, LifecycleError, MemoryInjection,
-    PermissionError, PermissionService, SessionCreateOptions, SessionManager,
-    MEMORY_INJECTION_HEADER, READBACK_MAX_GAP,
+    compose_memory_injection, config_with_session_baseline, session_baseline_from_config,
+    session_title_auto, LifecycleError, MemoryInjection, PermissionError, PermissionService,
+    SessionCreateOptions, SessionManager, MEMORY_INJECTION_HEADER, READBACK_MAX_GAP,
 };
 use aether_core::{
-    auto_session_title, ErrorInfo, EventEnvelope, Message, PermissionDecision, PermissionMode,
-    PermissionScope, Preset, PresetId, Runtime, RuntimeId, RuntimeStatus, SessionId, SessionStatus,
-    Workspace, WorkspaceId, WorkspaceTransport, PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY,
-    THINKING_DEPTH_DEFAULT,
+    auto_session_title, BotExecutionTarget, BotId, ErrorInfo, EventEnvelope, Message,
+    PermissionDecision, PermissionMode, PermissionScope, Runtime, RuntimeId, RuntimeStatus,
+    SessionId, SessionStatus, Workspace, WorkspaceId, WorkspaceSsh, WorkspaceTransport,
+    PAUSE_RESUME_CAPABILITY, THINKING_DEPTH_CAPABILITY, THINKING_DEPTH_DEFAULT,
 };
-use aether_security::{normalize_rule_target, PermissionResource, RuleError, RuleTargetKind};
+use aether_security::{
+    normalize_rule_target, ApprovalTicket, PermissionResource, RuleError, RuleTargetKind,
+};
 use aether_store::{
     ArtifactRecord, AttachmentRecord, AuditLogRecord, PermissionRuleRecord, ReadPool, SessionQuery,
     StoreCommand, StoreOutcome, WriteQueue,
@@ -47,22 +48,29 @@ use aether_store::{
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::approval_center::ApprovalContext;
 use crate::ipc::backend::IpcBackend;
 use crate::ipc::business::BusinessCode;
 use crate::ipc::cursor;
 use crate::ipc::dto::{
-    ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest, AttachmentAddRequest,
-    AttachmentListRequest, AttachmentRemoveRequest, MessagesPageRequest, PermissionResolveRequest,
+    ApprovalListPendingRequest, ApprovalResolveRequest, ArtifactAddRequest, ArtifactRemoveRequest,
+    ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest,
+    BotDelegationConfirmRequest, BotDelegationPendingRequest, BotDeleteRequest,
+    BotDuplicateRequest, BotIdRequest, BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest,
+    BotMemoryUpdateRequest, BotMemoryWriteConfirmRequest, BotMemoryWritePendingRequest,
+    BotSaveRequest, BotsListRequest, MessagesPageRequest, PermissionResolveRequest,
     PermissionsPendingRequest, PresetAddRequest, PresetDeleteRequest, PresetUpdateRequest,
     PresetsListRequest, ProviderCreateRequest, ProviderDeleteRequest, ProviderModelAddRequest,
     ProviderModelToggleRequest, ProviderModelsFetchRequest, ProviderTestRequest,
     ProviderToggleRequest, ProviderUpdateRequest, ProvidersListRequest, QueueListRequest,
     RuleAddRequest, RuleDeleteRequest, RuleToggleRequest, RuleUpdateRequest,
-    RuntimeAuthLoginRequest, RuntimeModelsFetchRequest, SessionCreateRequest, SessionDeleteRequest,
-    SessionIdRequest, SessionListRequest, SessionPermissionModeSetRequest,
-    SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
-    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSshProbeRequest,
-    WorkspaceUpdateRequest, WorkspacesListRequest,
+    RuntimeAuthLoginRequest, RuntimeListToolsRequest, RuntimeModelsFetchRequest,
+    RuntimesListRequest, SessionCreateRequest, SessionDeleteRequest, SessionIdRequest,
+    SessionListRequest, SessionPermissionModeSetRequest, SessionRenameRequest,
+    SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest, SshServerIdRequest,
+    SshServerListDirRequest, SshServerListRequest, SshServerSaveRequest,
+    SshServerWorkspaceAddRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use crate::ipc::error::{IpcError, IpcErrorCode};
 use crate::ipc::path::ArtifactPath;
@@ -71,6 +79,7 @@ use crate::json_payload::JsonPayload;
 use crate::adapter_executor::AdapterRunExecutor;
 use crate::preset_control::PresetControl;
 use crate::provider_control::ProviderControl;
+use crate::ssh_control::StoredSshServer;
 
 /// 会话命令硬超时（`session.create`/`session.send` 含适配器调用预算，D6 方法表 30s）。
 pub const SESSION_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
@@ -161,12 +170,26 @@ pub struct SessionSummary {
     /// 会话级权限模式（M6-01/ADR-014 决策 3；`SessionSummary` 回显档位）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission_mode: Option<String>,
-    /// 预设生效来源（M7-09/ADR-026 §2.2-4：`sessions.preset_id`；未选预设省略）。
+    /// Bot 生效来源（`sessions.bot_id`；普通助手会话省略）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot_id: Option<String>,
+    /// Bot 名称回显（优先创建时快照；Bot 已删除仍保留历史名称）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot_name: Option<String>,
+    /// 兼容旧客户端的预设投影（与 `bot_id` 同值）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset_id: Option<String>,
-    /// 预设名称回显（来源已删除 → 名称缺失，`preset_id` 亦已由 `ON DELETE SET NULL` 置空）。
+    /// 兼容旧客户端的预设名称投影。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset_name: Option<String>,
+    /// 显式会话形态（`general` / `single_bot`）。
+    pub session_type: String,
+    /// 普通助手会话可派遣的 Bot 名册。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_bots: Vec<String>,
+    /// ADR-047：Bot 会话是否命中降级链（会话头部常驻徽标依据）。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bot_degraded: bool,
     pub system_prompt: Option<String>,
     pub config: JsonPayload,
     pub token_usage: JsonPayload,
@@ -180,6 +203,10 @@ pub struct SessionSummary {
     /// M10-02/ADR-032：是否有子会话（父删除按钮置灰；默认 `false`）。
     #[serde(default)]
     pub has_children: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl SessionSummary {
@@ -216,8 +243,22 @@ impl SessionSummary {
             model_state: "missing".to_owned(),
             thinking_depth: Some(session.thinking_depth),
             permission_mode: Some(session.permission_mode.as_str().to_owned()),
-            preset_id: session.preset_id.as_ref().map(|id| id.as_str().to_owned()),
+            bot_id: session.bot_id.as_ref().map(|id| id.as_str().to_owned()),
+            bot_name: session.bot_name_snapshot.clone(),
+            preset_id: session.bot_id.as_ref().map(|id| id.as_str().to_owned()),
             preset_name: None,
+            session_type: session.session_type.as_str().to_owned(),
+            allowed_bots: session
+                .allowed_bots
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect(),
+            bot_degraded: session
+                .config
+                .get("aether")
+                .and_then(|value| value.get("bot_degraded"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             system_prompt: session.system_prompt.clone(),
             config: JsonPayload(session.config.clone()),
             token_usage: JsonPayload(token_usage),
@@ -236,16 +277,27 @@ impl SessionSummary {
         self
     }
 
-    /// 回显预设生效来源（M7-09/ADR-026 §2.2-4：`preset_id` 已在 `from_session` 落位，
-    /// 此处补齐 `preset_name`；无预设行 → 两者均省略）。
+    /// ADR-047：标记 Bot 会话命中降级链。
     #[must_use]
-    pub fn with_preset(mut self, preset: Option<&Preset>) -> Self {
-        match preset {
-            Some(preset) => {
-                self.preset_id = Some(preset.id.as_str().to_owned());
-                self.preset_name = Some(preset.name.clone());
+    pub fn with_bot_degraded(mut self, degraded: bool) -> Self {
+        self.bot_degraded = degraded;
+        self
+    }
+
+    /// 回显 Bot 生效来源（ADR-047：`bot_id` 已在 `from_session` 落位，此处补齐名称；
+    /// 无 Bot → 两者均省略）。
+    #[must_use]
+    pub fn with_bot(mut self, bot: Option<&aether_core::Bot>) -> Self {
+        match bot {
+            Some(bot) => {
+                self.bot_id = Some(bot.id.as_str().to_owned());
+                self.bot_name = Some(bot.name.clone());
+                self.preset_id = Some(bot.id.as_str().to_owned());
+                self.preset_name = Some(bot.name.clone());
             }
             None => {
+                self.bot_id = None;
+                self.bot_name = None;
                 self.preset_id = None;
                 self.preset_name = None;
             }
@@ -281,6 +333,10 @@ impl SessionSummary {
 ///   任一启用 provider 中**存在且启用** → `active`，否则 `invalid`；无 model → `missing`；
 /// - provider 失效优先：`provider_state=invalid` 时 `model_state=invalid`（UI 只读，
 ///   禁用所有补选）。
+fn is_account_login_runtime(runtime_id: &str) -> bool {
+    runtime_id == "grok-build" || runtime_id.starts_with("cursor")
+}
+
 fn provider_selection_state(
     provider_id: Option<&str>,
     model: Option<&str>,
@@ -289,8 +345,9 @@ fn provider_selection_state(
     models: &[aether_store::ProviderModelRecord],
 ) -> (Option<String>, &'static str, &'static str) {
     let model = model.filter(|value| !value.is_empty());
-    // ADR-046：Grok Build 不使用 provider；模型为运行时级清单，非空即 active。
-    if runtime_id == "grok-build" && provider_id.is_none() && model.is_some() {
+    // ADR-046：账号登录型运行时（Grok Build / Cursor）不使用 provider；
+    // 模型为运行时级清单，非空即 active。
+    if is_account_login_runtime(runtime_id) && provider_id.is_none() && model.is_some() {
         return (None, "missing", "active");
     }
     let Some(provider_id) = provider_id.filter(|value| !value.is_empty()) else {
@@ -456,6 +513,109 @@ enum RuntimeAction {
     AuthLogin,
 }
 
+/// 工作区是否属于指定 SSH 服务器（按 host/port/username 三元组匹配）。
+fn workspace_matches_ssh_server(workspace: &Workspace, server: &StoredSshServer) -> bool {
+    workspace.transport == WorkspaceTransport::Ssh
+        && workspace.ssh.as_ref().is_some_and(|ssh| {
+            ssh.host == server.host && ssh.port == server.port && ssh.username == server.username
+        })
+}
+
+async fn load_ssh_servers(reads: &ReadPool) -> Result<Vec<StoredSshServer>, IpcError> {
+    let raw = reads
+        .setting(crate::ipc::dto::SSH_SERVERS_KEY)
+        .await
+        .map_err(|error| IpcError::internal(format!("读取 SSH 服务器列表失败：{error}")))?;
+    match raw {
+        None => Ok(Vec::new()),
+        Some(text) => serde_json::from_str::<Vec<StoredSshServer>>(&text)
+            .map_err(|error| IpcError::internal(format!("SSH 服务器列表损坏：{error}"))),
+    }
+}
+
+async fn find_ssh_server(reads: &ReadPool, server_id: &str) -> Result<StoredSshServer, IpcError> {
+    let servers = load_ssh_servers(reads).await?;
+    servers
+        .into_iter()
+        .find(|server| server.server_id == server_id)
+        .ok_or_else(|| IpcError::invalid_value(format!("SSH 服务器不存在（{server_id}）")))
+}
+
+/// 服务器级探测用工作区：优先复用该服务器下已有工作区（cwd 为真实远端路径），
+/// 否则用服务器元数据构造临时 SSH 工作区（根 `/`）供运行时列表探测。
+fn workspace_for_server_probe(
+    server: &StoredSshServer,
+    workspaces: &[Workspace],
+) -> Result<Workspace, IpcError> {
+    if let Some(workspace) = workspaces
+        .iter()
+        .find(|workspace| workspace_matches_ssh_server(workspace, server))
+    {
+        return Ok(workspace.clone());
+    }
+    let id = WorkspaceId::new(server.server_id.clone())
+        .map_err(|error| IpcError::internal(format!("服务器 id 非法：{error}")))?;
+    let ssh = WorkspaceSsh {
+        host: server.host.clone(),
+        port: server.port,
+        username: server.username.clone(),
+        auth_kind: server.auth_kind,
+        credential_ref: server.credential_ref.clone(),
+        key_path: server.key_path.clone(),
+        host_key_fingerprint: server.host_key_fingerprint.clone(),
+        remote_os: server.remote_os.clone(),
+        remote_arch: server.remote_arch.clone(),
+        runtime_version: server.runtime_version.clone(),
+        last_status: server.last_status.clone(),
+        last_error: server.last_error.clone(),
+    };
+    Ok(Workspace {
+        id,
+        name: server.name.clone(),
+        root_path: "/".to_owned(),
+        memory_files: Vec::new(),
+        transport: WorkspaceTransport::Ssh,
+        ssh: Some(ssh),
+        created_at: server.created_at,
+        updated_at: server.updated_at,
+    })
+}
+
+async fn probe_workspace_for_server(
+    reads: &ReadPool,
+    server: &StoredSshServer,
+) -> Result<Workspace, IpcError> {
+    let workspaces = reads
+        .workspaces()
+        .await
+        .map_err(|error| IpcError::internal(format!("读取工作区失败：{error}")))?;
+    workspace_for_server_probe(server, &workspaces)
+}
+
+async fn resolve_scope_workspace(
+    reads: &ReadPool,
+    workspace_id: Option<&str>,
+    server_id: Option<&str>,
+) -> Result<Option<Workspace>, IpcError> {
+    if let Some(server_id) = server_id {
+        let server = find_ssh_server(reads, server_id).await?;
+        return Ok(Some(probe_workspace_for_server(reads, &server).await?));
+    }
+    match workspace_id {
+        Some(value) => {
+            let id = WorkspaceId::new(value)
+                .map_err(|error| IpcError::internal(format!("workspace_id 非法：{error}")))?;
+            let workspace = reads
+                .workspace(&id)
+                .await
+                .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                .ok_or_else(|| IpcError::workspace_not_found(id.as_str()))?;
+            Ok(Some(workspace))
+        }
+        None => Ok(None),
+    }
+}
+
 /// ADR-046：适配器 `business_code` → IPC 业务码（登录/CLI 缺失可操作错误）。
 fn runtime_error_to_ipc(error: ErrorInfo) -> IpcError {
     match error.code.as_str() {
@@ -493,6 +653,12 @@ pub struct SessionBackend {
     providers: Option<ProviderControl>,
     /// Agent 预设命令执行体（M7-09；`None` = 未接线 → 预设命令回 `core_not_ready`）。
     presets: Option<PresetControl>,
+    /// ADR-047：Bot 命令执行体（`None` = 未接线 → Bot 命令回 `core_not_ready`）。
+    bots: Option<crate::bot_control::BotControl>,
+    /// ADR-047：工作流全局审批中心（上下文 + 3s 通知聚合）。
+    approvals: Option<Arc<crate::approval_center::ApprovalCenter>>,
+    /// ADR-047：Bot 首次派遣确认（待确认列表 + 决议）。
+    delegation: Option<Arc<crate::bot_delegation::BotDelegationGate>>,
     /// ADR-045：SSH 工作区命令执行体（`None` = 未接线 → SSH 命令回 `core_not_ready`）。
     ssh: Option<crate::ssh_control::SshControl>,
     /// ADR-047 扩展中心服务。
@@ -530,6 +696,9 @@ impl SessionBackend {
             write: None,
             providers: None,
             presets: None,
+            bots: None,
+            approvals: None,
+            delegation: None,
             ssh: None,
             extensions: None,
             provider_env: None,
@@ -545,6 +714,29 @@ impl SessionBackend {
     /// 只读连接池句柄（M10-01 编排 agent 节点轮询 run/消息；`None` = 未接线）。
     pub fn read_pool(&self) -> Option<ReadPool> {
         self.reads.clone()
+    }
+
+    /// ADR-047 T3-2：派遣达上限后刷新调用方会话的注入工具目录。
+    pub fn refresh_delegation_tools(&self, session_id: SessionId) -> Result<bool, IpcError> {
+        let executor = self
+            .executor
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("执行器未接线：无法刷新派遣工具目录"))?;
+        let reads = self
+            .reads
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("存储未就绪：无法刷新派遣工具目录"))?;
+        self.call(async move {
+            let session = reads
+                .session(&session_id)
+                .await
+                .map_err(|error| IpcError::internal(format!("会话读取失败：{error}")))?
+                .ok_or_else(|| IpcError::session_not_found(session_id.as_str()))?;
+            executor
+                .refresh_delegation_tools(&session)
+                .await
+                .map_err(|error| IpcError::internal(error.message))
+        })
     }
 
     /// 单写队列句柄（M10-01 agent 节点写 `sessions.parent_session_id`；`None` = 未接线）。
@@ -607,6 +799,64 @@ impl SessionBackend {
         })
     }
 
+    fn read_ssh_servers(&self) -> Result<Vec<StoredSshServer>, IpcError> {
+        let reads = self.reads_required()?.clone();
+        self.call(async move {
+            let raw = reads
+                .setting(crate::ipc::dto::SSH_SERVERS_KEY)
+                .await
+                .map_err(|error| IpcError::internal(format!("读取 SSH 服务器列表失败：{error}")))?;
+            match raw {
+                None => Ok(Vec::new()),
+                Some(text) => serde_json::from_str::<Vec<StoredSshServer>>(&text)
+                    .map_err(|error| IpcError::internal(format!("SSH 服务器列表损坏：{error}"))),
+            }
+        })
+    }
+
+    fn write_ssh_servers(
+        &self,
+        servers: &[StoredSshServer],
+        updated_at: i64,
+    ) -> Result<(), IpcError> {
+        let write = self.write_required()?.clone();
+        let text = serde_json::to_string(servers)
+            .map_err(|error| IpcError::internal(format!("序列化 SSH 服务器列表失败：{error}")))?;
+        self.call(async move {
+            write
+                .execute(StoreCommand::UpsertSetting {
+                    key: crate::ipc::dto::SSH_SERVERS_KEY.to_owned(),
+                    value: text,
+                    updated_at,
+                })
+                .await
+                .map(|_| ())
+                .map_err(|error| IpcError::internal(format!("保存 SSH 服务器列表失败：{error}")))
+        })
+    }
+
+    fn workspaces_referencing_server(&self, server: &StoredSshServer) -> Result<usize, IpcError> {
+        let reads = self.reads_required()?.clone();
+        let host = server.host.clone();
+        let port = server.port;
+        let username = server.username.clone();
+        self.call(async move {
+            let workspaces = reads
+                .workspaces()
+                .await
+                .map_err(|error| IpcError::internal(format!("读取工作区失败：{error}")))?;
+            Ok(workspaces
+                .iter()
+                .filter(|workspace| {
+                    workspace.transport == WorkspaceTransport::Ssh
+                        && workspace.ssh.as_ref().is_some_and(|ssh| {
+                            ssh.host == host && ssh.port == port && ssh.username == username
+                        })
+                })
+                .count())
+        })
+    }
+
     /// 供应商命令执行体（未接线 → 供应商命令回 `core_not_ready`）。
     fn providers_required(&self) -> Result<&ProviderControl, IpcError> {
         self.providers.as_ref().ok_or_else(|| {
@@ -621,6 +871,51 @@ impl SessionBackend {
     pub fn with_presets(mut self, presets: PresetControl) -> Self {
         self.presets = Some(presets);
         self
+    }
+
+    /// ADR-047：注入 Bot 命令执行体（`bots_list` / `bot_*` / `runtime_list_tools`）。
+    #[must_use]
+    pub fn with_bots(mut self, bots: crate::bot_control::BotControl) -> Self {
+        self.bots = Some(bots);
+        self
+    }
+
+    /// ADR-047：注入工作流审批中心（工作流执行器与命令层共享）。
+    #[must_use]
+    pub fn with_approvals(
+        mut self,
+        approvals: Arc<crate::approval_center::ApprovalCenter>,
+    ) -> Self {
+        self.approvals = Some(approvals);
+        self
+    }
+
+    /// 工作流审批中心句柄（工作流 session executor 注入用）。
+    pub fn approvals(&self) -> Option<Arc<crate::approval_center::ApprovalCenter>> {
+        self.approvals.clone()
+    }
+
+    /// ADR-047：注入 Bot 首次派遣确认门。
+    #[must_use]
+    pub fn with_delegation_gate(
+        mut self,
+        delegation: Arc<crate::bot_delegation::BotDelegationGate>,
+    ) -> Self {
+        self.delegation = Some(delegation);
+        self
+    }
+
+    pub fn delegation(&self) -> Option<Arc<crate::bot_delegation::BotDelegationGate>> {
+        self.delegation.clone()
+    }
+
+    /// Bot 命令执行体（未接线 → Bot 命令回 `core_not_ready`）。
+    fn bots_required(&self) -> Result<&crate::bot_control::BotControl, IpcError> {
+        self.bots.as_ref().ok_or_else(|| {
+            IpcError::core_not_ready(
+                "Bot 后端未接线：bots_list / bot_* / runtime_list_tools 不可用（启动序列未完成）",
+            )
+        })
     }
 
     /// 注入供应商凭据预检（ADR-028 v0.9：`session_create` fail-fast + 旧会话补选）。
@@ -721,11 +1016,12 @@ impl SessionBackend {
         })
     }
 
-    /// ADR-046：运行时级命令（模型/登录）统一解析工作区 + 派生运行时。
+    /// ADR-046：运行时级命令（模型/登录）统一解析工作区/服务器作用域 + 派生运行时。
     fn runtime_command(
         &self,
         runtime_id: String,
         workspace_id: Option<String>,
+        server_id: Option<String>,
         action: RuntimeAction,
     ) -> Result<Value, IpcError> {
         if runtime_id != "grok-build" {
@@ -734,7 +1030,9 @@ impl SessionBackend {
             )));
         }
         let executor = self.executor.clone().ok_or_else(|| {
-            IpcError::core_not_ready("run 执行器未接线：运行时模型/登录命令不可用（启动序列未完成）")
+            IpcError::core_not_ready(
+                "run 执行器未接线：运行时模型/登录命令不可用（启动序列未完成）",
+            )
         })?;
         let reads = self.reads.clone();
         let timeout = match action {
@@ -743,20 +1041,19 @@ impl SessionBackend {
         };
         self.call_with_timeout(
             async move {
-                let workspace = match workspace_id {
-                    Some(value) => {
-                        let id = WorkspaceId::new(value)
-                            .map_err(|error| IpcError::internal(format!("workspace_id 非法：{error}")))?;
+                let workspace = match (workspace_id, server_id) {
+                    (None, None) => None,
+                    (workspace_id, server_id) => {
                         let reads = reads.ok_or_else(|| {
-                            IpcError::core_not_ready("存储未就绪：无法解析 workspace_id")
+                            IpcError::core_not_ready("存储未就绪：无法解析运行时作用域")
                         })?;
-                        Some(reads.workspace(&id).await.map_err(|error| {
-                            IpcError::internal(format!("工作区读取失败：{error}"))
-                        })?.ok_or_else(|| {
-                            IpcError::invalid_value(format!("workspace_id 不存在（{}）", id.as_str()))
-                        })?)
+                        resolve_scope_workspace(
+                            &reads,
+                            workspace_id.as_deref(),
+                            server_id.as_deref(),
+                        )
+                        .await?
                     }
-                    None => None,
                 };
                 let runtime = RuntimeId::new(runtime_id)
                     .map_err(|error| IpcError::internal(format!("runtime_id 非法：{error}")))?;
@@ -765,7 +1062,9 @@ impl SessionBackend {
                         executor.runtime_models(&runtime, workspace.as_ref()).await
                     }
                     RuntimeAction::AuthLogin => {
-                        executor.runtime_auth_login(&runtime, workspace.as_ref()).await
+                        executor
+                            .runtime_auth_login(&runtime, workspace.as_ref())
+                            .await
                     }
                 };
                 result.map_err(runtime_error_to_ipc)
@@ -846,12 +1145,14 @@ impl IpcBackend for SessionBackend {
         })
     }
 
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(&self, request: &RuntimesListRequest) -> Result<Value, IpcError> {
         let supervisor = self.supervisor.clone().ok_or_else(|| {
             IpcError::core_not_ready("监督器未接线：runtimes_list 不可用（启动序列未完成）")
         })?;
         let reads = self.reads.clone();
         let executor = self.executor.clone();
+        let workspace_id = request.workspace_id.clone();
+        let server_id = request.server_id.clone();
         self.call(async move {
             // M7-01/ADR-015 决策 6：`enabled` 取持久化偏好（`runtimes.enabled`），
             // `active_sessions` = 在途计数（与 `runtime_disable` 确认门同源读路径）。
@@ -867,6 +1168,38 @@ impl IpcBackend for SessionBackend {
                     IpcError::internal(format!("在途会话计数读取失败：{error}"))
                 })?,
                 None => std::collections::BTreeMap::new(),
+            };
+            // ADR-045/ADR-046：带 `server_id` 时按 SSH 服务器探测；带 `workspace_id` 时
+            // 按工作区解析；SSH 服务器/工作区派生远端监督器探测，本地保持本机快照。
+            let workspace = if workspace_id.is_some() || server_id.is_some() {
+                let scope_reads = reads.as_ref().ok_or_else(|| {
+                    IpcError::core_not_ready("存储未就绪：无法解析运行时作用域")
+                })?;
+                resolve_scope_workspace(
+                    scope_reads,
+                    workspace_id.as_deref(),
+                    server_id.as_deref(),
+                )
+                .await?
+            } else {
+                None
+            };
+            let remote_workspace = workspace
+                .as_ref()
+                .filter(|workspace| workspace.transport == WorkspaceTransport::Ssh);
+            let supervisor = match remote_workspace {
+                Some(workspace) => {
+                    let executor = executor.as_ref().ok_or_else(|| {
+                        IpcError::core_not_ready(
+                            "执行器未接线：SSH 工作区运行时探测不可用（启动序列未完成）",
+                        )
+                    })?;
+                    executor
+                        .prepare_workspace_runtimes(workspace, &preferences)
+                        .await
+                        .map_err(runtime_error_to_ipc)?
+                }
+                None => supervisor,
             };
             let mut runtimes = Vec::new();
             for id in supervisor.runtime_ids() {
@@ -900,12 +1233,16 @@ impl IpcBackend for SessionBackend {
                 };
                 let enabled = preferences.get(&id).copied().unwrap_or(manifest.enabled);
                 let active_sessions = active_work.get(&id).copied().unwrap_or(0);
-                // ADR-046：Grok Build 登录态（仅 ready；不因 UI 轮询拉起适配器）。
+                // ADR-046：Grok Build 登录态（best-effort；失败不阻断运行时列表）。
                 let mut auth_state: Option<String> = None;
                 if id == "grok-build" && status == RuntimeStatus::Ready {
+                    // 只对已就绪运行时探测；本地轮询不拉起适配器，SSH 已在上面按需探测。
                     if let Some(executor) = &executor {
                         if let Ok(runtime_id) = RuntimeId::new(id.clone()) {
-                            if let Ok(value) = executor.runtime_auth_status(&runtime_id, None).await {
+                            if let Ok(value) = executor
+                                .runtime_auth_status(&runtime_id, remote_workspace)
+                                .await
+                            {
                                 auth_state = value["state"].as_str().map(str::to_owned);
                             }
                         }
@@ -972,24 +1309,23 @@ impl IpcBackend for SessionBackend {
                     .map(|workspace| workspace.root_path);
                 roots.insert(key, root);
             }
-            // M7-09/ADR-026 §2.2-4：预设名称回显（按 preset_id 去重读取；预设已删除的
-            // 会话 `preset_id` 已被 `ON DELETE SET NULL` 置空，不出现悬空 id）。
-            let mut presets: std::collections::HashMap<String, String> =
+            // ADR-047：Bot 名称回显（名称快照优先；Bot 已删除的历史会话仍可展示）。
+            let mut bots: std::collections::HashMap<String, String> =
                 std::collections::HashMap::new();
             for session in &sessions {
-                let Some(preset_id) = &session.preset_id else {
+                let Some(bot_id) = &session.bot_id else {
                     continue;
                 };
-                let key = preset_id.as_str().to_owned();
-                if presets.contains_key(&key) {
+                let key = bot_id.as_str().to_owned();
+                if bots.contains_key(&key) {
                     continue;
                 }
-                if let Some(preset) = reads
-                    .preset(preset_id)
+                if let Some(bot) = reads
+                    .bot(bot_id)
                     .await
-                    .map_err(|error| IpcError::internal(format!("预设读取失败：{error}")))?
+                    .map_err(|error| IpcError::internal(format!("Bot 读取失败：{error}")))?
                 {
-                    presets.insert(key, preset.name);
+                    bots.insert(key, bot.name);
                 }
             }
             let providers = reads
@@ -1014,12 +1350,14 @@ impl IpcBackend for SessionBackend {
                     let mut summary = SessionSummary::from_session(session, root)?;
                     summary.has_children =
                         child_counts.get(session.id.as_str()).copied().unwrap_or(0) > 0;
-                    if let Some(name) = session
-                        .preset_id
-                        .as_ref()
-                        .and_then(|id| presets.get(id.as_str()))
+                    if let Some(name) = session.bot_id.as_ref().and_then(|id| bots.get(id.as_str()))
                     {
+                        summary.bot_name = Some(name.clone());
                         summary.preset_name = Some(name.clone());
+                    }
+                    if let Some(snapshot) = &session.bot_name_snapshot {
+                        summary.bot_name = Some(snapshot.clone());
+                        summary.preset_name = Some(snapshot.clone());
                     }
                     Ok(summary.with_provider_selection(&providers, &provider_models))
                 })
@@ -1265,6 +1603,7 @@ impl IpcBackend for SessionBackend {
     fn session_create(&self, request: &SessionCreateRequest) -> Result<Value, IpcError> {
         let manager = self.manager_required()?.clone();
         let supervisor = self.supervisor.clone();
+        let executor = self.executor.clone();
         let reads = self.reads.clone();
         let permissions = self.permissions.clone();
         let write = self.write.clone();
@@ -1282,7 +1621,9 @@ impl IpcBackend for SessionBackend {
         let permission_mode = request
             .permission_mode_value()?
             .unwrap_or(PermissionMode::DangerFullAccess);
-        let preset_id = request.preset_id.clone();
+        // ADR-047：`bot_id` 为主入口，`preset_id` 保留为旧客户端兼容别名。
+        let bot_selection = request.bot_id.clone().or_else(|| request.preset_id.clone());
+        let allowed_bots_request = request.allowed_bots.clone();
         let auto_title = request.auto_title.unwrap_or(false);
         let command_timeout = if permission_mode == PermissionMode::DangerFullAccess {
             SANDBOX_PREPARE_TIMEOUT
@@ -1293,18 +1634,248 @@ impl IpcBackend for SessionBackend {
             let supervisor = supervisor.ok_or_else(|| {
                 IpcError::core_not_ready("监督器未接线：无法解析 runtime_id（启动序列未完成）")
             })?;
+            // ADR-047 D-047-3/D-047-4：单 Bot 会话在创建时锁定 Bot，运行时/模型/提示词
+            // 由 Bot 配置决定；先解析 Bot，固定运行位置可决定/校验会话工作区。
+            let bot = match &bot_selection {
+                Some(bot_id) => {
+                    let reads = reads.as_ref().ok_or_else(|| {
+                        IpcError::core_not_ready("会话后端未接线：bot_id 存在性校验需要读连接池")
+                    })?;
+                    let id = BotId::new(bot_id.clone())
+                        .map_err(|error| IpcError::internal(format!("bot_id 非法：{error}")))?;
+                    let bot = reads
+                        .bot(&id)
+                        .await
+                        .map_err(|error| IpcError::internal(format!("Bot 读取失败：{error}")))?
+                        .ok_or_else(|| IpcError::bot_not_found(bot_id))?;
+                    if bot.archived_at.is_some() {
+                        return Err(IpcError::invalid_value(format!(
+                            "Bot 已归档（{bot_id}）；请先恢复后再创建会话"
+                        )));
+                    }
+                    Some(bot)
+                }
+                None => None,
+            };
+            // 固定运行位置（本机 / 服务器）：
+            // - server：会话工作区必须是该服务器下的 SSH 工作区（显式传入其他服务器/本机工作区拒绝；
+            //   未传时自动取该服务器下第一个工作区）；
+            // - local：禁止使用 SSH 工作区；
+            // - 普通助手（无 Bot）：沿用既有请求/绑定工作区逻辑。
+            let bot_server = match bot.as_ref() {
+                Some(bot) if bot.execution_target == BotExecutionTarget::Server => {
+                    match &bot.execution_server_id {
+                        Some(server_id) if !server_id.trim().is_empty() => {
+                            Some(server_id.trim().to_owned())
+                        }
+                        _ => {
+                            return Err(IpcError::invalid_value(format!(
+                                "Bot「{}」绑定服务器运行但缺少服务器 id；请重新配置 Bot",
+                                bot.name
+                            )));
+                        }
+                    }
+                }
+                _ => None,
+            };
+            let local_only = bot
+                .as_ref()
+                .is_some_and(|bot| bot.execution_target == BotExecutionTarget::Local);
+            // M3-08/D14：先解析工作区（显式 `workspace_id` 白名单校验 → 行存在；
+            // 缺省 = 当前绑定）。SSH 工作区按服务器准备远端运行时后再做可用性判定，
+            // 避免用本机 CLI 状态误判远端运行时。
+            let mut resolved_workspace = if let Some(server_id) = bot_server {
+                let reads = reads.as_ref().ok_or_else(|| {
+                    IpcError::core_not_ready("会话后端未接线：Bot 服务器解析需要读连接池")
+                })?;
+                let server = find_ssh_server(reads, &server_id).await.map_err(|error| {
+                    if error.message.contains("SSH 服务器不存在") {
+                        IpcError::invalid_value(format!("Bot 绑定的服务器不存在：{server_id}"))
+                    } else {
+                        error
+                    }
+                })?;
+                if let Some(requested) = workspace_id.as_deref() {
+                    let id = WorkspaceId::new(requested).map_err(|error| {
+                        IpcError::internal(format!("workspace_id 非法：{error}"))
+                    })?;
+                    let workspace = reads
+                        .workspace(&id)
+                        .await
+                        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                        .ok_or_else(|| {
+                            IpcError::invalid_value(format!(
+                                "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
+                                id.as_str()
+                            ))
+                        })?;
+                    if !workspace_matches_ssh_server(&workspace, &server) {
+                        return Err(IpcError::invalid_value(format!(
+                            "Bot 绑定服务器「{}」，不能使用工作区「{}」创建会话；请选择该服务器下的远端工作区",
+                            server.name, workspace.name
+                        )));
+                    }
+                    Some(workspace)
+                } else {
+                    let workspaces = reads.workspaces().await.map_err(|error| {
+                        IpcError::internal(format!("读取工作区失败：{error}"))
+                    })?;
+                    let workspace = workspaces
+                        .iter()
+                        .find(|workspace| workspace_matches_ssh_server(workspace, &server))
+                        .cloned()
+                        .ok_or_else(|| {
+                            IpcError::invalid_value(format!(
+                                "Bot 绑定的服务器「{}」下没有可用工作区；请先在设置 → 服务器中添加远端工作路径",
+                                server.name
+                            ))
+                        })?;
+                    Some(workspace)
+                }
+            } else {
+                match workspace_id.as_deref() {
+                    Some(value) => {
+                        let id = WorkspaceId::new(value).map_err(|error| {
+                            IpcError::internal(format!("workspace_id 非法：{error}"))
+                        })?;
+                        let reads = reads.clone().ok_or_else(|| {
+                            IpcError::core_not_ready(
+                                "会话后端未接线：workspace_id 存在性校验需要读连接池",
+                            )
+                        })?;
+                        let workspace = reads
+                            .workspace(&id)
+                            .await
+                            .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
+                            .ok_or_else(|| {
+                                IpcError::invalid_value(format!(
+                                    "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
+                                    id.as_str()
+                                ))
+                            })?;
+                        Some(workspace)
+                    }
+                    None => binding.as_ref().map(|binding| Workspace {
+                        id: binding.id.clone(),
+                        name: binding.name.clone(),
+                        root_path: binding.root_path.to_string_lossy().to_string(),
+                        memory_files: Vec::new(),
+                        transport: WorkspaceTransport::Local,
+                        ssh: None,
+                        created_at: 0,
+                        updated_at: 0,
+                    }),
+                }
+            };
+            if local_only
+                && resolved_workspace
+                    .as_ref()
+                    .is_some_and(|workspace| workspace.transport == WorkspaceTransport::Ssh)
+            {
+                return Err(IpcError::invalid_value(
+                    "Bot 固定在本机运行，不能使用 SSH 工作区创建会话",
+                ));
+            }
+            let preferences = match &reads {
+                Some(reads) => reads.runtime_preferences().await.map_err(|error| {
+                    IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
+                })?,
+                None => std::collections::BTreeMap::new(),
+            };
+            let remote_workspace = resolved_workspace
+                .as_ref()
+                .filter(|workspace| workspace.transport == WorkspaceTransport::Ssh);
+            let supervisor = match remote_workspace {
+                Some(workspace) => {
+                    let executor = executor.as_ref().ok_or_else(|| {
+                        IpcError::core_not_ready(
+                            "执行器未接线：SSH 工作区运行时探测不可用（启动序列未完成）",
+                        )
+                    })?;
+                    executor
+                        .prepare_workspace_runtimes(workspace, &preferences)
+                        .await
+                        .map_err(runtime_error_to_ipc)?
+                }
+                None => supervisor,
+            };
+            // ADR-047 D-047-4：Bot 主配置 + 降级链顺序检查可用性；命中降级项时
+            // 继续启动并在会话摘要标记（前端常驻徽标）；全部不可用 → 拒绝启动并
+            // 列出缺失项（严禁静默回退默认助手）。
+            let (requested_runtime_id, model, bot_degraded) = match &bot {
+                Some(bot) => {
+                    if let Some(requested) = &requested_runtime_id {
+                        if requested != &bot.runtime_id {
+                            return Err(IpcError::invalid_value(format!(
+                                "单 Bot 会话的运行时由 Bot 配置锁定（bot.runtime_id={}），\
+                                 请求 runtime_id={requested} 不可覆盖",
+                                bot.runtime_id
+                            )));
+                        }
+                    }
+                    let mut candidates: Vec<(String, Option<String>)> =
+                        vec![(bot.runtime_id.clone(), bot.model_id.clone())];
+                    for fallback in &bot.model_fallback {
+                        candidates.push((
+                            fallback.runtime_id.clone(),
+                            fallback.model_id.clone().or_else(|| bot.model_id.clone()),
+                        ));
+                    }
+                    let mut missing = Vec::new();
+                    let mut chosen = None;
+                    for (index, (runtime_id, model_id)) in candidates.iter().enumerate() {
+                        let Some(runtime) = supervisor.get(runtime_id) else {
+                            missing.push(format!("缺失运行时: {runtime_id}"));
+                            continue;
+                        };
+                        let (status, _) = runtime.summary_snapshot();
+                        let enabled = preferences
+                            .get(runtime_id)
+                            .copied()
+                            .unwrap_or(runtime.manifest().enabled);
+                        if !enabled {
+                            missing.push(format!("运行时已禁用: {runtime_id}"));
+                            continue;
+                        }
+                        if matches!(status, RuntimeStatus::Disabled | RuntimeStatus::Degraded) {
+                            missing.push(format!("运行时不可用: {runtime_id}"));
+                            continue;
+                        }
+                        if !is_account_login_runtime(runtime_id) {
+                            if let (Some(model_id), Some(reads)) = (model_id, reads.as_ref()) {
+                                if !provider_provides_model(reads, model_id).await? {
+                                    missing.push(format!("缺失模型: {model_id}"));
+                                    continue;
+                                }
+                            }
+                        }
+                        chosen = Some((
+                            Some(runtime_id.clone()),
+                            model_id.clone().or_else(|| model.clone()),
+                            index > 0,
+                        ));
+                        break;
+                    }
+                    chosen.ok_or_else(|| {
+                        IpcError::core_not_ready(format!(
+                            "Bot「{}」无可用运行时/模型：{}",
+                            bot.name,
+                            missing.join("; ")
+                        ))
+                    })?
+                }
+                None => (requested_runtime_id.clone(), model, false),
+            };
+            let thinking_depth_request = match &bot {
+                Some(bot) => bot.thinking_depth.or(thinking_depth_request),
+                None => thinking_depth_request,
+            };
             // M7-02/ADR-022 §2.1：`runtime_id` 缺省 = 自动路由（固定优先级）；显式 =
             // 手动指定（优先，不参与打分；仍须通过可用性校验）。候选快照每次现读
             // （无粘性缓存）——与热插拔联动：禁用即排除、恢复即重新纳入。
             let (runtime_id, route) = match &requested_runtime_id {
                 Some(runtime_id) => (runtime_id.clone(), None),
                 None => {
-                    let preferences = match &reads {
-                        Some(reads) => reads.runtime_preferences().await.map_err(|error| {
-                            IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
-                        })?,
-                        None => std::collections::BTreeMap::new(),
-                    };
                     let loads = manager.runtime_loads().await;
                     let mut candidates = Vec::new();
                     for id in supervisor.runtime_ids() {
@@ -1361,18 +1932,10 @@ impl IpcBackend for SessionBackend {
                 let (status, reason) = runtime.summary_snapshot();
                 // M7-02/ADR-022 §2.1#5：手动/自动选中均须通过可用性校验——偏好
                 // `enabled=0` 或监督状态 `disabled` → `invalid_value`（提示启用或改选）。
-                let enabled = match &reads {
-                    Some(reads) => reads
-                        .runtime_preferences()
-                        .await
-                        .map_err(|error| {
-                            IpcError::internal(format!("运行时启停偏好读取失败：{error}"))
-                        })?
-                        .get(&runtime_id)
-                        .copied()
-                        .unwrap_or(runtime.manifest().enabled),
-                    None => runtime.manifest().enabled,
-                };
+                let enabled = preferences
+                    .get(&runtime_id)
+                    .copied()
+                    .unwrap_or(runtime.manifest().enabled);
                 if !enabled {
                     return Err(IpcError::invalid_value(format!(
                         "runtime {runtime_id:?} 已被用户禁用（enabled=0），不可创建会话；\
@@ -1449,59 +2012,41 @@ impl IpcBackend for SessionBackend {
                 (runtime_row, connection_ready)
             };
             let (runtime, connection_ready) = runtime;
-            // M3-08/D14：解析工作区（显式 `workspace_id` 白名单校验 → 行存在；缺省 =
-            // 当前绑定），按工作区根组合记忆注入（优先级 + 32KB 截断 + 显式标记）。
-            let mut resolved_workspace = match workspace_id {
-                Some(value) => {
-                    let id = WorkspaceId::new(value).map_err(|error| {
-                        IpcError::internal(format!("workspace_id 非法：{error}"))
-                    })?;
-                    let reads = reads.clone().ok_or_else(|| {
-                        IpcError::core_not_ready(
-                            "会话后端未接线：workspace_id 存在性校验需要读连接池",
-                        )
-                    })?;
-                    let workspace = reads
-                        .workspace(&id)
-                        .await
-                        .map_err(|error| IpcError::internal(format!("工作区读取失败：{error}")))?
-                        .ok_or_else(|| {
-                            IpcError::invalid_value(format!(
-                                "workspace_id 不存在（{}）；请先经 workspace_set 绑定",
-                                id.as_str()
-                            ))
-                        })?;
-                    Some(workspace)
+            // ADR-047 D-047-7：Bot 自有记忆在建会话时整文注入并冻结（之后写入下次会话生效）。
+            let bot_memory_prompt = match (&bot, &data_dir) {
+                (Some(bot), Some(data_dir)) if bot.memory_enabled => {
+                    let store = crate::bot_memory::BotMemoryStore::new(data_dir);
+                    match store.read(bot.id.as_str()) {
+                        Ok(snapshot) if !snapshot.content.trim().is_empty() => {
+                            Some(snapshot.content)
+                        }
+                        Ok(_) => None,
+                        Err(error) => {
+                            tracing::warn!(
+                                bot_id = %bot.id,
+                                error = %error,
+                                "Bot 记忆读取失败（继续会话创建）"
+                            );
+                            None
+                        }
+                    }
                 }
-                None => binding.as_ref().map(|binding| Workspace {
-                    id: binding.id.clone(),
-                    name: binding.name.clone(),
-                    root_path: binding.root_path.to_string_lossy().to_string(),
-                    memory_files: Vec::new(),
-                    transport: WorkspaceTransport::Local,
-                    ssh: None,
-                    created_at: 0,
-                    updated_at: 0,
-                }),
+                _ => None,
             };
-            // M7-09/ADR-026 §2.2-3：预设块（置前）→ 工作区记忆块（后置）合成；
-            // 禁止静默覆盖（两者均完整保留）；未选预设 → 仅记忆块（与 P0 行为一致）。
-            let preset = match &preset_id {
-                Some(value) => {
-                    let reads = reads.clone().ok_or_else(|| {
-                        IpcError::core_not_ready("会话后端未接线：preset_id 存在性校验需要读连接池")
-                    })?;
-                    let id = PresetId::new(value.clone())
-                        .map_err(|error| IpcError::internal(format!("preset_id 非法：{error}")))?;
-                    Some(
-                        reads
-                            .preset(&id)
-                            .await
-                            .map_err(|error| IpcError::internal(format!("预设读取失败：{error}")))?
-                            .ok_or_else(|| IpcError::preset_not_found(value))?,
-                    )
-                }
-                None => None,
+            // ADR-047：普通助手会话的派遣名册（默认空；单 Bot 会话禁止派遣）。
+            let allowed_bots: Vec<BotId> = if bot.is_some() {
+                Vec::new()
+            } else {
+                allowed_bots_request
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|value| BotId::new(value.clone()).ok())
+                    .collect()
+            };
+            let session_type = if bot.is_some() {
+                aether_core::SessionType::SingleBot
+            } else {
+                aether_core::SessionType::General
             };
             // M3-10/ADR-010 能力门（同步判定路径）：runtime ready 且未声明
             // `thinking_depth` → 会话级落缺省 2 + 响应携带非阻断警告（尽力而为）；
@@ -1625,7 +2170,11 @@ impl IpcBackend for SessionBackend {
                 }
                 None => (None, None),
             };
-            let system_prompt = compose_system_prompt(preset.as_ref(), memory_prompt.as_deref());
+            let system_prompt = aether_control::compose_bot_system_prompt(
+                bot.as_ref(),
+                bot_memory_prompt.as_deref(),
+                memory_prompt.as_deref(),
+            );
             let session = match manager
                 .create_session_with_options(
                     runtime,
@@ -1634,7 +2183,11 @@ impl IpcBackend for SessionBackend {
                         workspace_id,
                         model,
                         system_prompt,
-                        preset_id: preset.as_ref().map(|preset| preset.id.clone()),
+                        bot_id: bot.as_ref().map(|bot| bot.id.clone()),
+                        session_type,
+                        bot_name_snapshot: bot.as_ref().map(|bot| bot.name.clone()),
+                        allowed_bots,
+                        bot_degraded,
                         thinking_depth: effective_depth,
                         permission_mode,
                         provider_id,
@@ -1705,7 +2258,8 @@ impl IpcBackend for SessionBackend {
                 None => (Vec::new(), Vec::new()),
             };
             let summary = SessionSummary::from_session(&session, workspace_root)?
-                .with_preset(preset.as_ref())
+                .with_bot(bot.as_ref())
+                .with_bot_degraded(bot_degraded)
                 .with_provider_selection(&providers, &provider_models)
                 .with_warnings(warnings);
             serde_json::to_value(summary)
@@ -1936,6 +2490,237 @@ impl IpcBackend for SessionBackend {
     }
 
     /// ADR-045：SSH 连接/探测/安装（不落库）。
+    fn ssh_server_list(&self, _request: &SshServerListRequest) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        Ok(json!({
+            "servers": servers.iter().map(StoredSshServer::summary_json).collect::<Vec<_>>(),
+        }))
+    }
+
+    fn ssh_server_save(&self, request: &SshServerSaveRequest) -> Result<Value, IpcError> {
+        let ssh = self.ssh_required()?;
+        let servers = self.read_ssh_servers()?;
+        let existing = match &request.server_id {
+            Some(id) => servers
+                .iter()
+                .find(|server| server.server_id == *id)
+                .cloned()
+                .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?
+                .into(),
+            None => None,
+        };
+        let server_id = match &request.server_id {
+            Some(id) => id.clone(),
+            None => ulid::Ulid::new().to_string(),
+        };
+        let config = request.ssh_config();
+        let auth_kind = config.auth.auth_kind()?;
+        if servers.iter().any(|server| {
+            server.server_id != server_id
+                && server.host == config.host
+                && server.port == config.port
+                && server.username == config.username
+        }) {
+            return Err(IpcError::invalid_value(
+                "该 SSH 服务器（host/port/username）已存在",
+            ));
+        }
+        if let Some(old) = &existing {
+            let identity_changed = old.host != config.host
+                || old.port != config.port
+                || old.username != config.username
+                || old.auth_kind != auth_kind
+                || old.key_path != config.auth.key_path;
+            if identity_changed && self.workspaces_referencing_server(old)? > 0 {
+                return Err(IpcError::invalid_value(
+                    "该服务器仍有关联工作区；删除工作区后才能修改连接地址、用户名、认证方式或私钥路径",
+                ));
+            }
+        }
+        let login = ssh.login_server(&config, Some(&server_id))?;
+        let now = now_ms();
+        let old_credential_ref = existing
+            .as_ref()
+            .and_then(|server| server.credential_ref.clone());
+        let server = StoredSshServer {
+            server_id: server_id.clone(),
+            name: request.name.clone(),
+            host: config.host.clone(),
+            port: config.port,
+            username: config.username.clone(),
+            auth_kind,
+            credential_ref: login.credential_ref.clone(),
+            key_path: config.auth.key_path.clone(),
+            host_key_policy: config.host_key_policy.clone(),
+            host_key_fingerprint: login.host_key_fingerprint.clone(),
+            remote_os: Some(login.os),
+            remote_arch: Some(login.arch),
+            runtime_version: Some(login.runtime_version),
+            last_status: Some("reachable".to_owned()),
+            last_error: None,
+            created_at: existing.as_ref().map_or(now, |item| item.created_at),
+            updated_at: now,
+        };
+        let mut next = servers;
+        if let Some(index) = next.iter().position(|item| item.server_id == server_id) {
+            next[index] = server.clone();
+        } else {
+            next.push(server.clone());
+        }
+        self.write_ssh_servers(&next, now)?;
+        if old_credential_ref != server.credential_ref {
+            if let Some(reference) = old_credential_ref.as_deref() {
+                ssh.delete_credential(reference);
+            }
+        }
+        Ok(server.summary_json())
+    }
+
+    fn ssh_server_delete(&self, request: &SshServerIdRequest) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        let server = servers
+            .iter()
+            .find(|item| item.server_id == request.server_id)
+            .cloned()
+            .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?;
+        let linked = self.workspaces_referencing_server(&server)?;
+        if linked > 0 {
+            return Err(IpcError::invalid_value(format!(
+                "该服务器仍关联 {linked} 个工作区，请先删除对应工作区"
+            )));
+        }
+        let next: Vec<StoredSshServer> = servers
+            .into_iter()
+            .filter(|item| item.server_id != request.server_id)
+            .collect();
+        let now = now_ms();
+        self.write_ssh_servers(&next, now)?;
+        if let (Some(ssh), Some(reference)) = (self.ssh.as_ref(), server.credential_ref.as_deref())
+        {
+            ssh.delete_credential(reference);
+        }
+        Ok(json!({ "server_id": request.server_id, "deleted": true }))
+    }
+
+    fn ssh_server_workspace_add(
+        &self,
+        request: &SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        let server = servers
+            .iter()
+            .find(|item| item.server_id == request.server_id)
+            .cloned()
+            .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?;
+        let ssh = self.ssh_required()?;
+        let reads = self.reads_required()?.clone();
+        let host = server.host.clone();
+        let port = server.port;
+        let username = server.username.clone();
+        let root_for_check = request.root_path.clone();
+        let reads_for_check = reads.clone();
+        let duplicate = self.call(async move {
+            let existing = reads_for_check
+                .workspaces()
+                .await
+                .map_err(|error| IpcError::internal(format!("读取工作区失败：{error}")))?;
+            Ok(existing.iter().any(|workspace| {
+                workspace.transport == WorkspaceTransport::Ssh
+                    && workspace.root_path == root_for_check
+                    && workspace.ssh.as_ref().is_some_and(|ssh| {
+                        ssh.host == host && ssh.port == port && ssh.username == username
+                    })
+            }))
+        })?;
+        if duplicate {
+            return Err(IpcError::invalid_value(format!(
+                "该服务器下的远端路径已存在工作区：{}",
+                request.root_path
+            )));
+        }
+        let auth = ssh.server_auth_request(
+            server.auth_kind,
+            server.key_path.as_deref(),
+            server.credential_ref.as_deref(),
+        )?;
+        let probe = WorkspaceSshProbeRequest {
+            root_path: request.root_path.clone(),
+            ssh: crate::ipc::dto::WorkspaceSshConfig {
+                host: server.host.clone(),
+                port: server.port,
+                username: server.username.clone(),
+                auth,
+                host_key_policy: server.host_key_policy.clone(),
+            },
+        };
+        let workspace_id = WorkspaceId::new(ulid::Ulid::new().to_string())
+            .map_err(|error| IpcError::internal(format!("workspace_id 构造失败：{error}")))?;
+        let prepared = ssh.prepare_for_server_workspace(&probe, server.credential_ref.clone())?;
+        let metadata = crate::ssh_control::workspace_ssh_for_server(&server, &prepared);
+        let write = self.write_required()?.clone();
+        let name = request.name.clone();
+        let root_path = request.root_path.clone();
+        let server_id = server.server_id.clone();
+        self.call(async move {
+            let now = now_ms();
+            let workspace = Workspace {
+                id: workspace_id,
+                name,
+                root_path,
+                memory_files: Vec::new(),
+                transport: WorkspaceTransport::Ssh,
+                ssh: Some(metadata.clone()),
+                created_at: now,
+                updated_at: now,
+            };
+            let outcome = write
+                .execute(StoreCommand::UpsertWorkspace {
+                    workspace: workspace.clone(),
+                })
+                .await
+                .map_err(|error| IpcError::internal(format!("写入工作区失败：{error}")))?;
+            if let StoreOutcome::Applied { affected } = outcome {
+                if affected == 0 {
+                    return Err(IpcError::internal("写入工作区未生效"));
+                }
+            }
+            insert_workspace_audit(
+                &write,
+                "workspace.created",
+                json!({
+                    "workspace_id": workspace.id.as_str(),
+                    "name": workspace.name,
+                    "root_path": workspace.root_path,
+                    "transport": workspace.transport.as_str(),
+                    "ssh_server_id": server_id,
+                    "ssh_host": metadata.host,
+                    "ssh_port": metadata.port,
+                    "ssh_username": metadata.username,
+                    "remote_os": metadata.remote_os,
+                    "runtime_version": metadata.runtime_version,
+                    "memory_files_enabled": false,
+                }),
+                now,
+            )
+            .await?;
+            Ok(workspace_json(
+                &workspace,
+                aether_store::WorkspaceSessionCount::default(),
+            ))
+        })
+    }
+
+    fn ssh_server_list_dir(&self, request: &SshServerListDirRequest) -> Result<Value, IpcError> {
+        let servers = self.read_ssh_servers()?;
+        let server = servers
+            .iter()
+            .find(|item| item.server_id == request.server_id)
+            .cloned()
+            .ok_or_else(|| IpcError::invalid_value("SSH 服务器不存在"))?;
+        self.ssh_required()?
+            .list_server_dir(&server, request.path.as_deref())
+    }
+
     fn workspace_ssh_probe(&self, request: &WorkspaceSshProbeRequest) -> Result<Value, IpcError> {
         self.ssh_required()?.probe(request)
     }
@@ -2593,6 +3378,215 @@ impl IpcBackend for SessionBackend {
         self.presets_required()?.preset_delete(request)
     }
 
+    // ===== ADR-047：Bot 模式命令面（薄转发 [`crate::bot_control::BotControl`]；
+    // 校验/生命周期/记忆/导入导出语义全部在 bot_control，本层不复刻）。=====
+
+    fn bots_list(&self, request: &BotsListRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bots_list(request)
+    }
+
+    fn bot_save(&self, request: &BotSaveRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_save(request)
+    }
+
+    fn bot_duplicate(&self, request: &BotDuplicateRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_duplicate(request)
+    }
+
+    fn bot_archive(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_archive(request)
+    }
+
+    fn bot_restore(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_restore(request)
+    }
+
+    fn bot_delete(&self, request: &BotDeleteRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_delete(request)
+    }
+
+    fn bot_export(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_export(request)
+    }
+
+    fn bot_import_preview(&self, request: &BotImportRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_import_preview(request)
+    }
+
+    fn bot_import_confirm(&self, request: &BotImportRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_import_confirm(request)
+    }
+
+    fn bot_memory_get(&self, request: &BotMemoryGetRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_memory_get(request)
+    }
+
+    fn bot_memory_update(&self, request: &BotMemoryUpdateRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_memory_update(request)
+    }
+
+    fn bot_memory_undo(&self, request: &BotMemoryUndoRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.bot_memory_undo(request)
+    }
+
+    fn runtime_list_tools(&self, request: &RuntimeListToolsRequest) -> Result<Value, IpcError> {
+        self.bots_required()?.runtime_list_tools(request)
+    }
+
+    // ===== ADR-047：工作流全局审批中心（票据本体仍在 PermissionService）=====
+
+    fn approval_list_pending(
+        &self,
+        request: &ApprovalListPendingRequest,
+    ) -> Result<Value, IpcError> {
+        let permissions = self
+            .permissions
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("审批中心未接线：PermissionService 不可用"))?;
+        let approvals = self
+            .approvals
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("审批中心未接线：ApprovalCenter 不可用"))?;
+        let filter = request.workflow_run_id.clone();
+        self.call(async move {
+            let contexts = approvals.contexts();
+            let items = merge_pending_approvals(
+                &permissions.pending_list(None),
+                &contexts,
+                filter.as_deref(),
+                now_ms(),
+            );
+            let paused_runs: Vec<Value> = approvals
+                .paused_runs()
+                .into_iter()
+                .filter(|(run_id, _, _)| filter.as_deref().is_none_or(|wanted| run_id == wanted))
+                .map(|(run_id, name, count)| {
+                    json!({
+                        "workflow_run_id": run_id,
+                        "workflow_name": name,
+                        "paused_nodes": count,
+                    })
+                })
+                .collect();
+            Ok(json!({
+                "tickets": items,
+                "count": items.len(),
+                "paused_runs": paused_runs,
+            }))
+        })
+    }
+
+    fn bot_delegation_pending(
+        &self,
+        _request: &BotDelegationPendingRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 派遣确认未接线"))?;
+        let items = delegation.pending_list();
+        Ok(json!({"items": items, "count": items.len()}))
+    }
+
+    fn bot_delegation_confirm(
+        &self,
+        request: &BotDelegationConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 派遣确认未接线"))?;
+        let allow = delegation
+            .resolve_confirmation(&request.request_id, request.allow, request.remember)
+            .map_err(|error| IpcError::invalid_value(error.message))?;
+        Ok(json!({"request_id": request.request_id, "allow": allow}))
+    }
+
+    fn bot_memory_write_pending(
+        &self,
+        request: &BotMemoryWritePendingRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 记忆写入确认未接线"))?;
+        let items = delegation.pending_memory_writes(request.session_id.as_deref());
+        Ok(json!({"items": items, "count": items.len()}))
+    }
+
+    fn bot_memory_write_confirm(
+        &self,
+        request: &BotMemoryWriteConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        let delegation = self
+            .delegation
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("Bot 记忆写入确认未接线"))?;
+        delegation
+            .resolve_memory_write(&request.request_id, request.allow)
+            .map_err(|error| IpcError::invalid_value(error.message))
+    }
+
+    fn approval_resolve(&self, request: &ApprovalResolveRequest) -> Result<Value, IpcError> {
+        let permissions = self
+            .permissions
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("审批中心未接线：PermissionService 不可用"))?;
+        let approvals = self
+            .approvals
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("审批中心未接线：ApprovalCenter 不可用"))?;
+        let request = request.clone();
+        self.call(async move {
+            let decision = if request.decision == "allow" {
+                PermissionDecision::Allow
+            } else {
+                PermissionDecision::Deny
+            };
+            let pending = permissions.pending_list(None);
+            let mut resolved = 0u64;
+            let mut missing = Vec::new();
+            let mut touched_sessions = BTreeSet::new();
+            let mut seen = BTreeSet::new();
+            for ticket_id in &request.ticket_ids {
+                if !seen.insert(ticket_id.as_str()) {
+                    continue;
+                }
+                let Some(ticket) = pending.iter().find(|ticket| &ticket.id == ticket_id) else {
+                    missing.push(ticket_id.clone());
+                    continue;
+                };
+                let scope =
+                    (decision == PermissionDecision::Allow).then_some(PermissionScope::Once);
+                permissions
+                    .resolve(&ticket.request_id, decision, scope)
+                    .await
+                    .map_err(|error| {
+                        IpcError::invalid_value(format!("审批决议失败（{ticket_id}）：{error}"))
+                    })?;
+                if let Some(session_id) = &ticket.session_id {
+                    touched_sessions.insert(session_id.clone());
+                }
+                resolved = resolved.saturating_add(1);
+            }
+            // 同一子会话可能并行挂着多张票据：只有该会话全部决议后才恢复工作流状态，
+            // 否则会让节点在最后一个 `permission.request` 仍等待时提前显示 running。
+            let remaining = permissions.pending_list(None);
+            for session_id in touched_sessions {
+                let still_pending = remaining
+                    .iter()
+                    .any(|ticket| ticket.session_id.as_deref() == Some(session_id.as_str()));
+                if !still_pending {
+                    let _ = approvals.resume(&session_id).await;
+                }
+            }
+            Ok(json!({
+                "resolved": resolved,
+                "missing": missing,
+            }))
+        })
+    }
+
     // ===== M3-11（ADR-010 决策 3）：模型与供应商配置七命令（薄转发 [`ProviderControl`]；
     // 校验/密钥写入/落库语义全部在 provider_control，本层不复刻）。=====
 
@@ -3100,9 +4094,15 @@ impl IpcBackend for SessionBackend {
 
     fn session_interrupt(&self, request: &SessionIdRequest) -> Result<Value, IpcError> {
         let manager = self.manager_required()?.clone();
+        let delegation = self.delegation.clone();
         let session_id = request.session_id.clone();
         self.call(async move {
             let session_id = parse_session_id(&session_id)?;
+            // ADR-047 T3-1：先释放挂起的首次派遣/记忆写入确认，再取消 run；
+            // 权限等待由 run 取消令牌收口（保留 `permission.cancelled` 审计语义）。
+            if let Some(delegation) = &delegation {
+                delegation.cancel_pending(session_id.as_str());
+            }
             let report = manager
                 .interrupt(&session_id)
                 .await
@@ -3824,24 +4824,20 @@ impl IpcBackend for SessionBackend {
         self.inner.settings_set(request)
     }
 
-    fn runtime_auth_login(
-        &self,
-        request: &RuntimeAuthLoginRequest,
-    ) -> Result<Value, IpcError> {
+    fn runtime_auth_login(&self, request: &RuntimeAuthLoginRequest) -> Result<Value, IpcError> {
         self.runtime_command(
             request.runtime_id.clone(),
             request.workspace_id.clone(),
+            request.server_id.clone(),
             RuntimeAction::AuthLogin,
         )
     }
 
-    fn runtime_models_fetch(
-        &self,
-        request: &RuntimeModelsFetchRequest,
-    ) -> Result<Value, IpcError> {
+    fn runtime_models_fetch(&self, request: &RuntimeModelsFetchRequest) -> Result<Value, IpcError> {
         self.runtime_command(
             request.runtime_id.clone(),
             request.workspace_id.clone(),
+            request.server_id.clone(),
             RuntimeAction::Models,
         )
     }
@@ -4845,6 +5841,55 @@ fn now_ms() -> i64 {
     }
 }
 
+/// 把待审批票据与工作流上下文合并成审批中心条目（无上下文的票据不属于工作流，
+/// 不进入全局审批抽屉）。排序稳定：运行 > 节点 > 请求时间 > 票据 id。
+fn merge_pending_approvals(
+    pending: &[ApprovalTicket],
+    contexts: &BTreeMap<String, ApprovalContext>,
+    filter: Option<&str>,
+    now: i64,
+) -> Vec<Value> {
+    let mut items = Vec::new();
+    for ticket in pending {
+        let Some(session_id) = ticket.session_id.as_deref() else {
+            continue;
+        };
+        let Some(context) = contexts.get(session_id) else {
+            continue;
+        };
+        if filter.is_some_and(|run_id| context.workflow_run_id != run_id) {
+            continue;
+        }
+        items.push(json!({
+            "ticket_id": ticket.id,
+            "request_id": ticket.request_id,
+            "session_id": session_id,
+            "workflow_run_id": context.workflow_run_id,
+            "workflow_name": context.workflow_name,
+            "node_id": context.node_id,
+            "bot_id": context.bot_id,
+            "resource": ticket.resource,
+            "action": ticket.action,
+            "target": ticket.target,
+            "canonical_target": ticket.canonical_target,
+            "requested_at": ticket.requested_at,
+            "waiting_ms": now.saturating_sub(ticket.requested_at),
+        }));
+    }
+    items.sort_by(|left, right| {
+        let key = |value: &Value| {
+            (
+                value["workflow_run_id"].as_str().unwrap_or("").to_owned(),
+                value["node_id"].as_str().unwrap_or("").to_owned(),
+                value["requested_at"].as_i64().unwrap_or(0),
+                value["ticket_id"].as_str().unwrap_or("").to_owned(),
+            )
+        };
+        key(left).cmp(&key(right))
+    });
+    items
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -4863,6 +5908,55 @@ mod tests {
             reason: "boom".to_owned(),
         });
         assert_eq!(internal.code, IpcErrorCode::Internal);
+    }
+
+    fn approval_ticket(id: &str, session_id: &str, requested_at: i64) -> ApprovalTicket {
+        ApprovalTicket {
+            id: id.to_owned(),
+            request_id: format!("req-{id}"),
+            session_id: Some(session_id.to_owned()),
+            resource: "exec".to_owned(),
+            action: "execute".to_owned(),
+            target: Some("cargo test".to_owned()),
+            canonical_target: None,
+            requested_at,
+        }
+    }
+
+    fn approval_context(session: &str, run: &str, node: &str) -> ApprovalContext {
+        ApprovalContext {
+            session_id: session.to_owned(),
+            workflow_run_id: run.to_owned(),
+            workflow_name: Some("发布检查".to_owned()),
+            node_id: node.to_owned(),
+            bot_id: Some("bot-1".to_owned()),
+            node_run_id: None,
+        }
+    }
+
+    #[test]
+    fn approval_merge_keeps_only_workflow_tickets_and_sorts_stably() {
+        let mut contexts = BTreeMap::new();
+        contexts.insert("s1".to_owned(), approval_context("s1", "run-1", "node-a"));
+        contexts.insert("s3".to_owned(), approval_context("s3", "run-2", "node-b"));
+        let pending = vec![
+            approval_ticket("t1", "s1", 100),
+            approval_ticket("t2", "s2", 120),
+            approval_ticket("t3", "s3", 50),
+        ];
+
+        let items = merge_pending_approvals(&pending, &contexts, None, 500);
+        assert_eq!(items.len(), 2, "无工作流上下文的票据不得进入审批中心");
+        assert_eq!(items[0]["ticket_id"], "t1");
+        assert_eq!(items[0]["workflow_run_id"], "run-1");
+        assert_eq!(items[0]["node_id"], "node-a");
+        assert_eq!(items[0]["waiting_ms"], 400);
+        assert_eq!(items[1]["ticket_id"], "t3");
+
+        let filtered = merge_pending_approvals(&pending, &contexts, Some("run-2"), 500);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0]["ticket_id"], "t3");
+        assert_eq!(filtered[0]["workflow_name"], "发布检查");
     }
 
     #[test]
@@ -5104,7 +6198,11 @@ mod tests {
             model: None,
             thinking_depth: aether_core::THINKING_DEPTH_DEFAULT,
             permission_mode: aether_core::PermissionMode::default(),
-            preset_id: None,
+            bot_id: None,
+            session_type: aether_core::SessionType::General,
+            bot_name_snapshot: None,
+            allowed_bots: Vec::new(),
+            bot_delegation_counts: std::collections::BTreeMap::new(),
             system_prompt: None,
             config: json!({}),
             token_usage: aether_core::TokenUsage::default(),
@@ -5310,12 +6408,26 @@ mod tests {
         let (_, providers, models) = truth_table_fixture();
         // provider 空 + model 在任一启用 provider 中存在且启用 → active。
         assert_eq!(
-            provider_selection_state(None, Some("claude-opus"), "claude-code", &providers, &models).2,
+            provider_selection_state(
+                None,
+                Some("claude-opus"),
+                "claude-code",
+                &providers,
+                &models
+            )
+            .2,
             "active"
         );
         // provider 空 + model 停用 → invalid（不得判 active）。
         assert_eq!(
-            provider_selection_state(None, Some("claude-disabled"), "claude-code", &providers, &models).2,
+            provider_selection_state(
+                None,
+                Some("claude-disabled"),
+                "claude-code",
+                &providers,
+                &models
+            )
+            .2,
             "invalid"
         );
         // provider 空 + model 不存在 → invalid。
@@ -5325,13 +6437,25 @@ mod tests {
         );
         // provider 有效但 model 不属于 → invalid。
         assert_eq!(
-            provider_selection_state(Some("01J0000000000000000000T01"), Some("gone"), "claude-code", &providers, &models)
+            provider_selection_state(
+                Some("01J0000000000000000000T01"),
+                Some("gone"),
+                "claude-code",
+                &providers,
+                &models
+            )
             .2,
             "invalid"
         );
         // provider 失效 → invalid（UI 只读）。
         assert_eq!(
-            provider_selection_state(Some("01J0000000000000000000T02"), Some("claude-opus"), "claude-code", &providers, &models)
+            provider_selection_state(
+                Some("01J0000000000000000000T02"),
+                Some("claude-opus"),
+                "claude-code",
+                &providers,
+                &models
+            )
             .1,
             "invalid"
         );
@@ -5341,5 +6465,8 @@ mod tests {
         assert_eq!(name, None);
         assert_eq!(provider_state, "missing");
         assert_eq!(model_state, "active");
+        assert!(is_account_login_runtime("grok-build"));
+        assert!(is_account_login_runtime("cursor-agent"));
+        assert!(!is_account_login_runtime("claude-code"));
     }
 }

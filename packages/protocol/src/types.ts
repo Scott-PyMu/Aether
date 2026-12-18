@@ -69,6 +69,17 @@ export type AppRestartRequest = {
 	confirm: boolean,
 };
 
+/**  `approval_list_pending`：全局待审批队列（可按工作流运行过滤）。 */
+export type ApprovalListPendingRequest = {
+	workflow_run_id?: string | null,
+};
+
+/**  `approval_resolve`：单条或批量审批（`allow` / `deny`）。 */
+export type ApprovalResolveRequest = {
+	ticket_ids: string[],
+	decision: string,
+};
+
 /**  `archive_export`（M5-05/ADR-018 附录 A-1）：全库归档导出（容量「一键归档」）。 */
 export type ArchiveExportRequest = {
 	target_dir?: string | null,
@@ -179,6 +190,110 @@ export type BackupSource =
 ({ external: {
 	path: string,
 } }) & { internal?: never };
+
+/**  `bot_delegation_confirm`：允许/拒绝一次首次派遣；`remember` = 本会话不再询问。 */
+export type BotDelegationConfirmRequest = {
+	request_id: string,
+	allow: boolean,
+	remember?: boolean,
+};
+
+/**  `bot_delegation_pending`：待确认的首次派遣组合。 */
+export type BotDelegationPendingRequest = Record<string, never>;
+
+/**  `bot.delete`：物理删除已归档 Bot（输入名称二次确认）。 */
+export type BotDeleteRequest = {
+	bot_id: string,
+	confirm_name: string,
+};
+
+/**  `bot.duplicate`：克隆指定 Bot 配置（不复制记忆）。 */
+export type BotDuplicateRequest = {
+	bot_id: string,
+	new_name?: string | null,
+};
+
+/**  `bot.archive` / `bot.restore` / `bot.export` / `bot.memory.get` 共用 id 请求。 */
+export type BotIdRequest = {
+	bot_id: string,
+};
+
+/**  `bot.import.preview` / `bot.import.confirm`：用户选择的 `.bot.json` 路径。 */
+export type BotImportRequest = {
+	file_path: string,
+};
+
+/**  `bot.memory.get` 请求（命令层读取；字节与哈希由存储层提供）。 */
+export type BotMemoryGetRequest = {
+	bot_id: string,
+};
+
+/**  `bot.memory.undo`：恢复合并前版本。 */
+export type BotMemoryUndoRequest = {
+	bot_id: string,
+};
+
+/**  `bot.memory.update`：结构化编辑器保存（乐观锁 + 8 KiB 上限）。 */
+export type BotMemoryUpdateRequest = {
+	bot_id: string,
+	content: string,
+	archive?: string | null,
+	expected_hash?: string | null,
+};
+
+/**  `bot_memory_write_confirm`：允许/拒绝一次 Agent 记忆写入。 */
+export type BotMemoryWriteConfirmRequest = {
+	request_id: string,
+	allow: boolean,
+};
+
+/**  `bot_memory_write_pending`：Agent 记忆写入确认列表（T4-3）。 */
+export type BotMemoryWritePendingRequest = {
+	session_id?: string | null,
+};
+
+/**  Bot 降级链条目（`.bot.json` / `bot.save`）。 */
+export type BotModelFallbackDto = {
+	runtime_id: string,
+	model_id?: string | null,
+};
+
+/**  Bot 权限配置 DTO（`full_access` 或细粒度资源策略）。 */
+export type BotPermissionDto = {
+	full_access?: boolean | null,
+	rules?: { [key in string]: string } | null,
+};
+
+/**  `bot.save`（ADR-047 §6）：创建或更新 Bot。 */
+export type BotSaveRequest = {
+	/**  缺省 = 新建；提供 = 更新（内置可编辑）。 */
+	bot_id?: string | null,
+	name: string,
+	description?: string | null,
+	avatar_ref?: string | null,
+	runtime_id: string,
+	/**
+	 *  运行位置：`local`（默认，固定本机）/ `server`（固定到 `execution_server_id` 服务器）。
+	 *  缺省 = 保持原值（新建默认本机）。
+	 */
+	execution_target?: string | null,
+	/**  `execution_target=server` 时必填：目标 SSH 服务器 id（ULID）。 */
+	execution_server_id?: string | null,
+	model_id?: string | null,
+	thinking_depth?: number | null,
+	model_fallback?: BotModelFallbackDto[] | null,
+	system_prompt?: string | null,
+	permission?: BotPermissionDto | null,
+	tool_allowlist?: string[] | null,
+	delegate_limit?: number | null,
+	accepts_from?: string[] | null,
+	memory_enabled?: boolean | null,
+};
+
+/**  `bots_list`（ADR-047 §6）：Bot 清单（可选包含已归档）。 */
+export type BotsListRequest = {
+	include_archived?: boolean | null,
+};
 
 export type CatalogRefreshRequest = Record<string, never>;
 
@@ -663,12 +778,13 @@ export type RunRetryRequest = {
 };
 
 /**
- *  `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
- *  `workspace_id`（核心解析派生运行时并在远端执行）。
+ *  `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区/服务器可带
+ *  `workspace_id` 或 `server_id`（核心解析派生运行时并在远端执行）。
  */
 export type RuntimeAuthLoginRequest = {
 	runtime_id: string,
 	workspace_id?: string | null,
+	server_id?: string | null,
 };
 
 /**
@@ -689,10 +805,17 @@ export type RuntimeEnableRequest = {
 	runtime_id: string,
 };
 
-/**  `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区）获取 Grok 模型清单。 */
+/**  `runtime.list_tools`（ADR-047 D-047-5/D-047-6）：运行时规范化工具目录。 */
+export type RuntimeListToolsRequest = {
+	runtime_id: string,
+	force_refresh?: boolean | null,
+};
+
+/**  `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区/服务器）获取 Grok 模型清单。 */
 export type RuntimeModelsFetchRequest = {
 	runtime_id: string,
 	workspace_id?: string | null,
+	server_id?: string | null,
 };
 
 /**
@@ -701,6 +824,15 @@ export type RuntimeModelsFetchRequest = {
  */
 export type RuntimeRetryRequest = {
 	runtime_id: string,
+};
+
+/**
+ *  `runtimes_list`（ADR-045/ADR-046）：缺省返回本机运行时快照；带 `workspace_id`
+ *  时按工作区解析；带 `server_id` 时按 SSH 服务器探测远端运行时（无需绑定工作区）。
+ */
+export type RuntimesListRequest = {
+	workspace_id?: string | null,
+	server_id?: string | null,
 };
 
 export type SessionCreateRequest = {
@@ -733,11 +865,15 @@ export type SessionCreateRequest = {
 	 *  `danger_full_access`；非法枚举 → `invalid_enum`）。
 	 */
 	permission_mode?: string | null,
-	/**
-	 *  Agent 预设（M7-09/ADR-026 §2.2：可选；ULID；查无 → `preset_not_found`）。
-	 *  合成结果落 `sessions.system_prompt` 并经 `session.create` 下发适配器。
-	 */
+	/**  兼容旧客户端的预设入口（与 `bot_id` 等价；二者同时提供 → `invalid_value`）。 */
 	preset_id?: string | null,
+	/**
+	 *  Bot 选择（ADR-047 D-047-3：可选；ULID；查无 → `preset_not_found`）。
+	 *  提供时创建 `single_bot` 会话，运行时/模型/提示词由 Bot 配置决定。
+	 */
+	bot_id?: string | null,
+	/**  普通助手会话可派遣的 Bot 名册（默认空；ADR-047 D-047-9 双向授权）。 */
+	allowed_bots?: string[] | null,
 	/**  标题自动生成（可选；`true` = 新建会话默认启用，首条用户消息后由核心生成）。 */
 	auto_title?: boolean | null,
 };
@@ -884,10 +1020,20 @@ export type SessionSummary_Deserialize = {
 	thinking_depth: number | null,
 	/**  会话级权限模式（M6-01/ADR-014 决策 3；`SessionSummary` 回显档位）。 */
 	permission_mode: string | null,
-	/**  预设生效来源（M7-09/ADR-026 §2.2-4：`sessions.preset_id`；未选预设省略）。 */
+	/**  Bot 生效来源（`sessions.bot_id`；普通助手会话省略）。 */
+	bot_id: string | null,
+	/**  Bot 名称回显（优先创建时快照；Bot 已删除仍保留历史名称）。 */
+	bot_name: string | null,
+	/**  兼容旧客户端的预设投影（与 `bot_id` 同值）。 */
 	preset_id: string | null,
-	/**  预设名称回显（来源已删除 → 名称缺失，`preset_id` 亦已由 `ON DELETE SET NULL` 置空）。 */
+	/**  兼容旧客户端的预设名称投影。 */
 	preset_name: string | null,
+	/**  显式会话形态（`general` / `single_bot`）。 */
+	session_type: string,
+	/**  普通助手会话可派遣的 Bot 名册。 */
+	allowed_bots?: string[],
+	/**  ADR-047：Bot 会话是否命中降级链（会话头部常驻徽标依据）。 */
+	bot_degraded?: boolean,
 	system_prompt: string | null,
 	config: unknown,
 	token_usage: unknown,
@@ -937,10 +1083,20 @@ export type SessionSummary_Serialize = {
 	thinking_depth?: number | null,
 	/**  会话级权限模式（M6-01/ADR-014 决策 3；`SessionSummary` 回显档位）。 */
 	permission_mode?: string | null,
-	/**  预设生效来源（M7-09/ADR-026 §2.2-4：`sessions.preset_id`；未选预设省略）。 */
+	/**  Bot 生效来源（`sessions.bot_id`；普通助手会话省略）。 */
+	bot_id?: string | null,
+	/**  Bot 名称回显（优先创建时快照；Bot 已删除仍保留历史名称）。 */
+	bot_name?: string | null,
+	/**  兼容旧客户端的预设投影（与 `bot_id` 同值）。 */
 	preset_id?: string | null,
-	/**  预设名称回显（来源已删除 → 名称缺失，`preset_id` 亦已由 `ON DELETE SET NULL` 置空）。 */
+	/**  兼容旧客户端的预设名称投影。 */
 	preset_name?: string | null,
+	/**  显式会话形态（`general` / `single_bot`）。 */
+	session_type: string,
+	/**  普通助手会话可派遣的 Bot 名册。 */
+	allowed_bots?: string[],
+	/**  ADR-047：Bot 会话是否命中降级链（会话头部常驻徽标依据）。 */
+	bot_degraded?: boolean,
 	system_prompt: string | null,
 	config: unknown,
 	token_usage: unknown,
@@ -1032,6 +1188,46 @@ export type SkillUpdateRequest = {
 	path?: string | null,
 	git_url?: string | null,
 	branch?: string | null,
+};
+
+/**  `ssh_server_delete`：删除服务器（仍有关联工作区时拒绝）。 */
+export type SshServerIdRequest = {
+	server_id: string,
+};
+
+/**  `ssh_server_list_dir`：列出已保存服务器上的远端目录（用于选择工作路径）。 */
+export type SshServerListDirRequest = {
+	server_id: string,
+	/**  远端目录；缺省/省略时从服务器用户主目录开始。 */
+	path?: string | null,
+};
+
+/**  `ssh_server_list`（无参数）：返回已保存的服务器与连接状态。 */
+export type SshServerListRequest = Record<string, never>;
+
+/**  `ssh_server_save`：登录并保存（或更新）一台 SSH 服务器。 */
+export type SshServerSaveRequest = {
+	/**  更新已有服务器时提供；新建缺省。 */
+	server_id?: string | null,
+	/**  展示名称（≤64 字符）。 */
+	name: string,
+	/**  主机名或 IP。 */
+	host: string,
+	/**  端口（缺省 22）。 */
+	port?: number,
+	/**  SSH 用户名。 */
+	username: string,
+	/**  认证方式；密码/私钥口令仅本次登录使用并写入系统 keychain。 */
+	auth: WorkspaceSshAuthRequest,
+	/**  主机密钥策略：`tofu` / `strict`。 */
+	host_key_policy?: string,
+};
+
+/**  `ssh_server_workspace_add`：在已连接服务器下增加远端工作路径。 */
+export type SshServerWorkspaceAddRequest = {
+	server_id: string,
+	name: string,
+	root_path: string,
 };
 
 /**  `startup_get`（ADR-006）：无参数命令；缺省载荷等价空对象，任何成员都会被严格模式拒绝。 */

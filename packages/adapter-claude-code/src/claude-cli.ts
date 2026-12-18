@@ -30,6 +30,13 @@ export interface ClaudeCliConfig {
   model?: string;
   /** 工具策略：`none` → `--tools ""`；其它值原样透传；缺省不透传。 */
   tools?: string;
+  /** ADR-047 T2-3：自动放行的记忆 MCP 工具（`mcp__aether-memory__*`）。 */
+  allowedTools?: string;
+  /**
+   * ADR-047 T0-1：空/会话级 MCP 配置路径。与 `--strict-mcp-config` 组合时移除
+   * 用户/项目 MCP 工具，仅保留 Aether 注入的记忆 MCP 服务。
+   */
+  mcpConfigFile?: string;
   /** 权限模式（透传 `--permission-mode`；缺省 `default`）。 */
   permissionMode?: string;
   /** `--max-turns`（可选；不设则用 CLI 默认）。 */
@@ -100,6 +107,55 @@ export function claudePermissionMode(value: unknown): string | undefined {
 }
 
 /**
+ * ADR-047 T0-1：规范化工具 ID → Claude 内置工具名（`--tools` 硬移除名单外工具）。
+ *
+ * 只列 Claude Code 2.x 的内置工具；未知 canonical id / `memory.*` 忽略。
+ */
+export const CLAUDE_NATIVE_TOOLS: Readonly<Record<string, readonly string[]>> = {
+  "fs.read": ["Read", "Glob", "Grep"],
+  "fs.write": ["Write", "Edit"],
+  exec: ["Bash"],
+  net: ["WebFetch", "WebSearch"],
+};
+
+/** 白名单 → `--tools` 参数值；空白名单返回 `none`（移除全部工具）。 */
+export function claudeToolsForAllowlist(allowlist: readonly string[]): string {
+  const names = new Set<string>();
+  for (const canonical of allowlist) {
+    for (const name of CLAUDE_NATIVE_TOOLS[canonical] ?? []) names.add(name);
+  }
+  return names.size === 0 ? "none" : [...names].join(",");
+}
+
+/**
+ * 物化 MCP 配置（ADR-047 T0-1/T2-3）：配合 `--strict-mcp-config` 只保留显式服务。
+ *
+ * 每个 Bot 会话独占临时文件；会话销毁时由 [`cleanupMcpConfigFile`] 清理。
+ */
+export function materializeMcpConfig(servers: Record<string, unknown>): string {
+  const dir = mkdtempSync(join(tmpdir(), "aether-claude-mcp-"));
+  const file = join(dir, "mcp.json");
+  writeFileSync(file, `${JSON.stringify({ mcpServers: servers })}\n`, "utf8");
+  return file;
+}
+
+/** 空 MCP 配置（移除全部 MCP 工具）。 */
+export function materializeEmptyMcpConfig(): string {
+  return materializeMcpConfig({});
+}
+
+/** 清理空 MCP 配置（尽力而为）。 */
+export function cleanupMcpConfigFile(file: string | undefined): void {
+  if (!file) return;
+  try {
+    rmSync(file, { force: true });
+    rmSync(join(file, ".."), { recursive: true, force: true });
+  } catch {
+    // 临时目录由系统回收。
+  }
+}
+
+/**
  * 消费映射生效时确保隔离 settings（M7-06/ADR-024；M2-02 spike 机制）：
  * 用户级 `~/.claude/settings.json` 的 `env`（ANTHROPIC_BASE_URL/AUTH_TOKEN 等）
  * **优先于进程环境变量**，会覆盖核心注入的消费映射。检测到核心注入
@@ -138,7 +194,13 @@ export function buildClaudeArgs(config: ClaudeCliConfig, spec: ClaudeRunSpec): s
   if (config.settingsFile) {
     args.push("--setting-sources", "local", "--settings", config.settingsFile);
   }
+  if (config.mcpConfigFile) {
+    args.push("--mcp-config", config.mcpConfigFile);
+  }
   args.push("--strict-mcp-config");
+  if (config.allowedTools) {
+    args.push("--allowedTools", config.allowedTools);
+  }
   args.push("--permission-mode", config.permissionMode ?? "default");
   if (config.tools === "none") {
     args.push("--tools", "");

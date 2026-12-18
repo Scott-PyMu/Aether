@@ -18,7 +18,7 @@
 //!
 //! 边界：本模块不写 run/message 行（生命周期负责）、不直接广播（管线负责）。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -27,18 +27,20 @@ use aether_adapters::permission_loop::{
     PermissionGate, PermissionGateFuture, PermissionLoop, PermissionLoopProbe,
     PermissionLoopRequest, PermissionLoopSnapshot,
 };
+use aether_adapters::protocol::DisabledReason;
 use aether_adapters::session_client::{
-    AdapterSessionClient, RunOutcome, SessionClientError, SessionCreateParams,
+    AdapterSessionClient, RunOutcome, SessionClientError, SessionCreateParams, ToolDefinition,
     ADAPTER_DISCONNECTED_CODE,
 };
-use aether_adapters::supervisor::Supervisor;
+use aether_adapters::supervisor::{RestartOutcome, RuntimeSupervisor, Supervisor};
+use aether_adapters::tool_loop::ToolGate;
 use aether_control::{
     session_baseline_from_config, EventPipeline, ExecutorFuture, ExecutorOutcome, RunExecutor,
     RunRequest, SubmitOutcome,
 };
 use aether_core::{
-    ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, Session, SessionId,
-    TokenUsage, Workspace, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
+    ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, RuntimeStatus, Session,
+    SessionId, TokenUsage, Workspace, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
 };
 use aether_security::{KeychainRef, Redactor, SecretStore};
 use aether_store::{AuditLogRecord, ReadPool, StoreCommand, WriteQueue};
@@ -304,6 +306,15 @@ fn runtime_call_error(error: SessionClientError) -> ErrorInfo {
     request_error_info(error)
 }
 
+/// 远端派生监督器即使已接入心跳监控，SSH 连接也可能在监控采样前掉线；
+/// 调用方仍据此在请求前检测死连接并重建。
+async fn runtime_connection_lost(runtime: &RuntimeSupervisor) -> bool {
+    match runtime.connection().await {
+        Some(connection) => matches!(connection.state(), ConnectionState::Disconnected(_)),
+        None => true,
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     match mutex.lock() {
         Ok(guard) => guard,
@@ -452,6 +463,8 @@ pub struct AdapterRunExecutor {
     write: WriteQueue,
     handle: Handle,
     permission_gate: Option<Arc<PermissionServiceGate>>,
+    /// ADR-047：注入工具门（缺省 = 未接线；tool.request 只记录不执行）。
+    tool_gate: Option<Arc<dyn ToolGate>>,
     /// M3-08 DoD7：执行器回环探针集合（每个客户端一个；零直通集成断言来源）。
     permission_probes: Arc<Mutex<Vec<Arc<PermissionLoopProbe>>>>,
     /// runtime_id → 会话客户端（连接断开后重建）。
@@ -473,8 +486,14 @@ pub struct AdapterRunExecutor {
     secrets: Option<Arc<dyn SecretStore>>,
     /// ADR-045：数据目录（known_hosts / 一次性 bridge 配置）。
     data_dir: Option<std::path::PathBuf>,
-    /// ADR-045：`ssh:<workspace_id>:<runtime_id>` → 远端运行时监督器。
+    /// ADR-045：`ssh:<workspace_id>` → 远端运行时监督器（同工作区共享，按服务器探测）。
     remote_supervisors: Arc<AsyncMutex<HashMap<String, Arc<Supervisor>>>>,
+}
+
+#[derive(Default)]
+struct BotToolPlan {
+    native: Option<Vec<String>>,
+    memory: Option<Vec<String>>,
 }
 
 impl AdapterRunExecutor {
@@ -501,6 +520,7 @@ impl AdapterRunExecutor {
             write,
             handle,
             permission_gate,
+            tool_gate: None,
             permission_probes: Arc::new(Mutex::new(Vec::new())),
             clients: Arc::new(AsyncMutex::new(HashMap::new())),
             adapter_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -513,6 +533,14 @@ impl AdapterRunExecutor {
             data_dir: None,
             remote_supervisors: Arc::new(AsyncMutex::new(HashMap::new())),
         }
+    }
+
+    /// ADR-047：注入 Bot 工具门（`delegate_to_*` / `memory.*` /
+    /// `submit_task_result`）。未接线时适配器 `tool.request` 只记录诊断。
+    #[must_use]
+    pub fn with_tool_gate(mut self, gate: Arc<dyn ToolGate>) -> Self {
+        self.tool_gate = Some(gate);
+        self
     }
 
     /// ADR-045：注入 SSH 凭据库与数据目录（启用 SSH 工作区远端执行）。
@@ -619,7 +647,7 @@ impl AdapterRunExecutor {
     ) -> Result<Arc<AdapterSessionClient>, ErrorInfo> {
         let (supervisor, key) = match workspace {
             Some(workspace) if workspace.transport == WorkspaceTransport::Ssh => {
-                let supervisor = self.remote_supervisor_for(runtime_id, workspace).await?;
+                let supervisor = self.remote_supervisor(workspace).await?;
                 (
                     supervisor,
                     format!("ssh:{}:{}", workspace.id.as_str(), runtime_id.as_str()),
@@ -654,7 +682,24 @@ impl AdapterRunExecutor {
                 format!("runtime {} 未注册（监督器白名单）", runtime_id.as_str()),
             )
         })?;
-        if runtime.status().await != aether_core::RuntimeStatus::Ready {
+        if runtime.status().await == aether_core::RuntimeStatus::Ready {
+            // 远端派生监督器也可能在心跳采样窗口内遇到 SSH bridge 退出：状态仍为
+            // ready 但连接已断开。这里检测死连接并重建，避免后续请求直接失败。
+            if runtime_connection_lost(&runtime).await {
+                let outcome = runtime
+                    .restart(
+                        DisabledReason::Crashed,
+                        "运行时连接已断开，正在重新建立",
+                    )
+                    .await;
+                if !matches!(outcome, RestartOutcome::Ready) {
+                    return Err(error_info(
+                        ADAPTER_UNAVAILABLE_CODE,
+                        format!("runtime {} 重连失败：{outcome:?}", runtime_id.as_str()),
+                    ));
+                }
+            }
+        } else {
             let outcome = runtime.start().await;
             if !outcome.is_ready() {
                 return Err(error_info(
@@ -682,10 +727,17 @@ impl AdapterRunExecutor {
             loop_
         });
         let client = Arc::new(AdapterSessionClient::with_channels(
-            connection,
+            Arc::clone(&connection),
             permission_loop,
             Some(sink),
         ));
+        if let Some(gate) = &self.tool_gate {
+            let tool_loop = aether_adapters::tool_loop::ToolLoop::new(
+                Arc::clone(&connection),
+                Arc::clone(gate),
+            );
+            client.attach_tool_loop(Some(Arc::new(tool_loop))).await;
+        }
         self.spawn_forwarder(receiver);
         clients.insert(key, Arc::clone(&client));
         Ok(client)
@@ -721,56 +773,129 @@ impl AdapterRunExecutor {
         client.auth_login().await.map_err(runtime_call_error)
     }
 
-    /// ADR-045：取得/创建 SSH 工作区的远端监督器（本地 bridge 子进程 + 远端 adapter-host）。
-    async fn remote_supervisor_for(
+    /// ADR-045/ADR-046：按 SSH 工作区准备远端运行时（`runtimes_list` / `session_create`
+    /// 的服务器探测入口）。本地工作区直接返回本机监督器。
+    ///
+    /// 启动 `cold` 运行时；`ready` 但底层连接已断开（SSH 空闲掉线）时重建；
+    /// 已 `disabled` 保持原因等待用户处理，避免 UI 重取列表时反复拉起远端适配器。
+    pub async fn prepare_workspace_runtimes(
         &self,
-        runtime_id: &RuntimeId,
         workspace: &Workspace,
+        preferences: &BTreeMap<String, bool>,
     ) -> Result<Arc<Supervisor>, ErrorInfo> {
-        let key = format!("ssh:{}:{}", workspace.id.as_str(), runtime_id.as_str());
+        if workspace.transport != WorkspaceTransport::Ssh {
+            return Ok(Arc::clone(&self.supervisor));
+        }
+        let supervisor = self.remote_supervisor(workspace).await?;
+        let mut tasks = tokio::task::JoinSet::new();
+        for id in supervisor.runtime_ids() {
+            let Some(runtime) = supervisor.get(&id) else {
+                continue;
+            };
+            let enabled = preferences
+                .get(&id)
+                .copied()
+                .unwrap_or(runtime.manifest().enabled);
+            let status = runtime.status().await;
+            if !enabled {
+                if status == RuntimeStatus::Cold {
+                    runtime
+                        .apply_startup_disabled(format!(
+                            "启动期偏好为已禁用（runtimes.enabled=0）；不拉起远端运行时 {id}"
+                        ))
+                        .await;
+                }
+                continue;
+            }
+            if status == RuntimeStatus::Cold {
+                tasks.spawn(async move {
+                    let _ = runtime.start().await;
+                });
+            } else if status == RuntimeStatus::Ready && runtime_connection_lost(&runtime).await {
+                // SSH 连接可能在空闲后断开：重取列表时主动重建，避免继续暴露陈旧 ready。
+                tasks.spawn(async move {
+                    let _ = runtime
+                        .restart(
+                            DisabledReason::Crashed,
+                            "远端适配器连接已断开，正在重新连接",
+                        )
+                        .await;
+                });
+            }
+        }
+        while tasks.join_next().await.is_some() {}
+        Ok(supervisor)
+    }
+
+    /// ADR-045：取得/创建 SSH 工作区的远端监督器（本地 bridge 子进程 + 远端 adapter-host）。
+    ///
+    /// 同一工作区的全部运行时共用一个派生监督器；每个运行时各自持有 bridge 配置与
+    /// 独立 SSH 连接，客户端缓存键仍按 `ssh:<workspace_id>:<runtime_id>` 区分。
+    async fn remote_supervisor(&self, workspace: &Workspace) -> Result<Arc<Supervisor>, ErrorInfo> {
+        let key = format!("ssh:{}", workspace.id.as_str());
         let mut supervisors = self.remote_supervisors.lock().await;
         if let Some(supervisor) = supervisors.get(&key) {
             return Ok(Arc::clone(supervisor));
         }
-        let base = self.supervisor.get(runtime_id.as_str()).ok_or_else(|| {
-            error_info(
-                ADAPTER_UNAVAILABLE_CODE,
-                format!("runtime {} 未注册", runtime_id.as_str()),
-            )
-        })?;
         let ssh = workspace.ssh.as_ref().ok_or_else(|| {
             error_info(
                 ADAPTER_UNAVAILABLE_CODE,
                 "SSH 工作区缺少 ssh 元数据".to_owned(),
             )
         })?;
-        let mut spec = base.spec().clone();
-        let remote_args = spec.manifest.args.clone();
-        let config_path = self.write_bridge_config(workspace, ssh, runtime_id, &remote_args)?;
         let daemon = std::env::current_exe().map_err(|error| {
             error_info(
                 ADAPTER_UNAVAILABLE_CODE,
                 format!("无法解析 aetherd 路径：{error}"),
             )
         })?;
-        spec.manifest.program = daemon;
-        spec.manifest.args = vec![
-            "ssh-exec".to_owned(),
-            "--config".to_owned(),
-            config_path.to_string_lossy().into_owned(),
-        ];
-        spec.manifest.name = format!("{} (SSH {})", spec.manifest.name, ssh.host);
-        spec.manifest.version = ssh
-            .runtime_version
-            .clone()
-            .unwrap_or_else(|| spec.manifest.version.clone());
-        spec.launch_token = aether_adapters::supervisor::new_launch_token();
-        let supervisor = Arc::new(self.supervisor.derive(vec![spec]).map_err(|error| {
+        let mut specs = Vec::new();
+        for id in self.supervisor.runtime_ids() {
+            let Some(base) = self.supervisor.get(&id) else {
+                continue;
+            };
+            let runtime_id = RuntimeId::new(id.clone()).map_err(|error| {
+                error_info(
+                    ADAPTER_UNAVAILABLE_CODE,
+                    format!("runtime_id 非法（{id}）：{error}"),
+                )
+            })?;
+            let mut spec = base.spec().clone();
+            let remote_args = spec.manifest.args.clone();
+            let config_path =
+                self.write_bridge_config(workspace, ssh, &runtime_id, &remote_args)?;
+            spec.manifest.program = daemon.clone();
+            spec.manifest.args = vec![
+                "ssh-exec".to_owned(),
+                "--config".to_owned(),
+                config_path.to_string_lossy().into_owned(),
+            ];
+            spec.manifest.name = format!("{} (SSH {})", spec.manifest.name, ssh.host);
+            spec.manifest.version = ssh
+                .runtime_version
+                .clone()
+                .unwrap_or_else(|| spec.manifest.version.clone());
+            spec.launch_token = aether_adapters::supervisor::new_launch_token();
+            specs.push(spec);
+        }
+        if specs.is_empty() {
+            return Err(error_info(
+                ADAPTER_UNAVAILABLE_CODE,
+                "SSH 远端监督器缺少已注册运行时".to_owned(),
+            ));
+        }
+        let supervisor = Arc::new(self.supervisor.derive(specs).map_err(|error| {
             error_info(
                 ADAPTER_UNAVAILABLE_CODE,
                 format!("SSH 远端监督器创建失败：{error}"),
             )
         })?);
+        // `derive` 只复制注册表，不继承主监督器启动时挂接的监控任务。为派生运行时
+        // 接入同样的心跳/资源监控（D5 10s `health.ping` + 进程存活检查）：
+        // SSH 连接保持活跃；bridge 空闲退出或远端不可达时自动重启，并经共享观察者
+        // 广播 `runtime.status_changed`，让对应 Agent 立即显示不可用/恢复。
+        // 句柄丢弃即后台 detached 运行，随 daemon 生命周期回收（与启动预热任务同口径）。
+        let _ = supervisor.spawn_monitors();
         supervisors.insert(key, Arc::clone(&supervisor));
         Ok(supervisor)
     }
@@ -922,6 +1047,142 @@ impl AdapterRunExecutor {
         }
     }
 
+    /// ADR-047 T0-1/T2-3：单 Bot 会话的运行时原生工具计划。
+    ///
+    /// - `native`：原生工具白名单（仅 `enforced` 运行时；`prompt_only` 为 `None`）；
+    /// - `memory`：通过运行时原生 MCP 暴露的记忆工具（所有运行时；空白名单不暴露）。
+    ///
+    /// Bot 记录缺失/读取失败时降级为空计划，权限门仍按会话基准收口。
+    async fn bot_tool_plan(&self, session: &Session) -> BotToolPlan {
+        if session.session_type != aether_core::SessionType::SingleBot {
+            return BotToolPlan::default();
+        }
+        let Some(bot_id) = session.bot_id.as_ref() else {
+            return BotToolPlan::default();
+        };
+        match self.reads.bot(bot_id).await {
+            Ok(Some(bot)) => {
+                let native = aether_security::bot_gate::native_tool_allowlist(
+                    session.runtime_id.as_str(),
+                    &bot.tool_allowlist,
+                    bot.memory_enabled,
+                );
+                let memory = aether_security::bot_gate::memory_tool_allowlist(
+                    &bot.tool_allowlist,
+                    bot.memory_enabled,
+                    &bot.permission,
+                );
+                BotToolPlan {
+                    native,
+                    memory: (!memory.is_empty()).then_some(memory),
+                }
+            }
+            Ok(None) => {
+                tracing::warn!(
+                    session_id = %session.id,
+                    bot_id = %bot_id,
+                    "Bot 记录缺失：不下发原生工具白名单/记忆工具"
+                );
+                BotToolPlan::default()
+            }
+            Err(error) => {
+                tracing::warn!(
+                    session_id = %session.id,
+                    bot_id = %bot_id,
+                    error = %error,
+                    "Bot 读取失败：不下发原生工具白名单/记忆工具"
+                );
+                BotToolPlan::default()
+            }
+        }
+    }
+
+    /// ADR-047 T3-2：普通助手会话的 `delegate_to_*` 工具注入目录。
+    ///
+    /// 只对普通助手会话计算；单 Bot/子 Bot 会话为空（深度 1）。运行期熔断开关
+    /// `enable_session_bot_delegation=false` 时为空。
+    /// ADR-047 T3-2：派遣达上限后，通知支持的适配器动态移除 `delegate_to_*`。
+    ///
+    /// 仅 `supports_dynamic_tools=true` 的运行时（当前为 mock）会真正更新工具目录；
+    /// 官方运行时不会收到调用，工具门仍按配额硬拒绝。
+    pub async fn refresh_delegation_tools(&self, session: &Session) -> Result<bool, ErrorInfo> {
+        if session.session_type == aether_core::SessionType::SingleBot {
+            return Ok(false);
+        }
+        let catalog = aether_security::bot_gate::runtime_catalog(session.runtime_id.as_str());
+        if !catalog.supports_dynamic_tools {
+            return Ok(false);
+        }
+        let tools = self.delegation_tool_definitions(session).await;
+        let workspace = self.session_workspace_record(session).await?;
+        let client = self
+            .client_for(&session.runtime_id, workspace.as_ref())
+            .await?;
+        client
+            .update_tools(session.id.as_str(), &tools)
+            .await
+            .map_err(request_error_info)?;
+        Ok(true)
+    }
+
+    async fn delegation_tool_definitions(&self, session: &Session) -> Vec<ToolDefinition> {
+        if session.session_type == aether_core::SessionType::SingleBot {
+            return Vec::new();
+        }
+        let enabled = match self
+            .reads
+            .setting(aether_core::ENABLE_SESSION_BOT_DELEGATION_KEY)
+            .await
+        {
+            Ok(Some(value)) => value != "false",
+            Ok(None) => true,
+            Err(error) => {
+                tracing::warn!(error = %error, "Bot 派遣开关读取失败（按默认开启）");
+                true
+            }
+        };
+        if !enabled {
+            return Vec::new();
+        }
+        let bots = match self.reads.bots(false).await {
+            Ok(bots) => bots,
+            Err(error) => {
+                tracing::warn!(error = %error, "Bot 名册读取失败（不注入派遣工具）");
+                return Vec::new();
+            }
+        };
+        crate::bot_kernel::delegation_tools(
+            session,
+            &bots,
+            crate::bot_kernel::DelegationConfig { enabled, depth: 0 },
+        )
+        .into_iter()
+        .map(|tool| ToolDefinition {
+            name: tool.name,
+            description: Some(tool.description),
+            input_schema: json!({
+                "type": "object",
+                "required": ["intent", "prompt"],
+                "properties": {
+                    "intent": {"type": "string", "description": "一句话调用意图"},
+                    "prompt": {"type": "string", "description": "交给目标 Bot 的完整任务"},
+                    "context_refs": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["kind", "path"],
+                            "properties": {
+                                "kind": {"type": "string"},
+                                "path": {"type": "string"}
+                            }
+                        }
+                    }
+                }
+            }),
+        })
+        .collect()
+    }
+
     /// 确保核心会话在适配器侧存在（Mode R：携带 `native_id` 恢复）。
     ///
     /// `thinking_depth` 为已过能力门的会话级生效值（`None` = 运行时未声明该能力，
@@ -1033,6 +1294,33 @@ impl AdapterRunExecutor {
         }
         let session_mcp_servers = self.session_mcp_servers(session).await?;
         let session_skill_dirs = self.session_skill_dirs(session).await?;
+        let injected_tools = self.delegation_tool_definitions(session).await;
+        if !injected_tools.is_empty() {
+            tracing::debug!(
+                session_id = %session.id,
+                tools = injected_tools.len(),
+                "session.create 下发 Bot 派遣工具"
+            );
+        }
+        // ADR-047 T0-1/T2-3：单 Bot 会话把规范化白名单投影为运行时原生工具策略；
+        // 记忆工具通过运行时原生 MCP 暴露（不依赖动态注入能力）。
+        let tool_plan = self.bot_tool_plan(session).await;
+        if let Some(allowlist) = tool_plan.native.as_deref() {
+            tracing::debug!(
+                session_id = %session.id,
+                runtime = %session.runtime_id,
+                tools = allowlist.len(),
+                "session.create 下发 Bot 原生工具白名单"
+            );
+        }
+        if let Some(memory) = tool_plan.memory.as_deref() {
+            tracing::debug!(
+                session_id = %session.id,
+                runtime = %session.runtime_id,
+                tools = memory.len(),
+                "session.create 下发 Bot 记忆工具（MCP）"
+            );
+        }
         let created = client
             .create_session_with_all_options(SessionCreateParams {
                 title: Some(&session.title),
@@ -1045,6 +1333,10 @@ impl AdapterRunExecutor {
                 workspace: workspace.as_deref(),
                 mcp_servers: Some(&session_mcp_servers),
                 skill_dirs: session_skill_dirs.as_ref(),
+                tools: (!injected_tools.is_empty()).then_some(injected_tools.as_slice()),
+                aether_session_id: Some(session.id.as_str()),
+                tool_allowlist: tool_plan.native.as_deref(),
+                memory_tools: tool_plan.memory.as_deref(),
             })
             .await
             .map_err(request_error_info)?;

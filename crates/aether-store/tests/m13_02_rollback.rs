@@ -44,6 +44,32 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE workspaces DROP COLUMN ssh_port;\
                  ALTER TABLE workspaces DROP COLUMN ssh_host;\
                  ALTER TABLE workspaces DROP COLUMN transport;\
+                 DROP INDEX IF EXISTS idx_bots_archived_at;\
+                 DROP INDEX IF EXISTS idx_bots_runtime_id;\
+                 DROP INDEX IF EXISTS idx_sessions_bot_id;\
+                 ALTER TABLE sessions DROP COLUMN session_type;\
+                 ALTER TABLE sessions DROP COLUMN bot_name_snapshot;\
+                 ALTER TABLE sessions DROP COLUMN allowed_bots_json;\
+                 ALTER TABLE sessions DROP COLUMN bot_delegation_counts_json;\
+                 ALTER TABLE sessions RENAME COLUMN bot_id TO preset_id;\
+                 ALTER TABLE bots DROP COLUMN execution_server_id;\
+                 ALTER TABLE bots DROP COLUMN execution_location;\
+                 ALTER TABLE bots DROP COLUMN execution_workspace_id;\
+                 ALTER TABLE bots DROP COLUMN execution_target;\
+                 ALTER TABLE bots RENAME TO presets;\
+                 ALTER TABLE presets DROP COLUMN description;\
+                 ALTER TABLE presets DROP COLUMN avatar_ref;\
+                 ALTER TABLE presets DROP COLUMN runtime_id;\
+                 ALTER TABLE presets DROP COLUMN model_id;\
+                 ALTER TABLE presets DROP COLUMN thinking_depth;\
+                 ALTER TABLE presets DROP COLUMN model_fallback_json;\
+                 ALTER TABLE presets DROP COLUMN permission_json;\
+                 ALTER TABLE presets DROP COLUMN tool_allowlist_json;\
+                 ALTER TABLE presets DROP COLUMN delegate_limit;\
+                 ALTER TABLE presets DROP COLUMN accepts_from_json;\
+                 ALTER TABLE presets DROP COLUMN can_delegate_to_json;\
+                 ALTER TABLE presets DROP COLUMN memory_enabled;\
+                 ALTER TABLE presets DROP COLUMN archived_at;\
                  DROP TABLE IF EXISTS skill_view_entries;\
                  DROP TABLE IF EXISTS skill_bindings;\
                  DROP TABLE IF EXISTS mcp_bindings;\
@@ -55,7 +81,7 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  DROP TABLE IF EXISTS plugin_bindings;\
                  DROP TABLE IF EXISTS plugins;",
             )
-            .expect("drop 0016 columns");
+            .expect("drop 0016/0017/0018 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))
@@ -98,7 +124,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
     let new_generation = read_current(dir.path()).expect("current").generation;
     assert_ne!(new_generation, old_generation);
 
-    let rollback = rollback_generation(dir.path(), &old_generation, 17, 14, 10).expect("rollback");
+    let rollback = rollback_generation(dir.path(), &old_generation, 20, 14, 10).expect("rollback");
     assert_eq!(rollback.to_generation, old_generation);
     assert_eq!(
         read_current(dir.path()).expect("CURRENT").generation,
@@ -129,7 +155,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
     assert_eq!(sessions, 0);
     drop(old_db);
     assert!(matches!(
-        apply_pending_rollback_marker(dir.path(), 17, 14).expect("gate"),
+        apply_pending_rollback_marker(dir.path(), 20, 14).expect("gate"),
         Some(RollbackMarker { .. })
     ));
 
@@ -154,7 +180,7 @@ fn rollback_uses_pre_upgrade_and_marker_blocks_auto_upgrade() {
             .expect("preflight")
             .main
             .schema_version,
-        17
+        20
     );
 }
 
@@ -184,7 +210,7 @@ fn stale_pending_marker_is_completed_from_pre_upgrade_target() {
         reason: "crash_window".to_owned(),
     };
     write_rollback_marker(dir.path(), &marker).expect("marker");
-    let gate = apply_pending_rollback_marker(dir.path(), 17, 14)
+    let gate = apply_pending_rollback_marker(dir.path(), 20, 14)
         .expect("gate")
         .expect("marker");
     assert_eq!(gate.phase, "committed");
@@ -199,7 +225,7 @@ fn stale_pending_marker_is_completed_from_pre_upgrade_target() {
 #[test]
 fn rollback_rejects_unknown_generation_without_marker() {
     let (dir, _) = v14_fixture();
-    let error = rollback_generation(dir.path(), "gen-01J8ZQ00000000000000000099", 17, 14, 2)
+    let error = rollback_generation(dir.path(), "gen-01J8ZQ00000000000000000099", 20, 14, 2)
         .expect_err("unknown target must fail");
     assert!(
         matches!(error, StoreError::LayoutInvalid { .. }),
@@ -242,7 +268,7 @@ fn rollback_accepts_journal_recorded_old_generation_after_rename_failure() {
     )
     .expect("recovery");
     let report =
-        rollback_generation(dir.path(), &old_generation, 17, 14, 4).expect("fallback rollback");
+        rollback_generation(dir.path(), &old_generation, 20, 14, 4).expect("fallback rollback");
     assert_eq!(report.target_kind, "generation");
     assert_eq!(
         read_current(dir.path()).expect("CURRENT").generation,
@@ -258,7 +284,7 @@ fn rollback_refuses_ambiguous_pre_upgrade_targets() {
     fs::create_dir_all(generations.join(format!(".pre-upgrade-1-{target}"))).expect("first");
     fs::create_dir_all(generations.join(format!(".pre-upgrade-2-{target}"))).expect("second");
     let error =
-        rollback_generation(dir.path(), target, 17, 14, 1).expect_err("ambiguous must fail");
+        rollback_generation(dir.path(), target, 20, 14, 1).expect_err("ambiguous must fail");
     assert!(error.to_string().contains("不唯一"), "{error:?}");
     assert!(read_rollback_marker(dir.path()).expect("marker").is_none());
 }

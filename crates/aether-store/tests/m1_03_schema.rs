@@ -11,14 +11,15 @@ use aether_store::StoreError;
 use rusqlite::Connection;
 
 /// 附录 C 全部表（设计文档 v1.33；含 schema_migrations、ADR-010 的 3 张表、
-/// M6-01 的 permission_rules、M7-09 的 presets、M10-01 编排与 M10-02 子 Agent
-/// 结果/注入表，共 26 张）。
+/// M6-01 的 permission_rules、ADR-047 的 bots、M10-01 编排与 M10-02 子 Agent
+/// 结果/注入表，共 27 张）。
 const APPENDIX_C_TABLES: &[&str] = &[
     "adapter_plugins",
     "artifacts",
     "attachments",
     "audit_log",
     "backups",
+    "bots",
     "events",
     "mcp_bindings",
     "mcp_servers",
@@ -32,7 +33,6 @@ const APPENDIX_C_TABLES: &[&str] = &[
     "plugin_bindings",
     "plugin_update_journal",
     "plugins",
-    "presets",
     "provider_models",
     "providers",
     "runs",
@@ -251,87 +251,25 @@ fn appendix_c_explicit_indexes_exist_with_expected_columns() {
             &["transport", "root_path"],
             false,
         ),
-        // ADR-047 扩展中心（0017_extension_hub.sql）
+        ("idx_bots_archived_at", "bots", &["archived_at"], false),
+        ("idx_bots_runtime_id", "bots", &["runtime_id"], false),
+        ("idx_sessions_bot_id", "sessions", &["bot_id"], false),
+        // ADR-047 ?????0020_extension_hub.sql?
         ("idx_plugins_source", "plugins", &["source"], false),
-        (
-            "uq_skills_standalone_name",
-            "skills",
-            &["name"],
-            true,
-        ),
-        (
-            "uq_skills_plugin_name",
-            "skills",
-            &["plugin_id", "name"],
-            true,
-        ),
+        ("uq_skills_standalone_name", "skills", &["name"], true),
+        ("uq_skills_plugin_name", "skills", &["plugin_id", "name"], true),
         ("idx_skills_plugin", "skills", &["plugin_id"], false),
-        (
-            "uq_mcp_standalone_name",
-            "mcp_servers",
-            &["name"],
-            true,
-        ),
-        (
-            "uq_mcp_plugin_name",
-            "mcp_servers",
-            &["plugin_id", "name"],
-            true,
-        ),
-        (
-            "idx_mcp_servers_plugin",
-            "mcp_servers",
-            &["plugin_id"],
-            false,
-        ),
-        (
-            "idx_plugin_bindings_runtime",
-            "plugin_bindings",
-            &["runtime_id"],
-            false,
-        ),
-        (
-            "idx_skill_bindings_runtime",
-            "skill_bindings",
-            &["runtime_id"],
-            false,
-        ),
-        (
-            "idx_mcp_bindings_runtime",
-            "mcp_bindings",
-            &["runtime_id"],
-            false,
-        ),
-        (
-            "idx_skill_view_entries_skill",
-            "skill_view_entries",
-            &["skill_id", "runtime_id"],
-            false,
-        ),
-        (
-            "idx_skill_view_entries_plugin",
-            "skill_view_entries",
-            &["plugin_id", "runtime_id"],
-            false,
-        ),
-        (
-            "idx_skill_view_entries_status",
-            "skill_view_entries",
-            &["sync_status"],
-            false,
-        ),
-        (
-            "uq_plugin_update_journal_candidate",
-            "plugin_update_journal",
-            &["candidate_id"],
-            true,
-        ),
-        (
-            "idx_session_mcp_snapshots_runtime",
-            "session_mcp_snapshots",
-            &["runtime_id"],
-            false,
-        ),
+        ("uq_mcp_standalone_name", "mcp_servers", &["name"], true),
+        ("uq_mcp_plugin_name", "mcp_servers", &["plugin_id", "name"], true),
+        ("idx_mcp_servers_plugin", "mcp_servers", &["plugin_id"], false),
+        ("idx_plugin_bindings_runtime", "plugin_bindings", &["runtime_id"], false),
+        ("idx_skill_bindings_runtime", "skill_bindings", &["runtime_id"], false),
+        ("idx_mcp_bindings_runtime", "mcp_bindings", &["runtime_id"], false),
+        ("idx_skill_view_entries_skill", "skill_view_entries", &["skill_id", "runtime_id"], false),
+        ("idx_skill_view_entries_plugin", "skill_view_entries", &["plugin_id", "runtime_id"], false),
+        ("idx_skill_view_entries_status", "skill_view_entries", &["sync_status"], false),
+        ("uq_plugin_update_journal_candidate", "plugin_update_journal", &["candidate_id"], true),
+        ("idx_session_mcp_snapshots_runtime", "session_mcp_snapshots", &["runtime_id"], false),
     ];
 
     let mut expected_names: Vec<String> = expected
@@ -510,7 +448,7 @@ fn appendix_c_foreign_keys_exist() {
         ("sessions", "runtime_id", "runtimes", "id", "NO ACTION"),
         ("sessions", "workspace_id", "workspaces", "id", "NO ACTION"),
         // M7-09/ADR-026：预设生效来源（删除预设后置空，提示词保持原样）。
-        ("sessions", "preset_id", "presets", "id", "SET NULL"),
+        ("sessions", "bot_id", "bots", "id", "SET NULL"),
         ("tasks", "session_id", "sessions", "id", "CASCADE"),
         (
             "workflow_runs",
@@ -538,7 +476,7 @@ fn appendix_c_foreign_keys_exist() {
         // M10-05/ADR-035：附件随会话删除级联；消息删除置空 message_id。
         ("attachments", "session_id", "sessions", "id", "CASCADE"),
         ("attachments", "message_id", "messages", "id", "SET NULL"),
-        // ADR-047 扩展中心（0017_extension_hub.sql）
+        // ADR-047 ?????0020_extension_hub.sql?
         ("plugin_bindings", "plugin_id", "plugins", "id", "CASCADE"),
         ("plugin_update_journal", "plugin_id", "plugins", "id", "CASCADE"),
         ("skills", "plugin_id", "plugins", "id", "CASCADE"),
@@ -546,27 +484,9 @@ fn appendix_c_foreign_keys_exist() {
         ("mcp_servers", "plugin_id", "plugins", "id", "CASCADE"),
         ("mcp_bindings", "server_id", "mcp_servers", "id", "CASCADE"),
         ("mcp_tool_cache", "server_id", "mcp_servers", "id", "CASCADE"),
-        (
-            "skill_view_entries",
-            "skill_id",
-            "skills",
-            "id",
-            "SET NULL",
-        ),
-        (
-            "skill_view_entries",
-            "plugin_id",
-            "plugins",
-            "id",
-            "SET NULL",
-        ),
-        (
-            "session_mcp_snapshots",
-            "session_id",
-            "sessions",
-            "id",
-            "CASCADE",
-        ),
+        ("skill_view_entries", "skill_id", "skills", "id", "SET NULL"),
+        ("skill_view_entries", "plugin_id", "plugins", "id", "SET NULL"),
+        ("session_mcp_snapshots", "session_id", "sessions", "id", "CASCADE"),
     ];
 
     let mut all: Vec<(String, String, String, String, String)> = Vec::new();

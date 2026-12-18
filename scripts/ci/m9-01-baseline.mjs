@@ -23,7 +23,7 @@
  *   node scripts/ci/m9-01-baseline.mjs record   # 重新录制（仅 M9-01 录制期使用）
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -46,8 +46,8 @@ const MIGRATIONS_DIR = "migrations";
 
 // M10-01/ADR-031：命令面增量登记 11 条（workflow_*）；M10-02 子 Agent +5；
 // M10-04/ADR-034：导入 +4；M10-05/ADR-035：附件 +3；M10-07/ADR-037：队列 +1；
-// 基线随实现任务重录为 87/83/4。
-export const EXPECTED_COMMANDS = 117;
+// ADR-046/ADR-047 增量后基线重录为 141/137/4。
+export const EXPECTED_COMMANDS = 141;
 const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 const SHELL_COMMANDS = ["app_exit", "app_restart", "ref_pick", "startup_pick_target"];
 
@@ -796,7 +796,7 @@ function record() {
   const contract = collectContract();
   if (contract.commands.length !== EXPECTED_COMMANDS) {
     throw new Error(
-      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（117 = 113 daemon + 4 shell）`,
+      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（141 = 137 daemon + 4 shell）`,
     );
   }
   const shell = contract.commands.filter((command) => command.route === "shell").length;
@@ -805,9 +805,13 @@ function record() {
     throw new Error(`[m9-01-baseline] 壳本地命令数 ${shell} ≠ ${SHELL_COMMANDS.length}`);
   }
   if (reachable !== EXPECTED_COMMANDS - RESERVED_COMMANDS.length) {
-    throw new Error(`[m9-01-baseline] 可达命令数 ${reachable} ≠ 115`);
+    throw new Error(`[m9-01-baseline] 可达命令数 ${reachable} ≠ 72`);
   }
 
+  const commandsDir = path.join(root, BASELINE_DIR, "commands");
+  if (existsSync(commandsDir)) {
+    rmSync(commandsDir, { recursive: true, force: true });
+  }
   const entries = [];
   for (const command of contract.commands) {
     const rel = `${BASELINE_DIR}/commands/${String(command.index).padStart(2, "0")}-${command.command}.json`;

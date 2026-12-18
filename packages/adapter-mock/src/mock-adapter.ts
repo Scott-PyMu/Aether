@@ -149,7 +149,29 @@ const DEFAULT_ARTIFACT_BYTES = 3 * 1024 * 1024;
 export const ARTIFACT_MARKER = "AETHER_MOCK_ARTIFACT_MARKER";
 // M2-09：`artifact:` 触发前缀（session.send 文本）。
 export const ARTIFACT_TRIGGER_PREFIX = "artifact:";
+const INJECTED_TOOL_PREFIX = "injected-tool:";
 const DELTA_FRAGMENT = "0123456789abcdef";
+
+function injectedToolForText(
+  text: string,
+): { name: string; arguments: Record<string, unknown> } | undefined {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith(INJECTED_TOOL_PREFIX)) return undefined;
+  const spec = trimmed.slice(INJECTED_TOOL_PREFIX.length);
+  const separator = spec.indexOf("|");
+  const name = (separator >= 0 ? spec.slice(0, separator) : spec).trim();
+  if (!name) return undefined;
+  const raw = separator >= 0 ? spec.slice(separator + 1) : "{}";
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return { name, arguments: parsed as Record<string, unknown> };
+    }
+  } catch {
+    // 非法参数按空对象处理；核心工具门会返回结构化错误。
+  }
+  return { name, arguments: {} };
+}
 
 interface ActiveRun {
   runId: string;
@@ -181,6 +203,10 @@ interface MockSession {
   systemPrompt?: string;
   /** M3-10/ADR-010：`session.create` 收到的思考深度（观测用；未收到为 undefined）。 */
   thinkingDepth?: number;
+  /** ADR-047：核心注入的工具目录（`delegate_to_*` / `memory.*` / `submit_task_result`）。 */
+  tools?: Array<{ name?: string; description?: string; input_schema?: unknown }>;
+  /** ADR-047：核心会话 id（tool.request 原样回传）。 */
+  coreSessionId?: string;
 }
 
 function emptyUsage(): Record<string, number> {
@@ -219,6 +245,11 @@ export class MockAdapter {
   private readonly permissionWaiters = new Map<
     string,
     (decision: PermissionLoopDecision | undefined) => void
+  >();
+  /** ADR-047：待决工具请求（`tool.request` 已发、等待核心 `tool.resolve`）。 */
+  private readonly toolWaiters = new Map<
+    string,
+    (result: { ok: boolean; result?: unknown; error?: unknown } | undefined) => void
   >();
   private readonly startedAt = Date.now();
   private sessionCounter = 0;
@@ -269,6 +300,7 @@ export class MockAdapter {
         "session.dispose",
         "tools.list",
         "permission.resolve",
+        "tool.resolve",
         // M3-10/ADR-010：能力项声明（存在即支持；`--no-thinking-depth` 省略）。
         ...(this.options.thinkingDepthUnsupported ? [] : ["thinking_depth"]),
         // M7-03/ADR-017：pause/resume 能力项（`--no-pause-resume` 省略 → 负向夹具）。
@@ -450,7 +482,14 @@ export class MockAdapter {
       }))
       .handle("session.create", (params) => {
         this.sessionCounter += 1;
-        const input = params as { system_prompt?: string; thinking_depth?: number };
+        const input = params as {
+          system_prompt?: string;
+          thinking_depth?: number;
+          tools?: Array<{ name?: string; description?: string; input_schema?: unknown }>;
+          aether_session_id?: string;
+          tool_allowlist?: string[];
+          memory_tools?: string[];
+        };
         const session: MockSession = {
           id: `mock-sess-${this.sessionCounter}`,
           disposed: false,
@@ -460,6 +499,10 @@ export class MockAdapter {
             : {}),
           ...(typeof input.thinking_depth === "number"
             ? { thinkingDepth: input.thinking_depth }
+            : {}),
+          ...(Array.isArray(input.tools) ? { tools: input.tools } : {}),
+          ...(typeof input.aether_session_id === "string"
+            ? { coreSessionId: input.aether_session_id }
             : {}),
         };
         this.sessions.set(session.id, session);
@@ -472,8 +515,31 @@ export class MockAdapter {
           has_system_prompt: session.systemPrompt !== undefined,
           thinking_depth: session.thinkingDepth ?? null,
           has_thinking_depth: session.thinkingDepth !== undefined,
+          tools: session.tools ?? [],
+          has_tools: (session.tools?.length ?? 0) > 0,
+          aether_session_id: session.coreSessionId ?? null,
+          tool_allowlist: Array.isArray(input.tool_allowlist) ? input.tool_allowlist : null,
+          memory_tools: Array.isArray(input.memory_tools) ? input.memory_tools : null,
         });
         return { session_id: session.id, created_at: Date.now() };
+      })
+      .handle("session.update_tools", (params) => {
+        const input = params as {
+          session_id?: string;
+          tools?: Array<{ name?: string; description?: string; input_schema?: unknown }>;
+        };
+        const session = this.session(input.session_id);
+        if (!session) {
+          throw new RpcError(ERROR_CODES.SESSION_NOT_FOUND, `会话不存在: ${input.session_id ?? "<missing>"}`);
+        }
+        session.tools = Array.isArray(input.tools) ? input.tools : [];
+        this.logSessionCall({
+          method: "session.update_tools",
+          session_id: session.id,
+          tools: session.tools,
+          has_tools: session.tools.length > 0,
+        });
+        return { updated: true, tools: session.tools.length };
       })
       .handle("session.send", (params) => {
         const input = params as {
@@ -607,6 +673,25 @@ export class MockAdapter {
         waiter({ decision, scope, ...(input.reason !== undefined ? { reason: input.reason } : {}) });
         return { resolved: true, request_id: requestId, decision, scope };
       })
+      .handle("tool.resolve", (params) => {
+        // ADR-047：工具回环结果。真实等待者接线在后续阶段；未知 call id 明确回 false。
+        const input = params as {
+          tool_call_id?: string;
+          ok?: boolean;
+          result?: unknown;
+          error?: unknown;
+        };
+        if (!input.tool_call_id) {
+          throw new RpcError(-32602, "tool.resolve 缺少 tool_call_id");
+        }
+        const waiter = this.toolWaiters.get(input.tool_call_id);
+        if (!waiter) {
+          return { resolved: false, tool_call_id: input.tool_call_id };
+        }
+        this.toolWaiters.delete(input.tool_call_id);
+        waiter({ ok: input.ok === true, result: input.result, error: input.error });
+        return { resolved: true, tool_call_id: input.tool_call_id };
+      })
       .handle("health.ping", () => {
         if (this.options.injections.includes("hang")) {
           return new Promise(() => {});
@@ -681,7 +766,13 @@ export class MockAdapter {
       const scenario = scenarioForText(text);
       const permissionLoop = permissionLoopForText(text);
       const memory = memoryTriggerForText(text);
-      if (memory) {
+      const injected = injectedToolForText(text);
+      if (
+        injected &&
+        session.tools?.some((tool) => tool.name === injected.name)
+      ) {
+        await this.runInjectedToolScenario(session, context, run, injected);
+      } else if (memory) {
         await this.runMemoryToolScenario(memory, context, run);
       } else if (permissionLoop) {
         await this.runPermissionLoopScenario(permissionLoop, context, run);
@@ -1027,6 +1118,98 @@ export class MockAdapter {
         if (this.permissionWaiters.delete(requestId)) resolve(undefined);
       });
     });
+  }
+
+  /** ADR-047：发 `tool.request` 并等待核心 `tool.resolve`（中断 → undefined）。 */
+  private async awaitToolResolution(
+    session: MockSession,
+    run: ActiveRun,
+    toolCallId: string,
+    toolName: string,
+    args: Record<string, unknown>,
+  ): Promise<{ ok: boolean; result?: unknown; error?: unknown } | undefined> {
+    await this.adapter.emitToolRequest({
+      tool_call_id: toolCallId,
+      tool_name: toolName,
+      arguments: args,
+      session_id: session.coreSessionId ?? session.id,
+    });
+    return new Promise((resolve) => {
+      this.toolWaiters.set(toolCallId, resolve);
+      void this.waitForInterrupt(run).then(() => {
+        if (this.toolWaiters.delete(toolCallId)) resolve(undefined);
+      });
+    });
+  }
+
+  private async runInjectedToolScenario(
+    session: MockSession,
+    context: EnvelopeContext,
+    run: ActiveRun,
+    spec: { name: string; arguments: Record<string, unknown> },
+  ): Promise<void> {
+    const toolCallId = ulid();
+    const startedAt = Date.now();
+    await this.emit(
+      context,
+      "tool.call_started",
+      buildToolCallStarted(toolCallId, spec.name, spec.arguments),
+    );
+    const decision = await this.awaitToolResolution(
+      session,
+      run,
+      toolCallId,
+      spec.name,
+      spec.arguments,
+    );
+    if (!decision) {
+      await this.emit(context, "run.cancelled", {
+        run_id: run.runId,
+        reason: "interrupted",
+      });
+      return;
+    }
+    if (decision.ok) {
+      await this.emit(
+        context,
+        "tool.call_completed",
+        buildToolCallCompleted(toolCallId, spec.name, Date.now() - startedAt),
+      );
+    } else {
+      const error = decision.error as { code?: string; message?: string } | undefined;
+      await this.emit(
+        context,
+        "tool.call_failed",
+        buildToolCallFailed(
+          toolCallId,
+          spec.name,
+          Date.now() - startedAt,
+          {
+            code: error?.code ?? "tool_error",
+            message: error?.message ?? "注入工具执行失败",
+            recoverable: false,
+          },
+        ),
+      );
+    }
+    const content = JSON.stringify(decision.result ?? decision.error ?? null);
+    const messageId = ulid();
+    await this.emit(context, "message.completed", {
+      message: {
+        id: messageId,
+        session_id: context.sessionId,
+        run_id: context.runId ?? null,
+        role: "assistant",
+        content,
+        created_at: Date.now(),
+      },
+      usage: {
+        input_tokens: 0,
+        output_tokens: content.length,
+        total_tokens: content.length,
+      },
+    });
+    await this.emit(context, "run.completed", { run_id: run.runId, usage: emptyUsage() });
   }
 
   private async runToolScenario(

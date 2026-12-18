@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 117,
-    "daemon": 113,
+    "total": 141,
+    "daemon": 137,
     "shell": 4,
-    "ui": 115,
+    "ui": 139,
     "reserved": 2,
     "groups": 19
   },
@@ -111,6 +111,26 @@
       "count": 2
     },
     {
+      "group": "bot",
+      "count": 13
+    },
+    {
+      "group": "approval",
+      "count": 2
+    },
+    {
+      "group": "bot-delegation",
+      "count": 2
+    },
+    {
+      "group": "bot-memory-write",
+      "count": 2
+    },
+    {
+      "group": "ssh-server",
+      "count": 5
+    },
+    {
       "group": "extensions",
       "count": 27
     }
@@ -123,8 +143,8 @@
       "exposure": "ui",
       "group": "runtime",
       "params": {
-        "style": "none",
-        "dto": null
+        "style": "no_params",
+        "dto": "RuntimesListRequest"
       }
     },
     {
@@ -1086,6 +1106,50 @@
     },
     {
       "index": 89,
+      "name": "ssh_server_list",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "no_params",
+        "dto": "SshServerListRequest"
+      }
+    },
+    {
+      "index": 90,
+      "name": "ssh_server_save",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerSaveRequest"
+      }
+    },
+    {
+      "index": 91,
+      "name": "ssh_server_delete",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerIdRequest"
+      }
+    },
+    {
+      "index": 92,
+      "name": "ssh_server_workspace_add",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerWorkspaceAddRequest"
+      }
+    },
+    {
+      "index": 93,
       "name": "runtime_auth_login",
       "route": "daemon",
       "exposure": "ui",
@@ -1096,7 +1160,7 @@
       }
     },
     {
-      "index": 90,
+      "index": 94,
       "name": "runtime_models_fetch",
       "route": "daemon",
       "exposure": "ui",
@@ -1107,7 +1171,227 @@
       }
     },
     {
-      "index": 91,
+      "index": 95,
+      "name": "bots_list",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotsListRequest"
+      }
+    },
+    {
+      "index": 96,
+      "name": "bot_save",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotSaveRequest"
+      }
+    },
+    {
+      "index": 97,
+      "name": "bot_duplicate",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotDuplicateRequest"
+      }
+    },
+    {
+      "index": 98,
+      "name": "bot_archive",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 99,
+      "name": "bot_restore",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 100,
+      "name": "bot_delete",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotDeleteRequest"
+      }
+    },
+    {
+      "index": 101,
+      "name": "bot_export",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotIdRequest"
+      }
+    },
+    {
+      "index": 102,
+      "name": "bot_import_preview",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotImportRequest"
+      }
+    },
+    {
+      "index": 103,
+      "name": "bot_import_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotImportRequest"
+      }
+    },
+    {
+      "index": 104,
+      "name": "bot_memory_get",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryGetRequest"
+      }
+    },
+    {
+      "index": 105,
+      "name": "bot_memory_update",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryUpdateRequest"
+      }
+    },
+    {
+      "index": 106,
+      "name": "bot_memory_undo",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryUndoRequest"
+      }
+    },
+    {
+      "index": 107,
+      "name": "runtime_list_tools",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot",
+      "params": {
+        "style": "strict",
+        "dto": "RuntimeListToolsRequest"
+      }
+    },
+    {
+      "index": 108,
+      "name": "approval_list_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "approval",
+      "params": {
+        "style": "strict",
+        "dto": "ApprovalListPendingRequest"
+      }
+    },
+    {
+      "index": 109,
+      "name": "approval_resolve",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "approval",
+      "params": {
+        "style": "strict",
+        "dto": "ApprovalResolveRequest"
+      }
+    },
+    {
+      "index": 110,
+      "name": "bot_delegation_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-delegation",
+      "params": {
+        "style": "strict",
+        "dto": "BotDelegationPendingRequest"
+      }
+    },
+    {
+      "index": 111,
+      "name": "bot_delegation_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-delegation",
+      "params": {
+        "style": "strict",
+        "dto": "BotDelegationConfirmRequest"
+      }
+    },
+    {
+      "index": 112,
+      "name": "bot_memory_write_pending",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-memory-write",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryWritePendingRequest"
+      }
+    },
+    {
+      "index": 113,
+      "name": "bot_memory_write_confirm",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "bot-memory-write",
+      "params": {
+        "style": "strict",
+        "dto": "BotMemoryWriteConfirmRequest"
+      }
+    },
+    {
+      "index": 114,
+      "name": "ssh_server_list_dir",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "ssh-server",
+      "params": {
+        "style": "strict",
+        "dto": "SshServerListDirRequest"
+      }
+    },
+    {
+      "index": 115,
       "name": "extensions_snapshot",
       "route": "daemon",
       "exposure": "ui",
@@ -1118,7 +1402,7 @@
       }
     },
     {
-      "index": 92,
+      "index": 116,
       "name": "plugin_install",
       "route": "daemon",
       "exposure": "ui",
@@ -1129,7 +1413,7 @@
       }
     },
     {
-      "index": 93,
+      "index": 117,
       "name": "plugin_trust",
       "route": "daemon",
       "exposure": "ui",
@@ -1140,7 +1424,7 @@
       }
     },
     {
-      "index": 94,
+      "index": 118,
       "name": "plugin_untrust",
       "route": "daemon",
       "exposure": "ui",
@@ -1151,7 +1435,7 @@
       }
     },
     {
-      "index": 95,
+      "index": 119,
       "name": "plugin_enable",
       "route": "daemon",
       "exposure": "ui",
@@ -1162,7 +1446,7 @@
       }
     },
     {
-      "index": 96,
+      "index": 120,
       "name": "plugin_disable",
       "route": "daemon",
       "exposure": "ui",
@@ -1173,7 +1457,7 @@
       }
     },
     {
-      "index": 97,
+      "index": 121,
       "name": "plugin_update_prepare",
       "route": "daemon",
       "exposure": "ui",
@@ -1184,7 +1468,7 @@
       }
     },
     {
-      "index": 98,
+      "index": 122,
       "name": "plugin_update_commit",
       "route": "daemon",
       "exposure": "ui",
@@ -1195,7 +1479,7 @@
       }
     },
     {
-      "index": 99,
+      "index": 123,
       "name": "plugin_update_discard",
       "route": "daemon",
       "exposure": "ui",
@@ -1206,7 +1490,7 @@
       }
     },
     {
-      "index": 100,
+      "index": 124,
       "name": "plugin_remove",
       "route": "daemon",
       "exposure": "ui",
@@ -1217,7 +1501,7 @@
       }
     },
     {
-      "index": 101,
+      "index": 125,
       "name": "skill_import",
       "route": "daemon",
       "exposure": "ui",
@@ -1228,7 +1512,7 @@
       }
     },
     {
-      "index": 102,
+      "index": 126,
       "name": "skill_trust",
       "route": "daemon",
       "exposure": "ui",
@@ -1239,7 +1523,7 @@
       }
     },
     {
-      "index": 103,
+      "index": 127,
       "name": "skill_untrust",
       "route": "daemon",
       "exposure": "ui",
@@ -1250,7 +1534,7 @@
       }
     },
     {
-      "index": 104,
+      "index": 128,
       "name": "skill_update",
       "route": "daemon",
       "exposure": "ui",
@@ -1261,7 +1545,7 @@
       }
     },
     {
-      "index": 105,
+      "index": 129,
       "name": "skill_enable",
       "route": "daemon",
       "exposure": "ui",
@@ -1272,7 +1556,7 @@
       }
     },
     {
-      "index": 106,
+      "index": 130,
       "name": "skill_disable",
       "route": "daemon",
       "exposure": "ui",
@@ -1283,7 +1567,7 @@
       }
     },
     {
-      "index": 107,
+      "index": 131,
       "name": "skill_remove",
       "route": "daemon",
       "exposure": "ui",
@@ -1294,7 +1578,7 @@
       }
     },
     {
-      "index": 108,
+      "index": 132,
       "name": "mcp_add",
       "route": "daemon",
       "exposure": "ui",
@@ -1305,7 +1589,7 @@
       }
     },
     {
-      "index": 109,
+      "index": 133,
       "name": "mcp_trust",
       "route": "daemon",
       "exposure": "ui",
@@ -1316,7 +1600,7 @@
       }
     },
     {
-      "index": 110,
+      "index": 134,
       "name": "mcp_untrust",
       "route": "daemon",
       "exposure": "ui",
@@ -1327,7 +1611,7 @@
       }
     },
     {
-      "index": 111,
+      "index": 135,
       "name": "mcp_update",
       "route": "daemon",
       "exposure": "ui",
@@ -1338,7 +1622,7 @@
       }
     },
     {
-      "index": 112,
+      "index": 136,
       "name": "mcp_test",
       "route": "daemon",
       "exposure": "ui",
@@ -1349,7 +1633,7 @@
       }
     },
     {
-      "index": 113,
+      "index": 137,
       "name": "mcp_tools",
       "route": "daemon",
       "exposure": "ui",
@@ -1360,7 +1644,7 @@
       }
     },
     {
-      "index": 114,
+      "index": 138,
       "name": "mcp_enable",
       "route": "daemon",
       "exposure": "ui",
@@ -1371,7 +1655,7 @@
       }
     },
     {
-      "index": 115,
+      "index": 139,
       "name": "mcp_disable",
       "route": "daemon",
       "exposure": "ui",
@@ -1382,7 +1666,7 @@
       }
     },
     {
-      "index": 116,
+      "index": 140,
       "name": "mcp_remove",
       "route": "daemon",
       "exposure": "ui",
@@ -1393,7 +1677,7 @@
       }
     },
     {
-      "index": 117,
+      "index": 141,
       "name": "catalog_refresh",
       "route": "daemon",
       "exposure": "ui",

@@ -1,8 +1,8 @@
 //! D7 命令面路由（ADR-029 D-029-4）：**唯一**命令实现入口。
 //!
 //! `dispatch(method, params)` 把「方法名 + 内层 JSON 参数」映射到 [`super::handlers`] 的
-//! 业务实现；[`COMMANDS`] 为 90 条命令的冻结清单（M9-04 据此生成
-//! `packages/protocol/src/command-manifest.json`，CI 校验 90 = 86 daemon + 4 shell）。
+//! 业务实现；[`COMMANDS`] 为 103 条命令的冻结清单（M9-04 据此生成
+//! `packages/protocol/src/command-manifest.json`，CI 校验 105 = 101 daemon + 4 shell）。
 //!
 //! 口径：
 //! - 无参数命令：`params` 接受 `null` / `{}` / 缺省（壳层把缺省归一为 `Value::Null`），
@@ -17,11 +17,11 @@ use super::error::IpcError;
 use super::handlers;
 use super::IpcState;
 
-/// 63 条命令清单（顺序与迁移期 `collect_commands!` 一致）。
+/// 109 条命令清单（顺序与迁移期 `collect_commands!` 一致）。
 ///
-/// 分组口径（ADR-029 §4.6）：**63 = 59 daemon + 4 shell**
+/// 分组口径（ADR-029 §4.6）：**109 = 105 daemon + 4 shell**
 /// （shell = `app_exit` / `app_restart` / `ref_pick` / `startup_pick_target`）；
-/// `startup_get` / `startup_migrate` 保留在 63 内但 UI 不暴露（reserved）；
+/// `startup_get` / `startup_migrate` 保留在 109 内但 UI 不暴露（reserved）；
 /// debug 探针命令不计入本清单。
 pub const COMMANDS: &[&str] = &[
     "runtimes_list",
@@ -118,10 +118,38 @@ pub const COMMANDS: &[&str] = &[
     "queue_list",
     // ADR-045：SSH 工作区探测（命令面 +1；顺序放在既有命令之后，避免冻结索引漂移）。
     "workspace_ssh_probe",
+    "ssh_server_list",
+    "ssh_server_save",
+    "ssh_server_delete",
+    "ssh_server_workspace_add",
     // ADR-046：Grok Build 运行时命令（追加到末尾，避免冻结索引漂移）。
     "runtime_auth_login",
     "runtime_models_fetch",
-    // ADR-047 扩展中心（+27）
+    // ADR-047：Bot 模式命令面（追加到末尾，避免冻结索引漂移）。
+    "bots_list",
+    "bot_save",
+    "bot_duplicate",
+    "bot_archive",
+    "bot_restore",
+    "bot_delete",
+    "bot_export",
+    "bot_import_preview",
+    "bot_import_confirm",
+    "bot_memory_get",
+    "bot_memory_update",
+    "bot_memory_undo",
+    "runtime_list_tools",
+    // ADR-047：工作流全局审批中心（追加到末尾，避免冻结索引漂移）。
+    "approval_list_pending",
+    "approval_resolve",
+    // ADR-047：Bot 首次派遣确认（追加到末尾）。
+    "bot_delegation_pending",
+    "bot_delegation_confirm",
+    // ADR-047 T4-3：Agent 记忆写入确认（追加到末尾）。
+    "bot_memory_write_pending",
+    "bot_memory_write_confirm",
+    // ADR-045 server-first SSH: remote directory browser (append to keep frozen indices).
+    "ssh_server_list_dir",
     "extensions_snapshot",
     "plugin_install",
     "plugin_trust",
@@ -170,6 +198,10 @@ pub const MAINTENANCE_ALLOWED_COMMANDS: &[&str] = &[
     "artifacts_list",
     "providers_list",
     "presets_list",
+    "bots_list",
+    "bot_memory_get",
+    "runtime_list_tools",
+    "approval_list_pending",
     "audit_query",
     "session_export",
     "archive_export",
@@ -234,7 +266,7 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         }
     }
     let payload = match method {
-        "runtimes_list" => handlers::runtimes_list(state),
+        "runtimes_list" => handlers::runtimes_list(state, params),
         "session_list" => handlers::session_list(state, params),
         "session_create" => handlers::session_create(state, params),
         "session_search" => handlers::session_search(state, params),
@@ -270,6 +302,11 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "workspaces_list" => handlers::workspaces_list(state, params),
         "workspace_create" => handlers::workspace_create(state, params),
         "workspace_ssh_probe" => handlers::workspace_ssh_probe(state, params),
+        "ssh_server_list" => handlers::ssh_server_list(state, params),
+        "ssh_server_save" => handlers::ssh_server_save(state, params),
+        "ssh_server_delete" => handlers::ssh_server_delete(state, params),
+        "ssh_server_workspace_add" => handlers::ssh_server_workspace_add(state, params),
+        "ssh_server_list_dir" => handlers::ssh_server_list_dir(state, params),
         "workspace_update" => handlers::workspace_update(state, params),
         "workspace_delete" => handlers::workspace_delete(state, params),
         "session_workspace_assign" => handlers::session_workspace_assign(state, params),
@@ -290,6 +327,25 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "preset_add" => handlers::preset_add(state, params),
         "preset_update" => handlers::preset_update(state, params),
         "preset_delete" => handlers::preset_delete(state, params),
+        "bots_list" => handlers::bots_list(state, params),
+        "bot_save" => handlers::bot_save(state, params),
+        "bot_duplicate" => handlers::bot_duplicate(state, params),
+        "bot_archive" => handlers::bot_archive(state, params),
+        "bot_restore" => handlers::bot_restore(state, params),
+        "bot_delete" => handlers::bot_delete(state, params),
+        "bot_export" => handlers::bot_export(state, params),
+        "bot_import_preview" => handlers::bot_import_preview(state, params),
+        "bot_import_confirm" => handlers::bot_import_confirm(state, params),
+        "bot_memory_get" => handlers::bot_memory_get(state, params),
+        "bot_memory_update" => handlers::bot_memory_update(state, params),
+        "bot_memory_undo" => handlers::bot_memory_undo(state, params),
+        "runtime_list_tools" => handlers::runtime_list_tools(state, params),
+        "approval_list_pending" => handlers::approval_list_pending(state, params),
+        "approval_resolve" => handlers::approval_resolve(state, params),
+        "bot_delegation_pending" => handlers::bot_delegation_pending(state, params),
+        "bot_delegation_confirm" => handlers::bot_delegation_confirm(state, params),
+        "bot_memory_write_pending" => handlers::bot_memory_write_pending(state, params),
+        "bot_memory_write_confirm" => handlers::bot_memory_write_confirm(state, params),
         "export_diagnostics" => handlers::export_diagnostics(state, params),
         "session_export" => handlers::session_export(state, params),
         "archive_export" => handlers::archive_export(state, params),
@@ -363,7 +419,7 @@ pub fn unknown_method(method: &str) -> IpcError {
 
 /// 壳本地命令（4 条；ADR-029 §4.6）：由 Electron main 直接处理，**不进入** daemon。
 ///
-/// 计数口径冻结为 **63 = 59 daemon + 4 shell**；`dialog.pick` 不用于产品路径
+/// 计数口径冻结为 **109 = 105 daemon + 4 shell**；`dialog.pick` 不用于产品路径
 /// （M9 仅协议预留，见 ADR-029 §3.4）。
 pub const SHELL_COMMANDS: &[&str] = &["app_exit", "app_restart", "ref_pick", "startup_pick_target"];
 
@@ -372,9 +428,9 @@ pub fn is_shell_local(method: &str) -> bool {
     SHELL_COMMANDS.contains(&method)
 }
 
-/// daemon 侧 59 条命令（`COMMANDS` 去掉 4 条壳本地命令，顺序不变）。
+/// daemon 侧 105 条命令（`COMMANDS` 去掉 4 条壳本地命令，顺序不变）。
 ///
-/// M9-03 的 `aetherd` 只接受这 59 条；壳本地命令到达 daemon 时按
+/// `aetherd` 只接受这 105 条；壳本地命令到达 daemon 时按
 /// `method_not_found` 拒绝（路由错误，不得静默成功）。
 pub fn daemon_commands() -> Vec<&'static str> {
     COMMANDS
@@ -391,13 +447,9 @@ mod tests {
     #[test]
     fn shell_and_daemon_routes_partition_the_frozen_command_surface() {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
-        assert_eq!(
-            COMMANDS.len(),
-            117,
-            "命令面 117 条（M9 63 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 1 + ADR-046 2 + ADR-047 27）"
-        );
+        assert_eq!(COMMANDS.len(), 141, "command surface: 137 daemon + 4 shell");
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 113, "daemon 路由 113 条");
+        assert_eq!(daemon.len(), 137, "daemon routes: 137");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

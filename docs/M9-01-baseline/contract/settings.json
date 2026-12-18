@@ -12,6 +12,8 @@
     "ui.layout",
     "ui.provider_selection",
     "ui.locale",
+    "enable_session_bot_delegation",
+    "ssh.servers",
     "ui.theme",
     "extensions.catalog_url"
   ],

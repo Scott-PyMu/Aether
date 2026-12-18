@@ -30,11 +30,14 @@ import { APP_VERSION } from "@aether/protocol";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAppearance } from "./appearance";
-import { localizeError, type LocaleSetting } from "./i18n";
 import { extensionsIpc as productionExtensionsIpc, type ExtensionsIpc } from "./extensions";
+import { localizeError, type LocaleSetting } from "./i18n";
+import type { BotsIpc } from "./bots";
+import { BotsPage } from "./BotsPage";
 import { PresetsPage } from "./PresetsPage";
 import { presetsIpc as productionPresetsIpc, type PresetsIpc } from "./presets";
 import { ProvidersPage } from "./ProvidersPage";
+import { ServersPage } from "./ServersPage";
 import { providersIpc as productionProvidersIpc, type ProvidersIpc } from "./providers";
 import { rulesIpc as productionRulesIpc, type RulesIpc } from "./rules";
 import { RulesPage } from "./RulesPage";
@@ -51,7 +54,16 @@ import {
   type SettingsIpc,
 } from "./settings";
 import { describeIpcError, ipcErrorCode } from "./startup";
-import { workspaceIpc, type WorkspaceIpc } from "./workspace";
+import {
+  sshServersIpc as productionSshServersIpc,
+  type SshServerIpc,
+} from "./sshServers";
+import {
+  workspaceIpc,
+  workspacesIpc as productionWorkspacesIpc,
+  type WorkspaceIpc,
+  type WorkspacesIpc,
+} from "./workspace";
 import { t } from "./i18n";
 
 export interface SettingsSecurityLevel {
@@ -68,8 +80,14 @@ export interface SettingsPageProps {
   ipc?: SettingsIpc;
   /** 工作区绑定 IPC 契约（M3-08；缺省 = 生产实现；测试注入替身）。 */
   workspace?: WorkspaceIpc;
+  /** SSH 服务器管理 IPC（缺省 = 生产实现）。 */
+  sshServersIpc?: SshServerIpc;
+  /** 工作区列表/删除 IPC（服务器页使用；缺省 = 生产实现）。 */
+  workspacesIpc?: WorkspacesIpc;
   /** 供应商配置 IPC 契约（M3-11；缺省 = 生产实现；测试注入替身）。 */
   providersIpc?: ProvidersIpc;
+  /** ADR-047 Bot 配置 IPC 契约（缺省 = 生产实现；测试注入替身）。 */
+  botsIpc?: BotsIpc;
   /** 权限规则 IPC 契约（M6-01；缺省 = 生产实现；测试注入替身）。 */
   rulesIpc?: RulesIpc;
   /** Agent 预设 IPC 契约（M7-09；缺省 = 生产实现；测试注入替身）。 */
@@ -78,6 +96,8 @@ export interface SettingsPageProps {
   extensionsIpc?: ExtensionsIpc;
   /** 新建会话入口当前选中的预设（M7-09「使用中」标记数据源；`null` = 未选）。 */
   activePresetId?: string | null;
+  /** 当前工作台工作区 id（Bot 运行时/模型按该工作区探测；`null` = 本机）。 */
+  workspaceId?: string | null;
   /** 预设选择变更（与新建会话入口同步；缺省 = 只读展示）。 */
   onActivePresetChange?: (presetId: string | null) => void;
   /** 预设增改删成功后通知（工作台新建会话入口的预设清单需刷新；缺省 = 不通知）。 */
@@ -89,18 +109,29 @@ export interface SettingsPageProps {
 }
 
 /** 设置页子导航（M3-11：基本设置 / 模型与供应商配置；M6-01：权限规则；M7-09：预设）。 */
-export type SettingsTab = "general" | "providers" | "rules" | "presets" | "extensions";
+export type SettingsTab =
+  | "general"
+  | "providers"
+  | "rules"
+  | "presets"
+  | "bots"
+  | "servers"
+  | "extensions";
 
 export function SettingsPage({
   dataDir,
   securityLevel = null,
   ipc = settingsIpc,
   workspace = workspaceIpc,
+  sshServersIpc = productionSshServersIpc,
+  workspacesIpc = productionWorkspacesIpc,
   providersIpc = productionProvidersIpc,
+  botsIpc,
   rulesIpc = productionRulesIpc,
   presetsIpc: presetsIpcProp = productionPresetsIpc,
   extensionsIpc: extensionsIpcProp = productionExtensionsIpc,
   activePresetId = null,
+  workspaceId = null,
   onActivePresetChange,
   onPresetsChanged,
   onBack,
@@ -460,7 +491,9 @@ export function SettingsPage({
             aria-label={t("settings.close_settings")}
             onClick={onBack}
           >
-            ×
+            <svg viewBox="0 0 16 16" aria-hidden="true" className="icon-x">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
           </button>
         </div>
 
@@ -501,6 +534,24 @@ export function SettingsPage({
               onClick={() => setTab("presets")}
             >
               {t("app.common.agent_presets")}
+            </button>
+            <button
+              type="button"
+              data-testid="settings-tab-bots"
+              data-active={String(tab === "bots")}
+              className={tab === "bots" ? "settings-tab on" : "settings-tab"}
+              onClick={() => setTab("bots")}
+            >
+              {t("settings.bots")}
+            </button>
+            <button
+              type="button"
+              data-testid="settings-tab-servers"
+              data-active={String(tab === "servers")}
+              className={tab === "servers" ? "settings-tab on" : "settings-tab"}
+              onClick={() => setTab("servers")}
+            >
+              {t("settings.servers")}
             </button>
             {onOpenAbout ? (
               <>
@@ -574,6 +625,18 @@ export function SettingsPage({
             {...(onActivePresetChange ? { onActivePresetChange } : {})}
             {...(onPresetsChanged ? { onChanged: onPresetsChanged } : {})}
           />
+        ) : null}
+
+        {tab === "bots" ? (
+          <BotsPage
+            ipc={botsIpc}
+            workspaceId={workspaceId}
+            sshServersIpc={sshServersIpc}
+          />
+        ) : null}
+
+        {tab === "servers" ? (
+          <ServersPage sshServersIpc={sshServersIpc} workspacesIpc={workspacesIpc} />
         ) : null}
 
         {tab === "general" ? (

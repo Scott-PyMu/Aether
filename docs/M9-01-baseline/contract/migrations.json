@@ -18,7 +18,10 @@
     "0014_session_shard.sql",
     "0015_opencode_go_provider.sql",
     "0016_workspace_ssh_transport.sql",
-    "0017_extension_hub.sql"
+    "0017_bot_mode.sql",
+    "0018_bot_execution_target.sql",
+    "0019_bot_execution_server.sql",
+    "0020_extension_hub.sql"
   ],
   "file_sha256": {
     "0001_init.sql": "6723fb567da489dc954f2608dd1cff99c920467696a624dc453bba203e2b5092",
@@ -37,7 +40,10 @@
     "0014_session_shard.sql": "ebe58d93e3d898d0580bd8d60a2d88ce960e262f1c147de5f51266756de46699",
     "0015_opencode_go_provider.sql": "5ef3b34a9dc26ff6c1f6eb246cc7532ccf9722e7dcd760d2e39c1ef9edd8cc29",
     "0016_workspace_ssh_transport.sql": "bfd54649be55d12fe6e374b61fb456226883e4ec4877375a0dcdf563a1b54cbf",
-    "0017_extension_hub.sql": "f4fa08985f649bbdee3ebe27607298a19ceafc62103f02fd4e7de88f44cfa425"
+    "0017_bot_mode.sql": "47da1f502ffbe709fde1a4703eae8aaf8e0efa570d25f217b2402ed27aadad27",
+    "0018_bot_execution_target.sql": "79a06491993974921a8abb9721fac1a5783c76bef330f5b66652ade29bd2e9d3",
+    "0019_bot_execution_server.sql": "88ef66fdf473b5cc4424e8bdb06ca5614ccb35fa06792b0d3dbe25e193b61978",
+    "0020_extension_hub.sql": "f4fa08985f649bbdee3ebe27607298a19ceafc62103f02fd4e7de88f44cfa425"
   },
   "rule": "已发布迁移内容与名称不可修改、删除或复用；新约束追加顺序编号迁移并随生成器重录内容摘要（ADR-004）"
 }

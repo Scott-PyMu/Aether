@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { AboutPage } from "./AboutPage";
 import { appEventStore } from "./aetherStore";
+import { ApprovalCenter } from "./ApprovalCenter";
+import { DelegationConfirm } from "./DelegationConfirm";
 import { initAppearance, useAppearance } from "./appearance";
 import { AuditPage } from "./AuditPage";
 import { BackupPage } from "./BackupPage";
@@ -55,6 +57,9 @@ export function App() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   /** M7-09/ADR-026：预设清单版本（设置页增改删后递增 → 工作台重新拉取清单）。 */
   const [presetsVersion, setPresetsVersion] = useState(0);
+  const [workspaceRefreshSignal, setWorkspaceRefreshSignal] = useState(0);
+  /** 打开设置时记录当前会话/草稿所属工作区，供 Bot 设置按其 SSH 远端探测运行时。 */
+  const [settingsWorkspaceId, setSettingsWorkspaceId] = useState<string | null>(null);
 
   useEffect(() => {
     void initAppearance();
@@ -80,6 +85,25 @@ export function App() {
     setPresetsVersion((value) => value + 1);
   }, []);
 
+  useEffect(() => {
+    if (view === "workbench") {
+      setWorkspaceRefreshSignal((value) => value + 1);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (view === "workbench") {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setView("workbench");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [view]);
+
   return (
     <main className="app" data-locale={activeLocale} data-theme={activeTheme}>
       {/* Windows WCO：标题区品牌与窗口拖动区；背景由下方各栏自身绘制，与内容同面。 */}
@@ -94,12 +118,16 @@ export function App() {
           activePresetId={activePresetId}
           onActivePresetChange={setActivePresetId}
           presetsVersion={presetsVersion}
-          onOpenSettings={() => setView("settings")}
+          onOpenSettings={(workspaceId) => {
+            setSettingsWorkspaceId(workspaceId ?? null);
+            setView("settings");
+          }}
           onOpenBackup={() => setView("backup")}
           onOpenAudit={() => setView("audit")}
           onOpenWorkflows={() => setView("workflows")}
           onOpenExtensions={() => setView("extensions")}
           onOpenAbout={() => setView("about")}
+          workspaceRefreshSignal={workspaceRefreshSignal}
           appVersion={APP_VERSION}
           protocolVersion={PROTOCOL_VERSION}
           dataDir={startup?.data_dir}
@@ -109,6 +137,7 @@ export function App() {
               <EventBridgeIndicator status={eventBridgeStatus} />
             </>
           }
+          approvalSlot={<ApprovalCenter />}
         />
         {view === "backup" ? (
           <BackupPage
@@ -136,6 +165,7 @@ export function App() {
             dataDir={startup?.data_dir}
             securityLevel={startup?.security_level ?? null}
             activePresetId={activePresetId}
+            workspaceId={settingsWorkspaceId}
             onActivePresetChange={setActivePresetId}
             onPresetsChanged={onPresetsChanged}
             onBack={() => setView("workbench")}
@@ -151,6 +181,7 @@ export function App() {
             onOpenDiagnostics={() => setView("diagnostics")}
           />
         ) : null}
+        <DelegationConfirm />
       </div>
     </main>
   );

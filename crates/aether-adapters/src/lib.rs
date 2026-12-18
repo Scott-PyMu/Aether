@@ -18,6 +18,7 @@ pub mod process;
 pub mod protocol;
 pub mod session_client;
 pub mod supervisor;
+pub mod tool_loop;
 
 pub use artifact::{
     ArtifactError, ArtifactRefEntry, ArtifactRefParams, ArtifactValidator, ValidatedRef,
@@ -38,6 +39,10 @@ pub use permission_loop::{
     PERMISSION_LOOP_ERROR_LIMIT, PERMISSION_RESOLVE_TIMEOUT,
 };
 pub use process::{AdapterProcess, ProcessError, ProcessTerminationTarget, STDERR_TAIL_LINES};
+pub use tool_loop::{
+    ToolGate, ToolGateError, ToolGateFuture, ToolLoop, ToolLoopProbe, ToolLoopRequest,
+    ToolLoopSnapshot, TOOL_RESOLVE_TIMEOUT,
+};
 pub use protocol::{
     code, notify, protocol_major, upgrade_hint, validate_hello, DisabledInfo, DisabledReason,
     Hello, Method, RuntimeInfo, HANDSHAKE_TIMEOUT, INVALID_FRAME_UNHEALTHY_THRESHOLD,

@@ -12,9 +12,10 @@ use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use aether_core::{
-    Message, MessageId, MessageRole, PermissionDecision, PermissionMode, PermissionScope,
-    PermissionStatus, Preset, PresetId, Run, RunId, RunStatus, Runtime, Session, SessionId,
-    SessionStatus, Workspace, WorkspaceId, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
+    Bot, BotExecutionTarget, BotId, Message, MessageId, MessageRole, PermissionDecision,
+    PermissionMode, PermissionScope, PermissionStatus, Preset, PresetId, Run, RunId, RunStatus,
+    Runtime, Session, SessionId, SessionStatus, SessionType, Workspace, WorkspaceId, WorkspaceSsh,
+    WorkspaceSshAuthKind, WorkspaceTransport,
 };
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
@@ -489,9 +490,28 @@ pub enum StoreCommand {
         system_prompt: Option<String>,
         updated_at: i64,
     },
+    /// 插入 Bot（ADR-047 `bot.save` 新建路径；原 `presets` 表原地演进）。
+    InsertBot { bot: Bot },
+    /// 整体更新 Bot（ADR-047 `bot.save` 更新路径；内置可编辑）。
+    UpdateBot { bot: Bot },
+    /// 归档/恢复 Bot（`archived_at = Some(now)` / `None`）。
+    SetBotArchived {
+        id: BotId,
+        archived_at: Option<i64>,
+        updated_at: i64,
+    },
+    /// 物理删除已归档 Bot（调用方先行校验内置/归档/活跃 Run）。
+    DeleteBot { id: BotId },
+    /// 更新会话内 Bot 派遣计数（`sessions.bot_delegation_counts_json`）。
+    UpdateSessionBotDelegation {
+        session_id: SessionId,
+        counts: BTreeMap<String, u32>,
+        updated_at: i64,
+    },
     /// 插入 Agent 预设（M7-09 `preset_add`；ADR-026 §2.2-2）。
     ///
     /// 单写者约束：预设写路径同样经 [`crate::WriteQueue::execute`]（AGENTS §2.4）。
+    /// ADR-047 起底层表为 `bots`（兼容旧命令的薄投影）。
     InsertPreset { preset: Preset },
     /// 整体更新 Agent 预设（M7-09 `preset_update`；内置可编辑，`is_builtin` 与
     /// `created_at` 不变——调用方负责合并后整体写入）。
@@ -777,13 +797,19 @@ pub(crate) fn apply_command(
             let config = json_text(&session.config)?;
             let token_usage = serde_json::to_string(&session.token_usage)
                 .map_err(|error| serialization_failed("sessions.token_usage", &error))?;
+            let allowed_bots = serde_json::to_string(&session.allowed_bots)
+                .map_err(|error| serialization_failed("sessions.allowed_bots_json", &error))?;
+            let delegation_counts =
+                serde_json::to_string(&session.bot_delegation_counts).map_err(|error| {
+                    serialization_failed("sessions.bot_delegation_counts_json", &error)
+                })?;
             // ADR-039 D-039-1：新会话与 sessions 插入同事务写稳定分片映射。
             let shard_id = i64::from(crate::layout::shard_for(session.id.as_str()));
             let affected = transaction
                 .execute(
                     "INSERT INTO sessions (id, runtime_id, workspace_id, parent_session_id, title, status, \
-                     model, thinking_depth, permission_mode, system_prompt, config, token_usage, created_at, updated_at, closed_at, preset_id, shard_id, deletion_pending) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, 0)",
+                     model, thinking_depth, permission_mode, system_prompt, config, token_usage, created_at, updated_at, closed_at, bot_id, session_type, bot_name_snapshot, allowed_bots_json, bot_delegation_counts_json, shard_id, deletion_pending) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, 0)",
                     params![
                         session.id.as_str(),
                         session.runtime_id.as_str(),
@@ -800,7 +826,11 @@ pub(crate) fn apply_command(
                         session.created_at,
                         session.updated_at,
                         session.closed_at,
-                        session.preset_id.as_ref().map(PresetId::as_str),
+                        session.bot_id.as_ref().map(PresetId::as_str),
+                        session.session_type.as_str(),
+                        session.bot_name_snapshot,
+                        allowed_bots,
+                        delegation_counts,
                         shard_id,
                     ],
                 )
@@ -1515,11 +1545,148 @@ pub(crate) fn apply_command(
                 events_retained: u64::try_from(events_retained).unwrap_or(u64::MAX),
             })
         }
+        StoreCommand::InsertBot { bot } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let fallback = serde_json::to_string(&bot.model_fallback)
+                .map_err(|error| serialization_failed("bots.model_fallback_json", &error))?;
+            let permission = serde_json::to_string(&bot.permission)
+                .map_err(|error| serialization_failed("bots.permission_json", &error))?;
+            let allowlist = serde_json::to_string(&bot.tool_allowlist)
+                .map_err(|error| serialization_failed("bots.tool_allowlist_json", &error))?;
+            let accepts = serde_json::to_string(&bot.accepts_from)
+                .map_err(|error| serialization_failed("bots.accepts_from_json", &error))?;
+            let delegates = serde_json::to_string(&bot.can_delegate_to)
+                .map_err(|error| serialization_failed("bots.can_delegate_to_json", &error))?;
+            let affected = transaction
+                .execute(
+                    "INSERT INTO bots (id, name, description, avatar_ref, runtime_id, model_id, \
+                     thinking_depth, model_fallback_json, permission_json, tool_allowlist_json, \
+                     delegate_limit, accepts_from_json, can_delegate_to_json, memory_enabled, \
+                     archived_at, system_prompt, is_builtin, created_at, updated_at, \
+                     execution_location, execution_server_id) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+                    params![
+                        bot.id.as_str(),
+                        bot.name,
+                        bot.description,
+                        bot.avatar_ref,
+                        bot.runtime_id,
+                        bot.model_id,
+                        bot.thinking_depth.map(i64::from),
+                        fallback,
+                        permission,
+                        allowlist,
+                        i64::from(bot.delegate_limit),
+                        accepts,
+                        delegates,
+                        i64::from(bot.memory_enabled),
+                        bot.archived_at,
+                        bot.system_prompt,
+                        i64::from(bot.is_builtin),
+                        bot.created_at,
+                        bot.updated_at,
+                        bot.execution_target.as_str(),
+                        bot.execution_server_id.as_deref(),
+                    ],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
+        StoreCommand::UpdateBot { bot } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let fallback = serde_json::to_string(&bot.model_fallback)
+                .map_err(|error| serialization_failed("bots.model_fallback_json", &error))?;
+            let permission = serde_json::to_string(&bot.permission)
+                .map_err(|error| serialization_failed("bots.permission_json", &error))?;
+            let allowlist = serde_json::to_string(&bot.tool_allowlist)
+                .map_err(|error| serialization_failed("bots.tool_allowlist_json", &error))?;
+            let accepts = serde_json::to_string(&bot.accepts_from)
+                .map_err(|error| serialization_failed("bots.accepts_from_json", &error))?;
+            let delegates = serde_json::to_string(&bot.can_delegate_to)
+                .map_err(|error| serialization_failed("bots.can_delegate_to_json", &error))?;
+            let affected = transaction
+                .execute(
+                    "UPDATE bots SET name = ?2, description = ?3, avatar_ref = ?4, \
+                     runtime_id = ?5, model_id = ?6, thinking_depth = ?7, \
+                     model_fallback_json = ?8, permission_json = ?9, tool_allowlist_json = ?10, \
+                     delegate_limit = ?11, accepts_from_json = ?12, can_delegate_to_json = ?13, \
+                     memory_enabled = ?14, archived_at = ?15, system_prompt = ?16, \
+                     updated_at = ?17, execution_location = ?18, execution_server_id = ?19 \
+                     WHERE id = ?1",
+                    params![
+                        bot.id.as_str(),
+                        bot.name,
+                        bot.description,
+                        bot.avatar_ref,
+                        bot.runtime_id,
+                        bot.model_id,
+                        bot.thinking_depth.map(i64::from),
+                        fallback,
+                        permission,
+                        allowlist,
+                        i64::from(bot.delegate_limit),
+                        accepts,
+                        delegates,
+                        i64::from(bot.memory_enabled),
+                        bot.archived_at,
+                        bot.system_prompt,
+                        bot.updated_at,
+                        bot.execution_target.as_str(),
+                        bot.execution_server_id.as_deref(),
+                    ],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
+        StoreCommand::SetBotArchived {
+            id,
+            archived_at,
+            updated_at,
+        } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let affected = transaction
+                .execute(
+                    "UPDATE bots SET archived_at = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![id.as_str(), archived_at, updated_at],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
+        StoreCommand::DeleteBot { id } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let affected = transaction
+                .execute("DELETE FROM bots WHERE id = ?1", [id.as_str()])
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
+        StoreCommand::UpdateSessionBotDelegation {
+            session_id,
+            counts,
+            updated_at,
+        } => {
+            let transaction = connection.transaction().map_err(txn_failed)?;
+            let counts = serde_json::to_string(&counts).map_err(|error| {
+                serialization_failed("sessions.bot_delegation_counts_json", &error)
+            })?;
+            let affected = transaction
+                .execute(
+                    "UPDATE sessions SET bot_delegation_counts_json = ?2, updated_at = ?3 \
+                     WHERE id = ?1",
+                    params![session_id.as_str(), counts, updated_at],
+                )
+                .map_err(txn_failed)?;
+            transaction.commit().map_err(txn_failed)?;
+            Ok(StoreOutcome::Applied { affected })
+        }
         StoreCommand::InsertPreset { preset } => {
             let transaction = connection.transaction().map_err(txn_failed)?;
             let affected = transaction
                 .execute(
-                    "INSERT INTO presets (id, name, system_prompt, is_builtin, created_at, updated_at) \
+                    "INSERT INTO bots (id, name, system_prompt, is_builtin, created_at, updated_at) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         preset.id.as_str(),
@@ -1538,7 +1705,7 @@ pub(crate) fn apply_command(
             let transaction = connection.transaction().map_err(txn_failed)?;
             let affected = transaction
                 .execute(
-                    "UPDATE presets SET name = ?2, system_prompt = ?3, updated_at = ?4 WHERE id = ?1",
+                    "UPDATE bots SET name = ?2, system_prompt = ?3, updated_at = ?4 WHERE id = ?1",
                     params![
                         preset.id.as_str(),
                         preset.name,
@@ -1553,7 +1720,7 @@ pub(crate) fn apply_command(
         StoreCommand::DeletePreset { id } => {
             let transaction = connection.transaction().map_err(txn_failed)?;
             let affected = transaction
-                .execute("DELETE FROM presets WHERE id = ?1", [id.as_str()])
+                .execute("DELETE FROM bots WHERE id = ?1", [id.as_str()])
                 .map_err(txn_failed)?;
             transaction.commit().map_err(txn_failed)?;
             Ok(StoreOutcome::Applied { affected })
@@ -2065,7 +2232,7 @@ impl SessionQuery {
         let sql = format!(
             "SELECT id, runtime_id, workspace_id, parent_session_id, title, status, model, system_prompt, \
              config, token_usage, created_at, updated_at, closed_at, thinking_depth, permission_mode, \
-             preset_id \
+             bot_id, session_type, bot_name_snapshot, allowed_bots_json, bot_delegation_counts_json \
              FROM sessions{where_clause} \
              ORDER BY created_at DESC, rowid DESC LIMIT ?"
         );
@@ -2098,12 +2265,14 @@ impl ReadPool {
             let sql = if include_pending {
                 "SELECT id, runtime_id, workspace_id, parent_session_id, title, status, model, \
                  system_prompt, config, token_usage, created_at, updated_at, closed_at, thinking_depth, \
-                 permission_mode, preset_id \
+                 permission_mode, bot_id, session_type, bot_name_snapshot, allowed_bots_json, \
+                 bot_delegation_counts_json \
                  FROM sessions WHERE id = ?1"
             } else {
                 "SELECT id, runtime_id, workspace_id, parent_session_id, title, status, model, \
                  system_prompt, config, token_usage, created_at, updated_at, closed_at, thinking_depth, \
-                 permission_mode, preset_id \
+                 permission_mode, bot_id, session_type, bot_name_snapshot, allowed_bots_json, \
+                 bot_delegation_counts_json \
                  FROM sessions WHERE id = ?1 AND COALESCE(deletion_pending, 0) = 0"
             };
             connection
@@ -2115,6 +2284,21 @@ impl ReadPool {
     }
 
     /// 会话列表（`session_list` 语义；上限 500，D7）。
+    /// ADR-047 T3-5：Bot 是否存在活跃会话（物理删除前校验；比进程内标记可靠）。
+    pub async fn bot_has_active_sessions(&self, bot_id: &str) -> Result<bool, StoreError> {
+        let bot_id = bot_id.to_owned();
+        self.with_connection(move |connection| {
+            let active: i64 = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sessions \
+                 WHERE bot_id = ?1 AND status IN ('creating','running','paused','waiting_permission'))",
+                [bot_id.as_str()],
+                |row| row.get(0),
+            )?;
+            Ok(active != 0)
+        })
+        .await
+    }
+
     pub async fn sessions(&self, query: SessionQuery) -> Result<Vec<Session>, StoreError> {
         self.with_connection(move |connection| {
             let (sql, values) = query.sql();
@@ -2175,7 +2359,8 @@ impl ReadPool {
                  SELECT s.id, s.runtime_id, s.workspace_id, s.parent_session_id, s.title, \
                         s.status, s.model, s.system_prompt, s.config, s.token_usage, \
                         s.created_at, s.updated_at, s.closed_at, s.thinking_depth, \
-                        s.permission_mode, s.preset_id, r.snippet, r.source \
+                        s.permission_mode, s.bot_id, s.session_type, s.bot_name_snapshot, \
+                        s.allowed_bots_json, s.bot_delegation_counts_json, r.snippet, r.source \
                    FROM ranked r \
                    JOIN sessions s ON s.id = r.session_id \
                   WHERE r.rn = 1 AND COALESCE(s.deletion_pending, 0) = 0 \
@@ -2185,8 +2370,8 @@ impl ReadPool {
             let rows = statement.query_map(params![phrase, limit, offset], |row| {
                 Ok(SessionSearchHit {
                     session: read_session_row(row)?,
-                    snippet: row.get(16)?,
-                    source: row.get(17)?,
+                    snippet: row.get(20)?,
+                    source: row.get(21)?,
                 })
             })?;
             let mut hits = Vec::new();
@@ -2412,7 +2597,8 @@ impl ReadPool {
             let mut statement = connection.prepare(
                 "SELECT id, runtime_id, workspace_id, parent_session_id, title, status, model, \
                  system_prompt, config, token_usage, created_at, updated_at, closed_at, thinking_depth, \
-                 permission_mode, preset_id \
+                 permission_mode, bot_id, session_type, bot_name_snapshot, allowed_bots_json, \
+                 bot_delegation_counts_json \
                  FROM sessions \
                  WHERE status NOT IN ('idle', 'completed', 'failed', 'cancelled') \
                  ORDER BY created_at ASC, rowid ASC",
@@ -3032,11 +3218,13 @@ impl ReadPool {
 
     /// Agent 预设清单（M7-09 `presets_list` 语义；内置在前、按 `created_at` 升序、
     /// `rowid` 兜底稳定顺序——内置播种先于自定义行，故自然置前）。
+    ///
+    /// ADR-047：底层为 `bots` 表的旧字段投影。
     pub async fn presets(&self) -> Result<Vec<Preset>, StoreError> {
         self.with_connection(move |connection| {
             let mut statement = connection.prepare(
                 "SELECT id, name, system_prompt, is_builtin, created_at, updated_at \
-                 FROM presets ORDER BY is_builtin DESC, created_at ASC, rowid ASC",
+                 FROM bots ORDER BY is_builtin DESC, created_at ASC, rowid ASC",
             )?;
             let rows = statement.query_map([], read_preset_row)?;
             let mut presets = Vec::new();
@@ -3056,9 +3244,62 @@ impl ReadPool {
             connection
                 .query_row(
                     "SELECT id, name, system_prompt, is_builtin, created_at, updated_at \
-                     FROM presets WHERE id = ?1",
+                     FROM bots WHERE id = ?1",
                     [id.as_str()],
                     read_preset_row,
+                )
+                .optional()
+                .map_err(StoreError::from)
+        })
+        .await
+    }
+
+    /// Bot 清单（ADR-047 `bots_list`；内置在前、创建时间升序、`rowid` 兜底）。
+    ///
+    /// `include_archived = false` 时过滤软删记录（归档隐藏于 `@bot` 列表与派遣名册）。
+    pub async fn bots(&self, include_archived: bool) -> Result<Vec<Bot>, StoreError> {
+        self.with_connection(move |connection| {
+            let sql = if include_archived {
+                "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
+                        model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
+                        accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
+                        system_prompt, is_builtin, created_at, updated_at, \
+                        execution_location, execution_server_id \
+                   FROM bots ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
+            } else {
+                "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
+                        model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
+                        accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
+                        system_prompt, is_builtin, created_at, updated_at, \
+                        execution_location, execution_server_id \
+                   FROM bots WHERE archived_at IS NULL \
+                  ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
+            };
+            let mut statement = connection.prepare(sql)?;
+            let rows = statement.query_map([], read_bot_row)?;
+            let mut bots = Vec::new();
+            for row in rows {
+                bots.push(row?);
+            }
+            Ok(bots)
+        })
+        .await
+    }
+
+    /// 按 id 读取 Bot（不存在为 `None`；含归档行，供恢复/物理删除判定）。
+    pub async fn bot(&self, bot_id: &BotId) -> Result<Option<Bot>, StoreError> {
+        let id = bot_id.as_str().to_owned();
+        self.with_connection(move |connection| {
+            connection
+                .query_row(
+                    "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
+                            model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
+                            accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
+                            system_prompt, is_builtin, created_at, updated_at, \
+                            execution_location, execution_server_id \
+                       FROM bots WHERE id = ?1",
+                    [id.as_str()],
+                    read_bot_row,
                 )
                 .optional()
                 .map_err(StoreError::from)
@@ -3188,6 +3429,48 @@ fn read_workspace_row(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     })
 }
 
+fn parse_json_column<T: serde::de::DeserializeOwned>(
+    raw: String,
+    column: usize,
+    name: &str,
+) -> rusqlite::Result<T> {
+    serde_json::from_str(&raw).map_err(|_| parse_column_error(column, name))
+}
+
+fn read_bot_row(row: &Row<'_>) -> rusqlite::Result<Bot> {
+    Ok(Bot {
+        id: BotId::new(row.get::<_, String>(0)?).map_err(|_| parse_column_error(0, "id"))?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        avatar_ref: row.get(3)?,
+        runtime_id: row.get(4)?,
+        model_id: row.get(5)?,
+        thinking_depth: row
+            .get::<_, Option<i64>>(6)?
+            .map(|value| u8::try_from(value).map_err(|_| parse_column_error(6, "thinking_depth")))
+            .transpose()?,
+        model_fallback: parse_json_column(row.get(7)?, 7, "model_fallback_json")?,
+        permission: parse_json_column(row.get(8)?, 8, "permission_json")?,
+        tool_allowlist: parse_json_column(row.get(9)?, 9, "tool_allowlist_json")?,
+        delegate_limit: u32::try_from(row.get::<_, i64>(10)?)
+            .map_err(|_| parse_column_error(10, "delegate_limit"))?,
+        accepts_from: parse_json_column(row.get(11)?, 11, "accepts_from_json")?,
+        can_delegate_to: parse_json_column(row.get(12)?, 12, "can_delegate_to_json")?,
+        memory_enabled: row.get::<_, i64>(13)? != 0,
+        archived_at: row.get(14)?,
+        system_prompt: row.get(15)?,
+        is_builtin: row.get::<_, i64>(16)? != 0,
+        created_at: row.get(17)?,
+        updated_at: row.get(18)?,
+        execution_target: {
+            let raw: String = row.get(19)?;
+            BotExecutionTarget::from_code(&raw)
+                .ok_or_else(|| parse_column_error(19, "execution_location"))?
+        },
+        execution_server_id: row.get(20)?,
+    })
+}
+
 fn read_preset_row(row: &Row<'_>) -> rusqlite::Result<Preset> {
     Ok(Preset {
         id: PresetId::new(row.get::<_, String>(0)?).map_err(|_| parse_column_error(0, "id"))?,
@@ -3237,11 +3520,29 @@ pub(crate) fn read_session_row(row: &Row<'_>) -> rusqlite::Result<Session> {
             PermissionMode::from_code(&value)
                 .ok_or_else(|| parse_column_error(14, "permission_mode"))?
         },
-        preset_id: row
+        bot_id: row
             .get::<_, Option<String>>(15)?
-            .map(|value| PresetId::new(value).map_err(|_| parse_column_error(15, "preset_id")))
+            .map(|value| PresetId::new(value).map_err(|_| parse_column_error(15, "bot_id")))
             .transpose()?,
+        session_type: {
+            let value: String = row.get(16)?;
+            SessionType::from_code(&value).ok_or_else(|| parse_column_error(16, "session_type"))?
+        },
+        bot_name_snapshot: row.get(17)?,
+        allowed_bots: parse_bot_ids(row.get::<_, String>(18)?, 18)?,
+        bot_delegation_counts: serde_json::from_str(&row.get::<_, String>(19)?)
+            .map_err(|_| parse_column_error(19, "bot_delegation_counts_json"))?,
     })
+}
+
+/// 解析 `sessions.allowed_bots_json`（ULID 数组；非法项按列解析错误处理）。
+fn parse_bot_ids(raw: String, column: usize) -> rusqlite::Result<Vec<BotId>> {
+    let values: Vec<String> =
+        serde_json::from_str(&raw).map_err(|_| parse_column_error(column, "allowed_bots_json"))?;
+    values
+        .into_iter()
+        .map(|value| BotId::new(value).map_err(|_| parse_column_error(column, "allowed_bots_json")))
+        .collect()
 }
 
 fn read_run_row(row: &Row<'_>) -> rusqlite::Result<Run> {
@@ -3463,7 +3764,11 @@ mod tests {
             model: None,
             thinking_depth: aether_core::THINKING_DEPTH_DEFAULT,
             permission_mode: PermissionMode::default(),
-            preset_id: None,
+            bot_id: None,
+            session_type: aether_core::SessionType::General,
+            bot_name_snapshot: None,
+            allowed_bots: Vec::new(),
+            bot_delegation_counts: std::collections::BTreeMap::new(),
             system_prompt: None,
             config: serde_json::json!({}),
             token_usage: TokenUsage::default(),

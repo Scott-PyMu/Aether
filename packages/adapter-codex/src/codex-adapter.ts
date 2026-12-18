@@ -15,7 +15,9 @@
 import {
   Adapter,
   CredentialClient,
+  createMemoryToolBridge,
   ERROR_CODES,
+  MEMORY_MCP_SERVER_NAME,
   RpcError,
   composePromptWithReferences,
   isUlid,
@@ -29,6 +31,7 @@ import {
   type BrokerCredential,
   type EnvelopeContext,
   type JsonRpcPeer,
+  type MemoryToolBridge,
   type ProviderCatalog,
   type ProviderCatalogClient,
 } from "@aether/adapter-sdk";
@@ -199,6 +202,8 @@ interface CodexSession {
    * 适配器 CLI 的 `--workspace`/进程 cwd。
    */
   workspace?: string;
+  /** ADR-047 T2-3：记忆工具 MCP 桥（会话级；dispose 关闭）。 */
+  memoryBridge?: MemoryToolBridge;
   clientMsgIds: Map<string, string>;
   runs: Map<string, CodexRunState>;
   observedTools: Set<string>;
@@ -320,6 +325,7 @@ export class CodexAdapter {
         resolved: false,
         reason: "codex-exec-mode（D9 边界：CLI 进程内行为不经权限门）",
       }))
+      .handle("tool.resolve", (params) => this.resolveMemoryTool(params))
       .handle("health.ping", () => ({
         status: "ok",
         uptime_ms: Date.now() - this.startedAt,
@@ -332,6 +338,7 @@ export class CodexAdapter {
             run.interrupted = true;
             void run.cli?.interrupt();
           }
+          void session.memoryBridge?.close();
         }
         this.sessions.clear();
         this.adapter.stop();
@@ -352,6 +359,8 @@ export class CodexAdapter {
       provider_id?: unknown;
       mcp_servers?: unknown;
       skill_dirs?: unknown;
+      memory_tools?: unknown;
+      aether_session_id?: unknown;
     };
     const requested = input.native_id;
     if (requested !== undefined && !isAliasId(requested)) {
@@ -375,6 +384,15 @@ export class CodexAdapter {
     const providerId =
       typeof input.provider_id === "string" && input.provider_id.length > 0
         ? input.provider_id
+        : undefined;
+    const memoryTools = Array.isArray(input.memory_tools)
+      ? (input.memory_tools as unknown[]).filter(
+          (item): item is string => typeof item === "string",
+        )
+      : [];
+    const aetherSessionId =
+      typeof input.aether_session_id === "string" && input.aether_session_id.length > 0
+        ? input.aether_session_id
         : undefined;
     // 核心下发会话工作区根：投影为 CLI `--cd`/进程 cwd（否则继承适配器进程 cwd，
     // 即 daemon/安装目录——不是用户配置的工作区）。空值/非法形态忽略。
@@ -441,6 +459,21 @@ export class CodexAdapter {
         materializeCodexSkillLinks(home, skillDirs);
       }
     }
+    let memoryBridge: MemoryToolBridge | undefined;
+    if (memoryTools.length > 0) {
+      try {
+        memoryBridge = await createMemoryToolBridge({
+          tools: memoryTools,
+          sessionId: aetherSessionId ?? alias,
+          emitToolRequest: (params) => this.adapter.emitToolRequest(params),
+        });
+      } catch (error) {
+        throw new RpcError(
+          ERROR_CODES.INTERNAL_ERROR,
+          `记忆工具 MCP 桥启动失败：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     const session: CodexSession = {
       id: alias,
       alias,
@@ -454,6 +487,7 @@ export class CodexAdapter {
       ...(home !== undefined ? { home } : {}),
       ...(mcpServers !== undefined ? { mcpServers } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
+      ...(memoryBridge !== undefined ? { memoryBridge } : {}),
       clientMsgIds: new Map(),
       runs: new Map(),
       observedTools: new Set(),
@@ -596,6 +630,15 @@ export class CodexAdapter {
         ...(reasoning !== undefined ? { reasoning } : {}),
         // M7-06/ADR-024 A-4：会话创建的档位投影覆盖 CLI 缺省沙箱（仅新会话生效）。
         ...(session.sandbox !== undefined ? { sandbox: session.sandbox } : {}),
+        // ADR-047 T2-3：记忆 MCP 以 Codex 原生 streamable HTTP 配置注入。
+        ...(session.memoryBridge !== undefined
+          ? {
+              configOverrides: [
+                ...(this.options.cli.configOverrides ?? []),
+                `mcp_servers.${MEMORY_MCP_SERVER_NAME}.url=${JSON.stringify(session.memoryBridge.url)}`,
+              ],
+            }
+          : {}),
         // 会话工作区根覆盖适配器 CLI 缺省（核心 `session.create.workspace`）。
         ...(session.workspace !== undefined ? { workspace: session.workspace } : {}),
       },
@@ -648,6 +691,29 @@ export class CodexAdapter {
     return { interrupted: true, run_id: active[0]?.runId ?? null };
   }
 
+  private resolveMemoryTool(params: unknown): Record<string, unknown> {
+    const input = (params ?? {}) as {
+      tool_call_id?: unknown;
+      ok?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
+    const toolCallId = typeof input.tool_call_id === "string" ? input.tool_call_id : "";
+    if (!toolCallId) return { resolved: false, reason: "缺少 tool_call_id" };
+    for (const session of this.sessions.values()) {
+      if (
+        session.memoryBridge?.resolve(toolCallId, {
+          ok: input.ok === true,
+          result: input.result,
+          error: input.error,
+        })
+      ) {
+        return { resolved: true };
+      }
+    }
+    return { resolved: false, reason: "未知/已关闭的 tool_call_id" };
+  }
+
   private onDispose(params: unknown): Record<string, unknown> {
     const input = (params ?? {}) as { session_id?: unknown };
     const sessionId = typeof input.session_id === "string" ? input.session_id : "";
@@ -662,6 +728,7 @@ export class CodexAdapter {
     }
     this.sessions.delete(sessionId);
     this.sessionLocks.delete(sessionId);
+    void session.memoryBridge?.close();
     // ADR-028 v0.9：dispose 清理 per-session CODEX_HOME；legacy home 不动。
     if (session.home !== undefined) {
       rmSync(session.home, { recursive: true, force: true });

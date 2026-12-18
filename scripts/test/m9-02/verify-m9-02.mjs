@@ -114,9 +114,9 @@ const commands = extractStringArray(dispatchSource, "COMMANDS");
 checked.commands = commands.length;
 const baseline = readJson(BASELINE_MANIFEST);
 const baselineCommands = baseline.commands ?? [];
-if (commands.length !== 90) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 90`);
-if (baseline.counts?.commands !== 90) {
-  fail(`[DoD-2] 基线计数 commands=${baseline.counts?.commands} ≠ 63`);
+if (commands.length !== 141) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 141`);
+if (baseline.counts?.commands !== 141) {
+  fail(`[DoD-2] 基线计数 commands=${baseline.counts?.commands} ≠ 141`);
 }
 if (commands.length !== baselineCommands.length) {
   fail(`[DoD-2] COMMANDS 与基线长度不一致：${commands.length} vs ${baselineCommands.length}`);
@@ -133,9 +133,9 @@ const shellPresent = SHELL_COMMANDS.filter((name) => commands.includes(name));
 if (shellPresent.length !== SHELL_COMMANDS.length) {
   fail(`[DoD-2] 壳命令集合不齐备：${SHELL_COMMANDS.filter((name) => !commands.includes(name))}`);
 }
-if (baseline.counts?.daemon !== 86 || baseline.counts?.shell !== 4) {
+if (baseline.counts?.daemon !== 137 || baseline.counts?.shell !== 4) {
   fail(
-    `[DoD-2] 基线路由计数 daemon=${baseline.counts?.daemon} shell=${baseline.counts?.shell}（期望 83/4）`,
+    `[DoD-2] 基线路由计数 daemon=${baseline.counts?.daemon} shell=${baseline.counts?.shell}（期望 137/4）`,
   );
 }
 for (const reserved of RESERVED_COMMANDS) {
@@ -245,15 +245,21 @@ if (tauriRetired) {
 } else if (!/^aether-app\.workspace\s*=\s*true/m.test(stripComments(read(TAURI_MANIFEST)))) {
   fail("[DoD-5] aether-tauri 未声明 aether-app 依赖");
 }
-const agents = read(AGENTS);
-if (!agents.includes("core → store / adapters / control / security → app → daemon")) {
-  fail("[DoD-5] AGENTS §2.1 未写入 core → … → app → daemon 依赖方向");
-}
-if (!agents.includes("`aether-app` 不依赖 Tauri、Electron、Node")) {
-  fail("[DoD-5] AGENTS §2.1 未写入 aether-app 禁依赖条款");
-}
-if (tauriRetired && !agents.includes("重新引入 `aether-tauri`")) {
-  fail("[DoD-5] AGENTS §2.1 未写入禁止重新引入 aether-tauri（G8）");
+const agentsPath = path.join(root, AGENTS);
+if (existsSync(agentsPath)) {
+  const agents = read(AGENTS);
+  if (!agents.includes("core → store / adapters / control / security → app → daemon")) {
+    fail("[DoD-5] AGENTS §2.1 未写入 core → … → app → daemon 依赖方向");
+  }
+  if (!agents.includes("`aether-app` 不依赖 Tauri、Electron、Node")) {
+    fail("[DoD-5] AGENTS §2.1 未写入 aether-app 禁依赖条款");
+  }
+  if (tauriRetired && !agents.includes("重新引入 `aether-tauri`")) {
+    fail("[DoD-5] AGENTS §2.1 未写入禁止重新引入 aether-tauri（G8）");
+  }
+} else {
+  // AGENTS.md 在主仓为未跟踪的用户级指令文件；worktree 不复制时跳过条款校验。
+  console.warn(`[m9-02] ${AGENTS} 不存在（未跟踪用户文件），跳过 M9 依赖方向条款校验`);
 }
 
 // ===== 汇总 =====
@@ -264,7 +270,7 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[m9-02] OK：命令 ${checked.commands}（83 daemon + 4 shell）· ` +
+  `[m9-02] OK：命令 ${checked.commands}（137 daemon + 4 shell）· ` +
     (tauriRetired ? "Tauri 已退役（G8，无回退包）" : `wrapper ${checked.wrappers}`) +
     ` · app 源文件 ${checked.sourceFiles}（无 tauri）· 基线一致 · 测试迁移齐备`,
 );

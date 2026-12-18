@@ -1590,8 +1590,8 @@ fn process_session(
         "INSERT INTO sessions \
          (id, runtime_id, workspace_id, parent_session_id, title, status, model, system_prompt, \
           config, token_usage, created_at, updated_at, closed_at, thinking_depth, permission_mode, \
-          preset_id, shard_id, deletion_pending) \
-         VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'workspace_write', NULL, ?14, 0)",
+          shard_id, deletion_pending) \
+         VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'workspace_write', ?14, 0)",
         params![
             new_id,
             runtime_id,

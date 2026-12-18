@@ -42,6 +42,32 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE workspaces DROP COLUMN ssh_port;\
                  ALTER TABLE workspaces DROP COLUMN ssh_host;\
                  ALTER TABLE workspaces DROP COLUMN transport;\
+                 DROP INDEX IF EXISTS idx_bots_archived_at;\
+                 DROP INDEX IF EXISTS idx_bots_runtime_id;\
+                 DROP INDEX IF EXISTS idx_sessions_bot_id;\
+                 ALTER TABLE sessions DROP COLUMN session_type;\
+                 ALTER TABLE sessions DROP COLUMN bot_name_snapshot;\
+                 ALTER TABLE sessions DROP COLUMN allowed_bots_json;\
+                 ALTER TABLE sessions DROP COLUMN bot_delegation_counts_json;\
+                 ALTER TABLE sessions RENAME COLUMN bot_id TO preset_id;\
+                 ALTER TABLE bots DROP COLUMN execution_server_id;\
+                 ALTER TABLE bots DROP COLUMN execution_location;\
+                 ALTER TABLE bots DROP COLUMN execution_workspace_id;\
+                 ALTER TABLE bots DROP COLUMN execution_target;\
+                 ALTER TABLE bots RENAME TO presets;\
+                 ALTER TABLE presets DROP COLUMN description;\
+                 ALTER TABLE presets DROP COLUMN avatar_ref;\
+                 ALTER TABLE presets DROP COLUMN runtime_id;\
+                 ALTER TABLE presets DROP COLUMN model_id;\
+                 ALTER TABLE presets DROP COLUMN thinking_depth;\
+                 ALTER TABLE presets DROP COLUMN model_fallback_json;\
+                 ALTER TABLE presets DROP COLUMN permission_json;\
+                 ALTER TABLE presets DROP COLUMN tool_allowlist_json;\
+                 ALTER TABLE presets DROP COLUMN delegate_limit;\
+                 ALTER TABLE presets DROP COLUMN accepts_from_json;\
+                 ALTER TABLE presets DROP COLUMN can_delegate_to_json;\
+                 ALTER TABLE presets DROP COLUMN memory_enabled;\
+                 ALTER TABLE presets DROP COLUMN archived_at;\
                  DROP TABLE IF EXISTS skill_view_entries;\
                  DROP TABLE IF EXISTS skill_bindings;\
                  DROP TABLE IF EXISTS mcp_bindings;\
@@ -53,7 +79,7 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  DROP TABLE IF EXISTS plugin_bindings;\
                  DROP TABLE IF EXISTS plugins;",
             )
-            .expect("drop 0016 columns");
+            .expect("drop 0016/0017/0018 columns");
     }
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(layout.shards_json()).expect("read shards"))

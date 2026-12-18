@@ -15,18 +15,24 @@ use std::sync::{Arc, Mutex};
 
 use aether_app::ipc::backend::IpcBackend;
 use aether_app::ipc::dto::{
-    AppRestartRequest, ArchiveExportRequest, ArtifactAddRequest, ArtifactRemoveRequest,
-    ArtifactsListRequest, AttachmentAddRequest, AttachmentListRequest, AttachmentRemoveRequest,
-    AuditExportRequest, AuditQueryRequest, BackupCreateRequest, BackupRestoreRequest,
+    AppRestartRequest, ApprovalListPendingRequest, ApprovalResolveRequest, ArchiveExportRequest,
+    ArtifactAddRequest, ArtifactRemoveRequest, ArtifactsListRequest, AttachmentAddRequest,
+    AttachmentListRequest, AttachmentRemoveRequest, AuditExportRequest, AuditQueryRequest,
+    BackupCreateRequest, BackupRestoreRequest, BotDelegationConfirmRequest,
+    BotDelegationPendingRequest, BotDeleteRequest, BotDuplicateRequest, BotIdRequest,
+    BotImportRequest, BotMemoryGetRequest, BotMemoryUndoRequest, BotMemoryUpdateRequest,
+    BotMemoryWriteConfirmRequest, BotMemoryWritePendingRequest, BotSaveRequest, BotsListRequest,
     ExportDiagnosticsRequest, ImportCancelRequest, ImportRequest, ImportStatusRequest,
     MessagesPageRequest, PermissionResolveRequest, PermissionsPendingRequest, PresetAddRequest,
     PresetDeleteRequest, PresetUpdateRequest, PresetsListRequest, ProviderCreateRequest,
     ProviderDeleteRequest, ProviderModelAddRequest, ProviderModelToggleRequest,
     ProviderModelsFetchRequest, ProviderTestRequest, ProviderToggleRequest, ProviderUpdateRequest,
     ProvidersListRequest, RunRetryRequest, RuntimeDisableRequest, RuntimeEnableRequest,
-    RuntimeRetryRequest, SessionCreateRequest, SessionDeleteRequest, SessionExportRequest,
-    SessionIdRequest, SessionListRequest, SessionRenameRequest, SessionSearchRequest,
-    SessionSendRequest, SessionWorkspaceAssignRequest, SettingsGetRequest, SettingsSetRequest,
+    RuntimeListToolsRequest, RuntimeRetryRequest, RuntimesListRequest, SessionCreateRequest,
+    SessionDeleteRequest, SessionExportRequest, SessionIdRequest, SessionListRequest,
+    SessionRenameRequest, SessionSearchRequest, SessionSendRequest, SessionWorkspaceAssignRequest,
+    SettingsGetRequest, SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest,
+    SshServerListRequest, SshServerSaveRequest, SshServerWorkspaceAddRequest,
     WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest,
     WorkspaceUpdateRequest, WorkspacesListRequest,
 };
@@ -66,7 +72,7 @@ impl RecordingBackend {
 }
 
 impl IpcBackend for RecordingBackend {
-    fn runtimes_list(&self) -> Result<Value, IpcError> {
+    fn runtimes_list(&self, _request: &RuntimesListRequest) -> Result<Value, IpcError> {
         self.record("runtimes_list")
     }
 
@@ -199,6 +205,29 @@ impl IpcBackend for RecordingBackend {
         self.record("workspace_ssh_probe")
     }
 
+    fn ssh_server_list(&self, _request: &SshServerListRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_list")
+    }
+
+    fn ssh_server_save(&self, _request: &SshServerSaveRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_save")
+    }
+
+    fn ssh_server_delete(&self, _request: &SshServerIdRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_delete")
+    }
+
+    fn ssh_server_workspace_add(
+        &self,
+        _request: &SshServerWorkspaceAddRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("ssh_server_workspace_add")
+    }
+
+    fn ssh_server_list_dir(&self, _request: &SshServerListDirRequest) -> Result<Value, IpcError> {
+        self.record("ssh_server_list_dir")
+    }
+
     fn workspace_update(&self, _request: &WorkspaceUpdateRequest) -> Result<Value, IpcError> {
         self.record("workspace_update")
     }
@@ -302,6 +331,97 @@ impl IpcBackend for RecordingBackend {
 
     fn preset_delete(&self, _request: &PresetDeleteRequest) -> Result<Value, IpcError> {
         self.record("preset_delete")
+    }
+
+    fn bots_list(&self, _request: &BotsListRequest) -> Result<Value, IpcError> {
+        self.record("bots_list")
+    }
+
+    fn bot_save(&self, _request: &BotSaveRequest) -> Result<Value, IpcError> {
+        self.record("bot_save")
+    }
+
+    fn bot_duplicate(&self, _request: &BotDuplicateRequest) -> Result<Value, IpcError> {
+        self.record("bot_duplicate")
+    }
+
+    fn bot_archive(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.record("bot_archive")
+    }
+
+    fn bot_restore(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.record("bot_restore")
+    }
+
+    fn bot_delete(&self, _request: &BotDeleteRequest) -> Result<Value, IpcError> {
+        self.record("bot_delete")
+    }
+
+    fn bot_export(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
+        self.record("bot_export")
+    }
+
+    fn bot_import_preview(&self, _request: &BotImportRequest) -> Result<Value, IpcError> {
+        self.record("bot_import_preview")
+    }
+
+    fn bot_import_confirm(&self, _request: &BotImportRequest) -> Result<Value, IpcError> {
+        self.record("bot_import_confirm")
+    }
+
+    fn bot_memory_get(&self, _request: &BotMemoryGetRequest) -> Result<Value, IpcError> {
+        self.record("bot_memory_get")
+    }
+
+    fn bot_memory_update(&self, _request: &BotMemoryUpdateRequest) -> Result<Value, IpcError> {
+        self.record("bot_memory_update")
+    }
+
+    fn bot_memory_undo(&self, _request: &BotMemoryUndoRequest) -> Result<Value, IpcError> {
+        self.record("bot_memory_undo")
+    }
+
+    fn runtime_list_tools(&self, _request: &RuntimeListToolsRequest) -> Result<Value, IpcError> {
+        self.record("runtime_list_tools")
+    }
+
+    fn approval_list_pending(
+        &self,
+        _request: &ApprovalListPendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("approval_list_pending")
+    }
+
+    fn approval_resolve(&self, _request: &ApprovalResolveRequest) -> Result<Value, IpcError> {
+        self.record("approval_resolve")
+    }
+
+    fn bot_delegation_pending(
+        &self,
+        _request: &BotDelegationPendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("bot_delegation_pending")
+    }
+
+    fn bot_delegation_confirm(
+        &self,
+        _request: &BotDelegationConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("bot_delegation_confirm")
+    }
+
+    fn bot_memory_write_pending(
+        &self,
+        _request: &BotMemoryWritePendingRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("bot_memory_write_pending")
+    }
+
+    fn bot_memory_write_confirm(
+        &self,
+        _request: &BotMemoryWriteConfirmRequest,
+    ) -> Result<Value, IpcError> {
+        self.record("bot_memory_write_confirm")
     }
 
     fn export_diagnostics(
@@ -1083,6 +1203,112 @@ fn malformed_samples_return_structured_errors_and_do_not_reach_backend() {
             "invalid_value",
             None,
         ),
+        // ===== Server-first SSH registry commands =====
+        (
+            "ssh_server_list",
+            json!({ "unexpected": 1 }),
+            "unknown_field",
+            Some("unexpected"),
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "name": "prod",
+                "host": "example.com",
+                "username": "deploy",
+            }),
+            "missing_field",
+            Some("auth"),
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "server_id": "not-a-ulid",
+                "name": "prod",
+                "host": "example.com",
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+            }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "name": "prod",
+                "host": "example.com",
+                "port": 0,
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+            }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "ssh_server_save",
+            json!({
+                "name": " prod ",
+                "host": "example.com",
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+            }),
+            "invalid_format",
+            Some("name"),
+        ),
+        (
+            "ssh_server_delete",
+            json!({ "server_id": "not-a-ulid" }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_delete",
+            json!({ "server_id": ULID, "unexpected": 1 }),
+            "unknown_field",
+            Some("unexpected"),
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": "not-a-ulid", "name": "app", "root_path": "/srv/app" }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": ULID, "name": "app", "root_path": "relative" }),
+            "invalid_format",
+            Some("root_path"),
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": ULID, "name": " app ", "root_path": "/srv/app" }),
+            "invalid_format",
+            Some("name"),
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({}),
+            "missing_field",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": "not-a-ulid" }),
+            "invalid_format",
+            Some("server_id"),
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID, "path": "relative" }),
+            "invalid_format",
+            Some("path"),
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID, "unexpected": 1 }),
+            "unknown_field",
+            Some("unexpected"),
+        ),
         (
             "workspace_update",
             json!({ "workspace_id": "not-a-ulid", "name": "x" }),
@@ -1716,6 +1942,40 @@ fn valid_requests_reach_backend_exactly_once() {
             }),
             "workspace_ssh_probe",
         ),
+        ("ssh_server_list", Value::Null, "ssh_server_list"),
+        ("ssh_server_list", json!({}), "ssh_server_list"),
+        (
+            "ssh_server_save",
+            json!({
+                "name": "prod",
+                "host": "example.com",
+                "port": 22,
+                "username": "deploy",
+                "auth": { "kind": "agent" },
+                "host_key_policy": "tofu",
+            }),
+            "ssh_server_save",
+        ),
+        (
+            "ssh_server_delete",
+            json!({ "server_id": ULID }),
+            "ssh_server_delete",
+        ),
+        (
+            "ssh_server_workspace_add",
+            json!({ "server_id": ULID, "name": "app", "root_path": "/srv/app" }),
+            "ssh_server_workspace_add",
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID }),
+            "ssh_server_list_dir",
+        ),
+        (
+            "ssh_server_list_dir",
+            json!({ "server_id": ULID, "path": "/srv/app" }),
+            "ssh_server_list_dir",
+        ),
         (
             "workspace_update",
             json!({ "workspace_id": ULID, "name": "改名" }),
@@ -1963,6 +2223,13 @@ fn valid_requests_reach_backend_exactly_once() {
         "workspaces_list",
         "workspace_create",
         "workspace_ssh_probe",
+        "ssh_server_list",
+        "ssh_server_list",
+        "ssh_server_save",
+        "ssh_server_delete",
+        "ssh_server_workspace_add",
+        "ssh_server_list_dir",
+        "ssh_server_list_dir",
         "workspace_update",
         "workspace_delete",
         "session_workspace_assign",
@@ -2661,18 +2928,33 @@ fn commands_manifest_matches_frozen_baseline() {
     ];
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
-    // + ADR-046 追加 2 条运行时命令 + ADR-047 追加 27 条扩展中心命令 → 117（113 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 117, "命令面 117 条（113 daemon + 4 shell）");
+    assert_eq!(COMMANDS.len(), 141, "command surface: 137 daemon + 4 shell");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
     assert_eq!(COMMANDS[83], "attachment_add", "M10-05 增量从第 85 条开始");
     assert_eq!(COMMANDS[86], "queue_list", "M10-07 增量从第 88 条开始");
-    assert_eq!(COMMANDS[87], "workspace_ssh_probe", "ADR-045 增量在第 88 条");
-    assert_eq!(COMMANDS[88], "runtime_auth_login", "ADR-046 增量从第 89 条开始");
-    assert_eq!(COMMANDS[89], "runtime_models_fetch");
-    assert_eq!(COMMANDS[90], "extensions_snapshot", "ADR-047 增量从第 91 条开始");
-    assert_eq!(COMMANDS[116], "catalog_refresh");
+    assert_eq!(
+        COMMANDS[87], "workspace_ssh_probe",
+        "ADR-045 增量在第 88 条"
+    );
+    assert_eq!(COMMANDS[88], "ssh_server_list");
+    assert_eq!(COMMANDS[89], "ssh_server_save");
+    assert_eq!(COMMANDS[90], "ssh_server_delete");
+    assert_eq!(COMMANDS[91], "ssh_server_workspace_add");
+    assert_eq!(
+        COMMANDS[92], "runtime_auth_login",
+        "ADR-046 增量从第 93 条开始"
+    );
+    assert_eq!(COMMANDS[93], "runtime_models_fetch");
+    assert_eq!(COMMANDS[94], "bots_list", "ADR-047 增量从第 95 条开始");
+    assert_eq!(COMMANDS[106], "runtime_list_tools");
+    assert_eq!(
+        COMMANDS[113], "ssh_server_list_dir",
+        "server-first SSH directory browser appends to command surface"
+    );
+    assert_eq!(COMMANDS[114], "extensions_snapshot", "ADR-047 ???????? 115 ???");
+    assert_eq!(COMMANDS[140], "catalog_refresh");
     assert_eq!(
         &COMMANDS[..63],
         BASELINE,
@@ -2697,9 +2979,9 @@ fn commands_manifest_matches_frozen_baseline() {
 /// M9-02 DoD-2/DoD-4：63 条命令逐条可达，且未知字段在命令体之前被严格拒绝。
 ///
 /// 覆盖口径：对每条命令注入未声明成员 →
-/// - 有参/无参命令（`runtimes_list` 外）必须返回 `unknown_field`（`deny_unknown_fields`），
-///   证明路由 arm 存在且校验先于后端；
-/// - `runtimes_list` 迁移前即不接收参数（保持现状，不改变语义）；
+/// - 所有命令（含可选参数的 `runtimes_list`）必须返回 `unknown_field`
+///   （`deny_unknown_fields`），证明路由 arm 存在且校验先于后端；
+/// - `runtimes_list` 的合法形态（`null` / `{}` / `{ workspace_id }`）仍可到达后端；
 /// - 未知方法返回 `not_implemented`（M9-03 JSON-RPC 层映射 `method_not_found`）。
 #[test]
 fn every_command_is_routed_and_rejects_unknown_members() {
@@ -2710,13 +2992,6 @@ fn every_command_is_routed_and_rejects_unknown_members() {
             json!("__m9_02_non_object"),
         ] {
             let result = invoke(&fixture.state, command, payload.clone());
-            if *command == "runtimes_list" {
-                assert!(
-                    result.is_ok(),
-                    "runtimes_list 不接收参数（迁移前语义），应忽略参数并执行：{result:?}"
-                );
-                continue;
-            }
             if payload.is_string() {
                 assert_error(
                     result,
@@ -2734,7 +3009,20 @@ fn every_command_is_routed_and_rejects_unknown_members() {
             }
         }
     }
-    // 两条 payload 各触发一次 runtimes_list（其余命令在校验阶段被拒绝）。
+    // 合法形态仍可达后端（可选参数工作区上下文）。
+    assert!(
+        invoke(&fixture.state, "runtimes_list", Value::Null).is_ok(),
+        "runtimes_list 应接受 null 参数"
+    );
+    assert!(
+        invoke(
+            &fixture.state,
+            "runtimes_list",
+            json!({ "workspace_id": ULID })
+        )
+        .is_ok(),
+        "runtimes_list 应接受可选 workspace_id"
+    );
     assert_eq!(
         fixture.backend.calls(),
         vec!["runtimes_list".to_owned(), "runtimes_list".to_owned()],
@@ -2842,4 +3130,286 @@ fn legacy_session_send_timeout_is_ignored() {
         accepted.get("recorded").and_then(Value::as_str),
         Some("session_send")
     );
+}
+
+/// ADR-047：Bot 命令面参数校验（未知字段/ULID/上限/互斥入口）。
+#[test]
+fn bot_commands_validation_matrix() {
+    let fixture = fixture("adr047-bots");
+    let long_name = "x".repeat(65);
+    let long_prompt = "x".repeat(32 * 1024 + 1);
+    let invalid: Vec<(&str, Value, &str, Option<&str>)> = vec![
+        (
+            "bots_list",
+            json!({ "unknown": true }),
+            "unknown_field",
+            Some("unknown"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "", "runtime_id": "mock" }),
+            "invalid_format",
+            Some("name"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": long_name, "runtime_id": "mock" }),
+            "too_large",
+            Some("name"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "bad id" }),
+            "invalid_format",
+            Some("runtime_id"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "system_prompt": long_prompt }),
+            "too_large",
+            Some("system_prompt"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "delegate_limit": 101 }),
+            "out_of_range",
+            Some("delegate_limit"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "accepts_from": ["unknown"] }),
+            "invalid_enum",
+            Some("accepts_from"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "permission": { "rules": { "fs.write": "maybe" } } }),
+            "invalid_enum",
+            Some("permission.rules"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "workspace" }),
+            "invalid_enum",
+            Some("execution_target"),
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "server" }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "bot_save",
+            json!({ "name": "x", "runtime_id": "mock", "execution_target": "server", "execution_server_id": "abc" }),
+            "invalid_format",
+            Some("execution_server_id"),
+        ),
+        (
+            "bot_duplicate",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_archive",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_restore",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_delete",
+            json!({ "bot_id": ULID }),
+            "missing_field",
+            Some("confirm_name"),
+        ),
+        (
+            "bot_export",
+            json!({ "bot_id": ULID, "path": "x" }),
+            "unknown_field",
+            Some("path"),
+        ),
+        (
+            "bot_import_preview",
+            json!({}),
+            "missing_field",
+            Some("file_path"),
+        ),
+        (
+            "bot_import_confirm",
+            json!({}),
+            "missing_field",
+            Some("file_path"),
+        ),
+        (
+            "bot_memory_get",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "bot_memory_update",
+            json!({ "bot_id": ULID }),
+            "missing_field",
+            Some("content"),
+        ),
+        (
+            "bot_memory_undo",
+            json!({ "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "runtime_list_tools",
+            json!({}),
+            "missing_field",
+            Some("runtime_id"),
+        ),
+        (
+            "approval_list_pending",
+            json!({ "workflow_run_id": "abc" }),
+            "invalid_format",
+            Some("workflow_run_id"),
+        ),
+        (
+            "approval_resolve",
+            json!({ "ticket_ids": [], "decision": "allow" }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "approval_resolve",
+            json!({ "ticket_ids": [ULID], "decision": "maybe" }),
+            "invalid_enum",
+            Some("decision"),
+        ),
+        (
+            "bot_delegation_pending",
+            json!({ "unknown": true }),
+            "unknown_field",
+            Some("unknown"),
+        ),
+        (
+            "bot_delegation_confirm",
+            json!({ "request_id": "abc", "allow": true }),
+            "invalid_format",
+            Some("request_id"),
+        ),
+        (
+            "bot_delegation_confirm",
+            json!({ "request_id": ULID }),
+            "missing_field",
+            Some("allow"),
+        ),
+        (
+            "bot_memory_write_pending",
+            json!({ "session_id": "abc" }),
+            "invalid_format",
+            Some("session_id"),
+        ),
+        (
+            "bot_memory_write_confirm",
+            json!({ "request_id": "abc", "allow": true }),
+            "invalid_format",
+            Some("request_id"),
+        ),
+        (
+            "bot_memory_write_confirm",
+            json!({ "request_id": ULID }),
+            "missing_field",
+            Some("allow"),
+        ),
+        (
+            "session_create",
+            json!({ "runtime_id": "mock", "title": "t", "bot_id": "abc" }),
+            "invalid_format",
+            Some("bot_id"),
+        ),
+        (
+            "session_create",
+            json!({ "runtime_id": "mock", "title": "t", "bot_id": ULID, "preset_id": ULID }),
+            "invalid_value",
+            None,
+        ),
+        (
+            "session_create",
+            json!({ "runtime_id": "mock", "title": "t", "allowed_bots": ["abc"] }),
+            "invalid_format",
+            Some("allowed_bots"),
+        ),
+    ];
+    for (command, payload, code, field) in invalid {
+        let result = invoke(&fixture.state, command, payload.clone());
+        assert_error(result, code, field, &format!("{command} {payload}"));
+        assert!(
+            fixture.backend.calls().is_empty(),
+            "校验失败后不得调用下游：{:?}",
+            fixture.backend.calls()
+        );
+    }
+
+    let valid: Vec<(&str, Value)> = vec![
+        ("bots_list", Value::Null),
+        ("bots_list", json!({ "include_archived": true })),
+        ("bot_save", json!({ "name": "审查", "runtime_id": "mock" })),
+        (
+            "bot_save",
+            json!({ "name": "审查", "runtime_id": "mock", "execution_target": "server", "execution_server_id": ULID }),
+        ),
+        ("bot_duplicate", json!({ "bot_id": ULID })),
+        ("bot_archive", json!({ "bot_id": ULID })),
+        ("bot_restore", json!({ "bot_id": ULID })),
+        (
+            "bot_delete",
+            json!({ "bot_id": ULID, "confirm_name": "审查" }),
+        ),
+        ("bot_export", json!({ "bot_id": ULID })),
+        (
+            "bot_import_preview",
+            json!({ "file_path": "C:/tmp/a.bot.json" }),
+        ),
+        (
+            "bot_import_confirm",
+            json!({ "file_path": "C:/tmp/a.bot.json" }),
+        ),
+        ("bot_memory_get", json!({ "bot_id": ULID })),
+        (
+            "bot_memory_update",
+            json!({ "bot_id": ULID, "content": "memory" }),
+        ),
+        ("bot_memory_undo", json!({ "bot_id": ULID })),
+        ("runtime_list_tools", json!({ "runtime_id": "mock" })),
+        ("approval_list_pending", Value::Null),
+        (
+            "approval_resolve",
+            json!({ "ticket_ids": [ULID], "decision": "deny" }),
+        ),
+        ("bot_delegation_pending", Value::Null),
+        (
+            "bot_delegation_confirm",
+            json!({ "request_id": ULID, "allow": true, "remember": true }),
+        ),
+        ("bot_memory_write_pending", Value::Null),
+        ("bot_memory_write_pending", json!({ "session_id": ULID })),
+        (
+            "bot_memory_write_confirm",
+            json!({ "request_id": ULID, "allow": true }),
+        ),
+    ];
+    for (command, payload) in valid {
+        let result = invoke(&fixture.state, command, payload.clone());
+        assert!(result.is_ok(), "{command} {payload} 应到达后端：{result:?}");
+        assert_eq!(
+            fixture.backend.calls(),
+            vec![command.to_owned()],
+            "{command} 必须恰好调用一次下游"
+        );
+        fixture.backend.calls.lock().unwrap().clear();
+    }
 }

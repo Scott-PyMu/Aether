@@ -68,7 +68,9 @@ pub fn models_endpoint(provider_type: &str, base_url: Option<&str>) -> Result<St
         "/models"
     };
     let base = if provider_type == "opencode" {
-        base.trim_end_matches('/').trim_end_matches("/v1").to_owned()
+        base.trim_end_matches('/')
+            .trim_end_matches("/v1")
+            .to_owned()
     } else {
         base
     };
@@ -131,7 +133,9 @@ pub fn test_connection_with_timeouts(
     let response = match request.call() {
         Ok(response) => response,
         Err(error) => {
-            return Err(IpcError::provider_unreachable(&classify_transport_error(&error)));
+            return Err(IpcError::provider_unreachable(&classify_transport_error(
+                &error,
+            )));
         }
     };
     let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -173,7 +177,9 @@ fn map_status_error(status: u16, body: &str) -> IpcError {
 /// OpenCode Go / 供应商错误类别（ADR-041 D-041-7；稳定字符串，供前端本地化）。
 fn classify_provider_error(status: u16, body: &str) -> Option<&'static str> {
     let lower = body.to_ascii_lowercase();
-    if status == 401 || lower.contains("invalid credential") || lower.contains("authentication_error")
+    if status == 401
+        || lower.contains("invalid credential")
+        || lower.contains("authentication_error")
     {
         return Some("auth");
     }
@@ -360,7 +366,11 @@ mod tests {
     #[test]
     fn endpoint_follows_base_url_and_defaults() {
         assert_eq!(
-            models_endpoint("anthropic", Some("https://env-aitoken.streamax.com/anth/v1")).unwrap(),
+            models_endpoint(
+                "anthropic",
+                Some("https://env-aitoken.streamax.com/anth/v1")
+            )
+            .unwrap(),
             "https://env-aitoken.streamax.com/anth/v1/models"
         );
         assert_eq!(
@@ -406,7 +416,9 @@ mod tests {
         let (base, server) = spawn_stub_server(move |request| {
             assert!(request.starts_with("GET /models "), "{request}");
             assert!(
-                request.to_ascii_lowercase().contains("authorization: bearer unit-key"),
+                request
+                    .to_ascii_lowercase()
+                    .contains("authorization: bearer unit-key"),
                 "必须携带注入密钥（Bearer）：{request}"
             );
             http_response(200, &bodies)

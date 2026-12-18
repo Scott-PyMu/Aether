@@ -29,6 +29,7 @@ use std::time::Duration;
 
 use aether_adapters::supervisor::{RuntimeManifest, RuntimeSpec, Supervisor};
 use aether_app::adapter_executor::{AdapterRunExecutor, ExecutorPermissionStats};
+use aether_app::approval_center::{ApprovalCenter, ApprovalContext};
 use aether_app::core_health::{boot_core_full, CoreBoot, StaticRuntimeSummaries};
 use aether_app::event_bridge::SinkError;
 use aether_app::ipc::backend::NotImplementedBackend;
@@ -137,6 +138,7 @@ struct Harness {
     sink: Arc<RecordingSink>,
     notice: Option<PermissionNoticeHandle>,
     storage: Arc<StorageSlot>,
+    approvals: Arc<ApprovalCenter>,
 }
 
 fn harness(binary: &Path, with_pause_unsupported_runtime: bool) -> Harness {
@@ -213,6 +215,7 @@ fn harness(binary: &Path, with_pause_unsupported_runtime: bool) -> Harness {
     let notifier: Arc<dyn aether_control::PauseNotifier> = executor.clone();
     manager = manager.with_pause_notifier(notifier);
     let _ = manager.spawn_background(&handle);
+    let approvals = Arc::new(ApprovalCenter::new(write.clone(), Arc::new(SystemClock)));
     let backend: Arc<dyn aether_app::ipc::IpcBackend> = Arc::new(
         SessionBackend::new(
             Arc::new(NotImplementedBackend),
@@ -223,6 +226,7 @@ fn harness(binary: &Path, with_pause_unsupported_runtime: bool) -> Harness {
             handle.clone(),
         )
         .with_permissions(service.clone())
+        .with_approvals(Arc::clone(&approvals))
         .with_workspace_store(write.clone()),
     );
     let state = IpcState::new(backend, vec![dir.path().to_path_buf()]);
@@ -249,6 +253,7 @@ fn harness(binary: &Path, with_pause_unsupported_runtime: bool) -> Harness {
         sink,
         notice: Some(notice),
         storage,
+        approvals,
     }
 }
 
@@ -583,6 +588,81 @@ fn permission_loop_allow_flows_from_adapter_to_ui_and_back() {
             error.message
         );
         assert_eq!(h.pending().len(), 0);
+    });
+    h.shutdown();
+}
+
+/// ADR-047 T3-4/T4-4：工作流上下文过滤、批量决议与重复 id 去重。
+#[test]
+fn approval_center_lists_only_workflow_tickets_and_resolves_batch() {
+    let Some(binary) = mock_binary() else {
+        return;
+    };
+    let _serial = serial_guard();
+    let h = harness(&binary, false);
+    let runtime = &h.runtime;
+    const WORKFLOW_RUN: &str = "01J8ZQ5R0N7W9Y8X6V4T2S0K90";
+    const OTHER_RUN: &str = "01J8ZQ5R0N7W9Y8X6V4T2S0K91";
+    runtime.block_on(async {
+        let session_id = h.create_session("mock", "M9-06 approval center");
+        let session = SessionId::new(session_id.clone()).expect("session id");
+        let (_outside, target) = target_outside("approval.md");
+        let run_id = RunId::new(h.send(
+            &session_id,
+            &format!("permission-loop:{target}"),
+            "01J8ZQ5R0N7W9Y8X6V4T2S0K92",
+        ))
+        .expect("run id");
+        let pending = h.wait_pending(Duration::from_secs(30)).await;
+        assert_eq!(pending.len(), 1);
+        let ticket_id = pending[0]["id"].as_str().expect("ticket id").to_owned();
+
+        // 普通权限票据没有工作流上下文，不得进入全局审批抽屉。
+        let bare = h.call("approval_list_pending", json!({}));
+        assert_eq!(bare["count"], json!(0));
+
+        let context = ApprovalContext {
+            session_id: session_id.clone(),
+            workflow_run_id: WORKFLOW_RUN.to_owned(),
+            workflow_name: Some("发布检查".to_owned()),
+            node_id: "review".to_owned(),
+            bot_id: Some("bot-1".to_owned()),
+            node_run_id: None,
+        };
+        h.approvals.pause(&context).await.expect("pause");
+        let listed = h.call("approval_list_pending", json!({}));
+        assert_eq!(listed["count"], json!(1));
+        assert_eq!(listed["tickets"][0]["ticket_id"], json!(ticket_id));
+        assert_eq!(listed["tickets"][0]["workflow_name"], json!("发布检查"));
+        assert_eq!(listed["tickets"][0]["node_id"], json!("review"));
+        assert_eq!(
+            listed["paused_runs"][0]["workflow_run_id"],
+            json!(WORKFLOW_RUN)
+        );
+
+        let filtered = h.call(
+            "approval_list_pending",
+            json!({ "workflow_run_id": OTHER_RUN }),
+        );
+        assert_eq!(filtered["count"], json!(0));
+        assert_eq!(filtered["tickets"], json!([]));
+        assert_eq!(filtered["paused_runs"], json!([]));
+
+        // 批量决议：重复 id 只计一次，仍走 PermissionService.resolve。
+        let resolved = h.call(
+            "approval_resolve",
+            json!({ "ticket_ids": [ticket_id, ticket_id], "decision": "allow" }),
+        );
+        assert_eq!(resolved["resolved"], json!(1));
+        assert_eq!(resolved["missing"], json!([]));
+        h.wait_run(&run_id, RunStatus::Succeeded, Duration::from_secs(30))
+            .await;
+        assert!(h.pending().is_empty());
+        assert!(h.approvals.paused_runs().is_empty(), "决议后恢复运行状态");
+        assert!(h
+            .event_types(&session)
+            .await
+            .contains(&"permission.resolved".to_owned()));
     });
     h.shutdown();
 }

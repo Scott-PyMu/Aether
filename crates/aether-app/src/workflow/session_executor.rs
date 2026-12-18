@@ -8,11 +8,12 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use aether_core::{MessageRole, RunStatus, SessionId};
+use aether_core::{MessageRole, RunStatus, SessionId, SessionStatus};
 use aether_store::StoreCommand;
 use serde_json::{json, Value};
 
 use super::engine::{AgentError, AgentExecutor, AgentOutcome, AgentRequest};
+use crate::approval_center::{ApprovalCenter, ApprovalContext};
 use crate::ipc::dto::{ReferenceEntry, SessionCreateRequest, SessionSendRequest};
 use crate::ipc::IpcBackend;
 use crate::session_backend::SessionBackend;
@@ -20,11 +21,22 @@ use crate::session_backend::SessionBackend;
 /// 真实会话后端 agent 执行器。
 pub struct SessionAgentExecutor {
     backend: Arc<SessionBackend>,
+    approvals: Option<Arc<ApprovalCenter>>,
 }
 
 impl SessionAgentExecutor {
     pub fn new(backend: Arc<SessionBackend>) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            approvals: None,
+        }
+    }
+
+    /// ADR-047：注入全局审批中心（工作流 Bot/Agent 节点等待审批时切换状态）。
+    #[must_use]
+    pub fn with_approvals(mut self, approvals: Arc<ApprovalCenter>) -> Self {
+        self.approvals = Some(approvals);
+        self
     }
 
     async fn create_child(&self, request: &AgentRequest) -> Result<(String, String), AgentError> {
@@ -69,7 +81,13 @@ impl SessionAgentExecutor {
             provider_id,
             thinking_depth: Some(i64::from(anchor.thinking_depth)),
             permission_mode: Some(permission_mode),
-            preset_id: anchor.preset_id.as_ref().map(|id| id.as_str().to_owned()),
+            preset_id: None,
+            // ADR-047：Bot 节点显式传入 bot_id；普通 Agent 节点继承锚定会话。
+            bot_id: request
+                .bot_id
+                .clone()
+                .or_else(|| anchor.bot_id.as_ref().map(|id| id.as_str().to_owned())),
+            allowed_bots: None,
             auto_title: None,
         };
         let created = tokio::task::spawn_blocking(move || backend.session_create(&create))
@@ -104,6 +122,7 @@ impl SessionAgentExecutor {
         Ok((child_id, anchor.runtime_id.as_str().to_owned()))
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn send_and_wait(
         &self,
         child_id: &str,
@@ -112,6 +131,11 @@ impl SessionAgentExecutor {
         timeout_ms: i64,
         priority: i64,
         cancel: &Arc<std::sync::atomic::AtomicBool>,
+        workflow_run_id: &str,
+        workflow_name: &str,
+        node_id: &str,
+        node_run_id: &str,
+        bot_id: Option<&str>,
     ) -> Result<String, AgentError> {
         let backend = Arc::clone(&self.backend);
         let request = SessionSendRequest {
@@ -156,6 +180,37 @@ impl SessionAgentExecutor {
             }
             if now_ms() >= deadline {
                 return Err(AgentError::new("timeout", "agent 节点执行超时", true));
+            }
+            // ADR-047：工作流节点等待权限审批时切换 `paused_for_approval`；
+            // 审批完成/拒绝后恢复 running（只影响本分支）。
+            if let Some(approvals) = &self.approvals {
+                if let Ok(Some(session)) = reads
+                    .session(
+                        &SessionId::new(child_id.to_owned())
+                            .map_err(|_| AgentError::new("internal", "子会话 id 非法", false))?,
+                    )
+                    .await
+                {
+                    if session.status == SessionStatus::WaitingPermission {
+                        let context = ApprovalContext {
+                            session_id: child_id.to_owned(),
+                            workflow_run_id: workflow_run_id.to_owned(),
+                            workflow_name: Some(workflow_name.to_owned()),
+                            node_id: node_id.to_owned(),
+                            bot_id: bot_id.map(str::to_owned),
+                            node_run_id: Some(node_run_id.to_owned()),
+                        };
+                        if let Err(error) = approvals.pause(&context).await {
+                            tracing::warn!(
+                                node_run_id,
+                                error = %error,
+                                "工作流节点审批状态落库失败（继续等待人工决议）"
+                            );
+                        }
+                    } else {
+                        let _ = approvals.resume(child_id).await;
+                    }
+                }
             }
             let run = reads
                 .run(&run_id)
@@ -208,6 +263,16 @@ impl AgentExecutor for SessionAgentExecutor {
     > {
         Box::pin(async move {
             let (child_id, _runtime_id) = self.create_child(&request).await?;
+            if let Some(approvals) = &self.approvals {
+                approvals.register(ApprovalContext {
+                    session_id: child_id.clone(),
+                    workflow_run_id: request.workflow_run_id.clone(),
+                    workflow_name: Some(request.workflow_name.clone()),
+                    node_id: request.node_id.clone(),
+                    bot_id: request.bot_id.clone(),
+                    node_run_id: Some(request.node_run_id.clone()),
+                });
+            }
             let references = request
                 .context_refs
                 .iter()
@@ -223,7 +288,7 @@ impl AgentExecutor for SessionAgentExecutor {
                 prompt.push_str("\n\n[workflow_input]\n");
                 prompt.push_str(&input);
             }
-            let content = self
+            let result = self
                 .send_and_wait(
                     &child_id,
                     &prompt,
@@ -231,8 +296,18 @@ impl AgentExecutor for SessionAgentExecutor {
                     request.timeout_ms,
                     request.priority,
                     &request.cancel,
+                    &request.workflow_run_id,
+                    &request.workflow_name,
+                    &request.node_id,
+                    &request.node_run_id,
+                    request.bot_id.as_deref(),
                 )
-                .await?;
+                .await;
+            if let Some(approvals) = &self.approvals {
+                let _ = approvals.resume(&child_id).await;
+                approvals.unregister(&child_id);
+            }
+            let content = result?;
             Ok(AgentOutcome {
                 output: json!({
                     "session_id": child_id,

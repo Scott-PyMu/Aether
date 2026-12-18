@@ -69,9 +69,16 @@ pub const SETTINGS_KEY_ALLOWLIST: &[&str] = &[
     "ui.layout",
     "ui.provider_selection",
     "ui.locale",
+    "enable_session_bot_delegation",
+    "ssh.servers",
     "ui.theme",
     "extensions.catalog_url",
 ];
+
+/// SSH server registry setting key (JSON array; credentials only in keychain).
+pub const SSH_SERVERS_KEY: &str = "ssh.servers";
+/// Maximum serialized size of the SSH server registry setting.
+pub const SSH_SERVERS_MAX_BYTES: usize = 128 * 1024;
 
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
@@ -101,10 +108,16 @@ pub struct SessionCreateRequest {
     /// `danger_full_access`；非法枚举 → `invalid_enum`）。
     #[serde(default)]
     pub permission_mode: Option<String>,
-    /// Agent 预设（M7-09/ADR-026 §2.2：可选；ULID；查无 → `preset_not_found`）。
-    /// 合成结果落 `sessions.system_prompt` 并经 `session.create` 下发适配器。
+    /// 兼容旧客户端的预设入口（与 `bot_id` 等价；二者同时提供 → `invalid_value`）。
     #[serde(default)]
     pub preset_id: Option<String>,
+    /// Bot 选择（ADR-047 D-047-3：可选；ULID；查无 → `preset_not_found`）。
+    /// 提供时创建 `single_bot` 会话，运行时/模型/提示词由 Bot 配置决定。
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    /// 普通助手会话可派遣的 Bot 名册（默认空；ADR-047 D-047-9 双向授权）。
+    #[serde(default)]
+    pub allowed_bots: Option<Vec<String>>,
     /// 标题自动生成（可选；`true` = 新建会话默认启用，首条用户消息后由核心生成）。
     #[serde(default)]
     pub auto_title: Option<bool>,
@@ -153,6 +166,32 @@ impl CommandRequest for SessionCreateRequest {
         if let Some(preset_id) = &self.preset_id {
             if !is_ulid(preset_id) {
                 return Err(IpcError::invalid_format("preset_id", "必须是 26 位 ULID"));
+            }
+        }
+        if let Some(bot_id) = &self.bot_id {
+            if !is_ulid(bot_id) {
+                return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+            }
+        }
+        if self.bot_id.is_some() && self.preset_id.is_some() {
+            return Err(IpcError::invalid_value(
+                "bot_id 与 preset_id 只能提供其一（preset_id 为兼容入口）",
+            ));
+        }
+        if let Some(allowed_bots) = &self.allowed_bots {
+            if allowed_bots.len() > 32 {
+                return Err(IpcError::out_of_range(
+                    "allowed_bots",
+                    "最多 32 个 Bot（会话级名册上限）",
+                ));
+            }
+            for bot_id in allowed_bots {
+                if !is_ulid(bot_id) {
+                    return Err(IpcError::invalid_format(
+                        "allowed_bots",
+                        "每个元素必须是 26 位 ULID",
+                    ));
+                }
             }
         }
         Ok(())
@@ -1630,46 +1669,86 @@ impl CommandRequest for RuntimeDisableRequest {
     }
 }
 
-/// `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区必须带
-/// `workspace_id`（核心解析派生运行时并在远端执行）。
+/// `runtimes_list`（ADR-045/ADR-046）：缺省返回本机运行时快照；带 `workspace_id`
+/// 时按工作区解析；带 `server_id` 时按 SSH 服务器探测远端运行时（无需绑定工作区）。
+#[derive(Debug, Default, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimesListRequest {
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub server_id: Option<String>,
+}
+
+impl CommandRequest for RuntimesListRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        validate_optional_scope_ids(&self.workspace_id, &self.server_id)
+    }
+}
+
+/// 运行时/模型作用域参数：`workspace_id` 与 `server_id` 均为可选 ULID 且互斥。
+fn validate_optional_scope_ids(
+    workspace_id: &Option<String>,
+    server_id: &Option<String>,
+) -> Result<(), IpcError> {
+    if workspace_id.is_some() && server_id.is_some() {
+        return Err(IpcError::invalid_value(
+            "workspace_id 与 server_id 不能同时提供",
+        ));
+    }
+    if let Some(workspace_id) = workspace_id {
+        if !is_ulid(workspace_id) {
+            return Err(IpcError::invalid_format(
+                "workspace_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+    }
+    if let Some(server_id) = server_id {
+        if !is_ulid(server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `runtime_auth_login`（ADR-046）：Grok Build 设备码登录；SSH 工作区/服务器可带
+/// `workspace_id` 或 `server_id`（核心解析派生运行时并在远端执行）。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeAuthLoginRequest {
     pub runtime_id: String,
     #[serde(default)]
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub server_id: Option<String>,
 }
 
 impl CommandRequest for RuntimeAuthLoginRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate::validate_identifier(&self.runtime_id, "runtime_id")?;
-        if let Some(workspace_id) = &self.workspace_id {
-            if !is_ulid(workspace_id) {
-                return Err(IpcError::invalid_format("workspace_id", "必须是 26 位 ULID"));
-            }
-        }
-        Ok(())
+        validate_optional_scope_ids(&self.workspace_id, &self.server_id)
     }
 }
 
-/// `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区）获取 Grok 模型清单。
+/// `runtime_models_fetch`（ADR-046）：按运行时（可选 SSH 工作区/服务器）获取 Grok 模型清单。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeModelsFetchRequest {
     pub runtime_id: String,
     #[serde(default)]
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub server_id: Option<String>,
 }
 
 impl CommandRequest for RuntimeModelsFetchRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate::validate_identifier(&self.runtime_id, "runtime_id")?;
-        if let Some(workspace_id) = &self.workspace_id {
-            if !is_ulid(workspace_id) {
-                return Err(IpcError::invalid_format("workspace_id", "必须是 26 位 ULID"));
-            }
-        }
-        Ok(())
+        validate_optional_scope_ids(&self.workspace_id, &self.server_id)
     }
 }
 
@@ -2272,6 +2351,496 @@ impl CommandRequest for PresetDeleteRequest {
     }
 }
 
+// ===== ADR-047：Bot 模式命令面 =====
+
+/// `bots_list`（ADR-047 §6）：Bot 清单（可选包含已归档）。
+#[derive(Clone, Debug, Default, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotsListRequest {
+    #[serde(default)]
+    pub include_archived: Option<bool>,
+}
+
+impl CommandRequest for BotsListRequest {}
+
+/// Bot 降级链条目（`.bot.json` / `bot.save`）。
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotModelFallbackDto {
+    pub runtime_id: String,
+    #[serde(default)]
+    pub model_id: Option<String>,
+}
+
+impl BotModelFallbackDto {
+    fn validate(&self, field: &str) -> Result<(), IpcError> {
+        validate::validate_identifier(&self.runtime_id, field)?;
+        if let Some(model_id) = &self.model_id {
+            validate::validate_model(model_id, field)?;
+        }
+        Ok(())
+    }
+}
+
+/// Bot 权限配置 DTO（`full_access` 或细粒度资源策略）。
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, specta::Type, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotPermissionDto {
+    #[serde(default)]
+    pub full_access: Option<bool>,
+    #[serde(default)]
+    pub rules: Option<BTreeMap<String, String>>,
+}
+
+/// `bot.save`（ADR-047 §6）：创建或更新 Bot。
+#[derive(Clone, Debug, Deserialize, specta::Type, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotSaveRequest {
+    /// 缺省 = 新建；提供 = 更新（内置可编辑）。
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub avatar_ref: Option<String>,
+    pub runtime_id: String,
+    /// 运行位置：`local`（默认，固定本机）/ `server`（固定到 `execution_server_id` 服务器）。
+    /// 缺省 = 保持原值（新建默认本机）。
+    #[serde(default)]
+    pub execution_target: Option<String>,
+    /// `execution_target=server` 时必填：目标 SSH 服务器 id（ULID）。
+    #[serde(default)]
+    pub execution_server_id: Option<String>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub thinking_depth: Option<i64>,
+    #[serde(default)]
+    pub model_fallback: Option<Vec<BotModelFallbackDto>>,
+    #[serde(default)]
+    pub system_prompt: Option<String>,
+    #[serde(default)]
+    pub permission: Option<BotPermissionDto>,
+    #[serde(default)]
+    pub tool_allowlist: Option<Vec<String>>,
+    #[serde(default)]
+    pub delegate_limit: Option<u32>,
+    #[serde(default)]
+    pub accepts_from: Option<Vec<String>>,
+    #[serde(default)]
+    pub memory_enabled: Option<bool>,
+}
+
+impl CommandRequest for BotSaveRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(bot_id) = &self.bot_id {
+            if !is_ulid(bot_id) {
+                return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+            }
+        }
+        validate_bot_name(&self.name)?;
+        if let Some(description) = &self.description {
+            ensure_max_chars(
+                description,
+                "description",
+                aether_core::BOT_DESCRIPTION_MAX_CHARS,
+            )?;
+            reject_control_chars(description, "description", true)?;
+        }
+        validate::validate_identifier(&self.runtime_id, "runtime_id")?;
+        if let Some(target) = &self.execution_target {
+            if !matches!(target.as_str(), "local" | "server") {
+                return Err(IpcError::invalid_enum(
+                    "execution_target",
+                    format!("非法取值 {target}；必须是 local / server"),
+                ));
+            }
+            if target == "server"
+                && self
+                    .execution_server_id
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or("")
+                    .is_empty()
+            {
+                return Err(IpcError::invalid_value(
+                    "execution_target=server 时 execution_server_id 必填",
+                ));
+            }
+        }
+        if let Some(server_id) = &self.execution_server_id {
+            if !server_id.trim().is_empty() && !is_ulid(server_id) {
+                return Err(IpcError::invalid_format(
+                    "execution_server_id",
+                    "必须是 26 位 ULID",
+                ));
+            }
+        }
+        if let Some(model_id) = &self.model_id {
+            validate::validate_model(model_id, "model_id")?;
+        }
+        if let Some(depth) = self.thinking_depth {
+            validate::validate_thinking_depth(depth, "thinking_depth")?;
+        }
+        if let Some(system_prompt) = &self.system_prompt {
+            ensure_max_bytes(
+                system_prompt,
+                "system_prompt",
+                aether_core::BOT_SYSTEM_PROMPT_MAX_BYTES,
+            )?;
+        }
+        if let Some(fallback) = &self.model_fallback {
+            if fallback.len() > 8 {
+                return Err(IpcError::out_of_range("model_fallback", "降级链最多 8 项"));
+            }
+            for (index, item) in fallback.iter().enumerate() {
+                item.validate(&format!("model_fallback[{index}]"))?;
+            }
+        }
+        if let Some(allowlist) = &self.tool_allowlist {
+            if allowlist.len() > 128 {
+                return Err(IpcError::out_of_range(
+                    "tool_allowlist",
+                    "工具白名单最多 128 项",
+                ));
+            }
+            for (index, tool) in allowlist.iter().enumerate() {
+                let tool = tool.trim();
+                if tool.is_empty() || tool.chars().count() > 128 {
+                    return Err(IpcError::invalid_value(format!(
+                        "tool_allowlist[{index}] 必须为 1..=128 字符的规范化工具 ID"
+                    )));
+                }
+            }
+        }
+        if let Some(limit) = self.delegate_limit {
+            if limit > aether_core::BOT_DELEGATE_LIMIT_MAX {
+                return Err(IpcError::out_of_range(
+                    "delegate_limit",
+                    format!("派遣次数上限必须 ≤ {}", aether_core::BOT_DELEGATE_LIMIT_MAX),
+                ));
+            }
+        }
+        if let Some(accepts) = &self.accepts_from {
+            for source in accepts {
+                if !matches!(source.as_str(), "general_assistant" | "workflow") {
+                    return Err(IpcError::invalid_enum(
+                        "accepts_from",
+                        format!("非法来源（{source}）；允许值：general_assistant / workflow"),
+                    ));
+                }
+            }
+        }
+        if let Some(permission) = &self.permission {
+            if let Some(rules) = &permission.rules {
+                for (resource, decision) in rules {
+                    if resource.trim().is_empty() {
+                        return Err(IpcError::invalid_value("permission.rules 的资源名不得为空"));
+                    }
+                    if !matches!(decision.as_str(), "allow" | "ask" | "deny") {
+                        return Err(IpcError::invalid_enum(
+                            "permission.rules",
+                            format!(
+                                "资源 {resource} 的策略非法（{decision}）；允许值：allow / ask / deny"
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `bot.duplicate`：克隆指定 Bot 配置（不复制记忆）。
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotDuplicateRequest {
+    pub bot_id: String,
+    #[serde(default)]
+    pub new_name: Option<String>,
+}
+
+impl CommandRequest for BotDuplicateRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.bot_id) {
+            return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+        }
+        if let Some(name) = &self.new_name {
+            validate_bot_name(name)?;
+        }
+        Ok(())
+    }
+}
+
+/// `bot.archive` / `bot.restore` / `bot.export` / `bot.memory.get` 共用 id 请求。
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotIdRequest {
+    pub bot_id: String,
+}
+
+impl CommandRequest for BotIdRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.bot_id) {
+            return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
+/// `bot.delete`：物理删除已归档 Bot（输入名称二次确认）。
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotDeleteRequest {
+    pub bot_id: String,
+    pub confirm_name: String,
+}
+
+impl CommandRequest for BotDeleteRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.bot_id) {
+            return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+        }
+        ensure_not_empty(&self.confirm_name, "confirm_name")?;
+        ensure_max_chars(
+            &self.confirm_name,
+            "confirm_name",
+            aether_core::BOT_NAME_MAX_CHARS,
+        )
+    }
+}
+
+/// `bot.memory.get` 请求（命令层读取；字节与哈希由存储层提供）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotMemoryGetRequest {
+    pub bot_id: String,
+}
+
+impl CommandRequest for BotMemoryGetRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.bot_id) {
+            return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
+/// `bot.memory.update`：结构化编辑器保存（乐观锁 + 8 KiB 上限）。
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotMemoryUpdateRequest {
+    pub bot_id: String,
+    pub content: String,
+    #[serde(default)]
+    pub archive: Option<String>,
+    #[serde(default)]
+    pub expected_hash: Option<String>,
+}
+
+impl CommandRequest for BotMemoryUpdateRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.bot_id) {
+            return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+        }
+        if self.content.len() > aether_core::BOT_MEMORY_MAX_BYTES {
+            return Err(IpcError::too_large(
+                "content",
+                format!(
+                    "记忆内容 {} 字节超过上限 {} 字节（MEMORY_CAPACITY_EXCEEDED）",
+                    self.content.len(),
+                    aether_core::BOT_MEMORY_MAX_BYTES
+                ),
+            ));
+        }
+        if let Some(archive) = &self.archive {
+            ensure_max_bytes(archive, "archive", 1024 * 1024)?;
+        }
+        Ok(())
+    }
+}
+
+/// `bot.memory.undo`：恢复合并前版本。
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotMemoryUndoRequest {
+    pub bot_id: String,
+}
+
+impl CommandRequest for BotMemoryUndoRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.bot_id) {
+            return Err(IpcError::invalid_format("bot_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
+/// `bot.import.preview` / `bot.import.confirm`：用户选择的 `.bot.json` 路径。
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotImportRequest {
+    pub file_path: String,
+}
+
+impl CommandRequest for BotImportRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        ensure_not_empty(&self.file_path, "file_path")?;
+        ensure_max_chars(&self.file_path, "file_path", MAX_PATH_CHARS)
+    }
+}
+
+/// `runtime.list_tools`（ADR-047 D-047-5/D-047-6）：运行时规范化工具目录。
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeListToolsRequest {
+    pub runtime_id: String,
+    #[serde(default)]
+    pub force_refresh: Option<bool>,
+}
+
+impl CommandRequest for RuntimeListToolsRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        validate::validate_identifier(&self.runtime_id, "runtime_id")
+    }
+}
+
+/// Bot 名称校验（非空 + ≤64 字符 + 无控制字符）。
+fn validate_bot_name(name: &str) -> Result<(), IpcError> {
+    ensure_not_empty(name, "name")?;
+    ensure_max_chars(name, "name", aether_core::BOT_NAME_MAX_CHARS)?;
+    reject_control_chars(name, "name", false)
+}
+
+// ===== ADR-047：工作流全局审批中心 =====
+
+/// `approval_list_pending`：全局待审批队列（可按工作流运行过滤）。
+#[derive(Debug, Default, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalListPendingRequest {
+    #[serde(default)]
+    pub workflow_run_id: Option<String>,
+}
+
+impl CommandRequest for ApprovalListPendingRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(run_id) = &self.workflow_run_id {
+            if !is_ulid(run_id) {
+                return Err(IpcError::invalid_format(
+                    "workflow_run_id",
+                    "必须是 26 位 ULID",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `approval_resolve`：单条或批量审批（`allow` / `deny`）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalResolveRequest {
+    pub ticket_ids: Vec<String>,
+    pub decision: String,
+}
+
+impl CommandRequest for ApprovalResolveRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if self.ticket_ids.is_empty() {
+            return Err(IpcError::invalid_value(
+                "ticket_ids 至少包含 1 项（批量审批上限 100）",
+            ));
+        }
+        if self.ticket_ids.len() > 100 {
+            return Err(IpcError::too_large("ticket_ids", "单次最多审批 100 项"));
+        }
+        for ticket_id in &self.ticket_ids {
+            if ticket_id.is_empty() || ticket_id.chars().count() > 128 {
+                return Err(IpcError::invalid_value(
+                    "ticket_ids 每项必须为 1..=128 字符",
+                ));
+            }
+        }
+        if !matches!(self.decision.as_str(), "allow" | "deny") {
+            return Err(IpcError::invalid_enum(
+                "decision",
+                format!("审批决议非法（{}）；允许值：allow / deny", self.decision),
+            ));
+        }
+        Ok(())
+    }
+}
+
+// ===== ADR-047：Bot 首次派遣确认 =====
+
+/// `bot_delegation_pending`：待确认的首次派遣组合。
+#[derive(Debug, Default, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotDelegationPendingRequest {}
+
+impl CommandRequest for BotDelegationPendingRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        Ok(())
+    }
+}
+
+/// `bot_delegation_confirm`：允许/拒绝一次首次派遣；`remember` = 本会话不再询问。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotDelegationConfirmRequest {
+    pub request_id: String,
+    pub allow: bool,
+    #[serde(default)]
+    pub remember: bool,
+}
+
+impl CommandRequest for BotDelegationConfirmRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.request_id) {
+            return Err(IpcError::invalid_format("request_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
+/// `bot_memory_write_pending`：Agent 记忆写入确认列表（T4-3）。
+#[derive(Debug, Default, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotMemoryWritePendingRequest {
+    #[serde(default)]
+    pub session_id: Option<String>,
+}
+
+impl CommandRequest for BotMemoryWritePendingRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(session_id) = self.session_id.as_deref() {
+            if !is_ulid(session_id) {
+                return Err(IpcError::invalid_format("session_id", "必须是 26 位 ULID"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `bot_memory_write_confirm`：允许/拒绝一次 Agent 记忆写入。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BotMemoryWriteConfirmRequest {
+    pub request_id: String,
+    pub allow: bool,
+}
+
+impl CommandRequest for BotMemoryWriteConfirmRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.request_id) {
+            return Err(IpcError::invalid_format("request_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
 // ===== M7-08/ADR-026 §2.1：工作区管理与多工作区（五命令；ADR-014 附录 C-1 登记）=====
 
 /// 工作区名称上限（ADR-026 §2.1-1：≤64 字符）。
@@ -2472,6 +3041,131 @@ impl CommandRequest for WorkspaceSshProbeRequest {
         self.ssh.validate()?;
         aether_ssh::validate_remote_path(&self.root_path)
             .map_err(|error| IpcError::invalid_format("root_path", error.to_string()))
+    }
+}
+
+/// `ssh_server_list`（无参数）：返回已保存的服务器与连接状态。
+#[derive(Debug, Default, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerListRequest {}
+
+impl CommandRequest for SshServerListRequest {}
+
+/// `ssh_server_save`：登录并保存（或更新）一台 SSH 服务器。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerSaveRequest {
+    /// 更新已有服务器时提供；新建缺省。
+    #[serde(default)]
+    pub server_id: Option<String>,
+    /// 展示名称（≤64 字符）。
+    pub name: String,
+    /// 主机名或 IP。
+    pub host: String,
+    /// 端口（缺省 22）。
+    #[serde(default = "default_ssh_port")]
+    pub port: u16,
+    /// SSH 用户名。
+    pub username: String,
+    /// 认证方式；密码/私钥口令仅本次登录使用并写入系统 keychain。
+    pub auth: WorkspaceSshAuthRequest,
+    /// 主机密钥策略：`tofu` / `strict`。
+    #[serde(default = "default_host_key_policy")]
+    pub host_key_policy: String,
+}
+
+impl SshServerSaveRequest {
+    pub fn ssh_config(&self) -> WorkspaceSshConfig {
+        WorkspaceSshConfig {
+            host: self.host.clone(),
+            port: self.port,
+            username: self.username.clone(),
+            auth: self.auth.clone(),
+            host_key_policy: self.host_key_policy.clone(),
+        }
+    }
+}
+
+impl CommandRequest for SshServerSaveRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(server_id) = &self.server_id {
+            if !is_ulid(server_id) {
+                return Err(IpcError::invalid_format(
+                    "server_id",
+                    "server_id 必须是 26 位 ULID",
+                ));
+            }
+        }
+        validate_workspace_name(&self.name)?;
+        self.ssh_config().validate()
+    }
+}
+
+/// `ssh_server_delete`：删除服务器（仍有关联工作区时拒绝）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerIdRequest {
+    pub server_id: String,
+}
+
+impl CommandRequest for SshServerIdRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "server_id 必须是 26 位 ULID",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `ssh_server_workspace_add`：在已连接服务器下增加远端工作路径。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerWorkspaceAddRequest {
+    pub server_id: String,
+    pub name: String,
+    pub root_path: String,
+}
+
+impl CommandRequest for SshServerWorkspaceAddRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "server_id 必须是 26 位 ULID",
+            ));
+        }
+        validate_workspace_name(&self.name)?;
+        aether_ssh::validate_remote_path(&self.root_path)
+            .map_err(|error| IpcError::invalid_format("root_path", error.to_string()))
+    }
+}
+
+/// `ssh_server_list_dir`：列出已保存服务器上的远端目录（用于选择工作路径）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct SshServerListDirRequest {
+    pub server_id: String,
+    /// 远端目录；缺省/省略时从服务器用户主目录开始。
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+impl CommandRequest for SshServerListDirRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.server_id) {
+            return Err(IpcError::invalid_format(
+                "server_id",
+                "server_id 必须是 26 位 ULID",
+            ));
+        }
+        if let Some(path) = &self.path {
+            aether_ssh::validate_remote_path(path)
+                .map_err(|error| IpcError::invalid_format("path", error.to_string()))?;
+        }
+        Ok(())
     }
 }
 
