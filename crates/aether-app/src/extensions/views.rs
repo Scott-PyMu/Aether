@@ -50,6 +50,7 @@ pub fn old_temp_path_for(view_path: &Path, entry_id: &str) -> PathBuf {
     ))
 }
 
+#[cfg(windows)]
 fn os_path(path: &Path) -> Result<String, String> {
     path.to_str()
         .map(str::to_owned)

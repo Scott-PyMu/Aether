@@ -571,21 +571,21 @@ impl ExtensionsService {
                 let raw = request.path.as_deref().unwrap_or("");
                 let path = self.resolve_source_path(raw)?;
                 packages::stage_local_directory(&path, staging)
-                    .map_err(|error| IpcError::invalid_value(error))?;
+                    .map_err(IpcError::invalid_value)?;
                 Ok(("local".to_owned(), Some(path.to_string_lossy().to_string()), None))
             }
             "zip" => {
                 let raw = request.path.as_deref().unwrap_or("");
                 let path = self.resolve_source_path(raw)?;
                 packages::extract_zip_to(&path, staging)
-                    .map_err(|error| IpcError::invalid_value(error))?;
+                    .map_err(IpcError::invalid_value)?;
                 Ok(("zip".to_owned(), Some(path.to_string_lossy().to_string()), None))
             }
             "git" => {
                 let url = request.git_url.as_deref().unwrap_or("");
                 let branch = request.branch.as_deref();
                 let (branch_ref, commit) = packages::stage_git_clone(url, branch, staging)
-                    .map_err(|error| IpcError::invalid_value(error))?;
+                    .map_err(IpcError::invalid_value)?;
                 let source_ref = format!("{url}#{branch_ref}");
                 Ok(("git".to_owned(), Some(source_ref), Some(commit)))
             }
@@ -729,21 +729,21 @@ impl ExtensionsService {
                 let raw = request.path.as_deref().unwrap_or("");
                 let path = self.resolve_source_path(raw)?;
                 packages::stage_local_directory(&path, staging)
-                    .map_err(|error| IpcError::invalid_value(error))?;
+                    .map_err(IpcError::invalid_value)?;
                 Ok(("local".to_owned(), Some(path.to_string_lossy().to_string()), None))
             }
             "zip" => {
                 let raw = request.path.as_deref().unwrap_or("");
                 let path = self.resolve_source_path(raw)?;
                 packages::extract_zip_to(&path, staging)
-                    .map_err(|error| IpcError::invalid_value(error))?;
+                    .map_err(IpcError::invalid_value)?;
                 Ok(("zip".to_owned(), Some(path.to_string_lossy().to_string()), None))
             }
             "git" => {
                 let url = request.git_url.as_deref().unwrap_or("");
                 let branch = request.branch.as_deref();
                 let (branch_ref, commit) = packages::stage_git_clone(url, branch, staging)
-                    .map_err(|error| IpcError::invalid_value(error))?;
+                    .map_err(IpcError::invalid_value)?;
                 Ok((
                     "git".to_owned(),
                     Some(format!("{url}#{branch_ref}")),
@@ -895,13 +895,13 @@ impl ExtensionsService {
         let server_id = now_ulid();
         let definition = mcp_definition_from_request(&request)?;
         let draft = packages::parse_mcp_definition(&request.name, &definition)
-            .map_err(|error| IpcError::invalid_value(error))?;
+            .map_err(IpcError::invalid_value)?;
         let (config_json, refs_json, writes) = secrets::materialize_draft_mcp(&server_id, &draft)
             .map_err(|error| IpcError::internal(format!("生成凭据引用失败：{error}")))?;
         secrets::write_secrets(self.secrets.as_ref(), &writes)
             .map_err(|error| IpcError::internal(format!("写入凭据失败：{error}")))?;
         let hash = canonical_mcp_hash(&request.transport, &config_json, &refs_json)
-            .map_err(|error| IpcError::invalid_value(error))?;
+            .map_err(IpcError::invalid_value)?;
         let now = now_ms();
         let record = McpServerRecord {
             id: server_id.clone(),
@@ -1016,7 +1016,7 @@ impl ExtensionsService {
                                 obsolete_refs.push(old_uri);
                             }
                             let reference = secrets::slot_reference(&existing.id, &slot)
-                                .map_err(|error| IpcError::internal(error))?;
+                                .map_err(IpcError::internal)?;
                             refs.insert(slot, Value::String(reference.to_uri()));
                             new_secret_writes.push((reference.to_uri(), value.clone()));
                         } else {
@@ -1032,7 +1032,7 @@ impl ExtensionsService {
                         &existing.name,
                         &json!({"transport":"streamable_http","url": url, "headers": request.headers.clone().unwrap_or_default()}),
                     )
-                    .map_err(|error| IpcError::invalid_value(error))?;
+                    .map_err(IpcError::invalid_value)?;
                     let parsed: Value = serde_json::from_str(&draft.config_json)
                         .map_err(|error| IpcError::internal(error.to_string()))?;
                     object.insert(
@@ -1050,7 +1050,7 @@ impl ExtensionsService {
                             obsolete_refs.push(old);
                         }
                         let reference = secrets::slot_reference(&existing.id, slot)
-                            .map_err(|error| IpcError::internal(error))?;
+                            .map_err(IpcError::internal)?;
                         refs.insert(slot.clone(), Value::String(reference.to_uri()));
                         if let Some(value) = draft.secret_values.get(slot) {
                             new_secret_writes.push((reference.to_uri(), value.clone()));
@@ -1068,7 +1068,7 @@ impl ExtensionsService {
                                 obsolete_refs.push(old);
                             }
                             let reference = secrets::slot_reference(&existing.id, &slot)
-                                .map_err(|error| IpcError::internal(error))?;
+                                .map_err(IpcError::internal)?;
                             refs.insert(slot, Value::String(reference.to_uri()));
                             new_secret_writes.push((reference.to_uri(), value.clone()));
                         } else if let Some(map) = object.get_mut("headers").and_then(Value::as_object_mut) {
@@ -1087,7 +1087,7 @@ impl ExtensionsService {
         let config_json = config.to_string();
         let refs_json = Value::Object(refs).to_string();
         let hash = canonical_mcp_hash(&transport, &config_json, &refs_json)
-            .map_err(|error| IpcError::invalid_value(error))?;
+            .map_err(IpcError::invalid_value)?;
         let now = now_ms();
         let updated = McpServerRecord {
             name: request.name.clone().unwrap_or(existing.name),
@@ -1181,7 +1181,7 @@ impl ExtensionsService {
         }
         let extract = packages::extract_zip_to(&download, staging);
         let _ = fs::remove_file(&download);
-        extract.map_err(|error| IpcError::invalid_value(error))?;
+        extract.map_err(IpcError::invalid_value)?;
         let commit = sha256_hex(catalog_id.as_bytes());
         Ok((catalog_id.to_owned(), Some(commit)))
     }
@@ -2434,12 +2434,12 @@ impl ExtensionsService {
                 None => (now_ulid(), now),
             };
             let (config_json, refs_json, writes) =
-                secrets::materialize_draft_mcp(&id, mcp).map_err(|error| IpcError::internal(error))?;
+                secrets::materialize_draft_mcp(&id, mcp).map_err(IpcError::internal)?;
             secrets::write_secrets(self.secrets.as_ref(), &writes)
                 .map_err(|error| IpcError::internal(format!("写入凭据失败：{error}")))?;
             new_secret_writes.extend(writes);
             let hash = canonical_mcp_hash(&mcp.transport, &config_json, &refs_json)
-                .map_err(|error| IpcError::invalid_value(error))?;
+                .map_err(IpcError::invalid_value)?;
             upsert_mcps.push(McpServerRecord {
                 id,
                 name: mcp.name.clone(),
@@ -2778,7 +2778,7 @@ impl ExtensionsService {
             self.handle
                 .spawn_blocking(move || {
                     mcp::probe(&transport, &resolved)
-                        .map_err(|error| IpcError::invalid_value(error))
+                        .map_err(IpcError::invalid_value)
                 })
                 .await
                 .map_err(|error| IpcError::internal(format!("MCP 测试任务失败：{error}")))??
@@ -2872,6 +2872,7 @@ impl ExtensionsService {
     // View sync and helpers
     // ------------------------------------------------------------------
 
+    #[allow(clippy::too_many_arguments)]
     async fn upsert_binding(
         &self,
         kind: ExtensionAssetKind,
@@ -3115,7 +3116,7 @@ impl ExtensionsService {
             self.upsert_view_entry(entry.clone()).await?;
             return Ok(entry);
         }
-        let state = views::classify_final_entry(&entry).map_err(|error| IpcError::internal(error))?;
+        let state = views::classify_final_entry(&entry).map_err(IpcError::internal)?;
         match state {
             views::FinalEntryState::Missing => {
                 let temp_path = entry
@@ -3126,12 +3127,12 @@ impl ExtensionsService {
                 let temp_str = temp_path.to_string_lossy().to_string();
                 let pending_identity = match &entry.pending_identity {
                     Some(identity) => {
-                        let observed = views::file_identity(&temp_path).map_err(|error| IpcError::internal(error))?;
+                        let observed = views::file_identity(&temp_path).map_err(IpcError::internal)?;
                         if observed.as_deref() != Some(identity.as_str()) {
                             views::create_dir_link(Path::new(&entry.link_target), &temp_path)
-                                .map_err(|error| IpcError::invalid_value(error))?;
+                                .map_err(IpcError::invalid_value)?;
                             let new_identity = views::file_identity(&temp_path)
-                                .map_err(|error| IpcError::internal(error))?
+                                .map_err(IpcError::internal)?
                                 .ok_or_else(|| IpcError::internal("无法捕获临时链接身份"))?;
                             entry.pending_identity = Some(new_identity.clone());
                             entry.temp_path = Some(temp_str.clone());
@@ -3144,9 +3145,9 @@ impl ExtensionsService {
                     }
                     None => {
                         views::create_dir_link(Path::new(&entry.link_target), &temp_path)
-                            .map_err(|error| IpcError::invalid_value(error))?;
+                            .map_err(IpcError::invalid_value)?;
                         let identity = views::file_identity(&temp_path)
-                            .map_err(|error| IpcError::internal(error))?
+                            .map_err(IpcError::internal)?
                             .ok_or_else(|| IpcError::internal("无法捕获临时链接身份"))?;
                         entry.pending_identity = Some(identity.clone());
                         entry.temp_path = Some(temp_str.clone());
@@ -3163,7 +3164,7 @@ impl ExtensionsService {
                     return Ok(entry);
                 }
                 let final_identity = views::file_identity(&final_path)
-                    .map_err(|error| IpcError::internal(error))?
+                    .map_err(IpcError::internal)?
                     .ok_or_else(|| IpcError::internal("发布后无法读取最终链接身份"))?;
                 if final_identity != pending_identity {
                     entry.sync_error = Some("link_identity_mismatch".to_owned());
@@ -3233,15 +3234,15 @@ impl ExtensionsService {
                 let temp_str = temp_path.to_string_lossy().to_string();
                 let pending_identity = match &entry.pending_identity {
                     Some(identity) => {
-                        let observed = views::file_identity(&temp_path).map_err(|error| IpcError::internal(error))?;
+                        let observed = views::file_identity(&temp_path).map_err(IpcError::internal)?;
                         if observed.as_deref() != Some(identity.as_str()) {
                             if observed.is_some() {
                                 let _ = views::remove_link(&temp_path);
                             }
                             views::create_dir_link(Path::new(&entry.link_target), &temp_path)
-                                .map_err(|error| IpcError::invalid_value(error))?;
+                                .map_err(IpcError::invalid_value)?;
                             let new_identity = views::file_identity(&temp_path)
-                                .map_err(|error| IpcError::internal(error))?
+                                .map_err(IpcError::internal)?
                                 .ok_or_else(|| IpcError::internal("无法捕获临时链接身份"))?;
                             entry.pending_identity = Some(new_identity.clone());
                             entry.temp_path = Some(temp_str.clone());
@@ -3257,9 +3258,9 @@ impl ExtensionsService {
                             let _ = views::remove_link(&temp_path);
                         }
                         views::create_dir_link(Path::new(&entry.link_target), &temp_path)
-                            .map_err(|error| IpcError::invalid_value(error))?;
+                            .map_err(IpcError::invalid_value)?;
                         let identity = views::file_identity(&temp_path)
-                            .map_err(|error| IpcError::internal(error))?
+                            .map_err(IpcError::internal)?
                             .ok_or_else(|| IpcError::internal("无法捕获临时链接身份"))?;
                         entry.pending_identity = Some(identity.clone());
                         entry.temp_path = Some(temp_str.clone());
@@ -3271,7 +3272,7 @@ impl ExtensionsService {
                 let old_temp = views::old_temp_path_for(&final_path, &entry.id);
                 if old_temp.exists() {
                     // 上一次切换可能中断：若旧临时链接身份属于旧 A，先清理；否则保留并继续。
-                    let old_identity = views::file_identity(&old_temp).map_err(|error| IpcError::internal(error))?;
+                    let old_identity = views::file_identity(&old_temp).map_err(IpcError::internal)?;
                     if old_identity.as_deref() == Some(identity.as_str()) {
                         let _ = views::remove_link(&old_temp);
                     } else if old_identity.is_some() {
@@ -3295,7 +3296,7 @@ impl ExtensionsService {
                     return Ok(entry);
                 }
                 let observed = views::file_identity(&final_path)
-                    .map_err(|error| IpcError::internal(error))?
+                    .map_err(IpcError::internal)?
                     .ok_or_else(|| IpcError::internal("切换后无法读取最终链接"))?;
                 if observed != pending_identity {
                     entry.sync_status = "conflict".to_owned();
@@ -3344,7 +3345,7 @@ impl ExtensionsService {
     ) -> Result<SkillViewEntryRecord, IpcError> {
         let final_path = PathBuf::from(&entry.view_path);
         let now = now_ms();
-        let final_identity = views::file_identity(&final_path).map_err(|error| IpcError::internal(error))?;
+        let final_identity = views::file_identity(&final_path).map_err(IpcError::internal)?;
         let Some(final_identity) = final_identity else {
             entry.sync_status = "pending".to_owned();
             entry.sync_error = Some("final_missing".to_owned());
@@ -4270,6 +4271,16 @@ fn mcp_definition_from_request(request: &McpAddRequest) -> Result<Value, IpcErro
     }
 }
 
+type PluginRecordsBuild = (
+    PluginRecord,
+    Vec<SkillRecord>,
+    Vec<McpServerRecord>,
+    Vec<(String, String)>,
+    Vec<Value>,
+    Vec<Value>,
+);
+
+#[allow(clippy::too_many_arguments)]
 fn build_plugin_records(
     plugin_id: &str,
     active: &Path,
@@ -4280,17 +4291,7 @@ fn build_plugin_records(
     now: i64,
     secrets: Option<&Arc<dyn SecretStore>>,
     _existing: Option<&PluginRecord>,
-) -> Result<
-    (
-        PluginRecord,
-        Vec<SkillRecord>,
-        Vec<McpServerRecord>,
-        Vec<(String, String)>,
-        Vec<Value>,
-        Vec<Value>,
-    ),
-    IpcError,
-> {
+) -> Result<PluginRecordsBuild, IpcError> {
     let mut skills = Vec::new();
     let mut skill_review = Vec::new();
     for skill in &draft.skills {
@@ -4326,7 +4327,7 @@ fn build_plugin_records(
         let (config_json, refs_json, writes) = materialize_plugin_mcp(&id, draft_mcp)?;
         secret_writes.extend(writes);
         let hash = canonical_mcp_hash(&draft_mcp.transport, &config_json, &refs_json)
-            .map_err(|error| IpcError::invalid_value(error))?;
+            .map_err(IpcError::invalid_value)?;
         mcps.push(McpServerRecord {
             id: id.clone(),
             name: draft_mcp.name.clone(),
@@ -4372,11 +4373,8 @@ fn build_plugin_records(
     Ok((plugin, skills, mcps, secret_writes, skill_review, mcp_review))
 }
 
-fn materialize_plugin_mcp(
-    id: &str,
-    draft: &DraftMcp,
-) -> Result<(String, String, Vec<(String, String)>), IpcError> {
-    secrets::materialize_draft_mcp(id, draft).map_err(|error| IpcError::internal(error))
+fn materialize_plugin_mcp(id: &str, draft: &DraftMcp) -> Result<secrets::MaterializedMcp, IpcError> {
+    secrets::materialize_draft_mcp(id, draft).map_err(IpcError::internal)
 }
 
 fn skill_metadata_with_source(

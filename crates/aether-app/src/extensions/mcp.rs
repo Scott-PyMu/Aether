@@ -177,8 +177,8 @@ fn stdio_probe(config: &Value) -> Result<McpProbeResult, String> {
         let mut seen_names = BTreeSet::new();
         let mut cursors = BTreeSet::new();
         let mut cursor: Option<String> = None;
-        let mut next_id = 2i64;
-        for _ in 0..MAX_TOOL_PAGES {
+        for page in 0..MAX_TOOL_PAGES {
+            let next_id = 2i64 + i64::try_from(page).unwrap_or(i64::MAX - 2);
             let params = match &cursor {
                 Some(cursor) => json!({ "cursor": cursor }),
                 None => json!({}),
@@ -190,7 +190,6 @@ fn stdio_probe(config: &Value) -> Result<McpProbeResult, String> {
                 "params": params,
             }))?;
             let response = read_response(&rx, next_id, query_timeout)?;
-            next_id += 1;
             let items = response
                 .get("tools")
                 .and_then(Value::as_array)

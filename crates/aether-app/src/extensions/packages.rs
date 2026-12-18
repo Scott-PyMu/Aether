@@ -312,9 +312,9 @@ fn parse_secret_slot_value(
     }
 }
 
-fn parse_headers(
-    raw: Option<&Value>,
-) -> Result<(BTreeMap<String, String>, BTreeMap<String, String>), String> {
+type HeaderMaps = (BTreeMap<String, String>, BTreeMap<String, String>);
+
+fn parse_headers(raw: Option<&Value>) -> Result<HeaderMaps, String> {
     let mut public = BTreeMap::new();
     let mut secrets = BTreeMap::new();
     let Some(value) = raw else {

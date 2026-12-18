@@ -16,10 +16,9 @@ pub fn slot_reference(asset_id: &str, slot: &str) -> Result<KeychainRef, String>
     KeychainRef::new(EXTENSION_SECRET_SERVICE, key).map_err(|error| error.to_string())
 }
 
-pub fn materialize_draft_mcp(
-    asset_id: &str,
-    draft: &DraftMcp,
-) -> Result<(String, String, Vec<(String, String)>), String> {
+pub type MaterializedMcp = (String, String, Vec<(String, String)>);
+
+pub fn materialize_draft_mcp(asset_id: &str, draft: &DraftMcp) -> Result<MaterializedMcp, String> {
     let mut refs = Map::new();
     let mut writes = Vec::new();
     for (slot, value) in &draft.secret_values {
