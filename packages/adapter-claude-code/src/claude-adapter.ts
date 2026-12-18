@@ -48,6 +48,7 @@ import {
   claudeToolsForAllowlist,
   materializeEmptyMcpConfig,
   materializeMcpConfig,
+  materializeMcpConfigFile,
   materializeSystemPromptFile,
   thinkingBudgetForDepth,
   type ClaudeCliConfig,
@@ -189,7 +190,7 @@ interface ClaudeSession {
   tools?: string;
   /** ADR-047 T2-3：记忆 MCP 工具自动放行列表。 */
   allowedTools?: string;
-  /** ADR-047 T0-1：空 MCP 配置（移除全部 MCP 工具）；`undefined` = 未下发白名单。 */
+  /** ADR-047：会话级 MCP 配置临时文件（含 Bot 空/MCP 配置或扩展快照配置）。 */
   mcpConfigFile?: string;
   /** ADR-047 T2-3：会话级记忆工具 MCP 桥。 */
   memoryBridge?: MemoryToolBridge;
@@ -324,7 +325,7 @@ export class ClaudeCodeAdapter {
           }
           // M7-09/ADR-026：适配器退出清理全部系统提示词临时文件。
           cleanupSystemPromptFile(session.systemPromptFile);
-          // ADR-047 T0-1：清理空 MCP 配置临时文件。
+          // ADR-047：清理会话 MCP 配置临时文件与记忆工具桥。
           cleanupMcpConfigFile(session.mcpConfigFile);
           void session.memoryBridge?.close();
         }
@@ -345,6 +346,8 @@ export class ClaudeCodeAdapter {
       permission_mode?: unknown;
       system_prompt?: unknown;
       provider_id?: unknown;
+      mcp_servers?: unknown;
+      skill_dirs?: unknown;
       tool_allowlist?: unknown;
       memory_tools?: unknown;
       aether_session_id?: unknown;
@@ -419,6 +422,9 @@ export class ClaudeCodeAdapter {
         });
       } else if (toolAllowlist !== undefined) {
         mcpConfigFile = materializeEmptyMcpConfig();
+      } else {
+        // ADR-047 扩展中心：会话 MCP 快照已由核心完成核验/过滤/凭据解析。
+        mcpConfigFile = materializeMcpConfigFile(input.mcp_servers);
       }
     } catch (error) {
       await memoryBridge?.close();
@@ -711,7 +717,7 @@ export class ClaudeCodeAdapter {
     }
     // M7-09/ADR-026：会话销毁即清理系统提示词临时文件（不保留用户提示词副本）。
     cleanupSystemPromptFile(session.systemPromptFile);
-    // ADR-047 T0-1：清理空 MCP 配置临时文件。
+    // ADR-047：清理会话 MCP 配置临时文件与记忆工具桥。
     cleanupMcpConfigFile(session.mcpConfigFile);
     void session.memoryBridge?.close();
     this.sessions.delete(sessionId);

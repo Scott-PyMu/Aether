@@ -205,12 +205,12 @@ check(
 const migrationText = migrations.map((name) => read(`migrations/${name}`)).join("\n");
 check("迁移无 events_* 分库表", !/CREATE\s+TABLE\s+events_/i.test(migrationText));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("命令 114（0 新增）", manifest.counts?.total === 114, String(manifest.counts?.total));
-check("daemon 110 / shell 4", manifest.counts?.daemon === 110 && manifest.counts?.shell === 4);
+check("命令 141（0 新增）", manifest.counts?.total === 141, String(manifest.counts?.total));
+check("daemon 137 / shell 4", manifest.counts?.daemon === 137 && manifest.counts?.shell === 4);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
-check("业务码 35（0 新增）", errorCodes.business?.length === 42, String(errorCodes.business?.length));
+check("业务码 50（0 新增）", errorCodes.business?.length === 50, String(errorCodes.business?.length));
 const dto = read("crates/aether-app/src/ipc/dto.rs");
-check("设置键仍 11", /SETTINGS_KEY_ALLOWLIST[\s\S]*?"ui.theme",\s*\];/.test(dto));
+check("设置键仍 14", /SETTINGS_KEY_ALLOWLIST[\s\S]*?"extensions.catalog_url",\s*\];/.test(dto));
 
 // ---------- 4) 可执行冒烟 ----------
 const smokeEnabled = process.env.AETHER_M10_08_VERIFY_SMOKE !== "0";

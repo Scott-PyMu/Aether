@@ -100,11 +100,19 @@ pub enum BusinessCode {
     RuntimeCliMissing,
     /// Grok Build CLI 未登录（ADR-046；`invalid_value`）。
     RuntimeAuthRequired,
+    TrustRequired,
+    TrustStale,
+    ExtensionUnsupported,
+    LinkConflict,
+    UpdateConflict,
+    UpdateInProgress,
+    UpdateRolledBack,
+    NotUserControllable,
 }
 
 impl BusinessCode {
     /// 全部业务码（顺序 = `error_codes.json` 的 `business` 顺序 = ADR-018 A-7 登记顺序）。
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 50] = [
         Self::SessionBusy,
         Self::SessionPaused,
         Self::StorageBackpressure,
@@ -147,6 +155,14 @@ impl BusinessCode {
         Self::WorkspaceSshRuntimeMissing,
         Self::RuntimeCliMissing,
         Self::RuntimeAuthRequired,
+        Self::TrustRequired,
+        Self::TrustStale,
+        Self::ExtensionUnsupported,
+        Self::LinkConflict,
+        Self::UpdateConflict,
+        Self::UpdateInProgress,
+        Self::UpdateRolledBack,
+        Self::NotUserControllable,
     ];
 
     /// 线上取值（snake_case；`data.business_code` 唯一来源）。
@@ -194,6 +210,14 @@ impl BusinessCode {
             Self::WorkspaceSshRuntimeMissing => "workspace_ssh_runtime_missing",
             Self::RuntimeCliMissing => "runtime_cli_missing",
             Self::RuntimeAuthRequired => "runtime_auth_required",
+            Self::TrustRequired => "trust_required",
+            Self::TrustStale => "trust_stale",
+            Self::ExtensionUnsupported => "extension_unsupported",
+            Self::LinkConflict => "link_conflict",
+            Self::UpdateConflict => "update_conflict",
+            Self::UpdateInProgress => "update_in_progress",
+            Self::UpdateRolledBack => "update_rolled_back",
+            Self::NotUserControllable => "not_user_controllable",
         }
     }
 
@@ -211,11 +235,11 @@ mod tests {
     fn business_codes_are_frozen_unique_snake_case_values() {
         // ADR-018 A-7 的 9 项 + M10-01/ADR-031 的 9 项编排业务码 + M10-02/ADR-032 的 6 项
         // + M10-04/ADR-034 的 7 项导入业务码 + M10-05/ADR-035 的 4 项附件业务码。
-        assert_eq!(BusinessCode::ALL.len(), 42, "业务码 42 项");
+        assert_eq!(BusinessCode::ALL.len(), 50, "业务码 42 项");
         let mut values: Vec<&str> = BusinessCode::ALL.iter().map(|code| code.as_str()).collect();
         values.sort_unstable();
         values.dedup();
-        assert_eq!(values.len(), 42, "业务码取值必须唯一");
+        assert_eq!(values.len(), 50, "业务码取值必须唯一");
         for code in BusinessCode::ALL {
             let text = code.as_str();
             assert!(

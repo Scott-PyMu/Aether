@@ -184,6 +184,10 @@ pub struct SessionCreateParams<'a> {
     /// 会话工作区根（绝对路径；适配器投影为 CLI 工作目录——Claude `cwd` /
     /// Codex `--cd` / DSH ACP `session/new.cwd`）。缺省 = 适配器自身 cwd。
     pub workspace: Option<&'a str>,
+    /// ADR-047：会话 MCP 快照解析后的配置数组（缺省 = 不传，保持既有行为）。
+    pub mcp_servers: Option<&'a serde_json::Value>,
+    /// ADR-047：当前会话已同步的 Skill 视图目录列表（缺省 = 不传，保持既有行为）。
+    pub skill_dirs: Option<&'a serde_json::Value>,
     /// ADR-047：核心注入的工具目录（`delegate_to_*` / `memory.*` /
     /// `submit_task_result`）。仅对声明 `supports_dynamic_tools` 的适配器下发；
     /// 旧适配器忽略未知字段。
@@ -329,6 +333,8 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id: None,
             workspace: None,
+            mcp_servers: None,
+            skill_dirs: None,
             tools: None,
             aether_session_id: None,
             tool_allowlist: None,
@@ -351,6 +357,8 @@ impl AdapterSessionClient {
             permission_mode,
             provider_id,
             workspace,
+            mcp_servers,
+            skill_dirs,
             tools,
             aether_session_id,
             tool_allowlist,
@@ -380,6 +388,12 @@ impl AdapterSessionClient {
         }
         if let Some(workspace) = workspace {
             params["workspace"] = Value::String(workspace.to_owned());
+        }
+        if let Some(mcp_servers) = mcp_servers {
+            params["mcp_servers"] = mcp_servers.clone();
+        }
+        if let Some(skill_dirs) = skill_dirs {
+            params["skill_dirs"] = skill_dirs.clone();
         }
         if let Some(aether_session_id) = aether_session_id {
             params["aether_session_id"] = Value::String(aether_session_id.to_owned());

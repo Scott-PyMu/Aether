@@ -22,6 +22,7 @@ pub mod archive;
 pub mod backup;
 pub mod checkpoint;
 pub mod error;
+pub mod extensions;
 pub mod generation_backup;
 pub mod import;
 pub mod layout;
@@ -81,6 +82,12 @@ pub use checkpoint::{
     CHECKPOINT_MAX_BACKOFF, WAL_FORCE_CHECKPOINT_BYTES,
 };
 pub use error::StoreError;
+pub use extensions::{
+    canonical_json_text, session_snapshot_hash, ExtensionsCommand, McpBindingRecord,
+    McpServerRecord, McpToolCacheGuard, McpToolRecord, PluginBindingRecord, PluginRecord,
+    PluginUpdateCommit, PluginUpdateJournalRecord, SessionMcpSnapshotRecord, SkillBindingRecord,
+    SkillRecord, SkillViewEntryRecord, EMPTY_MCP_SERVERS_JSON,
+};
 pub use import::{
     apply_source_to_staging, boot_apply_pending_import, build_import_generation, cleanup_imports,
     cleanup_staging, create_staging_snapshot, current_time_ms, has_active_job, has_marker,

@@ -83,6 +83,15 @@ const BUSINESS_CODES = [
   // ADR-046：Grok Build 运行时业务码（2 项）。
   { code: "runtime_cli_missing", owner: "M14-02", first_adr: "ADR-046" },
   { code: "runtime_auth_required", owner: "M14-02", first_adr: "ADR-046" },
+  // ADR-047 扩展中心业务码（8 项）
+  { code: "trust_required", owner: "M15-01", first_adr: "ADR-047" },
+  { code: "trust_stale", owner: "M15-01", first_adr: "ADR-047" },
+  { code: "extension_unsupported", owner: "M15-01", first_adr: "ADR-047" },
+  { code: "link_conflict", owner: "M15-01", first_adr: "ADR-047" },
+  { code: "update_conflict", owner: "M15-01", first_adr: "ADR-047" },
+  { code: "update_in_progress", owner: "M15-01", first_adr: "ADR-047" },
+  { code: "update_rolled_back", owner: "M15-01", first_adr: "ADR-047" },
+  { code: "not_user_controllable", owner: "M15-01", first_adr: "ADR-047" },
 ];
 
 const MODE = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "check";

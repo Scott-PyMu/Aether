@@ -67,7 +67,17 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE presets DROP COLUMN accepts_from_json;\
                  ALTER TABLE presets DROP COLUMN can_delegate_to_json;\
                  ALTER TABLE presets DROP COLUMN memory_enabled;\
-                 ALTER TABLE presets DROP COLUMN archived_at;",
+                 ALTER TABLE presets DROP COLUMN archived_at;\
+                 DROP TABLE IF EXISTS skill_view_entries;\
+                 DROP TABLE IF EXISTS skill_bindings;\
+                 DROP TABLE IF EXISTS mcp_bindings;\
+                 DROP TABLE IF EXISTS mcp_tool_cache;\
+                 DROP TABLE IF EXISTS plugin_update_journal;\
+                 DROP TABLE IF EXISTS session_mcp_snapshots;\
+                 DROP TABLE IF EXISTS mcp_servers;\
+                 DROP TABLE IF EXISTS skills;\
+                 DROP TABLE IF EXISTS plugin_bindings;\
+                 DROP TABLE IF EXISTS plugins;",
             )
             .expect("drop 0016/0017/0018 columns");
     }

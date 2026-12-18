@@ -119,10 +119,10 @@ const errors = readJson("packages/protocol/src/error_codes.json");
 const clientSource = read("packages/protocol/src/client.ts");
 const typesSource = read("packages/protocol/src/types.ts");
 checked.commands = manifest.commands?.length ?? 0;
-expect(checked.commands === 114, `[DoD-2] 命令数 ${checked.commands} ≠ 63`);
-expect(manifest.counts?.daemon === 110, "[DoD-2] daemon 路由 ≠ 105");
+expect(checked.commands === 141, `[DoD-2] 命令数 ${checked.commands} ≠ 141`);
+expect(manifest.counts?.daemon === 137, "[DoD-2] daemon 路由 ≠ 137");
 expect(manifest.counts?.shell === 4, "[DoD-2] shell 路由 ≠ 4");
-expect(manifest.counts?.ui === 112, "[DoD-2] UI 暴露 ≠ 107");
+expect(manifest.counts?.ui === 139, "[DoD-2] UI 暴露 ≠ 139");
 expect(manifest.counts?.reserved === 2, "[DoD-2] 保留命令 ≠ 2");
 
 const methodPattern = /^\s{2}([a-zA-Z][A-Za-z0-9]*)<T = unknown>\(/gm;
@@ -131,7 +131,7 @@ const methods = [...interfaceBody.matchAll(methodPattern)]
   .map((match) => match[1])
   .filter((name) => name !== "rpc");
 checked.methods = methods.length;
-expect(methods.length === 114, `[DoD-2] AetherClient 方法 ${methods.length} ≠ 63`);
+expect(methods.length === 141, `[DoD-2] AetherClient 方法 ${methods.length} ≠ 141`);
 for (const command of manifest.commands) {
   expect(
     methods.includes(camel(command.name)),
@@ -169,7 +169,7 @@ for (const field of [
   );
 }
 expect(errors.ipc?.length === 32, "[DoD-2] error_codes.json ipc ≠ 32");
-expect(errors.business?.length === 42, "[DoD-2] error_codes.json business ≠ 42");
+expect(errors.business?.length === 50, "[DoD-2] error_codes.json business ≠ 50");
 expect(
   clientSource.includes("export type AetherErrorCode =") &&
     clientSource.includes("export type AetherBusinessCode ="),
@@ -259,7 +259,7 @@ for (const rel of ["apps/desktop/src/health.test.ts", "apps/desktop/src/startup.
 // ===== 5. 73 前端测试文件 / UI-UX v0.24 =====
 const testFiles = walk("apps/desktop/src", (rel) => /\.test\.(ts|tsx)$/.test(rel));
 checked.testFiles = testFiles.length;
-expect(testFiles.length === 73, `[DoD-5] src 测试文件 ${testFiles.length} ≠ 73`);
+expect(testFiles.length === 74, `[DoD-5] src 测试文件 ${testFiles.length} ≠ 74`);
 
 const uiux = read("docs/UI-UX-设计规格.md");
 expect(uiux.includes("设计规格 v0.24"), "[DoD-5] UI-UX 必须 v0.24");
@@ -348,9 +348,9 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[m9-08] OK：命令 ${checked.commands}（110+4；UI 112/保留 2）· ` +
+  `[m9-08] OK：命令 ${checked.commands}（137+4；UI 139/保留 2）· ` +
     `client 方法 ${checked.methods} · 请求 DTO ${checked.requestTypes} · ` +
-    `错误码 32+42 · renderer invoke=0 / @tauri=0 · ` +
+    `错误码 32+50 · renderer invoke=0 / @tauri=0 · ` +
     `测试文件 ${checked.testFiles} · S-12/S-13 锚点 ${checked.anchors} · diff=0`,
 );
 console.log("AETHER_M9_08 PASS");

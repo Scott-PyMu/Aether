@@ -14,7 +14,8 @@
     "ui.locale",
     "enable_session_bot_delegation",
     "ssh.servers",
-    "ui.theme"
+    "ui.theme",
+    "extensions.catalog_url"
   ],
   "rule": "未登记键一律 invalid_enum（默认拒绝，ADR-018 A-6）"
 }

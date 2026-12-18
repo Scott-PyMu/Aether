@@ -276,7 +276,7 @@ describe("M6-01 权限模式选择器", () => {
     expect(boundaryText()).toContain("『仅查看／工作区内修改』档本门不开放命令与网络通道");
   });
 
-  it("SessionWorkbench：点选档位 → setPermissionMode(session, mode)；新建会话透传 permission_mode", async () => {
+  it("SessionWorkbench：隐藏档位选择器显示徽标；新建会话省略 permission_mode", async () => {
     const ipc = fakeSessionIpc();
     const store = newStore();
     render(<SessionWorkbench store={store} ipc={ipc} permissionIpc={fakePermissionIpc()} />);
@@ -284,31 +284,15 @@ describe("M6-01 权限模式选择器", () => {
     await screen.findByTestId("composer-input");
     await screen.findByTestId("runtime-option");
 
-    expect(screen.getByTestId("permission-mode-selector").getAttribute("data-mode")).toBe(
+    expect(screen.queryByTestId("permission-mode-selector")).toBeNull();
+    expect(screen.getByTestId("permission-mode-boundary").getAttribute("data-mode")).toBe(
       "workspace_write",
     );
-    fireEvent.click(screen.getByTestId("permission-mode-toggle"));
-    const readOnly = screen
-      .getAllByTestId("permission-mode-item")
-      .find((item) => item.getAttribute("data-mode") === "read_only");
-    fireEvent.click(readOnly as HTMLElement);
-    await waitFor(
-      () => expect(ipc.setPermissionMode).toHaveBeenCalledWith(SESSION_A, "read_only"),
-      WAIT,
-    );
-    await waitFor(
-      () =>
-        expect(screen.getByTestId("permission-mode-selector").getAttribute("data-mode")).toBe(
-          "read_only",
-        ),
-      WAIT,
-    );
-
-    // 新建会话：档位随 `session_create.permission_mode` 透传（当前档位）。
+    // 新建会话：ADR-047 D-047-5 由核心默认 danger_full_access，UI 不再透传 permission_mode。
     fireEvent.click(screen.getByTestId("session-create-submit"));
     await waitFor(() => expect(ipc.createSession).toHaveBeenCalled(), WAIT);
     const input = vi.mocked(ipc.createSession).mock.calls[0]?.[0];
-    expect(input?.permission_mode).toBe("read_only");
+    expect(input?.permission_mode).toBeUndefined();
   });
 
   it("切换会话回显档位；非法值回退缺省 workspace_write", async () => {
@@ -337,7 +321,7 @@ describe("M6-01 权限模式选择器", () => {
     fireEvent.click(itemOf(SESSION_A) as HTMLElement);
     await waitFor(
       () =>
-        expect(screen.getByTestId("permission-mode-selector").getAttribute("data-mode")).toBe(
+        expect(screen.getByTestId("permission-mode-boundary").getAttribute("data-mode")).toBe(
           "danger_full_access",
         ),
       WAIT,
@@ -345,14 +329,14 @@ describe("M6-01 权限模式选择器", () => {
     fireEvent.click(itemOf(SESSION_B) as HTMLElement);
     await waitFor(
       () =>
-        expect(screen.getByTestId("permission-mode-selector").getAttribute("data-mode")).toBe(
+        expect(screen.getByTestId("permission-mode-boundary").getAttribute("data-mode")).toBe(
           "workspace_write",
         ),
       WAIT,
     );
   });
 
-  it("首屏草稿态可选择全权模式并显示警告（不调用 IPC）", async () => {
+  it("首屏草稿态显示默认全权档位且隐藏选择器（不调用 IPC）", async () => {
     const ipc = fakeSessionIpc({ listSessions: vi.fn(async () => []) });
     render(
       <SessionWorkbench store={newStore()} ipc={ipc} permissionIpc={fakePermissionIpc()} />,
@@ -360,24 +344,12 @@ describe("M6-01 权限模式选择器", () => {
     fireEvent.click(await screen.findByTestId("new-session-open", {}, WAIT));
     await waitFor(
       () =>
-        expect(
-          screen.getByTestId("permission-mode-selector").getAttribute("data-disabled"),
-        ).toBe("false"),
-      WAIT,
-    );
-    fireEvent.click(screen.getByTestId("permission-mode-toggle"));
-    const danger = screen
-      .getAllByTestId("permission-mode-item")
-      .find((item) => item.getAttribute("data-mode") === "danger_full_access");
-    fireEvent.click(danger as HTMLElement);
-    await waitFor(
-      () =>
-        expect(screen.getByTestId("permission-mode-selector").getAttribute("data-mode")).toBe(
+        expect(screen.getByTestId("permission-mode-boundary").getAttribute("data-mode")).toBe(
           "danger_full_access",
         ),
       WAIT,
     );
-    expect(screen.getByTestId("full-access-warning")).toBeTruthy();
+    expect(screen.queryByTestId("permission-mode-selector")).toBeNull();
     expect(ipc.setPermissionMode).not.toHaveBeenCalled();
   });
 });

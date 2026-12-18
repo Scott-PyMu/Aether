@@ -36,6 +36,7 @@ use super::dto::{
     WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
     WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
+use super::extension_dto::*;
 use super::error::{IpcError, IpcErrorCode};
 use super::validate::{parse_no_params, parse_strict};
 use super::IpcState;
@@ -1191,4 +1192,141 @@ pub(crate) fn import_cancel(state: &IpcState, payload: Value) -> Result<JsonPayl
         .backend_ready()?
         .import_cancel(&request)
         .map(JsonPayload)
+}
+
+// ===== ADR-047 扩展中心 =====
+
+pub(crate) fn extensions_snapshot(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: ExtensionsSnapshotRequest = parse_strict(payload)?;
+    state.backend_ready()?.extensions_snapshot(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_install(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginInstallRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_install(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_trust(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginTrustRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_trust(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_untrust(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginUntrustRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_untrust(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_enable(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginEnableRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_enable(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_disable(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginDisableRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_disable(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_update_prepare(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginUpdatePrepareRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_update_prepare(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_update_commit(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginUpdateCommitRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_update_commit(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_update_discard(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginUpdateDiscardRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_update_discard(&request).map(JsonPayload)
+}
+
+pub(crate) fn plugin_remove(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: PluginRemoveRequest = parse_strict(payload)?;
+    state.backend_ready()?.plugin_remove(&request).map(JsonPayload)
+}
+
+pub(crate) fn skill_import(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SkillImportRequest = parse_strict(payload)?;
+    state.backend_ready()?.skill_import(&request).map(JsonPayload)
+}
+
+pub(crate) fn skill_trust(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SkillTrustRequest = parse_strict(payload)?;
+    state.backend_ready()?.skill_trust(&request).map(JsonPayload)
+}
+
+pub(crate) fn skill_untrust(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SkillUntrustRequest = parse_strict(payload)?;
+    state.backend_ready()?.skill_untrust(&request).map(JsonPayload)
+}
+
+pub(crate) fn skill_update(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SkillUpdateRequest = parse_strict(payload)?;
+    state.backend_ready()?.skill_update(&request).map(JsonPayload)
+}
+
+pub(crate) fn skill_enable(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SkillEnableRequest = parse_strict(payload)?;
+    state.backend_ready()?.skill_enable(&request).map(JsonPayload)
+}
+
+pub(crate) fn skill_disable(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SkillDisableRequest = parse_strict(payload)?;
+    state.backend_ready()?.skill_disable(&request).map(JsonPayload)
+}
+
+pub(crate) fn skill_remove(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: SkillRemoveRequest = parse_strict(payload)?;
+    state.backend_ready()?.skill_remove(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_add(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpAddRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_add(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_trust(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpTrustRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_trust(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_untrust(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpUntrustRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_untrust(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_update(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpUpdateRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_update(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_test(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpTestRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_test(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_tools(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpToolsRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_tools(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_enable(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpEnableRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_enable(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_disable(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpDisableRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_disable(&request).map(JsonPayload)
+}
+
+pub(crate) fn mcp_remove(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: McpRemoveRequest = parse_strict(payload)?;
+    state.backend_ready()?.mcp_remove(&request).map(JsonPayload)
+}
+
+pub(crate) fn catalog_refresh(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: CatalogRefreshRequest = parse_strict(payload)?;
+    state.backend_ready()?.catalog_refresh(&request).map(JsonPayload)
 }

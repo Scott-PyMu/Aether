@@ -295,8 +295,14 @@ export type BotsListRequest = {
 	include_archived?: boolean | null,
 };
 
+export type CatalogRefreshRequest = Record<string, never>;
+
 export type ExportDiagnosticsRequest = {
 	target_dir: string,
+};
+
+export type ExtensionsSnapshotRequest = {
+	runtime_id?: string | null,
 };
 
 /**
@@ -453,6 +459,63 @@ export type IpcError_Serialize = {
 	field?: string | null,
 };
 
+export type McpAddRequest = {
+	name: string,
+	transport: string,
+	command?: string | null,
+	args?: string[] | null,
+	env?: { [key in string]: string } | null,
+	url?: string | null,
+	headers?: { [key in string]: string } | null,
+};
+
+export type McpDisableRequest = {
+	server_id: string,
+	runtime_id: string,
+};
+
+export type McpEnableRequest = {
+	server_id: string,
+	runtime_id: string,
+	expected_trust_epoch: number,
+};
+
+export type McpRemoveRequest = {
+	server_id: string,
+};
+
+export type McpTestRequest = {
+	server_id: string,
+};
+
+export type McpToolsRequest = {
+	server_id: string,
+};
+
+export type McpTrustRequest = {
+	server_id: string,
+	expected_hash: string,
+	expected_trust_epoch: number,
+};
+
+export type McpUntrustRequest = {
+	server_id: string,
+	expected_trust_epoch: number,
+};
+
+export type McpUpdateRequest = {
+	server_id: string,
+	expected_hash: string,
+	name?: string | null,
+	transport?: string | null,
+	command?: string | null,
+	args?: string[] | null,
+	env?: { [key in string]: string } | null,
+	url?: string | null,
+	headers?: { [key in string]: string } | null,
+	clear_secrets?: string[] | null,
+};
+
 export type MessagesPageRequest = {
 	session_id: string,
 	last_seq?: number | null,
@@ -473,6 +536,57 @@ export type PermissionResolveRequest = {
 
 export type PermissionsPendingRequest = {
 	session_id?: string | null,
+};
+
+export type PluginDisableRequest = {
+	plugin_id: string,
+	runtime_id: string,
+};
+
+export type PluginEnableRequest = {
+	plugin_id: string,
+	runtime_id: string,
+	expected_trust_epoch: number,
+};
+
+export type PluginInstallRequest = {
+	/**  local / zip / git / catalog */
+	source: string,
+	path?: string | null,
+	git_url?: string | null,
+	branch?: string | null,
+	catalog_id?: string | null,
+};
+
+export type PluginRemoveRequest = {
+	plugin_id: string,
+};
+
+export type PluginTrustRequest = {
+	plugin_id: string,
+	expected_hash: string,
+	expected_trust_epoch: number,
+};
+
+export type PluginUntrustRequest = {
+	plugin_id: string,
+	expected_trust_epoch: number,
+};
+
+export type PluginUpdateCommitRequest = {
+	plugin_id: string,
+	expected_candidate_id: string,
+	expected_hash: string,
+};
+
+export type PluginUpdateDiscardRequest = {
+	plugin_id: string,
+	expected_candidate_id: string,
+	expected_hash: string,
+};
+
+export type PluginUpdatePrepareRequest = {
+	plugin_id: string,
 };
 
 /**  `preset_add`（M7-09/ADR-026 §2.2-2）：新增自定义预设（`is_builtin=0`）。 */
@@ -1031,6 +1145,49 @@ export type SettingsGetRequest = {
 export type SettingsSetRequest = {
 	key: string,
 	value: unknown,
+};
+
+export type SkillDisableRequest = {
+	skill_id: string,
+	runtime_id: string,
+};
+
+export type SkillEnableRequest = {
+	skill_id: string,
+	runtime_id: string,
+	expected_trust_epoch: number,
+};
+
+export type SkillImportRequest = {
+	source: string,
+	path?: string | null,
+	git_url?: string | null,
+	branch?: string | null,
+	catalog_id?: string | null,
+};
+
+export type SkillRemoveRequest = {
+	skill_id: string,
+};
+
+export type SkillTrustRequest = {
+	skill_id: string,
+	expected_hash: string,
+	expected_trust_epoch: number,
+};
+
+export type SkillUntrustRequest = {
+	skill_id: string,
+	expected_trust_epoch: number,
+};
+
+export type SkillUpdateRequest = {
+	skill_id: string,
+	expected_hash: string,
+	source?: string | null,
+	path?: string | null,
+	git_url?: string | null,
+	branch?: string | null,
 };
 
 /**  `ssh_server_delete`：删除服务器（仍有关联工作区时拒绝）。 */

@@ -11,6 +11,7 @@ pub mod attachments;
 pub mod domain;
 pub mod error;
 pub mod event;
+pub mod extensions;
 pub mod ids;
 pub mod session_state;
 pub mod session_title;
@@ -40,6 +41,14 @@ pub use domain::{
     THINKING_DEPTH_MAX, THINKING_DEPTH_MIN,
 };
 pub use error::{EnvelopeError, UnknownValue};
+pub use extensions::{
+    AssetTrustState, BindingSyncStatus, ExtensionAssetKind, McpTransport, PluginSource,
+    SkillViewSyncStatus, SnapshotStaleReason, UpdateStage, EXTENSION_COMMAND_GROUP,
+    EXTENSION_MANIFEST_MAX_BYTES, EXTENSION_MAX_ENTRIES, EXTENSION_MAX_UNPACKED_BYTES,
+    EXTENSION_MCP_HANDSHAKE_TIMEOUT_MS, EXTENSION_MCP_QUERY_TIMEOUT_MS, EXTENSION_MCP_TOTAL_TIMEOUT_MS,
+    EXTENSION_SKILL_FRONTMATTER_MAX_BYTES, SKILL_VIEW_OLD_INFIX, SKILL_VIEW_TEMP_INFIX,
+};
+
 pub use event::{
     ErrorInfo, EventEnvelope, EventPayload, EventType, LogPayload, MessageCompletedPayload,
     MessageDeltaPayload, MessageReasoningDeltaPayload, MessageSummary, PermissionRequestedPayload,

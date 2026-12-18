@@ -64,6 +64,8 @@ export interface ClaudeRunSpec {
    * 且避免引号/换行转义问题（CLI 原生支持 `-file` 变体，实测 `claude.exe` 接受该参数）。
    */
   appendSystemPromptFile?: string;
+  /** ADR-047：会话级 `--mcp-config` 文件路径（缺省不传）。 */
+  mcpConfigFile?: string;
 }
 
 /**
@@ -216,6 +218,9 @@ export function buildClaudeArgs(config: ClaudeCliConfig, spec: ClaudeRunSpec): s
   if (spec.appendSystemPromptFile) {
     args.push("--append-system-prompt-file", spec.appendSystemPromptFile);
   }
+  if (spec.mcpConfigFile) {
+    args.push("--mcp-config", spec.mcpConfigFile);
+  }
   args.push(spec.resume ? "--resume" : "--session-id", spec.nativeId);
   args.push("-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose");
   return args;
@@ -235,6 +240,49 @@ export function materializeSystemPromptFile(content: string): string {
 }
 
 /** 清理系统提示词临时文件（尽力而为：文件/目录不存在时忽略）。 */
+/** ADR-047：把会话 MCP 配置写为 Claude `--mcp-config` 私有临时文件（0600 目录）。 */
+export function materializeMcpConfigFile(servers: unknown): string | undefined {
+  if (!Array.isArray(servers) || servers.length === 0) return undefined;
+  const mcpServers: Record<string, unknown> = {};
+  for (const raw of servers) {
+    if (raw === null || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name : "";
+    if (name.length === 0) continue;
+    const transport = typeof item.transport === "string" ? item.transport : "stdio";
+    if (transport === "streamable_http") {
+      const headers: Record<string, string> = {};
+      if (item.headers && typeof item.headers === "object") {
+        for (const [key, value] of Object.entries(item.headers as Record<string, unknown>)) {
+          if (typeof value === "string") headers[key] = value;
+        }
+      }
+      mcpServers[name] = {
+        type: "http",
+        url: typeof item.url === "string" ? item.url : "",
+        ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      };
+    } else {
+      const env: Record<string, string> = {};
+      if (item.env && typeof item.env === "object") {
+        for (const [key, value] of Object.entries(item.env as Record<string, unknown>)) {
+          if (typeof value === "string") env[key] = value;
+        }
+      }
+      mcpServers[name] = {
+        command: typeof item.command === "string" ? item.command : "",
+        args: Array.isArray(item.args) ? item.args.filter((value): value is string => typeof value === "string") : [],
+        ...(Object.keys(env).length > 0 ? { env } : {}),
+      };
+    }
+  }
+  if (Object.keys(mcpServers).length === 0) return undefined;
+  const dir = mkdtempSync(join(tmpdir(), "aether-claude-mcp-"));
+  const file = join(dir, "mcp-config.json");
+  writeFileSync(file, JSON.stringify({ mcpServers }), { encoding: "utf8", mode: 0o600 });
+  return file;
+}
+
 export function cleanupSystemPromptFile(file: string | undefined): void {
   if (!file) return;
   const dir = join(file, "..");

@@ -94,7 +94,17 @@ fn downgrade_to_v14(layout: &StorageLayout) {
                  ALTER TABLE presets DROP COLUMN accepts_from_json;\
                  ALTER TABLE presets DROP COLUMN can_delegate_to_json;\
                  ALTER TABLE presets DROP COLUMN memory_enabled;\
-                 ALTER TABLE presets DROP COLUMN archived_at;",
+                 ALTER TABLE presets DROP COLUMN archived_at;\
+                 DROP TABLE IF EXISTS skill_view_entries;\
+                 DROP TABLE IF EXISTS skill_bindings;\
+                 DROP TABLE IF EXISTS mcp_bindings;\
+                 DROP TABLE IF EXISTS mcp_tool_cache;\
+                 DROP TABLE IF EXISTS plugin_update_journal;\
+                 DROP TABLE IF EXISTS session_mcp_snapshots;\
+                 DROP TABLE IF EXISTS mcp_servers;\
+                 DROP TABLE IF EXISTS skills;\
+                 DROP TABLE IF EXISTS plugin_bindings;\
+                 DROP TABLE IF EXISTS plugins;",
             )
             .expect("drop 0016/0017/0018 columns");
     }
@@ -142,7 +152,7 @@ fn v14_data_dir() -> (tempfile::TempDir, String) {
 fn daemon_boot_upgrades_v14_and_keeps_lock_ordering() {
     let (dir, old_generation) = v14_data_dir();
     let bootstrap = bootstrap_with_gate_options(gate_at(dir.path()), false).expect("bootstrap");
-    assert_eq!(bootstrap.preflight.main.schema_version, 19);
+    assert_eq!(bootstrap.preflight.main.schema_version, 20);
     assert_ne!(bootstrap.preflight.layout.generation(), old_generation);
     assert!(bootstrap.lock_path().exists());
     assert!(read_upgrade_journal(dir.path()).expect("journal").is_none());
@@ -170,7 +180,7 @@ fn schema_newer_maps_to_db_open_failed_with_reason() {
     {
         let main = Connection::open(layout.main_db()).expect("main");
         main.execute(
-            "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (20, 'future', 1)",
+            "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (21, 'future', 1)",
             [],
         )
         .expect("future");
@@ -183,8 +193,8 @@ fn schema_newer_maps_to_db_open_failed_with_reason() {
     assert!(matches!(
         error,
         BootstrapError::SchemaTooNew {
-            database: 20,
-            program: 19
+            database: 21,
+            program: 20
         }
     ));
     let details = error.details().expect("details");
@@ -236,7 +246,7 @@ fn attempt_gate_returns_migration_failed_and_retry_recovers() {
         abandoned: false,
         abandoned_at: None,
         from_schema: 14,
-        to_schema: 19,
+        to_schema: 20,
         requested_at: 1,
         updated_at: 1,
     };
@@ -258,6 +268,6 @@ fn attempt_gate_returns_migration_failed_and_retry_recovers() {
 
     let bootstrap =
         bootstrap_with_gate_options(gate_at(dir.path()), true).expect("retry should upgrade");
-    assert_eq!(bootstrap.preflight.main.schema_version, 19);
+    assert_eq!(bootstrap.preflight.main.schema_version, 20);
     assert!(read_upgrade_journal(dir.path()).expect("journal").is_none());
 }

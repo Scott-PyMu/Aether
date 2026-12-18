@@ -107,21 +107,21 @@ const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of ["attachment_add", "attachment_list", "attachment_remove"]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("COMMANDS = 114", /COMMANDS\.len\(\),\s*114/.test(dispatch));
-check("daemon = 110", /daemon\.len\(\),\s*110/.test(dispatch));
+check("COMMANDS = 141", /COMMANDS\.len\(\),\s*141/.test(dispatch));
+check("daemon = 137", /daemon\.len\(\),\s*137/.test(dispatch));
 
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest 114 条", manifest.counts?.total === 114, String(manifest.counts?.total));
-check("command-manifest daemon=110", manifest.counts?.daemon === 110);
+check("command-manifest 141 条", manifest.counts?.total === 141, String(manifest.counts?.total));
+check("command-manifest daemon=137", manifest.counts?.daemon === 137);
 check("command-manifest shell=4", manifest.counts?.shell === 4);
-check("command-manifest ui=112", manifest.counts?.ui === 112);
+check("command-manifest ui=139", manifest.counts?.ui === 139);
 check(
   "attachment 分组 = 3",
   manifest.groups?.some((group) => group.group === "attachment" && group.count === 3),
 );
 
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
-check("business 码 = 35", errorCodes.business?.length === 42, String(errorCodes.business?.length));
+check("business 码 = 50", errorCodes.business?.length === 50, String(errorCodes.business?.length));
 for (const code of [
   "attachment_type_unsupported",
   "attachment_too_large",

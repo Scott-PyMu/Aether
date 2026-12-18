@@ -206,7 +206,8 @@ fn session_create(backend: &dyn IpcBackend, title: &str, model: Option<&str>) ->
         workspace_id: None,
         model: model.map(str::to_owned),
         thinking_depth: None,
-        permission_mode: None,
+        // ????? workspace_write?ADR-047 ?????? danger_full_access??
+        permission_mode: Some("workspace_write".to_owned()),
         bot_id: None,
         preset_id: None,
         allowed_bots: None,
@@ -583,7 +584,8 @@ fn auto_title_fills_from_first_message_and_manual_rename_wins() {
         model: None,
         provider_id: None,
         thinking_depth: None,
-        permission_mode: None,
+        // ????? workspace_write?ADR-047 ?????? danger_full_access??
+        permission_mode: Some("workspace_write".to_owned()),
         bot_id: None,
         preset_id: None,
         allowed_bots: None,

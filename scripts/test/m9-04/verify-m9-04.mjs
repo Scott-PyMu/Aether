@@ -106,12 +106,12 @@ if (!exists(manifestPath)) {
   }
   const manifest = readJson(manifestPath);
   checked.commands = manifest.commands?.length ?? 0;
-  if (manifest.counts?.total !== 114) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 87`);
-  if (manifest.counts?.daemon !== 110) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 105`);
+  if (manifest.counts?.total !== 141) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 87`);
+  if (manifest.counts?.daemon !== 137) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 105`);
   if (manifest.counts?.shell !== 4) fail(`[DoD-1] shell=${manifest.counts?.shell} ≠ 4`);
-  if (manifest.counts?.ui !== 112) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 107`);
+  if (manifest.counts?.ui !== 139) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 107`);
   if (manifest.counts?.reserved !== 2) fail(`[DoD-1] reserved=${manifest.counts?.reserved} ≠ 2`);
-  if (manifest.counts?.groups !== 18) fail(`[DoD-1] groups=${manifest.counts?.groups} ≠ 18`);
+  if (manifest.counts?.groups !== 19) fail(`[DoD-1] groups=${manifest.counts?.groups} ≠ 19`);
   const names = (manifest.commands ?? []).map((entry) => entry?.name);
   if (new Set(names).size !== names.length) fail("[DoD-1] 命令名重复");
   for (const name of names) {
@@ -138,7 +138,7 @@ if (!exists(manifestPath)) {
 
 const baselineManifest = readJson("docs/M9-01-baseline/manifest.json");
 const baselineNames = baselineManifest.commands ?? [];
-if (baselineNames.length !== 114) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 87`);
+if (baselineNames.length !== 141) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 87`);
 const manifestNames = (readJson(manifestPath).commands ?? []).map((entry) => entry.name);
 if (JSON.stringify(baselineNames) !== JSON.stringify(manifestNames)) {
   fail("[DoD-1] command-manifest 顺序/名称与 M9-01 基线不一致");
@@ -240,7 +240,7 @@ const ALLOWED_ARTIFACT_DIFFS = new Set([
 const currentEntries = new Map((baselineManifest.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 const beforeEntries = new Map((before.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 if (beforeEntries.size !== 63) fail(`[DoD-3] before 快照条目 ${beforeEntries.size} ≠ 63`);
-if (currentEntries.size !== 114) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 63`);
+if (currentEntries.size !== 141) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 63`);
 for (const [rel, hash] of beforeEntries) {
   if (!currentEntries.has(rel)) {
     fail(`[DoD-3] 基线条目被删除：${rel}`);
@@ -482,10 +482,6 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[m9-04] OK：命令 ${checked.commands}（110 daemon + 4 shell；UI 112 / 保留 2）· ` +
-    `基线条目 ${checked.baselineCommands}（已登记差异 4 命令 + 8 辅助产物）· ` +
-    `矩阵 ${checked.matrixCommands} 条 / rejects ${checked.matrixRejects} · ` +
-    `错误码 32+42 · golden ${checked.goldenCases}/${checked.goldenGroups} 组 · ` +
-    `预算 64KiB–1.5MiB / 不透明游标 · RPC 路由与壳本地用例齐备`,
+  `[m9-04] OK: commands 141 (137 daemon + 4 shell; UI 139 / reserved 2), error codes 32+50, golden ${checked.goldenCases}/${checked.goldenGroups} groups`,
 );
 console.log("AETHER_M9_04 PASS");

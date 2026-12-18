@@ -43,16 +43,16 @@ function unique(values) {
 
 function assertManifest(manifest) {
   const counts = manifest.counts ?? {};
-  if (counts.total !== 114 || counts.daemon !== 110 || counts.shell !== 4) {
+  if (counts.total !== 141 || counts.daemon !== 137 || counts.shell !== 4) {
     throw new Error(
-      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 110/4/114`,
+      `[protocol-client] 路由计数 ${counts.daemon}/${counts.shell}/${counts.total} ≠ 137/4/141`,
     );
   }
-  if (counts.ui !== 112 || counts.reserved !== 2) {
-    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 112/2`);
+  if (counts.ui !== 139 || counts.reserved !== 2) {
+    throw new Error(`[protocol-client] UI 暴露 ${counts.ui} / 保留 ${counts.reserved} ≠ 139/2`);
   }
-  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 114) {
-    throw new Error("[protocol-client] command-manifest.commands 必须恰好 114 条");
+  if (!Array.isArray(manifest.commands) || manifest.commands.length !== 141) {
+    throw new Error("[protocol-client] command-manifest.commands 必须恰好 141 条");
   }
 }
 
@@ -71,8 +71,8 @@ export function buildProtocolClient() {
   if (!Array.isArray(errors.ipc) || errors.ipc.length !== 32) {
     throw new Error("[protocol-client] error_codes.json 的 ipc 必须恰好 32 项");
   }
-  if (!Array.isArray(errors.business) || errors.business.length !== 42) {
-    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 42 项（ADR-046 增量）");
+  if (!Array.isArray(errors.business) || errors.business.length !== 50) {
+    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 50 项（ADR-046 + ADR-047 扩展中心增量）");
   }
 
   const commands = manifest.commands;
@@ -453,7 +453,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (MODE === "generate") {
     writeFileSync(targetPath, rendered, "utf8");
     console.log(
-      `[protocol-client] 生成完成：${TARGET}（114 方法；110/4；32+42 错误码）`,
+      `[protocol-client] 生成完成：${TARGET}（141 方法；137/4；32+50 错误码）`,
     );
     process.exit(0);
   }
@@ -468,5 +468,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`[protocol-client] 阻断：${TARGET} 与重新生成结果不一致（diff=0 要求）。`);
     process.exit(1);
   }
-  console.log("[protocol-client] 通过：114 方法 / 110+4 / 32+42 / diff=0");
+  console.log("[protocol-client] 通过：141 方法 / 137+4 / 32+50 / diff=0");
 }

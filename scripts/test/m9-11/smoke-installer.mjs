@@ -487,7 +487,8 @@ async function daemonFunctional({ daemon, dataDir, root }) {
     );
 
     if (variant === "test") {
-      const session = await rpc.request("session_create", { runtime_id: "mock", title: "M9-11 install smoke" }, 30_000);
+      // ADR-047 D-047-5：省略档位默认全权并要求绑定工作区；安装冒烟显式使用受限档位。
+      const session = await rpc.request("session_create", { runtime_id: "mock", title: "M9-11 install smoke", permission_mode: "workspace_write" }, 30_000);
       const sessionId = session?.id ?? session?.session_id;
       record("测试构建：创建会话（mock）", typeof sessionId === "string", sessionId ?? JSON.stringify(session));
       if (sessionId) {
@@ -515,7 +516,7 @@ async function daemonFunctional({ daemon, dataDir, root }) {
 
         // 10 会话 RSS 上界：并发创建 10 个 mock 会话（不发送），采样 daemon 进程树。
         for (let index = 1; index <= 10; index += 1) {
-          await rpc.request("session_create", { runtime_id: "mock", title: `M9-11 10x-${index}` }, 30_000);
+          await rpc.request("session_create", { runtime_id: "mock", title: `M9-11 10x-${index}`, permission_mode: "workspace_write" }, 30_000);
         }
         const list = await rpc.request("session_list", {}, 30_000);
         const count = Array.isArray(list) ? list.length : 0;

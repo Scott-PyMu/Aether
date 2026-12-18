@@ -763,6 +763,22 @@ pub fn build_backend(
         )),
         None => inner,
     };
+    let extensions_service = match (reads.as_ref(), write_slot.as_ref()) {
+        (Some(reads), Some(write)) => {
+            let service = crate::extensions::ExtensionsService::new(
+                reads.clone(),
+                write.clone(),
+                data_dir.clone(),
+                boot_secrets.clone(),
+                handle.clone(),
+            );
+            if let Err(error) = handle.block_on(service.recover_on_startup()) {
+                tracing::warn!(error = %error, "扩展中心启动恢复存在未完成项（继续启动，稍后可重试）");
+            }
+            Some(service)
+        }
+        _ => None,
+    };
     // ADR-047：全局审批中心（工作流节点等待审批时切换 paused_for_approval；
     // 命令层将其与 PermissionService 待审批票据合并展示）。
     let approvals = match (&reads, &write_slot) {
@@ -784,6 +800,9 @@ pub fn build_backend(
     );
     if let Some(service) = permission_service {
         session_backend = session_backend.with_permissions(service);
+    }
+    if let Some(service) = extensions_service {
+        session_backend = session_backend.with_extensions(service);
     }
     if let Some(approvals) = &approvals {
         session_backend = session_backend.with_approvals(std::sync::Arc::clone(approvals));

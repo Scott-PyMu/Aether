@@ -261,14 +261,10 @@ describe("RulesPage（M6-01）", () => {
     );
   });
 
-  it("SettingsPage：settings-tab-rules 可达并透传 rulesIpc 替身", async () => {
+  it("SettingsPage：ADR-047 隐藏权限规则入口（RulesPage 保留但不再从设置页进入）", () => {
     const rules = fakeRulesIpc([ruleEntry({ id: RULE_A, name: "允许读取" })]);
     render(<SettingsPage dataDir="C:\\data" rulesIpc={rules.ipc} onBack={() => {}} />);
-    fireEvent.click(screen.getByTestId("settings-tab-rules"));
-    expect(screen.getByTestId("settings-tab-rules").getAttribute("data-active")).toBe("true");
-    await screen.findByTestId("rules-page", {}, WAIT);
-    const items = await screen.findAllByTestId("rule-item", {}, WAIT);
-    expect(items[0]?.getAttribute("data-rule-id")).toBe(RULE_A);
+    expect(screen.queryByTestId("settings-tab-rules")).toBeNull();
   });
 
   it("生产契约存在且命令名与生成绑定一致", () => {

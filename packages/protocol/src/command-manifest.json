@@ -6,12 +6,12 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 114,
-    "daemon": 110,
+    "total": 141,
+    "daemon": 137,
     "shell": 4,
-    "ui": 112,
+    "ui": 139,
     "reserved": 2,
-    "groups": 18
+    "groups": 19
   },
   "groups": [
     {
@@ -129,6 +129,10 @@
     {
       "group": "ssh-server",
       "count": 5
+    },
+    {
+      "group": "extensions",
+      "count": 27
     }
   ],
   "commands": [
@@ -1384,6 +1388,303 @@
       "params": {
         "style": "strict",
         "dto": "SshServerListDirRequest"
+      }
+    },
+    {
+      "index": 115,
+      "name": "extensions_snapshot",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "ExtensionsSnapshotRequest"
+      }
+    },
+    {
+      "index": 116,
+      "name": "plugin_install",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginInstallRequest"
+      }
+    },
+    {
+      "index": 117,
+      "name": "plugin_trust",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginTrustRequest"
+      }
+    },
+    {
+      "index": 118,
+      "name": "plugin_untrust",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginUntrustRequest"
+      }
+    },
+    {
+      "index": 119,
+      "name": "plugin_enable",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginEnableRequest"
+      }
+    },
+    {
+      "index": 120,
+      "name": "plugin_disable",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginDisableRequest"
+      }
+    },
+    {
+      "index": 121,
+      "name": "plugin_update_prepare",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginUpdatePrepareRequest"
+      }
+    },
+    {
+      "index": 122,
+      "name": "plugin_update_commit",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginUpdateCommitRequest"
+      }
+    },
+    {
+      "index": 123,
+      "name": "plugin_update_discard",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginUpdateDiscardRequest"
+      }
+    },
+    {
+      "index": 124,
+      "name": "plugin_remove",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "PluginRemoveRequest"
+      }
+    },
+    {
+      "index": 125,
+      "name": "skill_import",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "SkillImportRequest"
+      }
+    },
+    {
+      "index": 126,
+      "name": "skill_trust",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "SkillTrustRequest"
+      }
+    },
+    {
+      "index": 127,
+      "name": "skill_untrust",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "SkillUntrustRequest"
+      }
+    },
+    {
+      "index": 128,
+      "name": "skill_update",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "SkillUpdateRequest"
+      }
+    },
+    {
+      "index": 129,
+      "name": "skill_enable",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "SkillEnableRequest"
+      }
+    },
+    {
+      "index": 130,
+      "name": "skill_disable",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "SkillDisableRequest"
+      }
+    },
+    {
+      "index": 131,
+      "name": "skill_remove",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "SkillRemoveRequest"
+      }
+    },
+    {
+      "index": 132,
+      "name": "mcp_add",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpAddRequest"
+      }
+    },
+    {
+      "index": 133,
+      "name": "mcp_trust",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpTrustRequest"
+      }
+    },
+    {
+      "index": 134,
+      "name": "mcp_untrust",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpUntrustRequest"
+      }
+    },
+    {
+      "index": 135,
+      "name": "mcp_update",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpUpdateRequest"
+      }
+    },
+    {
+      "index": 136,
+      "name": "mcp_test",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpTestRequest"
+      }
+    },
+    {
+      "index": 137,
+      "name": "mcp_tools",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpToolsRequest"
+      }
+    },
+    {
+      "index": 138,
+      "name": "mcp_enable",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpEnableRequest"
+      }
+    },
+    {
+      "index": 139,
+      "name": "mcp_disable",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpDisableRequest"
+      }
+    },
+    {
+      "index": 140,
+      "name": "mcp_remove",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "McpRemoveRequest"
+      }
+    },
+    {
+      "index": 141,
+      "name": "catalog_refresh",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "extensions",
+      "params": {
+        "style": "strict",
+        "dto": "CatalogRefreshRequest"
       }
     }
   ]

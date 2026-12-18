@@ -637,6 +637,10 @@ pub enum StoreCommand {
     Subagent {
         command: crate::subagent::SubagentCommand,
     },
+    /// ADR-047 扩展中心写操作（由 [`crate::extensions::apply_command`] 处理）。
+    Extensions {
+        command: crate::extensions::ExtensionsCommand,
+    },
 }
 
 /// 写命令结果。
@@ -709,6 +713,10 @@ pub enum StoreOutcome {
         injection: crate::subagent::SubagentInjectionRecord,
         inserted: bool,
     },
+    ExtensionRejected { reason: String },
+    ExtensionConflict,
+    ExtensionInProgress { stage: String },
+    ExtensionStale { reason: String },
 }
 
 /// 执行一条写命令（单事务；由单写任务调用）。
@@ -2031,6 +2039,7 @@ pub(crate) fn apply_command(
         }
         StoreCommand::Workflow { command } => crate::workflow::apply_command(connection, command),
         StoreCommand::Subagent { command } => crate::subagent::apply_command(connection, command),
+        StoreCommand::Extensions { command } => crate::extensions::apply_command(connection, command),
     }
 }
 

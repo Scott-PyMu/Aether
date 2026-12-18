@@ -373,6 +373,35 @@ const ADR_045_COMMANDS = new Set([
   "ssh_server_list_dir",
 ]);
 const ADR_046_COMMANDS = new Set(["runtime_auth_login", "runtime_models_fetch"]);
+const ADR_047_EXTENSION_COMMANDS = new Set([
+  "extensions_snapshot",
+  "plugin_install",
+  "plugin_trust",
+  "plugin_untrust",
+  "plugin_enable",
+  "plugin_disable",
+  "plugin_update_prepare",
+  "plugin_update_commit",
+  "plugin_update_discard",
+  "plugin_remove",
+  "skill_import",
+  "skill_trust",
+  "skill_untrust",
+  "skill_update",
+  "skill_enable",
+  "skill_disable",
+  "skill_remove",
+  "mcp_add",
+  "mcp_trust",
+  "mcp_untrust",
+  "mcp_update",
+  "mcp_test",
+  "mcp_tools",
+  "mcp_enable",
+  "mcp_disable",
+  "mcp_remove",
+  "catalog_refresh",
+]);
 const ADR_047_COMMANDS = new Set([
   "bots_list",
   "bot_save",
@@ -398,7 +427,8 @@ for (const command of generatedCommands.slice(63)) {
   if (
     ADR_045_COMMANDS.has(command) ||
     ADR_046_COMMANDS.has(command) ||
-    ADR_047_COMMANDS.has(command)
+    ADR_047_COMMANDS.has(command) ||
+    ADR_047_EXTENSION_COMMANDS.has(command)
   ) {
     continue;
   }

@@ -43,7 +43,9 @@ import {
   CodexCliRun,
   codexSandbox,
   developerInstructionsLimit,
+  materializeCodexMcpConfig,
   materializeCodexProviderConfig,
+  materializeCodexSkillLinks,
   type CodexCliConfig,
   type KillTreeFn,
   type SpawnFn,
@@ -192,6 +194,8 @@ interface CodexSession {
   providerId?: string;
   /** ADR-028 v0.9：per-session `CODEX_HOME`（首次补选时创建并复制/采用原生状态）。 */
   home?: string;
+  /** ADR-047: session mcp servers */
+  mcpServers?: unknown[];
   /**
    * 会话工作区根（核心 `session.create.workspace`）：新会话映射为 `--cd`，
    * 所有 run 同时作为 CLI 进程 cwd（resume 不接受 `--cd`）。`undefined` = 使用
@@ -353,6 +357,8 @@ export class CodexAdapter {
       permission_mode?: unknown;
       system_prompt?: unknown;
       provider_id?: unknown;
+      mcp_servers?: unknown;
+      skill_dirs?: unknown;
       memory_tools?: unknown;
       aether_session_id?: unknown;
     };
@@ -408,6 +414,8 @@ export class CodexAdapter {
         "会话有在途 run：禁止切换供应商/复制状态（session_busy）",
       );
     }
+    const mcpServers = Array.isArray(input.mcp_servers) ? input.mcp_servers : undefined;
+    const skillDirs = Array.isArray(input.skill_dirs) ? input.skill_dirs : undefined;
     let home: string | undefined;
     if (providerId !== undefined) {
       // ADR-028 v0.9：per-session CODEX_HOME；首次补选复制/采用 legacy 原生状态，
@@ -432,8 +440,24 @@ export class CodexAdapter {
           credential.base_url,
           credential.auth_env,
         );
+        materializeCodexMcpConfig(target, mcpServers);
+        materializeCodexSkillLinks(target, skillDirs);
         return target;
       });
+    } else if (
+      mcpServers !== undefined ||
+      (skillDirs !== undefined && skillDirs.length > 0)
+    ) {
+      const needsHome =
+        existing?.home !== undefined ||
+        (mcpServers !== undefined && mcpServers.length > 0) ||
+        (skillDirs !== undefined && skillDirs.length > 0);
+      if (needsHome) {
+        home = existing?.home ?? this.sessionHome(alias);
+        this.prepareSessionHome(home, isAliasId(requested) && existing?.home === undefined);
+        materializeCodexMcpConfig(home, mcpServers);
+        materializeCodexSkillLinks(home, skillDirs);
+      }
     }
     let memoryBridge: MemoryToolBridge | undefined;
     if (memoryTools.length > 0) {
@@ -461,6 +485,7 @@ export class CodexAdapter {
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(providerId !== undefined ? { providerId } : {}),
       ...(home !== undefined ? { home } : {}),
+      ...(mcpServers !== undefined ? { mcpServers } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
       ...(memoryBridge !== undefined ? { memoryBridge } : {}),
       clientMsgIds: new Map(),
@@ -592,6 +617,7 @@ export class CodexAdapter {
         credential.base_url,
         credential.auth_env,
       );
+      materializeCodexMcpConfig(sessionHome, session.mcpServers);
       providerEnv = {
         CODEX_HOME: sessionHome,
         [credential.auth_env]: credential.api_key,

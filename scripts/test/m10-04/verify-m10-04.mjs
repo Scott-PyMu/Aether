@@ -83,19 +83,19 @@ const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of ["session_import", "archive_import", "import_status", "import_cancel"]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
-check("COMMANDS = 114", /COMMANDS\.len\(\),\s*114/.test(dispatch));
+check("COMMANDS = 141", /COMMANDS\.len\(\),\s*141/.test(dispatch));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("manifest total=114", manifest.counts?.total === 114);
-check("manifest daemon=110", manifest.counts?.daemon === 110);
+check("manifest total=141", manifest.counts?.total === 141);
+check("manifest daemon=137", manifest.counts?.daemon === 137);
 check("manifest shell=4", manifest.counts?.shell === 4);
-check("manifest ui=112", manifest.counts?.ui === 112);
+check("manifest ui=139", manifest.counts?.ui === 139);
 check(
   "manifest import 分组=4",
   (manifest.groups ?? []).some((group) => group.group === "import" && group.count === 4),
 );
 const errors = readJson("packages/protocol/src/error_codes.json");
 check("ipc 仍 32", errors.ipc?.length === 32);
-check("business=35", errors.business?.length === 42, `实际 ${errors.business?.length}`);
+check("business=50", errors.business?.length === 50, `实际 ${errors.business?.length}`);
 for (const code of [
   "import_invalid_format",
   "import_checksum_mismatch",

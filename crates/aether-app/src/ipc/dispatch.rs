@@ -150,6 +150,33 @@ pub const COMMANDS: &[&str] = &[
     "bot_memory_write_confirm",
     // ADR-045 server-first SSH: remote directory browser (append to keep frozen indices).
     "ssh_server_list_dir",
+    "extensions_snapshot",
+    "plugin_install",
+    "plugin_trust",
+    "plugin_untrust",
+    "plugin_enable",
+    "plugin_disable",
+    "plugin_update_prepare",
+    "plugin_update_commit",
+    "plugin_update_discard",
+    "plugin_remove",
+    "skill_import",
+    "skill_trust",
+    "skill_untrust",
+    "skill_update",
+    "skill_enable",
+    "skill_disable",
+    "skill_remove",
+    "mcp_add",
+    "mcp_trust",
+    "mcp_untrust",
+    "mcp_update",
+    "mcp_test",
+    "mcp_tools",
+    "mcp_enable",
+    "mcp_disable",
+    "mcp_remove",
+    "catalog_refresh",
 ];
 
 /// 维护窗口允许的命令（M10-04/ADR-034 D-034-2/D-034-4）。
@@ -353,6 +380,33 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "attachment_list" => handlers::attachment_list(state, params),
         "attachment_remove" => handlers::attachment_remove(state, params),
         "queue_list" => handlers::queue_list(state, params),
+        "extensions_snapshot" => handlers::extensions_snapshot(state, params),
+        "plugin_install" => handlers::plugin_install(state, params),
+        "plugin_trust" => handlers::plugin_trust(state, params),
+        "plugin_untrust" => handlers::plugin_untrust(state, params),
+        "plugin_enable" => handlers::plugin_enable(state, params),
+        "plugin_disable" => handlers::plugin_disable(state, params),
+        "plugin_update_prepare" => handlers::plugin_update_prepare(state, params),
+        "plugin_update_commit" => handlers::plugin_update_commit(state, params),
+        "plugin_update_discard" => handlers::plugin_update_discard(state, params),
+        "plugin_remove" => handlers::plugin_remove(state, params),
+        "skill_import" => handlers::skill_import(state, params),
+        "skill_trust" => handlers::skill_trust(state, params),
+        "skill_untrust" => handlers::skill_untrust(state, params),
+        "skill_update" => handlers::skill_update(state, params),
+        "skill_enable" => handlers::skill_enable(state, params),
+        "skill_disable" => handlers::skill_disable(state, params),
+        "skill_remove" => handlers::skill_remove(state, params),
+        "mcp_add" => handlers::mcp_add(state, params),
+        "mcp_trust" => handlers::mcp_trust(state, params),
+        "mcp_untrust" => handlers::mcp_untrust(state, params),
+        "mcp_update" => handlers::mcp_update(state, params),
+        "mcp_test" => handlers::mcp_test(state, params),
+        "mcp_tools" => handlers::mcp_tools(state, params),
+        "mcp_enable" => handlers::mcp_enable(state, params),
+        "mcp_disable" => handlers::mcp_disable(state, params),
+        "mcp_remove" => handlers::mcp_remove(state, params),
+        "catalog_refresh" => handlers::catalog_refresh(state, params),
         other => return Err(unknown_method(other)),
     }?;
     Ok(payload.into_value())
@@ -393,9 +447,9 @@ mod tests {
     #[test]
     fn shell_and_daemon_routes_partition_the_frozen_command_surface() {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
-        assert_eq!(COMMANDS.len(), 114, "command surface: 110 daemon + 4 shell");
+        assert_eq!(COMMANDS.len(), 141, "command surface: 137 daemon + 4 shell");
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 110, "daemon routes: 110");
+        assert_eq!(daemon.len(), 137, "daemon routes: 137");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

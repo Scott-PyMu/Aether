@@ -15,6 +15,7 @@ pub mod cursor;
 pub mod dispatch;
 pub mod dto;
 pub mod error;
+pub mod extension_dto;
 pub mod handlers;
 pub mod path;
 pub mod validate;

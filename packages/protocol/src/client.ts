@@ -32,14 +32,34 @@ import type {
   BotMemoryWritePendingRequest,
   BotSaveRequest,
   BotsListRequest,
+  CatalogRefreshRequest,
   ExportDiagnosticsRequest,
+  ExtensionsSnapshotRequest,
   HealthRequest,
   ImportCancelRequest,
   ImportRequest,
   ImportStatusRequest,
+  McpAddRequest,
+  McpDisableRequest,
+  McpEnableRequest,
+  McpRemoveRequest,
+  McpTestRequest,
+  McpToolsRequest,
+  McpTrustRequest,
+  McpUntrustRequest,
+  McpUpdateRequest,
   MessagesPageRequest,
   PermissionResolveRequest,
   PermissionsPendingRequest,
+  PluginDisableRequest,
+  PluginEnableRequest,
+  PluginInstallRequest,
+  PluginRemoveRequest,
+  PluginTrustRequest,
+  PluginUntrustRequest,
+  PluginUpdateCommitRequest,
+  PluginUpdateDiscardRequest,
+  PluginUpdatePrepareRequest,
   PresetAddRequest,
   PresetDeleteRequest,
   PresetUpdateRequest,
@@ -80,6 +100,13 @@ import type {
   SessionWorkspaceAssignRequest,
   SettingsGetRequest,
   SettingsSetRequest,
+  SkillDisableRequest,
+  SkillEnableRequest,
+  SkillImportRequest,
+  SkillRemoveRequest,
+  SkillTrustRequest,
+  SkillUntrustRequest,
+  SkillUpdateRequest,
   SshServerIdRequest,
   SshServerListDirRequest,
   SshServerListRequest,
@@ -233,6 +260,33 @@ export const COMMANDS = [
   "bot_memory_write_pending",
   "bot_memory_write_confirm",
   "ssh_server_list_dir",
+  "extensions_snapshot",
+  "plugin_install",
+  "plugin_trust",
+  "plugin_untrust",
+  "plugin_enable",
+  "plugin_disable",
+  "plugin_update_prepare",
+  "plugin_update_commit",
+  "plugin_update_discard",
+  "plugin_remove",
+  "skill_import",
+  "skill_trust",
+  "skill_untrust",
+  "skill_update",
+  "skill_enable",
+  "skill_disable",
+  "skill_remove",
+  "mcp_add",
+  "mcp_trust",
+  "mcp_untrust",
+  "mcp_update",
+  "mcp_test",
+  "mcp_tools",
+  "mcp_enable",
+  "mcp_disable",
+  "mcp_remove",
+  "catalog_refresh",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -348,6 +402,33 @@ export const DAEMON_COMMANDS = [
   "bot_memory_write_pending",
   "bot_memory_write_confirm",
   "ssh_server_list_dir",
+  "extensions_snapshot",
+  "plugin_install",
+  "plugin_trust",
+  "plugin_untrust",
+  "plugin_enable",
+  "plugin_disable",
+  "plugin_update_prepare",
+  "plugin_update_commit",
+  "plugin_update_discard",
+  "plugin_remove",
+  "skill_import",
+  "skill_trust",
+  "skill_untrust",
+  "skill_update",
+  "skill_enable",
+  "skill_disable",
+  "skill_remove",
+  "mcp_add",
+  "mcp_trust",
+  "mcp_untrust",
+  "mcp_update",
+  "mcp_test",
+  "mcp_tools",
+  "mcp_enable",
+  "mcp_disable",
+  "mcp_remove",
+  "catalog_refresh",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -445,7 +526,15 @@ export type AetherBusinessCode =
   | "workspace_ssh_root_missing"
   | "workspace_ssh_runtime_missing"
   | "runtime_cli_missing"
-  | "runtime_auth_required";
+  | "runtime_auth_required"
+  | "trust_required"
+  | "trust_stale"
+  | "extension_unsupported"
+  | "link_conflict"
+  | "update_conflict"
+  | "update_in_progress"
+  | "update_rolled_back"
+  | "not_user_controllable";
 
 /** 事件回调（9 字段信封；EventStore 直接 ingest）。 */
 export type AetherEventHandler = (event: AetherEvent) => void;
@@ -1001,6 +1090,87 @@ export interface AetherClient {
 
   /** `ssh_server_list_dir`（严格参数）。 */
   sshServerListDir<T = unknown>(params: SshServerListDirRequest): Promise<T>;
+
+  /** `extensions_snapshot`（严格参数）。 */
+  extensionsSnapshot<T = unknown>(params: ExtensionsSnapshotRequest): Promise<T>;
+
+  /** `plugin_install`（严格参数）。 */
+  pluginInstall<T = unknown>(params: PluginInstallRequest): Promise<T>;
+
+  /** `plugin_trust`（严格参数）。 */
+  pluginTrust<T = unknown>(params: PluginTrustRequest): Promise<T>;
+
+  /** `plugin_untrust`（严格参数）。 */
+  pluginUntrust<T = unknown>(params: PluginUntrustRequest): Promise<T>;
+
+  /** `plugin_enable`（严格参数）。 */
+  pluginEnable<T = unknown>(params: PluginEnableRequest): Promise<T>;
+
+  /** `plugin_disable`（严格参数）。 */
+  pluginDisable<T = unknown>(params: PluginDisableRequest): Promise<T>;
+
+  /** `plugin_update_prepare`（严格参数）。 */
+  pluginUpdatePrepare<T = unknown>(params: PluginUpdatePrepareRequest): Promise<T>;
+
+  /** `plugin_update_commit`（严格参数）。 */
+  pluginUpdateCommit<T = unknown>(params: PluginUpdateCommitRequest): Promise<T>;
+
+  /** `plugin_update_discard`（严格参数）。 */
+  pluginUpdateDiscard<T = unknown>(params: PluginUpdateDiscardRequest): Promise<T>;
+
+  /** `plugin_remove`（严格参数）。 */
+  pluginRemove<T = unknown>(params: PluginRemoveRequest): Promise<T>;
+
+  /** `skill_import`（严格参数）。 */
+  skillImport<T = unknown>(params: SkillImportRequest): Promise<T>;
+
+  /** `skill_trust`（严格参数）。 */
+  skillTrust<T = unknown>(params: SkillTrustRequest): Promise<T>;
+
+  /** `skill_untrust`（严格参数）。 */
+  skillUntrust<T = unknown>(params: SkillUntrustRequest): Promise<T>;
+
+  /** `skill_update`（严格参数）。 */
+  skillUpdate<T = unknown>(params: SkillUpdateRequest): Promise<T>;
+
+  /** `skill_enable`（严格参数）。 */
+  skillEnable<T = unknown>(params: SkillEnableRequest): Promise<T>;
+
+  /** `skill_disable`（严格参数）。 */
+  skillDisable<T = unknown>(params: SkillDisableRequest): Promise<T>;
+
+  /** `skill_remove`（严格参数）。 */
+  skillRemove<T = unknown>(params: SkillRemoveRequest): Promise<T>;
+
+  /** `mcp_add`（严格参数）。 */
+  mcpAdd<T = unknown>(params: McpAddRequest): Promise<T>;
+
+  /** `mcp_trust`（严格参数）。 */
+  mcpTrust<T = unknown>(params: McpTrustRequest): Promise<T>;
+
+  /** `mcp_untrust`（严格参数）。 */
+  mcpUntrust<T = unknown>(params: McpUntrustRequest): Promise<T>;
+
+  /** `mcp_update`（严格参数）。 */
+  mcpUpdate<T = unknown>(params: McpUpdateRequest): Promise<T>;
+
+  /** `mcp_test`（严格参数）。 */
+  mcpTest<T = unknown>(params: McpTestRequest): Promise<T>;
+
+  /** `mcp_tools`（严格参数）。 */
+  mcpTools<T = unknown>(params: McpToolsRequest): Promise<T>;
+
+  /** `mcp_enable`（严格参数）。 */
+  mcpEnable<T = unknown>(params: McpEnableRequest): Promise<T>;
+
+  /** `mcp_disable`（严格参数）。 */
+  mcpDisable<T = unknown>(params: McpDisableRequest): Promise<T>;
+
+  /** `mcp_remove`（严格参数）。 */
+  mcpRemove<T = unknown>(params: McpRemoveRequest): Promise<T>;
+
+  /** `catalog_refresh`（严格参数）。 */
+  catalogRefresh<T = unknown>(params: CatalogRefreshRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -1393,6 +1563,87 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async sshServerListDir<T = unknown>(params?: SshServerListDirRequest): Promise<T> {
       return call<T>("ssh_server_list_dir", params);
+    },
+    async extensionsSnapshot<T = unknown>(params?: ExtensionsSnapshotRequest): Promise<T> {
+      return call<T>("extensions_snapshot", params);
+    },
+    async pluginInstall<T = unknown>(params?: PluginInstallRequest): Promise<T> {
+      return call<T>("plugin_install", params);
+    },
+    async pluginTrust<T = unknown>(params?: PluginTrustRequest): Promise<T> {
+      return call<T>("plugin_trust", params);
+    },
+    async pluginUntrust<T = unknown>(params?: PluginUntrustRequest): Promise<T> {
+      return call<T>("plugin_untrust", params);
+    },
+    async pluginEnable<T = unknown>(params?: PluginEnableRequest): Promise<T> {
+      return call<T>("plugin_enable", params);
+    },
+    async pluginDisable<T = unknown>(params?: PluginDisableRequest): Promise<T> {
+      return call<T>("plugin_disable", params);
+    },
+    async pluginUpdatePrepare<T = unknown>(params?: PluginUpdatePrepareRequest): Promise<T> {
+      return call<T>("plugin_update_prepare", params);
+    },
+    async pluginUpdateCommit<T = unknown>(params?: PluginUpdateCommitRequest): Promise<T> {
+      return call<T>("plugin_update_commit", params);
+    },
+    async pluginUpdateDiscard<T = unknown>(params?: PluginUpdateDiscardRequest): Promise<T> {
+      return call<T>("plugin_update_discard", params);
+    },
+    async pluginRemove<T = unknown>(params?: PluginRemoveRequest): Promise<T> {
+      return call<T>("plugin_remove", params);
+    },
+    async skillImport<T = unknown>(params?: SkillImportRequest): Promise<T> {
+      return call<T>("skill_import", params);
+    },
+    async skillTrust<T = unknown>(params?: SkillTrustRequest): Promise<T> {
+      return call<T>("skill_trust", params);
+    },
+    async skillUntrust<T = unknown>(params?: SkillUntrustRequest): Promise<T> {
+      return call<T>("skill_untrust", params);
+    },
+    async skillUpdate<T = unknown>(params?: SkillUpdateRequest): Promise<T> {
+      return call<T>("skill_update", params);
+    },
+    async skillEnable<T = unknown>(params?: SkillEnableRequest): Promise<T> {
+      return call<T>("skill_enable", params);
+    },
+    async skillDisable<T = unknown>(params?: SkillDisableRequest): Promise<T> {
+      return call<T>("skill_disable", params);
+    },
+    async skillRemove<T = unknown>(params?: SkillRemoveRequest): Promise<T> {
+      return call<T>("skill_remove", params);
+    },
+    async mcpAdd<T = unknown>(params?: McpAddRequest): Promise<T> {
+      return call<T>("mcp_add", params);
+    },
+    async mcpTrust<T = unknown>(params?: McpTrustRequest): Promise<T> {
+      return call<T>("mcp_trust", params);
+    },
+    async mcpUntrust<T = unknown>(params?: McpUntrustRequest): Promise<T> {
+      return call<T>("mcp_untrust", params);
+    },
+    async mcpUpdate<T = unknown>(params?: McpUpdateRequest): Promise<T> {
+      return call<T>("mcp_update", params);
+    },
+    async mcpTest<T = unknown>(params?: McpTestRequest): Promise<T> {
+      return call<T>("mcp_test", params);
+    },
+    async mcpTools<T = unknown>(params?: McpToolsRequest): Promise<T> {
+      return call<T>("mcp_tools", params);
+    },
+    async mcpEnable<T = unknown>(params?: McpEnableRequest): Promise<T> {
+      return call<T>("mcp_enable", params);
+    },
+    async mcpDisable<T = unknown>(params?: McpDisableRequest): Promise<T> {
+      return call<T>("mcp_disable", params);
+    },
+    async mcpRemove<T = unknown>(params?: McpRemoveRequest): Promise<T> {
+      return call<T>("mcp_remove", params);
+    },
+    async catalogRefresh<T = unknown>(params?: CatalogRefreshRequest): Promise<T> {
+      return call<T>("catalog_refresh", params);
     },
   };
 }

@@ -312,7 +312,7 @@ function applyDdl(model, sql, source) {
       continue;
     }
     match =
-      /^CREATE UNIQUE INDEX\s+(?:IF NOT EXISTS\s+)?(\w+)\s+ON\s+(\w+)\s*\(([^)]*)\)$/i.exec(
+      /^CREATE UNIQUE INDEX\s+(?:IF NOT EXISTS\s+)?(\w+)\s+ON\s+(\w+)\s*\(([^)]*)\)(?:\s+WHERE\s+.+)?$/i.exec(
         statement,
       );
     if (match) {
@@ -336,6 +336,8 @@ function applyDdl(model, sql, source) {
     }
     // 迁移内的播种/回填 DML（INSERT/UPDATE/DELETE）不影响 schema 模型，跳过。
     if (/^(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b/i.test(statement)) continue;
+    // 触发器属于行为约束（如 standalone 绑定守卫），不影响表/列/索引模型。
+    if (/^CREATE\s+TRIGGER\b/i.test(statement)) continue;
     throw new Error(`${source}: 出现未识别 DDL 语句：${statement}`);
   }
 }

@@ -1043,7 +1043,8 @@ fn protocol_reported_tool_calls_are_fully_audited_end_to_end() {
             workspace_id: None,
             model: None,
             thinking_depth: None,
-            permission_mode: None,
+            // ADR-047 扩展中心 D-047-5：省略档位默认全权并要求绑定工作区；本用例验证工具调用审计，显式使用受限档位。
+            permission_mode: Some("workspace_write".to_owned()),
             bot_id: None,
             preset_id: None,
             allowed_bots: None,

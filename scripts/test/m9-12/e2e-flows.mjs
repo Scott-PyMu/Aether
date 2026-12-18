@@ -335,11 +335,34 @@ async function openSettingsTab(tab) {
 async function createSessionByUi() {
   const before = await sessions();
   const beforeIds = new Set(before.map((item) => item.id));
+  // ADR-047 D-047-5：省略权限档位默认 danger_full_access；全权会话需要绑定工作区。
+  // E2E 通过 RPC 创建真实本地工作区，再在 hero 选择器中选中它。
+  const e2eWorkspaceRoot = path.join(workspaces[0].root, "e2e-workspace");
+  mkdirSync(e2eWorkspaceRoot, { recursive: true });
+  const e2eWorkspaceName = `M9-12 E2E Workspace ${Date.now()}`;
+  await rpcOk("workspace_create", {
+    name: e2eWorkspaceName,
+    root_path: e2eWorkspaceRoot,
+  });
   // 新建会话进入 DSH 首屏；配置表单保留在 DOM（侧栏视觉隐藏），E2E 仍按
   // “选 mock 运行时 → 创建空会话”路径，避免首条消息影响后续流。
   await page.click("[data-testid='new-session-open']");
   await page.waitForSelector("[data-testid='session-create-form'][data-open='true']", {
     state: "attached",
+    timeout: 5_000,
+  });
+  await page.click("[data-testid='new-session-workspace-picker']");
+  await page.waitForSelector("[data-testid='new-session-workspace-menu']", {
+    state: "visible",
+    timeout: 5_000,
+  });
+  const e2eWorkspaceOption = page
+    .locator(".new-session-workspace-option", { hasText: e2eWorkspaceName })
+    .first();
+  await e2eWorkspaceOption.waitFor({ state: "visible", timeout: 10_000 });
+  await e2eWorkspaceOption.click();
+  await page.waitForSelector("[data-testid='new-session-workspace-menu']", {
+    state: "detached",
     timeout: 5_000,
   });
   // DSH 口径下该表单由 `.side-sessions > .session-create { display:none }` 隐藏，
@@ -478,6 +501,11 @@ const flowImpl = {
   },
 
   async permission_allow() {
+    // ADR-047 D-047-5：UI 新会话默认 danger_full_access；审批卡回归通过显式受限档位验证。
+    await rpcOk("session_permission_mode_set", {
+      session_id: sessionId,
+      permission_mode: "workspace_write",
+    });
     // 策略基准 = dataDir；区外写才会 ask（D9 workspace_write 矩阵）。
     const target = path.join(workspaces[0].outside, "m9-12-allow.txt");
     await submitMessage(`permission-loop:${target}`);

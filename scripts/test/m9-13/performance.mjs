@@ -314,9 +314,11 @@ async function measureApp() {
     await sleep(2_000);
     const idleRss = measureProcessTree(app.process()?.pid);
 
+    // ADR-047 D-047-5：省略档位默认全权并要求绑定工作区；性能基线显式使用受限档位。
     const created = await rpc("session_create", {
       runtime_id: "mock",
       title: "M9-13 performance session",
+      permission_mode: "workspace_write",
     });
     if (!created?.ok) {
       throw new Error(`session_create 失败：${JSON.stringify(created?.error ?? created)}`);
@@ -335,6 +337,7 @@ async function measureApp() {
       const response = await rpc("session_create", {
         runtime_id: "mock",
         title: `M9-13 performance ${index}`,
+        permission_mode: "workspace_write",
       });
       if (!response?.ok) {
         throw new Error(`第 ${index} 个会话创建失败：${JSON.stringify(response?.error)}`);

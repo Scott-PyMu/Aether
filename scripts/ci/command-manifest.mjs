@@ -26,10 +26,10 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 114;
-const EXPECTED_DAEMON = 110;
+const EXPECTED_TOTAL = 141;
+const EXPECTED_DAEMON = 137;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 112;
+const EXPECTED_UI = 139;
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */
 export const M10_WORKFLOW_COMMANDS = [
@@ -62,6 +62,35 @@ export const M10_ATTACHMENT_COMMANDS = [
 ];
 /** M10-07/ADR-037 队列可观测命令（同一增量分组口径）。 */
 export const M10_SCHEDULER_COMMANDS = ["queue_list"];
+export const ADR047_EXTENSION_COMMANDS = [
+  "extensions_snapshot",
+  "plugin_install",
+  "plugin_trust",
+  "plugin_untrust",
+  "plugin_enable",
+  "plugin_disable",
+  "plugin_update_prepare",
+  "plugin_update_commit",
+  "plugin_update_discard",
+  "plugin_remove",
+  "skill_import",
+  "skill_trust",
+  "skill_untrust",
+  "skill_update",
+  "skill_enable",
+  "skill_disable",
+  "skill_remove",
+  "mcp_add",
+  "mcp_trust",
+  "mcp_untrust",
+  "mcp_update",
+  "mcp_test",
+  "mcp_tools",
+  "mcp_enable",
+  "mcp_disable",
+  "mcp_remove",
+  "catalog_refresh",
+];
 export const M10_IMPORT_COMMANDS = [
   "session_import",
   "archive_import",
@@ -305,6 +334,15 @@ export function buildCommandManifest() {
     }
     groupOf.set(command, "ssh-server");
   }
+  for (const command of ADR047_EXTENSION_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] ADR-047 extension command ${command} missing in COMMANDS`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] ADR-047 extension command ${command} duplicated`);
+    }
+    groupOf.set(command, "extensions");
+  }
   for (const command of commands) {
     if (!groupOf.has(command)) {
       throw new Error(`[command-manifest] 命令 ${command} 未在分组表中登记`);
@@ -354,7 +392,7 @@ export function buildCommandManifest() {
       shell: shellCount,
       ui,
       reserved: RESERVED_COMMANDS.length,
-      groups: adrGroups.length,
+      groups: adrGroups.length + 1,
     },
     groups: [
       ...adrGroups.map((group) => ({ group: group.group, count: group.count })),
@@ -369,6 +407,7 @@ export function buildCommandManifest() {
       { group: "bot-delegation", count: ADR047_DELEGATION_COMMANDS.length },
       { group: "bot-memory-write", count: ADR047_MEMORY_WRITE_COMMANDS.length },
       { group: "ssh-server", count: ADR045_SSH_SERVER_COMMANDS.length },
+      { group: "extensions", count: ADR047_EXTENSION_COMMANDS.length },
     ],
     commands: entries,
   };

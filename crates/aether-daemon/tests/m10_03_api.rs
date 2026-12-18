@@ -132,11 +132,12 @@ fn http_api_auth_meta_rpc_limits_and_rotation() {
     let (status, _) = get_json(&client, &format!("{base}/v1/meta"), Some("wrong"));
     assert_eq!(status, 401, "错 token 必须 401");
 
-    // 2) /v1/meta 只列 110 daemon 命令；不含 shell 命令。
+    // 2) /v1/meta ?? 137 daemon ????? shell ???
     let (status, meta) = get_json(&client, &format!("{base}/v1/meta"), Some(&discovery.token));
     assert_eq!(status, 200, "meta：{meta}");
     let commands = meta["commands"].as_array().expect("commands");
-    assert_eq!(commands.len(), 110, "meta 必须只列 110 daemon 命令");
+    assert_eq!(commands.len(), 137, "meta 必须只列 137 daemon 命令");
+
     assert!(meta["commands"]
         .as_array()
         .unwrap()

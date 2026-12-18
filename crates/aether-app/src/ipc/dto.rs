@@ -12,6 +12,7 @@ use serde_json::Value;
 use aether_core::WorkspaceSshAuthKind;
 
 use super::cursor;
+pub use super::extension_dto::*;
 use super::error::{IpcError, IpcErrorCode};
 use super::path;
 use super::validate::{
@@ -71,6 +72,7 @@ pub const SETTINGS_KEY_ALLOWLIST: &[&str] = &[
     "enable_session_bot_delegation",
     "ssh.servers",
     "ui.theme",
+    "extensions.catalog_url",
 ];
 
 /// SSH server registry setting key (JSON array; credentials only in keychain).
@@ -1373,7 +1375,19 @@ pub struct SettingsSetRequest {
 impl CommandRequest for SettingsSetRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_settings_key(&self.key)?;
-        ensure_value_size(&self.value.0, "value", MAX_SETTING_VALUE_BYTES)
+        ensure_value_size(&self.value.0, "value", MAX_SETTING_VALUE_BYTES)?;
+        if self.key == "extensions.catalog_url" {
+            match &self.value.0 {
+                serde_json::Value::Null => {}
+                serde_json::Value::String(url) if url.is_empty() || url.starts_with("https://") => {}
+                _ => {
+                    return Err(IpcError::invalid_value(
+                        "extensions.catalog_url 必须为 HTTPS URL 或空值",
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 }
 

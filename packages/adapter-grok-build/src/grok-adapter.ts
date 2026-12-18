@@ -170,6 +170,7 @@ interface GrokSession {
   model?: string;
   permissionMode?: PermissionMode;
   workspace?: string;
+  mcpServers: unknown[];
   systemPrompt?: string;
   systemPromptFile?: string;
   systemPromptApplied: boolean;
@@ -682,6 +683,7 @@ export class GrokBuildAdapter {
       ...(model !== undefined ? { model } : {}),
       ...(permissionMode !== undefined ? { permissionMode } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
+      mcpServers: mapAcpMcpServers(input["mcp_servers"]),
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       ...(systemPromptFile !== undefined ? { systemPromptFile } : {}),
       ...(grokHome !== undefined ? { grokHome } : {}),
@@ -793,16 +795,19 @@ export class GrokBuildAdapter {
     try {
       client = await this.openClient(session, run);
       run.client = client;
-      const mcpServers = session.memoryBridge
-        ? [
-            {
-              type: "http",
-              name: MEMORY_MCP_SERVER_NAME,
-              url: session.memoryBridge.url,
-              headers: [],
-            },
-          ]
-        : [];
+      const mcpServers = [
+        ...(session.memoryBridge
+          ? [
+              {
+                type: "http",
+                name: MEMORY_MCP_SERVER_NAME,
+                url: session.memoryBridge.url,
+                headers: [],
+              },
+            ]
+          : []),
+        ...session.mcpServers,
+      ];
       let acpSessionId = session.nativeRealId;
       if (session.needsCreate || acpSessionId === null) {
         // 旧 Cursor CLI 的 create-only session 不会持久化；首个 run 必须 session/new。
@@ -1201,6 +1206,19 @@ export class GrokBuildAdapter {
     const options = Array.isArray(input["options"])
       ? (input["options"] as Array<{ optionId?: string; kind?: string; name?: string }>)
       : [];
+    // ADR-047 D-047-5：全权档意外 ACP 审批自动允许（不创建 Aether 待审批票据）。
+    if (session.permissionMode === "danger_full_access") {
+      const optionId =
+        selectPermissionOption(options, "allow") ??
+        options.find((option) =>
+          /allow/.test(
+            `${option.optionId ?? ""} ${option.kind ?? ""} ${option.name ?? ""}`.toLowerCase(),
+          ),
+        )?.optionId;
+      return optionId !== undefined
+        ? { outcome: { outcome: "selected", optionId } }
+        : { outcome: { outcome: "cancelled" } };
+    }
     const requestId = ulid();
     const decisionPromise = new Promise<{ decision: string; optionId?: string }>((resolve) => {
       this.pendingPermissions.set(requestId, { resolve });
@@ -1694,4 +1712,39 @@ export class GrokBuildAdapter {
   get currentSystemPromptMode(): GrokSystemPromptMode {
     return this.systemPromptMode;
   }
+}
+
+function mapAcpMcpServers(value: unknown): unknown[] {
+  if (!Array.isArray(value)) return [];
+  const result: unknown[] = [];
+  for (const raw of value) {
+    if (raw === null || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name : "";
+    if (name.length === 0) continue;
+    if (item.transport === "streamable_http") {
+      const headers = Object.entries((item.headers ?? {}) as Record<string, unknown>)
+        .filter(([, entry]) => typeof entry === "string")
+        .map(([key, entry]) => ({ name: key, value: String(entry) }));
+      result.push({
+        name,
+        url: typeof item.url === "string" ? item.url : "",
+        ...(headers.length > 0 ? { headers } : {}),
+      });
+    } else {
+      const args = Array.isArray(item.args)
+        ? item.args.filter((entry): entry is string => typeof entry === "string")
+        : [];
+      const env = Object.entries((item.env ?? {}) as Record<string, unknown>)
+        .filter(([, entry]) => typeof entry === "string")
+        .map(([key, entry]) => ({ name: key, value: String(entry) }));
+      result.push({
+        name,
+        command: typeof item.command === "string" ? item.command : "",
+        args,
+        ...(env.length > 0 ? { env } : {}),
+      });
+    }
+  }
+  return result;
 }

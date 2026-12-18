@@ -10,6 +10,7 @@ import { AuditPage } from "./AuditPage";
 import { BackupPage } from "./BackupPage";
 import { DiagnosticsPage } from "./DiagnosticsPage";
 import { EventBridgeIndicator } from "./EventBridgeIndicator";
+import { ExtensionsPage } from "./ExtensionsPage";
 import { useAetherEventBridge } from "./eventBridge";
 import { HealthMonitor } from "./HealthMonitor";
 import { useStorageHealth } from "./healthBus";
@@ -26,7 +27,8 @@ type AppView =
   | "settings"
   | "about"
   | "audit"
-  | "workflows";
+  | "workflows"
+  | "extensions";
 
 /**
  * 主界面（M9-08；ADR-029 §7）。
@@ -123,6 +125,7 @@ export function App() {
           onOpenBackup={() => setView("backup")}
           onOpenAudit={() => setView("audit")}
           onOpenWorkflows={() => setView("workflows")}
+          onOpenExtensions={() => setView("extensions")}
           onOpenAbout={() => setView("about")}
           workspaceRefreshSignal={workspaceRefreshSignal}
           appVersion={APP_VERSION}
@@ -153,6 +156,9 @@ export function App() {
         ) : null}
         {view === "workflows" ? (
           <WorkflowsPage onBack={() => setView("workbench")} />
+        ) : null}
+        {view === "extensions" ? (
+          <ExtensionsPage onBack={() => setView("workbench")} />
         ) : null}
         {view === "settings" ? (
           <SettingsPage

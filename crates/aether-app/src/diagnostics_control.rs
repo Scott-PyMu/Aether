@@ -360,6 +360,19 @@ impl DiagnosticsControlBackend {
             UI_THEME_KEY => {
                 validate_enum_setting(key, value, &["system", "light", "dark"])?;
             }
+            "extensions.catalog_url" => {
+                let valid = value.is_null()
+                    || value.as_str().is_some_and(|url| {
+                        url.is_empty() || url.starts_with("https://")
+                    });
+                if !valid {
+                    return Err(IpcError::at_field(
+                        IpcErrorCode::InvalidValue,
+                        "value",
+                        "extensions.catalog_url 必须为 HTTPS URL 或空值",
+                    ));
+                }
+            }
             crate::ipc::dto::SSH_SERVERS_KEY => {
                 validate_json_array_setting(key, value, crate::ipc::dto::SSH_SERVERS_MAX_BYTES)?;
             }
@@ -668,6 +681,7 @@ pub(crate) fn default_setting_value(key: &str) -> Value {
         UI_LAYOUT_KEY | UI_PROVIDER_SELECTION_KEY => Value::String("{}".to_owned()),
         crate::ipc::dto::SSH_SERVERS_KEY => Value::String("[]".to_owned()),
         UI_LOCALE_KEY | UI_THEME_KEY => Value::String("system".to_owned()),
+        "extensions.catalog_url" => Value::String(String::new()),
         _ => Value::Null,
     }
 }
@@ -1137,8 +1151,8 @@ mod tests {
         }
         assert_eq!(
             crate::ipc::dto::SETTINGS_KEY_ALLOWLIST.len(),
-            13,
-            "ADR-047 后设置键共 12 个（新增 `enable_session_bot_delegation`）"
+            14,
+            "ADR-047 后设置键共 14 个（新增 `enable_session_bot_delegation`、`ssh.servers`、`extensions.catalog_url`）"
         );
     }
 

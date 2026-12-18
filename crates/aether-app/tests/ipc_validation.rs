@@ -2928,8 +2928,7 @@ fn commands_manifest_matches_frozen_baseline() {
     ];
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
-    // + ADR-046 追加 2 条运行时命令 + ADR-047 追加 19 条 → 109（105 daemon + 4 shell）。
-    assert_eq!(COMMANDS.len(), 114, "command surface: 110 daemon + 4 shell");
+    assert_eq!(COMMANDS.len(), 141, "command surface: 137 daemon + 4 shell");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
@@ -2954,6 +2953,8 @@ fn commands_manifest_matches_frozen_baseline() {
         COMMANDS[113], "ssh_server_list_dir",
         "server-first SSH directory browser appends to command surface"
     );
+    assert_eq!(COMMANDS[114], "extensions_snapshot", "ADR-047 ???????? 115 ???");
+    assert_eq!(COMMANDS[140], "catalog_refresh");
     assert_eq!(
         &COMMANDS[..63],
         BASELINE,
