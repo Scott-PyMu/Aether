@@ -1517,8 +1517,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 true,
-                "synced",
-                None,
+                ("synced", None),
                 Some("next_session"),
             ));
         }
@@ -1568,8 +1567,7 @@ impl ExtensionsService {
                         bot_id,
                         runtime_id,
                         true,
-                        "conflict",
-                        Some("view_path_conflict"),
+                        ("conflict", Some("view_path_conflict")),
                         None,
                     ));
                 }
@@ -1610,8 +1608,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             true,
-            &status.0,
-            status.1.as_deref(),
+            (&status.0, status.1.as_deref()),
             Some("next_session"),
         ))
     }
@@ -1665,8 +1662,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 true,
-                "synced",
-                None,
+                ("synced", None),
                 Some("next_session"),
             ));
         }
@@ -1729,8 +1725,7 @@ impl ExtensionsService {
                         bot_id,
                         runtime_id,
                         true,
-                        "conflict",
-                        Some("link_conflict"),
+                        ("conflict", Some("link_conflict")),
                         None,
                     ));
                 }
@@ -1751,8 +1746,7 @@ impl ExtensionsService {
                     bot_id,
                     runtime_id,
                     true,
-                    "conflict",
-                    Some("view_path_conflict"),
+                    ("conflict", Some("view_path_conflict")),
                     None,
                 ));
             }
@@ -1793,8 +1787,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             true,
-            &status.0,
-            status.1.as_deref(),
+            (&status.0, status.1.as_deref()),
             Some("next_session"),
         ))
     }
@@ -1862,8 +1855,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             true,
-            "synced",
-            None,
+            ("synced", None),
             Some("next_session"),
         ))
     }
@@ -1898,8 +1890,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 false,
-                "synced",
-                None,
+                ("synced", None),
                 None,
             ));
         }
@@ -1970,8 +1961,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             false,
-            &status,
-            sync_error.as_deref(),
+            (&status, sync_error.as_deref()),
             None,
         ))
     }
@@ -2009,8 +1999,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 false,
-                "synced",
-                None,
+                ("synced", None),
                 None,
             ));
         }
@@ -2081,8 +2070,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             false,
-            &status,
-            sync_error.as_deref(),
+            (&status, sync_error.as_deref()),
             None,
         ))
     }
@@ -2134,8 +2122,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             false,
-            "synced",
-            None,
+            ("synced", None),
             None,
         ))
     }
@@ -4728,27 +4715,6 @@ fn bot_snapshot_json(bot: &Bot) -> Value {
     })
 }
 
-#[cfg(test)]
-mod source_label_tests {
-    use super::normalized_source_label;
-
-    #[test]
-    fn source_labels_prefer_git_host_and_hide_internal_standalone() {
-        assert_eq!(
-            normalized_source_label(None, Some("https://github.com/example/skills.git#HEAD")),
-            "github"
-        );
-        assert_eq!(
-            normalized_source_label(Some("git"), Some("https://gitlab.com/a/b.git#main")),
-            "gitlab"
-        );
-        assert_eq!(normalized_source_label(Some("local"), Some("C:/skills/demo")), "local");
-        assert_eq!(normalized_source_label(Some("zip"), Some("C:/pkg.zip")), "zip");
-        assert_eq!(normalized_source_label(None, Some("C:/legacy/skill")), "local");
-        assert_eq!(normalized_source_label(None, None), "standalone");
-    }
-}
-
 pub(crate) fn check_runtime_support(
     runtime_id: &str,
     kind: ExtensionAssetKind,
@@ -4966,8 +4932,7 @@ fn binding_json(
     bot_id: &str,
     runtime_id: &str,
     enabled: bool,
-    sync_status: &str,
-    sync_error: Option<&str>,
+    (sync_status, sync_error): (&str, Option<&str>),
     effective_at: Option<&str>,
 ) -> Value {
     json!({
@@ -5699,5 +5664,26 @@ fn now_ms() -> i64 {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(duration) => i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
         Err(_) => 0,
+    }
+}
+
+#[cfg(test)]
+mod source_label_tests {
+    use super::normalized_source_label;
+
+    #[test]
+    fn source_labels_prefer_git_host_and_hide_internal_standalone() {
+        assert_eq!(
+            normalized_source_label(None, Some("https://github.com/example/skills.git#HEAD")),
+            "github"
+        );
+        assert_eq!(
+            normalized_source_label(Some("git"), Some("https://gitlab.com/a/b.git#main")),
+            "gitlab"
+        );
+        assert_eq!(normalized_source_label(Some("local"), Some("C:/skills/demo")), "local");
+        assert_eq!(normalized_source_label(Some("zip"), Some("C:/pkg.zip")), "zip");
+        assert_eq!(normalized_source_label(None, Some("C:/legacy/skill")), "local");
+        assert_eq!(normalized_source_label(None, None), "standalone");
     }
 }
