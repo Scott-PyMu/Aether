@@ -294,7 +294,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it("编辑：保存修改并携带 bot_id；配置/记忆/更多三个页签可用", async () => {
+  it("编辑：保存修改并携带 bot_id；配置/扩展/记忆/更多页签可用", async () => {
     const existing = bot();
     const ipc = fakeIpc();
     const onDone = vi.fn();
@@ -329,7 +329,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     expect(screen.getByTestId("bot-more-duplicate")).toBeTruthy();
     expect(screen.getByTestId("bot-more-export")).toBeTruthy();
     expect(screen.getByTestId("bot-more-archive")).toBeTruthy();
-    expect(screen.getByTestId("bot-more-delete")).toBeTruthy();
+    expect(screen.queryByTestId("bot-more-delete")).toBeNull();
   });
 
   it("记忆页：保存先展示差异，确认后调用 updateMemory（带乐观锁 hash）", async () => {
@@ -372,7 +372,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it("更多操作：导出留在抽屉、复制关闭并选中副本、删除需输入名称确认", async () => {
+  it("更多操作：未归档不提供删除；导出留在抽屉、复制关闭并选中副本、归档 Bot 删除需输入名称确认", async () => {
     const existing = bot();
     const ipc = fakeIpc();
     const onDone = vi.fn();
@@ -388,6 +388,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
       />,
     );
     fireEvent.click(await screen.findByTestId("bot-dialog-tab-more"));
+    expect(screen.queryByTestId("bot-more-delete")).toBeNull();
     fireEvent.click(screen.getByTestId("bot-more-export"));
     await waitFor(() => expect(ipc.exportBot).toHaveBeenCalledWith(existing.id));
     expect((await screen.findByTestId("bot-dialog-notice")).textContent).toContain(
@@ -395,35 +396,37 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     );
     expect(onDone).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("bot-more-delete"));
-    const submit = screen.getByTestId("bot-delete-confirm-submit") as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
-    fireEvent.change(screen.getByTestId("bot-delete-confirm-name"), {
-      target: { value: existing.name },
-    });
-    fireEvent.click(submit);
-    await waitFor(() => {
-      expect(ipc.deleteBot).toHaveBeenCalledWith(existing.id, existing.name);
-    });
-    expect(onDone).toHaveBeenCalledTimes(1);
-    expect(onDone.mock.calls[0]).toEqual([]);
+    fireEvent.click(screen.getByTestId("bot-more-duplicate"));
+    await waitFor(() => expect(ipc.duplicateBot).toHaveBeenCalledWith(existing.id));
+    expect(onDone).toHaveBeenCalledWith("01J00000000000000000000B03");
     unmount();
 
+    const archived = bot({ archived_at: 2 });
+    const ipc2 = fakeIpc();
     const onDone2 = vi.fn();
     render(
       <BotDialog
-        state={{ mode: "edit", botId: existing.id }}
-        bot={existing}
-        ipc={ipc}
+        state={{ mode: "edit", botId: archived.id }}
+        bot={archived}
+        ipc={ipc2}
         sshServersIpc={fakeServers()}
         onClose={() => {}}
         onDone={onDone2}
       />,
     );
     fireEvent.click(await screen.findByTestId("bot-dialog-tab-more"));
-    fireEvent.click(screen.getByTestId("bot-more-duplicate"));
-    await waitFor(() => expect(ipc.duplicateBot).toHaveBeenCalledWith(existing.id));
-    expect(onDone2).toHaveBeenCalledWith("01J00000000000000000000B03");
+    fireEvent.click(screen.getByTestId("bot-more-delete"));
+    const submit = screen.getByTestId("bot-delete-confirm-submit") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("bot-delete-confirm-name"), {
+      target: { value: archived.name },
+    });
+    fireEvent.click(submit);
+    await waitFor(() => {
+      expect(ipc2.deleteBot).toHaveBeenCalledWith(archived.id, archived.name);
+    });
+    expect(onDone2).toHaveBeenCalledTimes(1);
+    expect(onDone2.mock.calls[0]).toEqual([]);
   });
 
   it("精简提示：加载失败收敛到输入框背景与 title，不显示原始错误内容；关键输入提供占位提示", async () => {
@@ -759,8 +762,13 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     );
   });
 
-  it("新建：扩展绑定失败时回滚刚创建的 Bot，保留已选扩展并显示友好错误", async () => {
-    const ipc = fakeIpc();
+  it("新建：扩展绑定失败时先归档再删除刚创建的 Bot，保留已选扩展并显示友好错误", async () => {
+    const archiveBot = vi.fn(async () => bot({ id: "01J00000000000000000000B02", archived_at: 2 }));
+    const deleteBot = vi.fn(async () => ({
+      bot_id: "01J00000000000000000000B02",
+      deleted: true,
+    }));
+    const ipc = fakeIpc({ archiveBot, deleteBot });
     const onDone = vi.fn();
     const ext = fakeExtensionsIpc({
       assets: [
@@ -799,8 +807,12 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     }
     fireEvent.click(screen.getByTestId("bot-save"));
     await waitFor(() => {
-      expect(ipc.deleteBot).toHaveBeenCalledWith("01J00000000000000000000B02", "回滚助手");
+      expect(deleteBot).toHaveBeenCalledWith("01J00000000000000000000B02", "回滚助手");
     });
+    expect(archiveBot).toHaveBeenCalledWith("01J00000000000000000000B02");
+    expect(archiveBot.mock.invocationCallOrder[0]!).toBeLessThan(
+      deleteBot.mock.invocationCallOrder[0]!,
+    );
     expect(onDone).not.toHaveBeenCalled();
     expect(ext.pluginEnable).toHaveBeenCalledTimes(1);
     expect(ext.skillEnable).toHaveBeenCalledTimes(1);
@@ -809,6 +821,55 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     expect(screen.queryByText(/RAW_BIND_ERROR_91/)).toBeNull();
     expect(screen.getByTestId("bot-extensions")).toBeTruthy();
     expect(screen.getByTestId("bot-extensions-count").textContent).toBe("已选择 2 / 2");
+  });
+
+  it("新建：扩展绑定失败且删除回滚也失败时恢复 Bot 并关闭抽屉，避免重复创建", async () => {
+    const archiveBot = vi.fn(async () => bot({ id: "01J00000000000000000000B02", archived_at: 2 }));
+    const deleteBot = vi.fn(async () => {
+      throw { code: "bot_in_use", message: "RAW_DELETE_FAILED_88" };
+    });
+    const restoreBot = vi.fn(async () => bot({ id: "01J00000000000000000000B02" }));
+    const ipc = fakeIpc({ archiveBot, deleteBot, restoreBot });
+    const onDone = vi.fn();
+    const ext = fakeExtensionsIpc({
+      assets: [extensionAsset("skill", "skill-1", "发布检查")],
+    });
+    ext.skillEnable.mockRejectedValueOnce({
+      code: "extension_failed",
+      message: "RAW_BIND_ERROR_92",
+    });
+    render(
+      <BotDialog
+        state={{ mode: "create" }}
+        bot={null}
+        ipc={ipc}
+        sshServersIpc={fakeServers()}
+        extensionsIpc={ext.ipc}
+        onClose={() => {}}
+        onDone={onDone}
+      />,
+    );
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-runtime") as HTMLSelectElement).disabled).toBe(false);
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-name"), {
+      target: { value: "恢复助手" },
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-runtime"), {
+      target: { value: "claude-code" },
+    });
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-extensions"));
+    await waitFor(() => expect(screen.getAllByTestId("bot-ext-row")).toHaveLength(1));
+    fireEvent.click(screen.getByTestId("bot-ext-toggle"));
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await waitFor(() => {
+      expect(onDone).toHaveBeenCalledWith("01J00000000000000000000B02");
+    });
+    expect(archiveBot).toHaveBeenCalledWith("01J00000000000000000000B02");
+    expect(deleteBot).toHaveBeenCalledWith("01J00000000000000000000B02", "恢复助手");
+    expect(restoreBot).toHaveBeenCalledWith("01J00000000000000000000B02");
+    expect(screen.queryByText(/RAW_DELETE_FAILED_88/)).toBeNull();
+    expect(screen.queryByText(/RAW_BIND_ERROR_92/)).toBeNull();
   });
 
   it("扩展页加载失败：显示本地化友好提示并可重试，不透传原始错误内容", async () => {

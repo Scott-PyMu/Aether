@@ -353,11 +353,12 @@ describe("SessionWorkbench（M3-02）", () => {
     expect(screen.getByTestId("bot-dialog-tab-config")).toBeTruthy();
     expect(screen.getByTestId("bot-dialog-tab-memory")).toBeTruthy();
     expect(screen.getByTestId("bot-dialog-tab-more")).toBeTruthy();
+    expect(screen.getByTestId("bot-dialog-tab-extensions")).toBeTruthy();
     fireEvent.click(screen.getByTestId("bot-dialog-tab-more"));
     expect(screen.getByTestId("bot-more-duplicate")).toBeTruthy();
     expect(screen.getByTestId("bot-more-export")).toBeTruthy();
     expect(screen.getByTestId("bot-more-archive")).toBeTruthy();
-    expect(screen.getByTestId("bot-more-delete")).toBeTruthy();
+    expect(screen.queryByTestId("bot-more-delete")).toBeNull();
     fireEvent.click(screen.getByTestId("bot-dialog-close"));
     expect(screen.queryByTestId("bot-dialog")).toBeNull();
     expect(screen.getByTestId("bot-board-layout")).toBeTruthy();
