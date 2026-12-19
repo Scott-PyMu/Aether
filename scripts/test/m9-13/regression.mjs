@@ -57,7 +57,8 @@ const commands = [
     id: "workspace-rust",
     name: "cargo test --workspace（G8 后全量；Tauri 已退役）",
     command: ["cargo", ["test", "--workspace", "-j", "1", "--", "--test-threads=1"]],
-    timeout: 45 * 60 * 1000,
+    // Windows 冷缓存时需重编/链接全部集成测试目标，留足时间避免超时后子进程挂住管道。
+    timeout: 90 * 60 * 1000,
   },
   {
     id: "frontend-test",
