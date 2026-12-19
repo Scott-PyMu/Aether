@@ -1053,7 +1053,6 @@
   "bots.thinking_depth_default": "Default (High)",
   "bots.system_prompt": "System prompt",
   "bots.tools": "Tool allowlist",
-  "bots.custom_tools": "Additional tool IDs (comma separated)",
   "bots.high_risk_tools": "High-risk tools requested (exec / fs.write / net): verify the Bot source.",
   "bots.full_access": "Full access (still intersected with the session permission)",
   "bots.memory_enabled": "Enable cross-session memory (8 KiB)",
@@ -1514,5 +1513,18 @@
   "bot_dialog.name_placeholder": "e.g. Release assistant",
   "bot_dialog.description_placeholder": "One line about its role and when to use it",
   "bot_dialog.prompt_placeholder": "Describe responsibilities, output format, and limits…",
-  "bot_dialog.generic_error": "Something went wrong. Please try again."
+  "bot_dialog.generic_error": "Something went wrong. Please try again.",
+  "bot_dialog.tab_extensions": "Extensions",
+  "bot_dialog.extensions_title": "Extension configuration",
+  "bot_dialog.extensions_hint": "Choose the plugins, Skills, and MCP servers available to this Bot. Untrusted items must be trusted in Extension Center first.",
+  "bot_dialog.extensions_count": "{p0} of {p1} enabled",
+  "bot_dialog.extensions_group_count": "{p0} of {p1} enabled",
+  "bot_dialog.extensions_empty": "No compatible {p0} for this runtime.",
+  "bot_dialog.extensions_loading": "Loading extensions…",
+  "bot_dialog.extensions_need_trust": "Trust this extension in Extension Center first",
+  "bot_dialog.extensions_runtime_changed": "Runtime or location changed. Save the Bot before configuring extensions.",
+  "bot_dialog.extension_toggle_aria": "Toggle binding for {p0}",
+  "bot_dialog.extension_enabled": "Enabled “{p0}” for this Bot",
+  "bot_dialog.extension_disabled": "Disabled “{p0}” for this Bot",
+  "bot_dialog.extensions_after_create": "Plugins, Skills, and MCP servers can be bound after creation via Edit Bot → Extensions."
 }

@@ -30,6 +30,13 @@ import {
 } from "./bots";
 import { defaultAetherEventListener, type AetherEventListener } from "./eventBridge";
 import {
+  extensionsIpc as productionExtensionsIpc,
+  type ExtensionAsset,
+  type ExtensionBinding,
+  type ExtensionsIpc,
+  type ExtensionsSnapshot,
+} from "./extensions";
+import {
   BotEditorFields,
   EMPTY_EDITOR,
   buildBotSaveInput,
@@ -56,6 +63,8 @@ export interface BotDialogProps {
   bot: BotEntry | null;
   ipc: BotsIpc;
   sshServersIpc: SshServerIpc;
+  /** 扩展中心 IPC（Bot 级插件 / Skill / MCP 绑定；缺省 = 生产实现）。 */
+  extensionsIpc?: ExtensionsIpc;
   eventListener?: AetherEventListener;
   /** 显式关闭（取消/关闭按钮/Esc）：不保存，直接回到 Bots 状态看板。 */
   onClose: () => void;
@@ -63,7 +72,7 @@ export interface BotDialogProps {
   onDone: (preferBotId?: string) => void;
 }
 
-type DialogTab = "config" | "memory" | "more";
+type DialogTab = "config" | "extensions" | "memory" | "more";
 
 const CLOSE_ICON = (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -96,6 +105,47 @@ function friendlyDialogError(failure: unknown): string {
   return localized.known ? localized.message : t("bot_dialog.generic_error");
 }
 
+function extensionSupportForRuntime(
+  asset: ExtensionAsset,
+  runtimeId: string,
+): { supported: boolean; reason: string | null } {
+  const support = asset.support.find((item) => item.runtime_id === runtimeId);
+  if (support) {
+    return support;
+  }
+  if (asset.support.length === 0) {
+    return { supported: true, reason: null };
+  }
+  return { supported: false, reason: "unsupported_runtime" };
+}
+
+function extensionBindingIssue(binding: ExtensionBinding | undefined): string | null {
+  if (!binding) return null;
+  if (
+    binding.sync_status !== "error" &&
+    binding.sync_status !== "conflict" &&
+    !binding.sync_error
+  ) {
+    return null;
+  }
+  const raw = binding.sync_error ?? binding.sync_status;
+  if (raw.startsWith("view_path_conflict")) return t("extensions.issue_view_path_conflict");
+  if (
+    raw.startsWith("link_conflict") ||
+    raw === "conflict" ||
+    raw.startsWith("old_temp_conflict")
+  ) {
+    return t("extensions.issue_link_conflict");
+  }
+  if (raw === "link_target_missing") return t("extensions.issue_link_target_missing");
+  if (raw === "trust_stale" || raw === "trust_required") {
+    return t("extensions.issue_trust_stale");
+  }
+  if (raw === "unsupported_runtime") return t("extensions.issue_unsupported_runtime");
+  if (raw === "unverified_runtime") return t("extensions.issue_unverified_runtime");
+  return t("extensions.issue_sync_failed");
+}
+
 function AsciiDiff({ before, after }: { before: string; after: string }) {
   return (
     <pre className="bot-dialog-diff">
@@ -121,6 +171,7 @@ export function BotDialog({
   bot,
   ipc,
   sshServersIpc,
+  extensionsIpc = productionExtensionsIpc,
   eventListener = defaultAetherEventListener,
   onClose,
   onDone,
@@ -159,6 +210,12 @@ export function BotDialog({
   // 导入模式
   const [importPath, setImportPath] = useState("");
   const [preview, setPreview] = useState<BotImportPreview | null>(null);
+  // 扩展配置（Bot 级插件 / Skill / MCP 绑定）
+  const [extensionsSnapshot, setExtensionsSnapshot] = useState<ExtensionsSnapshot | null>(null);
+  const [extensionsLoading, setExtensionsLoading] = useState(false);
+  const [extensionsBusy, setExtensionsBusy] = useState(false);
+  const [extensionsError, setExtensionsError] = useState<string | null>(null);
+  const [extensionsNotice, setExtensionsNotice] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const editBotId = mode === "edit" ? state.botId : null;
@@ -202,7 +259,7 @@ export function BotDialog({
   // Esc：删除确认优先取消；否则关闭（忙碌中不关闭，避免请求悬挂）。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || busy) {
+      if (event.key !== "Escape" || busy || extensionsBusy) {
         return;
       }
       if (confirmDelete) {
@@ -214,7 +271,7 @@ export function BotDialog({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, confirmDelete, onClose]);
+  }, [busy, confirmDelete, extensionsBusy, onClose]);
 
   useEffect(() => {
     if (mode === "import") {
@@ -570,6 +627,112 @@ export function BotDialog({
     }
   }, [importPath, ipc, onDone, preview, report]);
 
+  const loadExtensions = useCallback(async () => {
+    if (!editBotId) return;
+    setExtensionsLoading(true);
+    setExtensionsNotice(null);
+    try {
+      const snapshot = await extensionsIpc.snapshot({ bot_id: editBotId });
+      setExtensionsSnapshot(snapshot);
+      setExtensionsError(null);
+    } catch (failure) {
+      setExtensionsError(friendlyDialogError(failure));
+    } finally {
+      setExtensionsLoading(false);
+    }
+  }, [editBotId, extensionsIpc]);
+
+  useEffect(() => {
+    if (mode === "edit" && tab === "extensions" && editBotId) {
+      void loadExtensions();
+    }
+  }, [editBotId, loadExtensions, mode, tab]);
+
+  const toggleExtension = useCallback(
+    async (asset: ExtensionAsset, enable: boolean) => {
+      if (!editBotId) return;
+      setExtensionsBusy(true);
+      setExtensionsNotice(null);
+      setExtensionsError(null);
+      try {
+        if (asset.kind === "plugin") {
+          if (enable) {
+            await extensionsIpc.pluginEnable({
+              plugin_id: asset.id,
+              bot_id: editBotId,
+              expected_trust_epoch: asset.trust_epoch,
+            });
+          } else {
+            await extensionsIpc.pluginDisable({ plugin_id: asset.id, bot_id: editBotId });
+          }
+        } else if (asset.kind === "skill") {
+          if (enable) {
+            await extensionsIpc.skillEnable({
+              skill_id: asset.id,
+              bot_id: editBotId,
+              expected_trust_epoch: asset.trust_epoch,
+            });
+          } else {
+            await extensionsIpc.skillDisable({ skill_id: asset.id, bot_id: editBotId });
+          }
+        } else if (enable) {
+          await extensionsIpc.mcpEnable({
+            server_id: asset.id,
+            bot_id: editBotId,
+            expected_trust_epoch: asset.trust_epoch,
+          });
+        } else {
+          await extensionsIpc.mcpDisable({ server_id: asset.id, bot_id: editBotId });
+        }
+        const snapshot = await extensionsIpc.snapshot({ bot_id: editBotId });
+        setExtensionsSnapshot(snapshot);
+        setExtensionsNotice(
+          t(enable ? "bot_dialog.extension_enabled" : "bot_dialog.extension_disabled", {
+            p0: asset.name,
+          }),
+        );
+      } catch (failure) {
+        setExtensionsError(friendlyDialogError(failure));
+      } finally {
+        setExtensionsBusy(false);
+      }
+    },
+    [editBotId, extensionsIpc],
+  );
+
+  const runtimeOrLocationChanged =
+    mode === "edit" &&
+    bot !== null &&
+    (editor.runtimeId.trim() !== bot.runtime_id ||
+      editor.executionTarget !== (bot.execution_target ?? "local") ||
+      (editor.executionTarget === "server" &&
+        editor.executionServerId.trim() !== (bot.execution_server_id?.trim() ?? "")));
+
+  const extensionGroups = useMemo(() => {
+    const botRuntime = bot?.runtime_id ?? "";
+    const assets = (extensionsSnapshot?.assets ?? []).filter(
+      (asset) =>
+        (asset.owner_plugin_id === null || asset.owner_plugin_id === undefined) &&
+        extensionSupportForRuntime(asset, botRuntime).supported,
+    );
+    const enabledKeys = new Set(
+      (extensionsSnapshot?.bindings ?? [])
+        .filter((binding) => binding.bot_id === editBotId && binding.enabled)
+        .map((binding) => `${binding.kind}:${binding.asset_id}`),
+    );
+    return (["plugin", "skill", "mcp"] as const).map((kind) => {
+      const kindAssets = assets.filter((asset) => asset.kind === kind);
+      return {
+        kind,
+        assets: kindAssets,
+        enabled: kindAssets.filter((asset) => enabledKeys.has(`${kind}:${asset.id}`)).length,
+      };
+    });
+  }, [bot?.runtime_id, editBotId, extensionsSnapshot]);
+
+  const enabledExtensions = extensionGroups.reduce((sum, group) => sum + group.enabled, 0);
+  const availableExtensions = extensionGroups.reduce((sum, group) => sum + group.assets.length, 0);
+
   const title =
     mode === "create"
       ? t("bots.create")
@@ -636,7 +799,11 @@ export function BotDialog({
     );
   } else {
     footer = (
-      <DialogButton onClick={onClose} disabled={busy} data-testid="bot-dialog-done">
+      <DialogButton
+        onClick={onClose}
+        disabled={busy || extensionsBusy}
+        data-testid="bot-dialog-done"
+      >
         {t("app.action.close")}
       </DialogButton>
     );
@@ -671,7 +838,7 @@ export function BotDialog({
             data-testid="bot-dialog-close"
             aria-label={t("app.action.close")}
             title={t("app.action.close")}
-            disabled={busy}
+            disabled={busy || extensionsBusy}
             onClick={onClose}
           >
             {CLOSE_ICON}
@@ -683,6 +850,7 @@ export function BotDialog({
             {(
               [
                 ["config", "bot_dialog.tab_config"],
+                ["extensions", "bot_dialog.tab_extensions"],
                 ["memory", "bot_dialog.tab_memory"],
                 ["more", "bot_dialog.tab_more"],
               ] as const
@@ -814,6 +982,161 @@ export function BotDialog({
                 modelsError={modelsError}
                 compact
               />
+            </div>
+          ) : tab === "extensions" ? (
+            <div className="bot-dialog-extensions" data-testid="bot-extensions">
+              <div className="bot-dialog-section-head">
+                <div>
+                  <h3>{t("bot_dialog.extensions_title")}</h3>
+                  <p>{t("bot_dialog.extensions_hint")}</p>
+                </div>
+                <span className="bot-dialog-memory-bytes" data-testid="bot-extensions-count">
+                  {t("bot_dialog.extensions_count", {
+                    p0: enabledExtensions,
+                    p1: availableExtensions,
+                  })}
+                </span>
+              </div>
+              {runtimeOrLocationChanged ? (
+                <p
+                  className="bot-dialog-banner is-notice"
+                  data-testid="bot-extensions-runtime-changed"
+                >
+                  {t("bot_dialog.extensions_runtime_changed")}
+                </p>
+              ) : null}
+              {extensionsNotice ? (
+                <p
+                  className="bot-dialog-banner is-notice"
+                  data-testid="bot-extensions-notice"
+                  role="status"
+                >
+                  {extensionsNotice}
+                </p>
+              ) : null}
+              {extensionsError ? (
+                <p
+                  className="bot-dialog-banner is-error"
+                  data-testid="bot-extensions-error"
+                  role="alert"
+                >
+                  {extensionsError}
+                </p>
+              ) : null}
+              {extensionsError && extensionsSnapshot === null ? (
+                <div className="bot-dialog-inline-actions">
+                  <DialogButton
+                    data-testid="bot-extensions-retry"
+                    onClick={() => void loadExtensions()}
+                    disabled={extensionsLoading}
+                  >
+                    {t("app.action.retry")}
+                  </DialogButton>
+                </div>
+              ) : null}
+              {extensionsLoading && extensionsSnapshot === null ? (
+                <p className="bot-ext-empty" data-testid="bot-extensions-loading">
+                  {t("bot_dialog.extensions_loading")}
+                </p>
+              ) : null}
+              {extensionsSnapshot !== null
+                ? extensionGroups.map((group) => {
+                    const kindLabel = t(`extensions.kind_${group.kind}`);
+                    return (
+                      <section
+                        key={group.kind}
+                        className="bot-ext-group"
+                        data-testid={`bot-ext-group-${group.kind}`}
+                      >
+                        <header className="bot-ext-group-head">
+                          <h4>{kindLabel}</h4>
+                          <span>
+                            {t("bot_dialog.extensions_group_count", {
+                              p0: group.enabled,
+                              p1: group.assets.length,
+                            })}
+                          </span>
+                        </header>
+                        {group.assets.length === 0 ? (
+                          <p className="bot-ext-empty">
+                            {t("bot_dialog.extensions_empty", { p0: kindLabel })}
+                          </p>
+                        ) : (
+                          <ul className="bot-ext-list">
+                            {group.assets.map((asset) => {
+                              const binding = extensionsSnapshot.bindings.find(
+                                (candidate) =>
+                                  candidate.kind === asset.kind &&
+                                  candidate.asset_id === asset.id &&
+                                  candidate.bot_id === editBotId,
+                              );
+                              const trusted = asset.trust_state === "trusted";
+                              const enabled = binding?.enabled === true;
+                              const issue = extensionBindingIssue(binding);
+                              const canToggle =
+                                trusted && !runtimeOrLocationChanged && !extensionsBusy;
+                              return (
+                                <li
+                                  key={`${asset.kind}:${asset.id}`}
+                                  className="bot-ext-row"
+                                  data-testid="bot-ext-row"
+                                  data-kind={asset.kind}
+                                  data-asset-id={asset.id}
+                                  data-enabled={String(enabled)}
+                                  data-trusted={String(trusted)}
+                                >
+                                  <div className="bot-ext-copy">
+                                    <span className="bot-ext-name">{asset.name}</span>
+                                    <span className="bot-ext-meta">
+                                      {asset.version ? (
+                                        <span className="bot-ext-version">v{asset.version}</span>
+                                      ) : null}
+                                      {!trusted ? (
+                                        <span className="bot-ext-badge" data-state="warn">
+                                          {asset.trust_state === "changed"
+                                            ? t("extensions.changed")
+                                            : t("extensions.untrusted")}
+                                        </span>
+                                      ) : null}
+                                      {issue ? (
+                                        <span className="bot-ext-badge" data-state="warn">
+                                          {issue}
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={enabled}
+                                    aria-label={t("bot_dialog.extension_toggle_aria", {
+                                      p0: asset.name,
+                                    })}
+                                    title={
+                                      !trusted
+                                        ? t("bot_dialog.extensions_need_trust")
+                                        : runtimeOrLocationChanged
+                                          ? t("bot_dialog.extensions_runtime_changed")
+                                          : t("bot_dialog.extension_toggle_aria", {
+                                              p0: asset.name,
+                                            })
+                                    }
+                                    className={`bot-ext-switch${enabled ? " is-on" : ""}`}
+                                    data-testid="bot-ext-toggle"
+                                    disabled={!canToggle}
+                                    onClick={() => void toggleExtension(asset, !enabled)}
+                                  >
+                                    <span className="bot-ext-switch-thumb" aria-hidden="true" />
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </section>
+                    );
+                  })
+                : null}
             </div>
           ) : tab === "memory" ? (
             <div className="bot-dialog-memory" data-testid="bot-memory">

@@ -9,6 +9,7 @@ import type {
   BotSaveInput,
   BotsIpc,
 } from "./bots";
+import type { ExtensionsIpc, ExtensionsSnapshot, ExtensionAsset, ExtensionBinding } from "./extensions";
 import type { ProviderEntry } from "./providers";
 import type { RuntimeInfo } from "./session";
 import type { SshServerIpc } from "./sshServers";
@@ -121,6 +122,101 @@ function fakeIpc(overrides: Partial<BotsIpc> = {}): BotsIpc {
     })),
   };
   return { ...base, ...overrides };
+}
+
+function extensionAsset(
+  kind: ExtensionAsset["kind"],
+  id: string,
+  name: string,
+  overrides: Partial<ExtensionAsset> = {},
+): ExtensionAsset {
+  return {
+    kind,
+    id,
+    name,
+    version: "1.0.0",
+    hash: `hash-${id}`,
+    trust_state: "trusted",
+    trust_epoch: 3,
+    support: [{ runtime_id: "claude-code", supported: true, reason: null }],
+    ...overrides,
+  };
+}
+
+function fakeExtensionsIpc(initial: {
+  assets: ExtensionAsset[];
+  bindings?: ExtensionBinding[];
+}) {
+  const bindings: ExtensionBinding[] = [...(initial.bindings ?? [])];
+  const snapshot = vi.fn(async (request: { bot_id?: string | null }): Promise<ExtensionsSnapshot> => ({
+    assets: initial.assets,
+    bindings: bindings.filter((b) => !request.bot_id || b.bot_id === request.bot_id),
+    view_entries: [],
+    candidates: [],
+    bots: [],
+    catalog: { source_url: null, updated_at: null, entries: 0, cached: false },
+    notices: [],
+    bot_id: request.bot_id ?? null,
+    runtime_id: null,
+    generated_at: 1,
+  }));
+  const upsert = (
+    kind: ExtensionAsset["kind"],
+    assetId: string,
+    botId: string,
+    enabled: boolean,
+  ) => {
+    const existing = bindings.find(
+      (b) => b.kind === kind && b.asset_id === assetId && b.bot_id === botId,
+    );
+    if (existing) {
+      existing.enabled = enabled;
+    } else {
+      bindings.push({
+        kind,
+        asset_id: assetId,
+        bot_id: botId,
+        runtime_id: "claude-code",
+        enabled,
+        sync_status: "ok",
+        sync_error: null,
+      });
+    }
+  };
+  const pluginEnable = vi.fn(async (req: { plugin_id: string; bot_id: string }) => {
+    upsert("plugin", req.plugin_id, req.bot_id, true);
+    return {};
+  });
+  const pluginDisable = vi.fn(async (req: { plugin_id: string; bot_id: string }) => {
+    upsert("plugin", req.plugin_id, req.bot_id, false);
+    return {};
+  });
+  const skillEnable = vi.fn(async (req: { skill_id: string; bot_id: string }) => {
+    upsert("skill", req.skill_id, req.bot_id, true);
+    return {};
+  });
+  const skillDisable = vi.fn(async (req: { skill_id: string; bot_id: string }) => {
+    upsert("skill", req.skill_id, req.bot_id, false);
+    return {};
+  });
+  const mcpEnable = vi.fn(async (req: { server_id: string; bot_id: string }) => {
+    upsert("mcp", req.server_id, req.bot_id, true);
+    return {};
+  });
+  const mcpDisable = vi.fn(async (req: { server_id: string; bot_id: string }) => {
+    upsert("mcp", req.server_id, req.bot_id, false);
+    return {};
+  });
+  const ipc = {
+    snapshot,
+    pluginEnable,
+    pluginDisable,
+    skillEnable,
+    skillDisable,
+    mcpEnable,
+    mcpDisable,
+  } as unknown as ExtensionsIpc;
+  return { ipc, snapshot, pluginEnable, pluginDisable, skillEnable, skillDisable, mcpEnable, mcpDisable };
 }
 
 function fakeServers(): SshServerIpc {
@@ -415,5 +511,195 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
       expect(ipc.confirmImport).toHaveBeenCalledWith("C:\\bots\\review.bot.json");
     });
     expect(onDone).toHaveBeenCalledWith("01J00000000000000000000B09");
+  });
+
+  it("扩展页：按运行时展示可用插件/Skill/MCP，支持 Bot 级开关，并隐藏不支持与子资产", async () => {
+    const existing = bot();
+    const ext = fakeExtensionsIpc({
+      assets: [
+        extensionAsset("plugin", "plug-1", "发布插件"),
+        extensionAsset("skill", "skill-child", "插件子技能", { owner_plugin_id: "plug-1" }),
+        extensionAsset("skill", "skill-1", "发布检查"),
+        extensionAsset("skill", "skill-untrusted", "未信任技能", { trust_state: "untrusted" }),
+        extensionAsset("mcp", "mcp-1", "文档 MCP"),
+        extensionAsset("mcp", "mcp-unsupported", "仅 Codex MCP", {
+          support: [{ runtime_id: "codex", supported: true, reason: null }],
+        }),
+      ],
+      bindings: [
+        {
+          kind: "plugin",
+          asset_id: "plug-1",
+          bot_id: existing.id,
+          runtime_id: "claude-code",
+          enabled: true,
+          sync_status: "ok",
+          sync_error: null,
+        },
+        {
+          kind: "skill",
+          asset_id: "skill-child",
+          bot_id: existing.id,
+          runtime_id: "claude-code",
+          enabled: true,
+          sync_status: "ok",
+          sync_error: null,
+        },
+        {
+          kind: "mcp",
+          asset_id: "mcp-unsupported",
+          bot_id: existing.id,
+          runtime_id: "codex",
+          enabled: true,
+          sync_status: "ok",
+          sync_error: null,
+        },
+      ],
+    });
+    render(
+      <BotDialog
+        state={{ mode: "edit", botId: existing.id }}
+        bot={existing}
+        ipc={fakeIpc()}
+        sshServersIpc={fakeServers()}
+        extensionsIpc={ext.ipc}
+        onClose={() => {}}
+        onDone={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("bot-dialog-tab-extensions")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-extensions"));
+    expect(await screen.findByTestId("bot-extensions")).toBeTruthy();
+    await waitFor(() => expect(ext.snapshot).toHaveBeenCalledWith({ bot_id: existing.id }));
+    await waitFor(() => expect(screen.getAllByTestId("bot-ext-row")).toHaveLength(4));
+    expect(screen.getByTestId("bot-ext-group-plugin")).toBeTruthy();
+    expect(screen.getByTestId("bot-ext-group-skill")).toBeTruthy();
+    expect(screen.getByTestId("bot-ext-group-mcp")).toBeTruthy();
+    expect(screen.queryByText("插件子技能")).toBeNull();
+    expect(screen.queryByText("仅 Codex MCP")).toBeNull();
+    expect(screen.getByTestId("bot-extensions-count").textContent).toBe("已启用 1 / 4");
+
+    const rows = screen.getAllByTestId("bot-ext-row");
+    expect(rows.map((row) => row.getAttribute("data-asset-id"))).toEqual([
+      "plug-1",
+      "skill-1",
+      "skill-untrusted",
+      "mcp-1",
+    ]);
+
+    // 已启用的插件：当前 Bot 绑定为 on，点击后调用 pluginDisable。
+    const pluginRow = rows[0] as HTMLElement;
+    const pluginToggle = pluginRow.querySelector(
+      '[data-testid="bot-ext-toggle"]',
+    ) as HTMLButtonElement;
+    expect(pluginToggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(pluginToggle);
+    await waitFor(() => {
+      expect(ext.pluginDisable).toHaveBeenCalledWith({
+        plugin_id: "plug-1",
+        bot_id: existing.id,
+      });
+    });
+    expect((await screen.findByTestId("bot-extensions-notice")).textContent).toContain(
+      "已停用「发布插件」",
+    );
+
+    // 未启用的独立 Skill：点击后调用 skillEnable 并携带信任代次。
+    const skillRow = screen
+      .getAllByTestId("bot-ext-row")
+      .find((row) => row.getAttribute("data-asset-id") === "skill-1") as HTMLElement;
+    fireEvent.click(skillRow.querySelector('[data-testid="bot-ext-toggle"]') as HTMLButtonElement);
+    await waitFor(() => {
+      expect(ext.skillEnable).toHaveBeenCalledWith({
+        skill_id: "skill-1",
+        bot_id: existing.id,
+        expected_trust_epoch: 3,
+      });
+    });
+    expect((await screen.findByTestId("bot-extensions-notice")).textContent).toContain(
+      "已为当前 Bot 启用「发布检查」",
+    );
+
+    // 未信任的 Skill：开关禁用并展示简短状态标签。
+    const untrustedRow = screen
+      .getAllByTestId("bot-ext-row")
+      .find((row) => row.getAttribute("data-asset-id") === "skill-untrusted") as HTMLElement;
+    const untrustedToggle = untrustedRow.querySelector(
+      '[data-testid="bot-ext-toggle"]',
+    ) as HTMLButtonElement;
+    expect(untrustedToggle.disabled).toBe(true);
+    expect(untrustedToggle.title).toBe("请先在扩展中心信任此扩展");
+    expect(untrustedRow.textContent).toContain("未信任");
+  });
+
+  it("扩展页：运行时未保存时锁定绑定；创建模式移除附加工具ID并提示创建后配置", async () => {
+    const existing = bot();
+    const ext = fakeExtensionsIpc({
+      assets: [extensionAsset("skill", "skill-1", "发布检查")],
+    });
+    const ipc = fakeIpc();
+    const { unmount } = render(
+      <BotDialog
+        state={{ mode: "edit", botId: existing.id }}
+        bot={existing}
+        ipc={ipc}
+        sshServersIpc={fakeServers()}
+        extensionsIpc={ext.ipc}
+        onClose={() => {}}
+        onDone={() => {}}
+      />,
+    );
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-runtime") as HTMLSelectElement).disabled).toBe(false);
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-runtime"), {
+      target: { value: "codex" },
+    });
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-extensions"));
+    expect(await screen.findByTestId("bot-extensions-runtime-changed")).toBeTruthy();
+    const toggle = screen.getByTestId("bot-ext-toggle") as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    expect(ext.skillEnable).not.toHaveBeenCalled();
+    unmount();
+
+    render(
+      <BotDialog
+        state={{ mode: "create" }}
+        bot={null}
+        ipc={ipc}
+        sshServersIpc={fakeServers()}
+        extensionsIpc={ext.ipc}
+        onClose={() => {}}
+        onDone={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("bot-dialog-tab-extensions")).toBeNull();
+    expect(screen.queryByTestId("bot-edit-custom-tools")).toBeNull();
+    expect(screen.getByTestId("bot-extensions-after-create")).toBeTruthy();
+  });
+
+  it("扩展页加载失败：显示本地化友好提示并可重试，不透传原始错误内容", async () => {
+    const existing = bot();
+    const failing = {
+      snapshot: vi.fn(async () => {
+        throw { code: "extension_failed", message: "RAW_EXTENSION_ERROR_77" };
+      }),
+    } as unknown as ExtensionsIpc;
+    render(
+      <BotDialog
+        state={{ mode: "edit", botId: existing.id }}
+        bot={existing}
+        ipc={fakeIpc()}
+        sshServersIpc={fakeServers()}
+        extensionsIpc={failing}
+        onClose={() => {}}
+        onDone={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-extensions"));
+    const error = await screen.findByTestId("bot-extensions-error");
+    expect(error.textContent).toBe("操作失败，请稍后重试。");
+    expect(screen.queryByText(/RAW_EXTENSION_ERROR_77/)).toBeNull();
+    expect(screen.getByTestId("bot-extensions-retry")).toBeTruthy();
   });
 });

@@ -793,16 +793,11 @@ export function BotEditorFields({
             ))}
           </div>
         </fieldset>
-        <label className="bot-field">
-          <span className="bot-field-label">{t("bots.custom_tools")}</span>
-          <input
-            data-testid="bot-edit-custom-tools"
-            value={editor.customTool}
-            placeholder="native.tool, another.tool"
-            disabled={busy}
-            onChange={(event) => onChange({ ...editor, customTool: event.target.value })}
-          />
-        </label>
+        {compact && !selected ? (
+          <p className="bot-dialog-inline-note" data-testid="bot-extensions-after-create">
+            {t("bot_dialog.extensions_after_create")}
+          </p>
+        ) : null}
         {highRisk ? (
           <p className="bot-callout bot-callout-danger" data-testid="bot-high-risk-tool">
             {t("bots.high_risk_tools")}
