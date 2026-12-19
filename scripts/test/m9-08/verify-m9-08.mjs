@@ -12,9 +12,7 @@
  *     `@tauri-apps/api`（协议包迁移期 `bindings.ts` 仅作 Tauri 对照，M9-14 清零）。
  *  4. `eventBridge.ts` 使用 `client.onEvent`；EventStore/补读不变；
  *     `health.test.ts` / `startup.test.ts` mock `@aether/protocol` client。
- *  5. 73 个 `src` 前端测试文件；UI-UX v0.24（M9 无启动门、S-01/S-01a 不可达、
- *     S-12/S-13 锚点、`data_dir_locked` / `db_open_failed`）由 M9-07/M9-09 承接
- *     并在本脚本断言存在。
+ *  5. 前端测试文件、S-12/S-13 页面锚点和启动错误原因。
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -256,16 +254,11 @@ for (const rel of ["apps/desktop/src/health.test.ts", "apps/desktop/src/startup.
   );
 }
 
-// ===== 5. 73 前端测试文件 / UI-UX v0.24 =====
+// ===== 5. 前端测试文件和壳级页面 =====
 const testFiles = walk("apps/desktop/src", (rel) => /\.test\.(ts|tsx)$/.test(rel));
 checked.testFiles = testFiles.length;
 expect(testFiles.length === 74, `[DoD-5] src 测试文件 ${testFiles.length} ≠ 74`);
 
-const uiux = read("docs/UI-UX-设计规格.md");
-expect(uiux.includes("设计规格 v0.24"), "[DoD-5] UI-UX 必须 v0.24");
-for (const token of ["S-12", "S-13"]) {
-  expect(uiux.includes(token), `[DoD-5] UI-UX 缺少 ${token}`);
-}
 const fatal = read("apps/desktop/electron/fatal/fatal.html");
 const fatalJs = read("apps/desktop/electron/fatal/fatal.js");
 for (const anchor of [
@@ -278,7 +271,7 @@ for (const anchor of [
   "shell-fatal-export-diagnostics",
 ]) {
   checked.anchors += 1;
-  expect(fatal.includes(anchor), `[DoD-5] S-12 缺少锚点 ${anchor}`);
+  expect(fatal.includes(`data-testid="${anchor}"`), `[DoD-5] S-12 缺少锚点 ${anchor}`);
 }
 for (const reason of [
   "daemon_start_failed",
@@ -300,7 +293,7 @@ for (const anchor of [
   "keychain-reauth-notice",
 ]) {
   checked.anchors += 1;
-  expect(keychain.includes(anchor), `[DoD-5] S-13 缺少锚点 ${anchor}`);
+  expect(keychain.includes(`data-testid="${anchor}"`), `[DoD-5] S-13 缺少锚点 ${anchor}`);
 }
 expect(
   errors.business.some((entry) => entry.code === "data_dir_locked") &&

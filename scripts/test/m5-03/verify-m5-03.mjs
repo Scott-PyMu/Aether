@@ -102,7 +102,6 @@ record(
   const diagnostics = read("crates/aether-app/src/diagnostics_control.rs");
   const settingsPage = read("apps/desktop/src/SettingsPage.tsx");
   const settingsTs = read("apps/desktop/src/settings.ts");
-  const uiUx = read("docs/UI-UX-设计规格.md");
 
   const required = [
     [crypto, 'b"AEBK1"', "产物 magic（ADR-020 A-2）"],
@@ -128,9 +127,8 @@ record(
     [dto, "passphrase", "backup_create/backup_restore passphrase 增量（ADR-018 A-5）"],
     [pathRs, "aebk", "外部候选 .db/.aebk 后缀"],
     [diagnostics, "BACKUP_ENCRYPTION_ENABLED_KEY", "设置键常量（缺省 true）"],
-    [settingsPage, "settings-backup-encryption", "UI 锚点（加密开关）"],
+    [settingsPage, 'data-testid="settings-backup-encryption"', "UI 锚点（加密开关）"],
     [settingsTs, "backup.encryption.enabled", "前端设置键常量"],
-    [uiUx, "settings-backup-encryption", "UI-UX §7.3 实现登记"],
   ];
   for (const [source, needle, label] of required) {
     if (!source.includes(needle)) problems.push(`${label}: 缺少 ${needle}`);

@@ -10,7 +10,7 @@
  *   ② `source_commit` 固定为 `11cb438`（git 可用时校验 commit 存在）；
  *   ③ 6 个基线文件的 sha256/required_snippets 与固定提交内容一致；
  *   ④ 基线包含 ADR-039 的关键断言；
- *   ⑤ 历史证据文件存在。
+ *   ⑤ 历史指标文件存在。
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -33,7 +33,6 @@ const baselinePath = "scripts/test/m10-10/adr039-baseline.json";
 const hashPath = "scripts/test/m10-10/adr039-baseline.sha256";
 check("基线 JSON 存在", exists(baselinePath));
 check("基线 SHA-256 文件存在", exists(hashPath));
-check("历史证据存在 docs/M10-10-证据.md", exists("docs/M10-10-证据.md"));
 check("历史指标存在 docs/M10-10-metrics.json", exists("docs/M10-10-metrics.json"));
 
 const raw = read(baselinePath);

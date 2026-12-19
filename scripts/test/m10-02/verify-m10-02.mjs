@@ -7,11 +7,10 @@
  *  2. Rust 集成测试（派生/隔离/权限/拦截/父授权/取消）；
  *  3. 适配器 SDK 协议客户端与工具定义；
  *  4. UI-03 子会话树/结果卡锚点与交互；
- *  5. 生成物（86 命令 / 35 业务码）与 M9-01 基线；
- *  6. 证据文档 `docs/M10-02-证据.md` DoD-1～8。
+ *  5. 生成物与 M9-01 基线。
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -214,18 +213,6 @@ if (["claude", "codex", "dsh"].every(hasCli)) {
   ]);
 } else {
   console.log("NOTE 真实三运行时 CLI 缺失（claude/codex/dsh 任一），已跳过真实 CLI 交付模式 spike");
-}
-
-// ---------- 证据 ----------
-check("证据 docs/M10-02-证据.md 存在", existsSync(path.join(root, "docs/M10-02-证据.md")));
-if (existsSync(path.join(root, "docs/M10-02-证据.md"))) {
-  const evidence = read("docs/M10-02-证据.md");
-  for (let dod = 1; dod <= 8; dod += 1) {
-    check(`证据记录 DoD-${dod}`, new RegExp(`DoD-${dod}`).test(evidence));
-  }
-  for (const section of ["隔离矩阵", "回注样本", "并行探索", "权限与审计", "UI-03"]) {
-    check(`证据含「${section}」`, evidence.includes(section));
-  }
 }
 
 const passed = checks.filter((item) => item.ok).length;

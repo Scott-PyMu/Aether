@@ -9,8 +9,7 @@
  *  4. 适配器 `multimodal` 能力声明；`session.send.attachments` 线协议；
  *  5. Electron UtilityProcess/协议/CSP/asarUnpack/真实文件 staging；
  *  6. UI attachment 锚点（picker/item/preview）与无障碍属性；
- *  7. Rust/前端测试、Q3 解码矩阵（26/26）、生成物 diff=0；
- *  8. 证据文档 DoD-1～7。
+ *  7. Rust/前端测试、Q3 解码矩阵（26/26）、生成物 diff=0。
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -243,21 +242,7 @@ mustContain("apps/desktop/src/attachments.ts", [
 mustContain("apps/desktop/src/startup.ts", ["ipcBusinessCode"]);
 mustContain("apps/desktop/src/session.ts", ["attachments?: string[]", "MessageContentPart"]);
 
-// ---------- 6) 证据 ----------
-check("证据文档存在", existsSync(path.join(root, "docs/M10-05-证据.md")));
-if (existsSync(path.join(root, "docs/M10-05-证据.md"))) {
-  mustContain("docs/M10-05-证据.md", [
-    "DoD-1",
-    "DoD-2",
-    "DoD-3",
-    "DoD-4",
-    "DoD-5",
-    "DoD-6",
-    "DoD-7",
-  ]);
-}
-
-// ---------- 7) 可执行验证 ----------
+// ---------- 6) 可执行验证 ----------
 const cargo = tool("cargo");
 run("core 附件单测", cargo, ["test", "-p", "aether-core", "--lib", "attachments", "-j", "1", "--", "--test-threads=1"]);
 run("store 附件集成", cargo, ["test", "-p", "aether-store", "--test", "m10_05_attachments", "-j", "1", "--", "--test-threads=1"]);

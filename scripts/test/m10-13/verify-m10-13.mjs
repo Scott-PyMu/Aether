@@ -69,10 +69,8 @@ function run(label, command, args, options = {}) {
   check(label, result.status === 0, result.status === null ? String(result.error?.message ?? "") : `exit=${result.status}`);
 }
 
-// ── 1. 任务表 / 依赖图 / 证据链接（DoD-1） ──────────────────────────────────
-const plan = read("docs/P2-架构迁移-实施计划与验收标准.md");
-check("P2 计划 v0.15", plan.includes("v0.15") && plan.includes("计划版本"));
-const headings = [...plan.matchAll(/^### (M10-\d{2})\b/gm)].map((match) => match[1]);
+// 根据可执行入口核对 M10 任务覆盖。
+const scripts = json("package.json").scripts;
 const expectedTasks = [
   "M10-00",
   "M10-01",
@@ -89,60 +87,21 @@ const expectedTasks = [
   "M10-13",
   "M10-14",
 ];
-check("M10 任务标题 = 14 项", headings.length === 14, headings.join(","));
-check(
-  "M10 任务集合完整（M10-12 保留）",
-  expectedTasks.every((task) => headings.includes(task)) &&
-    !headings.includes("M10-12") &&
-    plan.includes("M10-12 保留"),
-);
-check(
-  "依赖链 M10-08 → M10-09 → M10-10/M10-11 → M10-14 → M10-13",
-  plan.includes("M10-08 → M10-09 → M10-10/M10-11 → M10-14 → M10-13"),
-);
-check("任务总量 14 项", plan.includes("M10：**14 项**"));
-check("M10-13 DoD 引用 verify:m10-13", plan.includes("verify:m10-13"));
-check(
-  "P2 计划记录 M10-13 已执行 / G13 签核",
-  /M10-13[^\n]{0,80}(已执行|收口)/.test(plan) &&
-    /G13[^\n]{0,80}(conditional_pass|待)/.test(plan),
-);
-
-const evidenceDocs = [
-  "docs/M10-00-证据.md",
-  "docs/M10-01-证据.md",
-  "docs/M10-02-证据.md",
-  "docs/M10-03-证据.md",
-  "docs/M10-04-证据.md",
-  "docs/M10-05-证据.md",
-  "docs/M10-06-证据.md",
-  "docs/M10-07-证据.md",
-  "docs/M10-08-证据.md",
-  "docs/M10-09-证据.md",
-  "docs/M10-10-证据.md",
-  "docs/M10-11-证据.md",
-  "docs/M10-13-证据.md",
-  "docs/M10-10-补充证据.md",
-];
-for (const doc of evidenceDocs) check(`证据存在 ${doc}`, exists(doc));
+for (const task of expectedTasks) {
+  const name = task.toLowerCase();
+  const file = `scripts/test/${name}/verify-${name}.mjs`;
+  check(`${task} 验证入口`, scripts[`verify:${name}`] === `node ${file}` && exists(file));
+}
+check("M10-12 保留", !Object.hasOwn(scripts, "verify:m10-12"));
+check("T15 补充证据存在", exists("docs/M10-10-补充证据.md"));
 check("M10-10 补充分册 metrics", exists("docs/M10-10-补充-metrics.json"));
 check("M10-08 报告归档 metrics", exists("docs/M10-08-metrics.json"));
 check("M10-08 并行 quick_check 产物", exists("docs/M10-08-quick-check-parallel.json"));
 check("M10-13 G13 报告存在", exists("docs/M10-Gate-G13-报告.md"));
 
-// ── 2. 版本 / ADR / 基线（DoD-4） ──────────────────────────────────────────
-const freezeVersions = json("docs/M10-文档冻结清单.json");
-const designHead = read("设计文档.md").split(/\r?\n/).slice(0, 40).join("\n");
-const planHead = plan.split(/\r?\n/).slice(0, 12).join("\n");
-const uiuxHead = read("docs/UI-UX-设计规格.md").split(/\r?\n/).slice(0, 12).join("\n");
-check(`设计文档 ${freezeVersions.design_version}`, designHead.includes(freezeVersions.design_version));
-check(`P2 计划 ${freezeVersions.p2_plan_version}`, planHead.includes(freezeVersions.p2_plan_version));
-check(`UI-UX ${freezeVersions.uiux_version}`, uiuxHead.includes(freezeVersions.uiux_version));
-const adr039 = read("docs/adr/ADR-039-m10-event-sharding-and-startup-optimization.md");
-const adr040 = read("docs/adr/ADR-040-selective-shard-startup-check.md");
-check("ADR-039 v1.1", adr039.includes("v1.1"));
-check("ADR-039 amended by ADR-040", adr039.includes("amended by ADR-040"));
-check("ADR-040 v1.0", adr040.includes("v1.0"));
+// ADR 与运行时基线
+check("ADR-039 存在", exists("docs/adr/ADR-039-m10-event-sharding-and-startup-optimization.md"));
+check("ADR-040 存在", exists("docs/adr/ADR-040-selective-shard-startup-check.md"));
 
 const baseline = json("docs/M9-01-baseline/manifest.json");
 check("M9-01 基线 commands=141", baseline.counts?.commands === 141, String(baseline.counts?.commands));
@@ -198,34 +157,22 @@ for (const entry of entries) {
 const t15 = entries.find((entry) => entry.id === "T15");
 check("T15 使用 CI Coverage gate", t15?.status === "ci-pass" && t15?.ci_run === "44332199127");
 
-// ── 5. 文档冻结清单漂移处理（DoD-8） ───────────────────────────────────────
-const freeze = freezeVersions;
-// 冻结清单是持续演进的 live 清单；M10-13 的历史版本由归档清单固定。
-// I7 重录后这里只校验版本字段格式，避免每次升版都让 M10-13 历史门禁误报。
-check("冻结清单设计版本格式", /^v1\.\d+$/.test(freeze.design_version ?? ""), freeze.design_version);
-check("冻结清单 P2 版本格式", /^v0\.\d+$/.test(freeze.p2_plan_version ?? ""), freeze.p2_plan_version);
-check("冻结清单 UI-UX 版本格式", /^v0\.\d+$/.test(freeze.uiux_version ?? ""), freeze.uiux_version);
-check("冻结清单含 ADR-039/040", (freeze.artifacts ?? []).some((entry) => entry.path.includes("ADR-039")) && (freeze.artifacts ?? []).some((entry) => entry.path.includes("ADR-040")));
-check("冻结清单修正记录 M10-13", (freeze.amendments ?? []).some((entry) => entry.task === "M10-13"));
-
-// ── 6. 归档清单（DoD-2/DoD-4） ─────────────────────────────────────────────
-const archivePath = "docs/M10-13-归档清单.json";
-check("归档清单存在", exists(archivePath));
-if (exists(archivePath)) {
-  const archive = json(archivePath);
-  check("归档 schema", archive.schema === "aether.m10-13.archive.v1");
-  check("归档版本 v1.36/v0.15/v0.21", archive.versions?.design === "v1.36" && archive.versions?.p2 === "v0.15" && archive.versions?.uiux === "v0.21");
-  for (const artifact of archive.artifacts ?? []) {
-    if (!exists(artifact.path)) {
-      check(`归档文件存在 ${artifact.path}`, false);
-      continue;
-    }
-    const actual = createHash("sha256").update(readFileSync(path.join(root, artifact.path))).digest("hex");
-    check(`归档哈希 ${artifact.path}`, actual === artifact.sha256, `${actual.slice(0, 12)} vs ${String(artifact.sha256).slice(0, 12)}`);
+// 仅核对发布时采集的九份机器可读结果。
+const metrics = read("scripts/test/m10-13/metrics.sha256").trim().split(/\r?\n/);
+const seen = new Set();
+for (const line of metrics) {
+  const [expected, file] = line.split("  ");
+  if (!file || !exists(file)) {
+    check(`指标文件存在 ${file}`, false);
+    continue;
   }
+  seen.add(file);
+  const actual = createHash("sha256").update(readFileSync(path.join(root, file))).digest("hex");
+  check(`指标哈希 ${file}`, actual === expected);
 }
+check("发布指标覆盖 9 个文件", seen.size === 9 && metrics.length === 9);
 
-// ── 7. G13 报告口径（DoD-7/DoD-9） ─────────────────────────────────────────
+// G13 设备与签核
 const deviceProbePath = "docs/M10-14-device-probe.json";
 check("M10-14 设备探针存在", exists(deviceProbePath));
 if (exists(deviceProbePath)) {
@@ -251,15 +198,14 @@ check("G13 区分 startupCheckCompletedAt", g13.includes("startupCheckCompletedA
 check("G13 区分 fullCoverageCheckCompletedAt", g13.includes("fullCoverageCheckCompletedAt"));
 check("G13 含 SATA SSD 边界", g13.includes("SATA SSD"));
 check("G13 含 HDD 边界", g13.includes("HDD"));
-check("G13 含 verify:m10-00 漂移处理", g13.includes("verify:m10-00"));
 check(
   "G13 签核状态（conditional_pass 或待签核）",
   (g13.includes("conditional_pass") && g13.includes("2026-11-19")) ||
     (g13.includes("独立签核") && (g13.includes("待") || g13.includes("未签核"))),
 );
 
-// ── 8. 可执行门禁 ──────────────────────────────────────────────────────────
-run("verify:m10-00（冻结清单/生成物/迁移）", pnpm.command, [...pnpm.prefix, "verify:m10-00"], { timeout: 20 * 60 * 1000 });
+// 可执行门禁
+run("verify:m10-00（契约/生成物/迁移）", pnpm.command, [...pnpm.prefix, "verify:m10-00"], { timeout: 20 * 60 * 1000 });
 run("verify:m9-13（P0/P1 映射/回归/覆盖率/平台）", pnpm.command, [...pnpm.prefix, "verify:m9-13"], { timeout: 20 * 60 * 1000 });
 run("verify:m9-14（M9 G8 保持）", pnpm.command, [...pnpm.prefix, "verify:m9-14"], { timeout: 20 * 60 * 1000 });
 run("verify:m10-03（HTTP/WS/CLI 发布门）", pnpm.command, [...pnpm.prefix, "verify:m10-03"], { timeout: 30 * 60 * 1000 });

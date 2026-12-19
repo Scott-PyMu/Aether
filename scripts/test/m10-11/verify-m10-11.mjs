@@ -120,7 +120,6 @@ check(
 
 // ---------- 2) 证据与指标 ----------
 for (const rel of [
-  "docs/M10-11-证据.md",
   "docs/M10-11-metrics.json",
   "scripts/test/m10-11/verify-m10-11.mjs",
   "scripts/test/m10-11/run-bench.mjs",

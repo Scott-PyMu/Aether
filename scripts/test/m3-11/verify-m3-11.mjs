@@ -19,7 +19,7 @@
  *      —— `m3_11_providers`（DoD4 四用例）+ 本脚本静态守门；
  *   5) 「测试连接」toast（无 IPC 调用、无网络请求）—— `m3_11_providers.test.tsx`（DoD5）；
  *   6) 模型选择器 E2E（仅启用供应商的启用模型；停用后移除；失效回退；空态文案；
- *      前置登记已落地）—— `m3_11_providers.test.tsx`（DoD6）+ 本脚本注册守门；
+ *      空选择与手动输入）—— `m3_11_providers.test.tsx`（DoD6）和工作台接线检查；
  *   7) 会话透传：选择模型 → `session.create.model` 断言；运行期只读（无 update 入口）
  *      —— `m3_11_providers.test.tsx`（DoD7）；
  *   8) T14 生成物更新 —— 重新生成幂等（changed=false）+ 生成物内容断言；
@@ -133,7 +133,6 @@ record(
   const modelSelector = read("apps/desktop/src/ModelSelector.tsx");
   const workbench = read("apps/desktop/src/SessionWorkbench.tsx");
   const settingsPage = read("apps/desktop/src/SettingsPage.tsx");
-  const uiux = read("docs/UI-UX-设计规格.md");
 
   const commandNames = [
     "providers_list",
@@ -201,9 +200,6 @@ record(
     [workbench, "<ModelSelector", "工作台集成模型选择器"],
     [workbench, 'data-testid="session-model-input"', "UI-05 手动输入保留（共存口径）"],
     [modelSelector, "data-testid=\"model-selector-empty\"", "选择器空态锚点"],
-    // 前置登记（M3-11 DoD6：ADR-010 §5-9 空态/手动输入共存口径登记先行）。
-    [uiux, "模型选择器与手动输入共存（M3-11 前置登记", "UI-UX 前置登记（共存口径）"],
-    [uiux, "不自动为新建会话预选模型", "UI-UX 前置登记（空选择不预选）"],
   ];
   for (const [source, needle, label] of required) {
     if (!source.includes(needle)) problems.push(`${label}: 缺少 ${needle}`);

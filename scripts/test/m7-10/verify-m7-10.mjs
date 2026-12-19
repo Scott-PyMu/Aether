@@ -5,7 +5,7 @@
  * 覆盖：
  * - 静态登记：ADR-028 v0.9（21 行真相表、`provider.catalog.get`、静态 `multi_provider`、
  *   补选 `session_busy` 上下文文案、只读/中断、OpenAI `/v1`）、设置键 9、
- *   UI-UX 五个锚点、证据文件存在；
+ *   供应商组件锚点、证据文件存在；
  * - Rust：目录查询协议（coalesce/错误映射/超限不断连）、端点解析/官方默认/OpenAI `/v1`、
  *   21 行真相表逐行、provider 空 model_state（含 model 停用）、broker 集成；
  * - 应用级 E2E：真适配器 + 假 CLI + 真 broker（两会话并发/旧会话补选/状态隔离/
@@ -52,17 +52,20 @@ function staticChecks() {
   for (const token of ["M7-10", "verify:m7-10", "docs/M7-10-证据.md"]) {
     assertContains(plan, token, "P1 计划");
   }
-  const uiux = read("docs/UI-UX-设计规格.md");
-  for (const token of [
+  const workbench = read("apps/desktop/src/SessionWorkbench.tsx");
+  for (const id of [
     "session-provider-select",
     "provider-required-notice",
-    "provider-endpoint-preview",
     "session-provider-current",
     "session-provider-readonly",
-    "data-context=\"create|reselect\"",
   ]) {
-    assertContains(uiux, token, "UI-UX");
+    assertContains(workbench, `data-testid="${id}"`, "SessionWorkbench");
   }
+  for (const context of ["create", "reselect"]) {
+    assertContains(workbench, `data-context="${context}"`, "SessionWorkbench");
+  }
+  const providers = read("apps/desktop/src/ProvidersPage.tsx");
+  assertContains(providers, 'data-testid="provider-endpoint-preview"', "ProvidersPage");
   const dto = read("crates/aether-app/src/ipc/dto.rs");
   for (const token of [
     "\"ui.provider_selection\"",
@@ -81,10 +84,10 @@ function staticChecks() {
 function main() {
   try {
     staticChecks();
-    record("静态登记（ADR/计划/UI-UX/证据/E2E）", 0);
+    record("静态登记（ADR/计划/组件/证据/E2E）", 0);
   } catch (error) {
     console.error(`[m7-10] 静态登记失败：${error.message}`);
-    record("静态登记（ADR/计划/UI-UX/证据/E2E）", 1);
+    record("静态登记（ADR/计划/组件/证据/E2E）", 1);
   }
 
   record(

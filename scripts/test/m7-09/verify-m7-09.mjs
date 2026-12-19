@@ -88,15 +88,13 @@ try {
     assertContains(adr006, `\`${code}\``, "ADR-006");
   }
 
-  // UI-UX §5 文案行 + §7.3 锚点（M7-09 实现登记）。
-  const uiux = read("docs/UI-UX-设计规格.md");
-  for (const token of [
-    "`preset_not_found`",
-    "`builtin_preset_undeletable`",
-    "`presets-page` / `preset-item` / `preset-edit`",
-    "`session-preset-select`",
-  ]) {
-    assertContains(uiux, token, "UI-UX");
+  for (const locale of ["zh-CN", "en-US"]) {
+    const messages = JSON.parse(read(`apps/desktop/src/i18n/locales/${locale}.json`));
+    for (const code of ["preset_not_found", "builtin_preset_undeletable"]) {
+      if (!messages[`error.${code}.message`]?.trim()) {
+        throw new Error(`${locale} 缺少预设错误文案 ${code}`);
+      }
+    }
   }
 
   // 迁移 0007 + 框架内嵌 + 附录 C 终态 DDL 同批。

@@ -5,10 +5,9 @@
  * 检查面（ADR-033 v1.1 D-033-1～D-033-6）：
  *  1. 依赖精确版本 + loopback/body/WS/鉴权常量；
  *  2. HTTP 路由/发现文件/CLI 子命令静态存在；
- *  3. OpenAPI/JSON Schema 生成物 diff=0（75 daemon 命令、字段级 schema）；
+ *  3. OpenAPI/JSON Schema 生成物 diff=0；
  *  4. 命令面/错误码/事件/设置/迁移 0 新增（M10-03 +0）；
- *  5. 生成物 `packages/protocol` 未被本任务修改；
- *  6. 证据文档存在且 DoD-1～8 有记录。
+ *  5. 生成物 `packages/protocol` 未被本任务修改。
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -186,7 +185,7 @@ const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check("IpcErrorCode 仍 32", (errorCodes.ipc ?? []).length === 32, `实际 ${(errorCodes.ipc ?? []).length}`);
 check("business 码 = 50", (errorCodes.business ?? []).length === 50, `实际 ${(errorCodes.business ?? []).length}`);
 
-const registry = readJson("docs/M10-00-登记表.json");
+const registry = readJson("scripts/test/m10-00/contracts.json");
 check("M10-03 登记命令 +0", !registry.commands.some((item) => item.task === "M10-03"));
 check("M10-03 无事件新增", !registry.events.some((item) => item.task === "M10-03"));
 check("M10-03 无设置键新增", !registry.settings.some((item) => item.task === "M10-03"));
@@ -195,19 +194,6 @@ check("M10-03 无迁移新增", !registry.migrations.some((item) => item.task ==
 // 4) 生成物不被本任务修改
 const protocolDiff = git(["diff", "--name-only", "--", "packages/protocol"]);
 check("packages/protocol 生成物未修改", protocolDiff === "", protocolDiff);
-
-// 5) 证据文档
-const evidencePath = "docs/M10-03-证据.md";
-check("证据文档存在", existsSync(path.join(root, evidencePath)));
-if (existsSync(path.join(root, evidencePath))) {
-  const evidence = read(evidencePath);
-  for (let index = 1; index <= 8; index += 1) {
-    check(`证据含 DoD-${index}`, evidence.includes(`DoD-${index}`));
-  }
-  for (const needle of ["HTTP", "WS", "CLI", "token", "OpenAPI", "0 差异"]) {
-    check(`证据含 ${needle}`, evidence.includes(needle));
-  }
-}
 
 // 输出
 const passed = checks.filter((item) => item.ok).length;

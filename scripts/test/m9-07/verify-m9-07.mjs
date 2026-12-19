@@ -9,7 +9,7 @@
  *  4. 启动顺序（窗口→daemon）、initialize 10s 硬超时 + 重试 1 次、S-12 六原因、
  *     `quick_check` degraded 不退出、无 S-01/S-01a/`startup_*` UI 入口；
  *  5. 4 条壳本地命令与 87/83/4 路由；路径 canonicalize/校验；
- *  6. UI-UX v0.21 S-12/S-13 锚点、数据目录/手动移动、锚点 22；证据文件。
+ *  6. S-12/S-13 页面锚点、数据目录和手动移动提示。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -301,7 +301,7 @@ const s12Anchors = [
 ];
 for (const anchor of s12Anchors) {
   checked.anchors += 1;
-  expect(fatal.includes(anchor), `S-12 缺少锚点：${anchor}`);
+  expect(fatal.includes(`data-testid="${anchor}"`), `S-12 缺少锚点：${anchor}`);
 }
 expectMatch(fatal, /Content-Security-Policy/, "S-12 独立页必须有 CSP meta");
 expect(!fatal.includes("http://") && !fatal.includes("https://"), "S-12 不得加载远程资源");
@@ -317,7 +317,7 @@ for (const anchor of [
   "keychain-reauth-notice",
 ]) {
   checked.anchors += 1;
-  expect(keychain.includes(anchor), `S-13 缺少锚点：${anchor}`);
+  expect(keychain.includes(`data-testid="${anchor}"`), `S-13 缺少锚点：${anchor}`);
 }
 expectMatch(keychain, /data-scope="provider"/, "S-13 缺少 data-scope");
 expectMatch(keychain, /data-mode="reauth"/, "S-13 缺少 data-mode");
@@ -375,18 +375,17 @@ expect(
   "E2E userData 必须在工作区 dist-out，且受限沙箱显式 no-sandbox",
 );
 expect(exists("docs/M9-07-证据.md"), "缺少 docs/M9-07-证据.md");
-const uiux = read("docs/UI-UX-设计规格.md");
-expect(uiux.includes("设计规格 v0.21"), "UI-UX 必须 v0.21");
-expect(uiux.includes("22"), "UI-UX 必须登记锚点 22");
-expect(uiux.includes("S-12") && uiux.includes("S-13"), "UI-UX 缺少 S-12/S-13");
-expect(uiux.includes("data_dir_locked") && uiux.includes("db_open_failed"), "UI-UX 缺少业务码");
+for (const locale of ["zh-CN", "en-US"]) {
+  const messages = JSON.parse(read(`apps/desktop/src/i18n/locales/${locale}.json`));
+  for (const code of ["data_dir_locked", "db_open_failed"]) {
+    expect(messages[`error.business.${code}.message`]?.trim(), `${locale} 缺少启动错误文案 ${code}`);
+  }
+}
 const historyNotice = read("apps/desktop/src/HistoryOverflowNotice.tsx");
 expect(
   historyNotice.includes("history-overflow") && historyNotice.includes("history-reload"),
   "预算续页必须复用 history-overflow/history-reload 锚点（不新增锚点组）",
 );
-const p2 = read("docs/P2-架构迁移-实施计划与验收标准.md");
-expect(p2.includes("M9-07"), "P2 计划缺少 M9-07");
 
 if (failures.length > 0) {
   console.error(`[m9-07] FAIL（${failures.length} 项）`);

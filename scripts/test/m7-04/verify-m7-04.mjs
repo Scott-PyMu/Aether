@@ -5,7 +5,7 @@
  * 覆盖：
  * - 静态：布局模型落点（`ui.layout` = ADR-018 附录 A-6 设置键，无迁移）、
  *   `layout.ts` 解析/损坏回退/读写、`WorkbenchTabs`/`SplitPane` 锚点与
- *   EventStore 按会话订阅、UI-UX v0.8 登记（C1/§7.3 锚点/§8#1）、计划进度；
+ *   EventStore 按会话订阅、计划进度；
  * - DoD1：`m7_04_tabs_split`（创建/切换/关闭/分屏 + 各视图 EventStore 隔离）；
  * - DoD2：`m7_04_perf`（10 会话 × 50 delta/s：帧预算 / 事件延迟 P95 / 批处理）
  *   + P0 基准回归（`eventStore.integration` 10×50 口径、`workbenchScroll` 帧预算）；
@@ -13,7 +13,7 @@
  *   + `m7_04_tabs_split`（重启恢复断言）；
  * - DoD4：`m7_04_tabs_split`（角标 data-status/data-group 与 `sessionGroupOf` 一致）
  *   + `m3_12_session_groups`（分组口径回归）；
- * - DoD5：UI-UX 规格 v0.8 静态登记（锚点/冻结注/C1 修订）+ 前端 typecheck；
+ * - DoD5：标签页与分屏组件锚点和前端 typecheck；
  * - 回归：`SessionWorkbench`、@aether/desktop 全量；Rust 设置键注册/校验与
  *   命令面（`p1_settings*` / `m3_05_diagnostics` / `ipc_validation`）；
  *   `verify:m1-03`（未改迁移）。
@@ -146,26 +146,7 @@ try {
     assert(workbench.includes(token), `SessionWorkbench 缺少「${token}」`);
   }
 
-  // 5) UI-UX 规格 v0.8：C1 修订 + 锚点登记并冻结 + §8#1 更新（DoD5）。
-  const uiux = read("docs/UI-UX-设计规格.md");
-  for (const token of [
-    "# Aether UI/UX 设计规格 v0.8",
-    "v0.8 为 M7-04 标签页/分屏锚点与 C1 修订登记",
-    "P1 起标签页/分屏在单窗口内开放（M7-04）",
-    "`workbench-tabs`",
-    "`session-tab`",
-    "`session-tab-badge`",
-    "`split-toggle`",
-    "`split-pane`",
-    "`pane-primary`",
-    "M7-04 锚点契约（2026-10-18 任务登记并冻结）",
-    "P1 已实现（M7-04）：标签页 / 双窗格分屏",
-    "ui.layout",
-  ]) {
-    assert(uiux.includes(token), `UI-UX 规格缺少「${token}」`);
-  }
-
-  // 6) 计划进度与验证入口登记。
+  // 5) 计划进度与验证入口登记。
   const plan = read("docs/P1-实施计划与验收标准.md");
   assert(plan.includes("#### M7-04 标签页与分屏"), "P1 计划缺 M7-04 任务节");
   assert(plan.includes("执行状态：✅ 已完成（2026-10-18）"), "P1 计划缺 M7-04 执行状态");
@@ -180,7 +161,7 @@ try {
     "docs/M7-04-证据.md 缺失",
   );
 
-  record("静态：布局落点/组件锚点/接线/UI-UX v0.8/计划登记逐项", 0);
+  record("静态：布局落点/组件锚点/接线/计划登记逐项", 0);
 } catch (error) {
   record(`静态检查失败：${error && error.message ? error.message : error}`, 1);
 }

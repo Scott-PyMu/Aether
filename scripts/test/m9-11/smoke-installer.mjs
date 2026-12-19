@@ -487,7 +487,7 @@ async function daemonFunctional({ daemon, dataDir, root }) {
     );
 
     if (variant === "test") {
-      // ADR-047 D-047-5：省略档位默认全权并要求绑定工作区；安装冒烟显式使用受限档位。
+      // ADR-048 D-048-5：省略档位默认全权并要求绑定工作区；安装冒烟显式使用受限档位。
       const session = await rpc.request("session_create", { runtime_id: "mock", title: "M9-11 install smoke", permission_mode: "workspace_write" }, 30_000);
       const sessionId = session?.id ?? session?.session_id;
       record("测试构建：创建会话（mock）", typeof sessionId === "string", sessionId ?? JSON.stringify(session));

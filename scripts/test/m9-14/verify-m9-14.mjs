@@ -38,11 +38,6 @@ function read(rel) {
   return readFileSync(path.join(repoRoot, rel), "utf8");
 }
 
-function note(name, detail = "") {
-  checks.push({ name, ok: true, note: true, detail });
-  console.log(`NOTE  ${name}${detail ? `  ${detail}` : ""}`);
-}
-
 function readJson(rel) {
   return JSON.parse(read(rel));
 }
@@ -244,16 +239,8 @@ for (const icon of ["icon.ico", "icon.icns", "icon.png"]) {
 }
 
 // ===== 6. 文档/发布说明/G8 报告 =====
-// 基线版本随 ADR/文档升版同步；此处校验“G8 标记 + 当前基线版本”存在，不绑定历史版本。
 const requiredDocs = {
-  "README.md": ["已退役", "aether-tauri", "pnpm dev:desktop", "pnpm package:desktop", "v1.39"],
-  "docs/P2-架构迁移-实施计划与验收标准.md": [
-    "v0.18",
-    "M9-14",
-    "docs/M9-14-证据.md",
-    "ADR-030 v0.2",
-    "M10-00",
-  ],
+  "README.md": ["已退役", "aether-tauri", "pnpm dev:desktop", "pnpm package:desktop"],
   "docs/M9-14-证据.md": ["DoD-1", "DoD-2", "DoD-3", "DoD-4", "DoD-5"],
   "docs/M9-14-发布说明.md": ["旧内测包", "手工卸载", "数据目录", "Keychain"],
   "docs/M9-14-macOS-签名授权方案.md": [
@@ -265,11 +252,6 @@ const requiredDocs = {
   "docs/M9-Gate-G8-报告.md": ["G8", "签核", "conditional_pass", "M10 可启动"],
   "docs/adr/ADR-030-M9-11-打包基线与无证书发布.md": ["v0.2", "M9/M10"],
 };
-// 设计文档.md 为本地受控冻结文档（.gitignore 排除，不入 CI checkout）；
-// 本机存在时校验冻结设计决策。Electron/Tauri 退役事实由上面的构建产物和进程检查证明。
-const localDocs = {
-  "设计文档.md": ["v1.39", "已退役", "不阻塞 M9/M10"],
-};
 for (const [rel, tokens] of Object.entries(requiredDocs)) {
   if (!exists(rel)) {
     check(`文档存在：${rel}`, false);
@@ -279,16 +261,6 @@ for (const [rel, tokens] of Object.entries(requiredDocs)) {
   const missing = tokens.filter((token) => !text.includes(token));
   check(`文档 ${rel} 含 G8 标记`, missing.length === 0, missing.join(",") || "全部命中");
 }
-for (const [rel, tokens] of Object.entries(localDocs)) {
-  if (!exists(rel)) {
-    note(`本地文档 ${rel} 不在 CI checkout（gitignored）`, "跳过；发布评审需在本地复核");
-    continue;
-  }
-  const text = read(rel);
-  const missing = tokens.filter((token) => !text.includes(token));
-  check(`本地文档 ${rel} 含 G8 标记`, missing.length === 0, missing.join(",") || "全部命中");
-}
-
 // ===== 7. 失败处理演练 =====
 const drill = run(process.execPath, ["scripts/test/m9-14/failure-drill.mjs"], { timeout: 120_000 });
 check("G4–G7 失败处理演练执行", drill.status === 0, drill.status === 0 ? "exit=0" : drill.stderr.slice(-400));

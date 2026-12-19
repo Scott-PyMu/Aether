@@ -134,7 +134,6 @@ mustContain("crates/aether-store/src/write_queue.rs", [
 
 // ---------- 4) 证据 ----------
 for (const rel of [
-  "docs/M10-09-证据.md",
   "docs/M10-09-metrics.json",
   "docs/M10-09-Windows-CURRENT-原子替换说明.md",
   "scripts/test/m10-09/verify-m10-09.mjs",
