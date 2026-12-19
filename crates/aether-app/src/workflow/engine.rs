@@ -1518,13 +1518,6 @@ impl WorkflowEngine {
                         message: format!("Bot 不存在：{bot_id}"),
                         retryable: false,
                     })?;
-                if bot.archived_at.is_some() {
-                    return Err(NodeFailure {
-                        code: "bot_archived".to_owned(),
-                        message: format!("Bot 已归档：{bot_id}"),
-                        retryable: false,
-                    });
-                }
                 if !bot.accepts(aether_core::BotCallSource::Workflow) {
                     return Err(NodeFailure {
                         code: "bot_not_accepts_from".to_owned(),

@@ -117,9 +117,6 @@ export interface BotSidebarListProps {
   onCreateBot?: () => void;
   /** 主界面 Bots 视图：打开导入 .bot.json（抽屉）。 */
   onImportBot?: () => void;
-  /** 主界面 Bots 视图：切换是否显示已归档 Bot。 */
-  includeArchived?: boolean;
-  onToggleArchived?: () => void;
 }
 
 /** 右区独立列：从上往下展示各个 Bot 的工作状态。 */
@@ -130,8 +127,6 @@ export function BotSidebarList({
   onSelectBot,
   onCreateBot,
   onImportBot,
-  includeArchived = false,
-  onToggleArchived,
 }: BotSidebarListProps) {
   const rows = useMemo(() => computeBotRows(bots, sessions), [bots, sessions]);
 
@@ -213,7 +208,6 @@ export function BotSidebarList({
                   {t("bot_board.model", {
                     p0: bot.model_id ?? t("bot_board.model_default"),
                   })}
-                  {bot.archived_at !== null ? ` · ${t("bots.archived_label")}` : ""}
                 </span>
                 {state === "unavailable" ? (
                   <span className="bot-status-warning" data-testid="bot-status-missing">
@@ -241,21 +235,6 @@ export function BotSidebarList({
           })}
         </div>
       )}
-      {onToggleArchived ? (
-        <button
-          type="button"
-          className={`bot-side-archived-toggle${includeArchived ? " is-active" : ""}`}
-          data-testid="bot-toggle-archived"
-          aria-pressed={includeArchived}
-          onClick={onToggleArchived}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3.5" y="4.5" width="17" height="4.5" rx="1.5" />
-            <path d="M5.5 9v8.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V9M9.5 13h5" />
-          </svg>
-          <span>{includeArchived ? t("bot_board.hide_archived") : t("bots.include_archived")}</span>
-        </button>
-      ) : null}
     </div>
   );
 }

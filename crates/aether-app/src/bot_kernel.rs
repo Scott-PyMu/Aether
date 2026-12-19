@@ -141,7 +141,6 @@ pub fn delegation_tools_with_exhausted(
         .iter()
         .filter(|bot| {
             session.allowed_bots.contains(&bot.id)
-                && bot.archived_at.is_none()
                 && bot.accepts(BotCallSource::GeneralAssistant)
                 && (include_exhausted
                     || session
@@ -233,9 +232,6 @@ pub fn authorize_delegation(
     }
     if !session.allowed_bots.contains(&bot.id) {
         return Err(DelegationError::NotInRoster);
-    }
-    if bot.archived_at.is_some() {
-        return Err(DelegationError::Archived);
     }
     if !bot.accepts(caller.source()) {
         return Err(DelegationError::NotAccepted);

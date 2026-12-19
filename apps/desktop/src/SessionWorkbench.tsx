@@ -622,7 +622,6 @@ export function SessionWorkbench({
   const [botBoardSelectedId, setBotBoardSelectedId] = useState<string | null>(null);
   /** 主界面 Bots 视图：新建/编辑/导入抽屉（null = 未打开，仍停留在状态看板）。 */
   const [botDialog, setBotDialog] = useState<BotDialogState | null>(null);
-  const [botIncludeArchived, setBotIncludeArchived] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [draft, setDraft] = useState("");
@@ -1024,7 +1023,7 @@ export function SessionWorkbench({
   useEffect(() => {
     let active = true;
     void botsIpcProp
-      .listBots(false)
+      .listBots()
       .then((list) => {
         if (active) {
           setBots(list);
@@ -1366,7 +1365,7 @@ export function SessionWorkbench({
     if (mode !== "bot") return;
     let active = true;
     void botsIpcProp
-      .listBots(botIncludeArchived)
+      .listBots()
       .then((list) => {
         if (active) setBots(list);
       })
@@ -1377,7 +1376,7 @@ export function SessionWorkbench({
     return () => {
       active = false;
     };
-  }, [botIncludeArchived, botsIpcProp, mode, refreshBotBoardSessions]);
+  }, [botsIpcProp, mode, refreshBotBoardSessions]);
 
   const botBoardRows = useMemo(
     () => computeBotRows(effectiveBots, botBoardSessions),
@@ -1402,7 +1401,7 @@ export function SessionWorkbench({
   const refreshMainBots = useCallback(
     async (preferId?: string) => {
       try {
-        const list = await botsIpcProp.listBots(botIncludeArchived);
+        const list = await botsIpcProp.listBots();
         setBots(list);
         if (preferId) {
           setBotBoardSelectedId(preferId);
@@ -1412,10 +1411,10 @@ export function SessionWorkbench({
       }
       await refreshBotBoardSessions();
     },
-    [botIncludeArchived, botsIpcProp, refreshBotBoardSessions],
+    [botsIpcProp, refreshBotBoardSessions],
   );
 
-  /** 抽屉内完成创建/保存/复制/导入/归档/删除后：关闭抽屉并回到状态看板。 */
+  /** 抽屉内完成创建/保存/复制/导入/删除后：关闭抽屉并回到状态看板。 */
   const handleBotDialogDone = useCallback(
     (preferId?: string) => {
       setBotDialog(null);
@@ -2535,7 +2534,7 @@ export function SessionWorkbench({
     setMentionIndex(0);
     // 首次加载可能早于核心就绪；打开菜单时补刷一次，避免只看到文件项。
     void botsIpcProp
-      .listBots(false)
+      .listBots()
       .then((list) => setBots(list))
       .catch(() => {
         /* 保留既有 Bot 列表 */
@@ -3399,7 +3398,7 @@ export function SessionWorkbench({
             >
               <option value="">{t("bots.no_bot")}</option>
               {effectiveBots
-                .filter((bot) => bot.archived_at === null && bot.availability.available)
+                .filter((bot) => bot.availability.available)
                 .map((bot) => (
                   <option key={bot.id} value={bot.id}>
                     {bot.is_builtin ? t("session.built_in", { p0: bot.name }) : bot.name}
@@ -3630,8 +3629,6 @@ export function SessionWorkbench({
                 onSelectBot={(botId) => setBotBoardSelectedId(botId)}
                 onCreateBot={() => setBotDialog({ mode: "create" })}
                 onImportBot={() => setBotDialog({ mode: "import" })}
-                includeArchived={botIncludeArchived}
-                onToggleArchived={() => setBotIncludeArchived((value) => !value)}
               />
             </aside>
             <BotProcessPanel

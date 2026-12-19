@@ -66,7 +66,6 @@ function bot(overrides: Partial<BotEntry> = {}): BotEntry {
     accepts_from: ["general_assistant", "workflow"],
     can_delegate_to: [],
     memory_enabled: true,
-    archived_at: null,
     is_builtin: false,
     created_at: 1,
     updated_at: 1,
@@ -99,8 +98,6 @@ function fakeIpc(overrides: Partial<BotsIpc> = {}): BotsIpc {
       bot({ id: input.bot_id ?? "01J00000000000000000000B02", name: input.name }),
     ),
     duplicateBot: vi.fn(async () => bot({ id: "01J00000000000000000000B03", name: "代码审查 (副本)" })),
-    archiveBot: vi.fn(async () => bot({ archived_at: 2 })),
-    restoreBot: vi.fn(async () => bot()),
     deleteBot: vi.fn(async () => ({ bot_id: "01J00000000000000000000B01", deleted: true })),
     exportBot: vi.fn(async () => ({ file_path: "C:/exports/review.bot.json", schema_version: 1 })),
     previewImport: vi.fn(async () => preview()),
@@ -328,8 +325,8 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     fireEvent.click(screen.getByTestId("bot-dialog-tab-more"));
     expect(screen.getByTestId("bot-more-duplicate")).toBeTruthy();
     expect(screen.getByTestId("bot-more-export")).toBeTruthy();
-    expect(screen.getByTestId("bot-more-archive")).toBeTruthy();
-    expect(screen.queryByTestId("bot-more-delete")).toBeNull();
+    expect(screen.getByTestId("bot-more-delete")).toBeTruthy();
+    expect(screen.queryByTestId("bot-more-archive")).toBeNull();
   });
 
   it("记忆页：保存先展示差异，确认后调用 updateMemory（带乐观锁 hash）", async () => {
@@ -372,7 +369,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it("更多操作：未归档不提供删除；导出留在抽屉、复制关闭并选中副本、归档 Bot 删除需输入名称确认", async () => {
+  it("更多操作：归档入口已移除；导出留在抽屉、复制关闭并选中副本、删除需输入名称确认", async () => {
     const existing = bot();
     const ipc = fakeIpc();
     const onDone = vi.fn();
@@ -388,7 +385,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
       />,
     );
     fireEvent.click(await screen.findByTestId("bot-dialog-tab-more"));
-    expect(screen.queryByTestId("bot-more-delete")).toBeNull();
+    expect(screen.queryByTestId("bot-more-archive")).toBeNull();
     fireEvent.click(screen.getByTestId("bot-more-export"));
     await waitFor(() => expect(ipc.exportBot).toHaveBeenCalledWith(existing.id));
     expect((await screen.findByTestId("bot-dialog-notice")).textContent).toContain(
@@ -396,37 +393,35 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     );
     expect(onDone).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("bot-more-duplicate"));
-    await waitFor(() => expect(ipc.duplicateBot).toHaveBeenCalledWith(existing.id));
-    expect(onDone).toHaveBeenCalledWith("01J00000000000000000000B03");
+    fireEvent.click(screen.getByTestId("bot-more-delete"));
+    const submit = screen.getByTestId("bot-delete-confirm-submit") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("bot-delete-confirm-name"), {
+      target: { value: existing.name },
+    });
+    fireEvent.click(submit);
+    await waitFor(() => {
+      expect(ipc.deleteBot).toHaveBeenCalledWith(existing.id, existing.name);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDone.mock.calls[0]).toEqual([]);
     unmount();
 
-    const archived = bot({ archived_at: 2 });
-    const ipc2 = fakeIpc();
     const onDone2 = vi.fn();
     render(
       <BotDialog
-        state={{ mode: "edit", botId: archived.id }}
-        bot={archived}
-        ipc={ipc2}
+        state={{ mode: "edit", botId: existing.id }}
+        bot={existing}
+        ipc={ipc}
         sshServersIpc={fakeServers()}
         onClose={() => {}}
         onDone={onDone2}
       />,
     );
     fireEvent.click(await screen.findByTestId("bot-dialog-tab-more"));
-    fireEvent.click(screen.getByTestId("bot-more-delete"));
-    const submit = screen.getByTestId("bot-delete-confirm-submit") as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
-    fireEvent.change(screen.getByTestId("bot-delete-confirm-name"), {
-      target: { value: archived.name },
-    });
-    fireEvent.click(submit);
-    await waitFor(() => {
-      expect(ipc2.deleteBot).toHaveBeenCalledWith(archived.id, archived.name);
-    });
-    expect(onDone2).toHaveBeenCalledTimes(1);
-    expect(onDone2.mock.calls[0]).toEqual([]);
+    fireEvent.click(screen.getByTestId("bot-more-duplicate"));
+    await waitFor(() => expect(ipc.duplicateBot).toHaveBeenCalledWith(existing.id));
+    expect(onDone2).toHaveBeenCalledWith("01J00000000000000000000B03");
   });
 
   it("精简提示：加载失败收敛到输入框背景与 title，不显示原始错误内容；关键输入提供占位提示", async () => {
@@ -762,13 +757,12 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     );
   });
 
-  it("新建：扩展绑定失败时先归档再删除刚创建的 Bot，保留已选扩展并显示友好错误", async () => {
-    const archiveBot = vi.fn(async () => bot({ id: "01J00000000000000000000B02", archived_at: 2 }));
+  it("新建：扩展绑定失败时删除刚创建的 Bot，保留已选扩展并显示友好错误", async () => {
     const deleteBot = vi.fn(async () => ({
       bot_id: "01J00000000000000000000B02",
       deleted: true,
     }));
-    const ipc = fakeIpc({ archiveBot, deleteBot });
+    const ipc = fakeIpc({ deleteBot });
     const onDone = vi.fn();
     const ext = fakeExtensionsIpc({
       assets: [
@@ -809,10 +803,6 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     await waitFor(() => {
       expect(deleteBot).toHaveBeenCalledWith("01J00000000000000000000B02", "回滚助手");
     });
-    expect(archiveBot).toHaveBeenCalledWith("01J00000000000000000000B02");
-    expect(archiveBot.mock.invocationCallOrder[0]!).toBeLessThan(
-      deleteBot.mock.invocationCallOrder[0]!,
-    );
     expect(onDone).not.toHaveBeenCalled();
     expect(ext.pluginEnable).toHaveBeenCalledTimes(1);
     expect(ext.skillEnable).toHaveBeenCalledTimes(1);
@@ -823,13 +813,11 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     expect(screen.getByTestId("bot-extensions-count").textContent).toBe("已选择 2 / 2");
   });
 
-  it("新建：扩展绑定失败且删除回滚也失败时恢复 Bot 并关闭抽屉，避免重复创建", async () => {
-    const archiveBot = vi.fn(async () => bot({ id: "01J00000000000000000000B02", archived_at: 2 }));
+  it("新建：扩展绑定失败且删除回滚也失败时关闭抽屉，避免重复创建", async () => {
     const deleteBot = vi.fn(async () => {
       throw { code: "bot_in_use", message: "RAW_DELETE_FAILED_88" };
     });
-    const restoreBot = vi.fn(async () => bot({ id: "01J00000000000000000000B02" }));
-    const ipc = fakeIpc({ archiveBot, deleteBot, restoreBot });
+    const ipc = fakeIpc({ deleteBot });
     const onDone = vi.fn();
     const ext = fakeExtensionsIpc({
       assets: [extensionAsset("skill", "skill-1", "发布检查")],
@@ -865,9 +853,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     await waitFor(() => {
       expect(onDone).toHaveBeenCalledWith("01J00000000000000000000B02");
     });
-    expect(archiveBot).toHaveBeenCalledWith("01J00000000000000000000B02");
     expect(deleteBot).toHaveBeenCalledWith("01J00000000000000000000B02", "恢复助手");
-    expect(restoreBot).toHaveBeenCalledWith("01J00000000000000000000B02");
     expect(screen.queryByText(/RAW_DELETE_FAILED_88/)).toBeNull();
     expect(screen.queryByText(/RAW_BIND_ERROR_92/)).toBeNull();
   });

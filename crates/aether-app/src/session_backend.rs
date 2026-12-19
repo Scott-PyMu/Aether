@@ -1660,11 +1660,6 @@ impl IpcBackend for SessionBackend {
                         .await
                         .map_err(|error| IpcError::internal(format!("Bot 读取失败：{error}")))?
                         .ok_or_else(|| IpcError::bot_not_found(bot_id))?;
-                    if bot.archived_at.is_some() {
-                        return Err(IpcError::invalid_value(format!(
-                            "Bot 已归档（{bot_id}）；请先恢复后再创建会话"
-                        )));
-                    }
                     Some(bot)
                 }
                 None => None,

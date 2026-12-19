@@ -1145,7 +1145,7 @@ impl AdapterRunExecutor {
         if !enabled {
             return Vec::new();
         }
-        let bots = match self.reads.bots(false).await {
+        let bots = match self.reads.bots(true).await {
             Ok(bots) => bots,
             Err(error) => {
                 tracing::warn!(error = %error, "Bot 名册读取失败（不注入派遣工具）");

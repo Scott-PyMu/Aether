@@ -1481,9 +1481,6 @@ impl ExtensionsService {
         expected_trust_epoch: i64,
     ) -> Result<Value, IpcError> {
         let bot = self.binding_bot(bot_id).await?;
-        if bot.archived_at.is_some() {
-            return Err(IpcError::invalid_value(format!("Bot 已归档：{bot_id}")));
-        }
         let runtime_id = bot.runtime_id.as_str();
         ensure_runtime_supported(runtime_id, ExtensionAssetKind::Plugin)?;
         let plugin = self
@@ -1623,9 +1620,6 @@ impl ExtensionsService {
         expected_trust_epoch: i64,
     ) -> Result<Value, IpcError> {
         let bot = self.binding_bot(bot_id).await?;
-        if bot.archived_at.is_some() {
-            return Err(IpcError::invalid_value(format!("Bot 已归档：{bot_id}")));
-        }
         let runtime_id = bot.runtime_id.as_str();
         ensure_runtime_supported(runtime_id, ExtensionAssetKind::Skill)?;
         let skill = self
@@ -1806,9 +1800,6 @@ impl ExtensionsService {
         expected_trust_epoch: i64,
     ) -> Result<Value, IpcError> {
         let bot = self.binding_bot(bot_id).await?;
-        if bot.archived_at.is_some() {
-            return Err(IpcError::invalid_value(format!("Bot 已归档：{bot_id}")));
-        }
         let runtime_id = bot.runtime_id.as_str();
         let server = self
             .reads
@@ -3335,8 +3326,7 @@ impl ExtensionsService {
         let active_local_bots: BTreeMap<&str, &str> = bots
             .iter()
             .filter(|bot| {
-                bot.archived_at.is_none()
-                    && bot.execution_target == BotExecutionTarget::Local
+                bot.execution_target == BotExecutionTarget::Local
                     && !bot.runtime_id.is_empty()
             })
             .map(|bot| (bot.id.as_str(), bot.runtime_id.as_str()))
@@ -4502,7 +4492,7 @@ async fn snapshot_json(
                 "candidates": [],
                 "catalog": {"source_url": null, "updated_at": null, "entries": 0, "cached": false},
                 "notices": [],
-                "bots": bots.iter().filter(|bot| bot.archived_at.is_none()).map(bot_snapshot_json).collect::<Vec<_>>(),
+                "bots": bots.iter().map(bot_snapshot_json).collect::<Vec<_>>(),
                 "bot_id": bot_filter,
                 "runtime_id": runtime_filter,
                 "generated_at": now_ms(),
@@ -4697,11 +4687,7 @@ async fn snapshot_json(
         .map(notice_json)
         .collect();
     let _ = view_override;
-    let bots_json: Vec<Value> = bots
-        .iter()
-        .filter(|bot| bot.archived_at.is_none())
-        .map(bot_snapshot_json)
-        .collect();
+    let bots_json: Vec<Value> = bots.iter().map(bot_snapshot_json).collect();
     Ok(json!({
         "assets": assets,
         "bindings": bindings,

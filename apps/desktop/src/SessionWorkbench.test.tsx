@@ -244,7 +244,6 @@ describe("SessionWorkbench（M3-02）", () => {
       accepts_from: ["general_assistant"],
       can_delegate_to: [],
       memory_enabled: true,
-      archived_at: null,
       is_builtin: false,
       created_at: 1,
       updated_at: 1,
@@ -295,7 +294,6 @@ describe("SessionWorkbench（M3-02）", () => {
       accepts_from: ["general_assistant"],
       can_delegate_to: [],
       memory_enabled: true,
-      archived_at: null,
       is_builtin: false,
       created_at: 1,
       updated_at: 1,
@@ -328,7 +326,7 @@ describe("SessionWorkbench（M3-02）", () => {
     fireEvent.click(await screen.findByTestId("mode-bot"));
     expect(await screen.findByTestId("bot-side-create")).toBeTruthy();
     expect(screen.getByTestId("bot-side-import")).toBeTruthy();
-    expect(screen.getByTestId("bot-toggle-archived")).toBeTruthy();
+    expect(screen.queryByTestId("bot-toggle-archived")).toBeNull();
     expect(screen.queryByTestId("bot-dialog")).toBeNull();
 
     // 状态列「+」→ 直接打开新建抽屉；点击遮罩不关闭。
@@ -357,8 +355,8 @@ describe("SessionWorkbench（M3-02）", () => {
     fireEvent.click(screen.getByTestId("bot-dialog-tab-more"));
     expect(screen.getByTestId("bot-more-duplicate")).toBeTruthy();
     expect(screen.getByTestId("bot-more-export")).toBeTruthy();
-    expect(screen.getByTestId("bot-more-archive")).toBeTruthy();
-    expect(screen.queryByTestId("bot-more-delete")).toBeNull();
+    expect(screen.queryByTestId("bot-more-archive")).toBeNull();
+    expect(screen.getByTestId("bot-more-delete")).toBeTruthy();
     fireEvent.click(screen.getByTestId("bot-dialog-close"));
     expect(screen.queryByTestId("bot-dialog")).toBeNull();
     expect(screen.getByTestId("bot-board-layout")).toBeTruthy();
@@ -408,7 +406,6 @@ describe("SessionWorkbench（M3-02）", () => {
       accepts_from: ["general_assistant"],
       can_delegate_to: [],
       memory_enabled: true,
-      archived_at: null,
       is_builtin: false,
       created_at: 1,
       updated_at: 1,

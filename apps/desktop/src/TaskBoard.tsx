@@ -341,7 +341,7 @@ export function TaskBoard({
   useEffect(() => {
     let active = true;
     void Promise.allSettled([
-      botsIpc.listBots(false),
+      botsIpc.listBots(),
       workflowIpc.list(),
       workspacesIpc.list(),
     ]).then(([botsResult, workflowsResult, workspacesResult]) => {
@@ -352,9 +352,7 @@ export function TaskBoard({
         loading: false,
         bots:
           botsResult.status === "fulfilled"
-            ? botsResult.value
-                .filter((bot) => bot.archived_at === null)
-                .map((bot) => ({ id: bot.id, name: bot.name }))
+            ? botsResult.value.map((bot) => ({ id: bot.id, name: bot.name }))
             : [],
         workflows:
           workflowsResult.status === "fulfilled"

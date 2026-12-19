@@ -19,7 +19,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function botEntry(id: string, name: string, archived = false): BotEntry {
+function botEntry(id: string, name: string): BotEntry {
   return {
     id,
     name,
@@ -38,7 +38,6 @@ function botEntry(id: string, name: string, archived = false): BotEntry {
     accepts_from: ["general_assistant"],
     can_delegate_to: [],
     memory_enabled: false,
-    archived_at: archived ? 100 : null,
     is_builtin: false,
     created_at: 1,
     updated_at: 1,
@@ -63,7 +62,7 @@ function makeIpc() {
     listBots: vi.fn(async () => [
       botEntry("bot-1", "信息架构助手"),
       botEntry("bot-2", "前端工程师"),
-      botEntry("bot-archived", "已归档助手", true),
+      botEntry("bot-3", "历史助手"),
     ]),
   } as unknown as BotsIpc;
   const workflowIpc = {
@@ -150,7 +149,7 @@ describe("TaskBoard 看板基础", () => {
     expect(screen.getByTestId("task-total").textContent).toBe("共 0 个任务");
 
     await waitFor(() => {
-      expect(ipc.botsIpc.listBots).toHaveBeenCalledWith(false);
+      expect(ipc.botsIpc.listBots).toHaveBeenCalledWith();
       expect(ipc.workflowIpc.list).toHaveBeenCalledTimes(1);
       expect(ipc.workspacesIpc.list).toHaveBeenCalledTimes(1);
     });
@@ -181,8 +180,8 @@ describe("TaskBoard 看板基础", () => {
       );
     });
     const bindingSelect = screen.getByTestId("task-form-binding-select") as HTMLSelectElement;
-    expect(Array.from(bindingSelect.options).map((option) => option.textContent)).not.toContain(
-      "已归档助手",
+    expect(Array.from(bindingSelect.options).map((option) => option.textContent)).toContain(
+      "历史助手",
     );
     fireEvent.change(bindingSelect, { target: { value: "bot-1" } });
     fireEvent.change(screen.getByTestId("task-form-start"), {

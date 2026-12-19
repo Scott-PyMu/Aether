@@ -161,7 +161,6 @@ function mentionBot(): BotEntry {
     accepts_from: [],
     can_delegate_to: [],
     memory_enabled: false,
-    archived_at: null,
     is_builtin: false,
     created_at: 1,
     updated_at: 1,

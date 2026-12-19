@@ -542,25 +542,10 @@ export function BotDialog({
               await enableExtensionForBot(extensionsIpc, saved.id, asset);
             }
           } catch (failure) {
-            let archived = false;
-            let rollbackFailed = false;
             try {
-              // 扩展绑定失败时清理刚创建的 Bot；物理删除要求先归档。
-              await ipc.archiveBot(saved.id);
-              archived = true;
+              // 扩展绑定失败时清理刚创建的 Bot（所有存在的 Bot 均为启用状态，可直接删除）。
               await ipc.deleteBot(saved.id, saved.name);
             } catch {
-              rollbackFailed = true;
-              if (archived) {
-                // 删除失败时尽量恢复，避免新建的 Bot 从默认列表消失。
-                try {
-                  await ipc.restoreBot(saved.id);
-                } catch {
-                  /* 保留归档状态 */
-                }
-              }
-            }
-            if (rollbackFailed) {
               // 无法自动清理时 Bot 已实际存在，关闭抽屉避免重复创建。
               onDone(saved.id);
               return;
@@ -615,23 +600,6 @@ export function BotDialog({
       setBusy(false);
     }
   }, [editBotId, ipc, report]);
-
-  const handleArchiveToggle = useCallback(async () => {
-    if (!bot || !editBotId) return;
-    setBusy(true);
-    try {
-      if (bot.archived_at === null) {
-        await ipc.archiveBot(editBotId);
-        onDone(editBotId);
-      } else {
-        await ipc.restoreBot(editBotId);
-        onDone(editBotId);
-      }
-    } catch (failure) {
-      report(failure);
-      setBusy(false);
-    }
-  }, [bot, editBotId, ipc, onDone, report]);
 
   const handleDelete = useCallback(async () => {
     if (!editBotId) return;
@@ -1418,23 +1386,10 @@ export function BotDialog({
                   >
                     <strong>{t("bots.export")}</strong>
                   </button>
-                  {bot && !bot.is_builtin ? (
-                    <button
-                      type="button"
-                      className="bot-dialog-action-card"
-                      data-testid="bot-more-archive"
-                      disabled={busy}
-                      onClick={() => void handleArchiveToggle()}
-                    >
-                      <strong>
-                        {bot.archived_at === null ? t("bots.archive") : t("bots.restore")}
-                      </strong>
-                    </button>
-                  ) : null}
                 </div>
               </section>
 
-              {bot && !bot.is_builtin && bot.archived_at !== null ? (
+              {bot && !bot.is_builtin ? (
                 <section className="bot-dialog-section is-danger">
                   <div className="bot-dialog-section-head">
                     <h3>{t("bot_dialog.delete_title")}</h3>

@@ -884,7 +884,6 @@ export function BotsPage({
   initialCreateOpen = false,
 }: BotsPageProps) {
   const [bots, setBots] = useState<BotEntry[] | null>(null);
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [editor, setEditor] = useState<EditorState>(EMPTY_EDITOR);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [memory, setMemory] = useState("");
@@ -955,7 +954,7 @@ export function BotsPage({
   const refresh = useCallback(
     async (preferId?: string): Promise<BotEntry[]> => {
       try {
-        const list = await ipc.listBots(includeArchived);
+        const list = await ipc.listBots();
         setBots(list);
         setError(null);
         const wanted = preferId ?? selectedIdRef.current;
@@ -972,7 +971,7 @@ export function BotsPage({
         return [];
       }
     },
-    [includeArchived, ipc, selectBotState],
+    [ipc, selectBotState],
   );
 
   useEffect(() => {
@@ -1255,28 +1254,6 @@ export function BotsPage({
     }
   }, [ipc, onChanged, refresh, report, selectBotState, selected]);
 
-  const onArchiveToggle = useCallback(
-    async (bot: BotEntry) => {
-      setBusy(true);
-      try {
-        if (bot.archived_at === null) {
-          await ipc.archiveBot(bot.id);
-          setNotice(t("bots.archived"));
-        } else {
-          await ipc.restoreBot(bot.id);
-          setNotice(t("bots.restored"));
-        }
-        await refresh();
-        onChanged?.();
-      } catch (failure) {
-        report(failure);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [ipc, onChanged, refresh, report],
-  );
-
   const onDelete = useCallback(async () => {
     if (!confirmDelete) {
       return;
@@ -1434,15 +1411,6 @@ export function BotsPage({
           <p className="settings-note">{t("bots.description_hint")}</p>
         </div>
         <div className="bots-header-actions">
-          <label className="bots-toggle-chip">
-            <input
-              type="checkbox"
-              data-testid="bots-include-archived"
-              checked={includeArchived}
-              onChange={(event) => setIncludeArchived(event.target.checked)}
-            />
-            <span>{t("bots.include_archived")}</span>
-          </label>
           <button
             type="button"
             className="btn-add bots-create-button"
@@ -1487,7 +1455,6 @@ export function BotsPage({
                   data-testid="bot-item"
                   data-bot-id={bot.id}
                   data-builtin={String(bot.is_builtin)}
-                  data-archived={String(bot.archived_at !== null)}
                   data-active={String(bot.id === selectedId)}
                   className={bot.id === selectedId ? "bot-item on" : "bot-item"}
                   onClick={() => selectBot(bot)}
@@ -1497,11 +1464,7 @@ export function BotsPage({
                       bot={bot}
                       size="sm"
                       animated={false}
-                      state={
-                        bot.archived_at !== null || !bot.availability.available
-                          ? "unavailable"
-                          : "idle"
-                      }
+                      state={!bot.availability.available ? "unavailable" : "idle"}
                     />
                     <span className="bot-item-copy">
                       <span className="bot-item-head">
@@ -1509,11 +1472,6 @@ export function BotsPage({
                         <span className="bot-item-badges">
                           {bot.is_builtin ? (
                             <span className="bot-badge">{t("bots.builtin")}</span>
-                          ) : null}
-                          {bot.archived_at !== null ? (
-                            <span className="bot-badge bot-badge-archived">
-                              {t("bots.archived_label")}
-                            </span>
                           ) : null}
                         </span>
                       </span>
@@ -1620,16 +1578,6 @@ export function BotsPage({
                 {t("bots.export")}
               </button>
               {!selected.is_builtin ? (
-                <button
-                  type="button"
-                  data-testid="bot-archive"
-                  onClick={() => void onArchiveToggle(selected)}
-                  disabled={busy}
-                >
-                  {selected.archived_at === null ? t("bots.archive") : t("bots.restore")}
-                </button>
-              ) : null}
-              {!selected.is_builtin && selected.archived_at !== null ? (
                 <button
                   type="button"
                   className="bot-danger-button"

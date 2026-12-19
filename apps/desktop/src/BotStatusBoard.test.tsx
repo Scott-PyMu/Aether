@@ -45,7 +45,6 @@ function bot(id: string, name: string, overrides: Partial<BotEntry> = {}): BotEn
     accepts_from: ["general_assistant", "workflow"],
     can_delegate_to: [],
     memory_enabled: true,
-    archived_at: null,
     is_builtin: false,
     created_at: 1,
     updated_at: 1,

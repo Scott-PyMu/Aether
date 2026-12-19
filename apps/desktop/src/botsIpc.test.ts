@@ -8,8 +8,6 @@ const { client } = vi.hoisted(() => ({
     botsList: vi.fn(),
     botSave: vi.fn(),
     botDuplicate: vi.fn(),
-    botArchive: vi.fn(),
-    botRestore: vi.fn(),
     botDelete: vi.fn(),
     botExport: vi.fn(),
     botImportPreview: vi.fn(),
@@ -164,7 +162,6 @@ describe("botsIpc 运行时与模型选项", () => {
       accepts_from: ["general_assistant"],
       can_delegate_to: [],
       memory_enabled: true,
-      archived_at: null,
       is_builtin: false,
       created_at: 1,
       updated_at: 1,
@@ -243,9 +240,6 @@ describe("botsIpc Bot/记忆/工具 IPC 包装", () => {
   it("转发列表、保存、导入导出、记忆与工具查询并处理可选字段", async () => {
     client.botsList.mockResolvedValueOnce({ bots: [{ id: "b1" }] });
     await expect(botsIpc.listBots()).resolves.toEqual([{ id: "b1" }]);
-    expect(client.botsList).toHaveBeenLastCalledWith({ include_archived: false });
-    client.botsList.mockResolvedValueOnce({ bots: [] });
-    await expect(botsIpc.listBots(true)).resolves.toEqual([]);
     expect(client.botsList).toHaveBeenLastCalledWith({ include_archived: true });
 
     const saveInput = { name: "审查", runtime_id: "grok-build" };
@@ -263,12 +257,6 @@ describe("botsIpc Bot/记忆/工具 IPC 包装", () => {
       new_name: "副本",
     });
 
-    client.botArchive.mockResolvedValueOnce({ id: "b1" });
-    await botsIpc.archiveBot("b1");
-    expect(client.botArchive).toHaveBeenLastCalledWith({ bot_id: "b1" });
-    client.botRestore.mockResolvedValueOnce({ id: "b1" });
-    await botsIpc.restoreBot("b1");
-    expect(client.botRestore).toHaveBeenLastCalledWith({ bot_id: "b1" });
     client.botDelete.mockResolvedValueOnce({ bot_id: "b1", deleted: true });
     await expect(botsIpc.deleteBot("b1", "审查")).resolves.toEqual({
       bot_id: "b1",
