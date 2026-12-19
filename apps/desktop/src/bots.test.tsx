@@ -245,6 +245,27 @@ describe("BotsPage", () => {
     expect((screen.getByTestId("bot-edit-depth") as HTMLSelectElement).value).toBe("3");
   });
 
+  it("supports direct create / edit entry from the main Bots view", async () => {
+    const ipc = fakeIpc({
+      listBots: vi.fn(async () => [
+        bot({ id: "01J00000000000000000000B01", name: "代码审查" }),
+        bot({ id: "01J00000000000000000000B02", name: "代码专家" }),
+      ]),
+    });
+
+    const creating = render(<BotsPage ipc={ipc} initialCreateOpen />);
+    const dialog = await screen.findByTestId("bot-create-dialog");
+    expect(within(dialog).getByTestId("bot-edit-name")).toBeTruthy();
+    expect((within(dialog).getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("");
+    creating.unmount();
+
+    render(<BotsPage ipc={ipc} initialSelectedId="01J00000000000000000000B02" />);
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("代码专家");
+    });
+    expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
+  });
+
   it("opens the create dialog from New Bot and closes it on cancel", async () => {
     const ipc = fakeIpc();
     render(<BotsPage ipc={ipc} />);

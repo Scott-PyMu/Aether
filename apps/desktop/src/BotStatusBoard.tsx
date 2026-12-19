@@ -1,8 +1,8 @@
 /**
  * ADR-047 T4-2：Bot 工作台。
  *
- * - 左侧 `BotSidebarList`：占用原工作区位置，从上往下列出各 Bot 的状态；
- * - 右侧 `BotProcessPanel`：展示选中 Bot 的各执行模块（会话/子任务）的过程与进展，
+ * - 右区独立列 `BotSidebarList`：列出各个 Bot 的工作状态（左侧栏仍展示工作区/会话）；
+ * - 右区主面板 `BotProcessPanel`：展示选中 Bot 的各执行模块（会话/子任务）的过程与进展，
  *   进程步骤来自 EventStore 实时投影与 `messages_page` 历史消息。
  */
 import { useEffect, useMemo, useState } from "react";
@@ -113,14 +113,25 @@ export interface BotSidebarListProps {
   sessions: SessionSummary[];
   selectedBotId: string | null;
   onSelectBot: (botId: string) => void;
+  /** 主界面 Bots 视图：打开新建 Bot（抽屉）。 */
+  onCreateBot?: () => void;
+  /** 主界面 Bots 视图：打开导入 .bot.json（抽屉）。 */
+  onImportBot?: () => void;
+  /** 主界面 Bots 视图：切换是否显示已归档 Bot。 */
+  includeArchived?: boolean;
+  onToggleArchived?: () => void;
 }
 
-/** 左侧栏：原工作区位置，从上往下展示各个 Bot 的工作状态。 */
+/** 右区独立列：从上往下展示各个 Bot 的工作状态。 */
 export function BotSidebarList({
   bots,
   sessions,
   selectedBotId,
   onSelectBot,
+  onCreateBot,
+  onImportBot,
+  includeArchived = false,
+  onToggleArchived,
 }: BotSidebarListProps) {
   const rows = useMemo(() => computeBotRows(bots, sessions), [bots, sessions]);
 
@@ -128,9 +139,40 @@ export function BotSidebarList({
     <div className="bot-side" data-testid="bot-sidebar">
       <div className="bot-side-head">
         <span className="bot-side-title">{t("bot_board.sidebar_title")}</span>
-        <span className="bot-board-count" data-testid="bot-status-count">
-          {rows.length}
-        </span>
+        <div className="bot-side-head-actions">
+          <span className="bot-board-count" data-testid="bot-status-count">
+            {rows.length}
+          </span>
+          {onImportBot ? (
+            <button
+              type="button"
+              className="bot-side-add"
+              data-testid="bot-side-import"
+              aria-label={t("bots.import_title")}
+              title={t("bots.import_title")}
+              onClick={onImportBot}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+                <path d="M3 12h11M10 8l4 4-4 4" />
+              </svg>
+            </button>
+          ) : null}
+          {onCreateBot ? (
+            <button
+              type="button"
+              className="bot-side-add"
+              data-testid="bot-side-create"
+              aria-label={t("bots.create")}
+              title={t("bots.create")}
+              onClick={onCreateBot}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
       </div>
       {rows.length === 0 ? (
         <p className="bot-side-empty" data-testid="bot-status-empty">
@@ -171,6 +213,7 @@ export function BotSidebarList({
                   {t("bot_board.model", {
                     p0: bot.model_id ?? t("bot_board.model_default"),
                   })}
+                  {bot.archived_at !== null ? ` · ${t("bots.archived_label")}` : ""}
                 </span>
                 {state === "unavailable" ? (
                   <span className="bot-status-warning" data-testid="bot-status-missing">
@@ -198,6 +241,21 @@ export function BotSidebarList({
           })}
         </div>
       )}
+      {onToggleArchived ? (
+        <button
+          type="button"
+          className={`bot-side-archived-toggle${includeArchived ? " is-active" : ""}`}
+          data-testid="bot-toggle-archived"
+          aria-pressed={includeArchived}
+          onClick={onToggleArchived}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="4.5" width="17" height="4.5" rx="1.5" />
+            <path d="M5.5 9v8.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V9M9.5 13h5" />
+          </svg>
+          <span>{includeArchived ? t("bot_board.hide_archived") : t("bots.include_archived")}</span>
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -549,11 +607,13 @@ export interface BotProcessPanelProps {
   store: EventStore;
   ipc?: Pick<SessionIpc, "messagesPage">;
   onOpenSession?: (sessionId: string) => void;
+  /** 主界面 Bots 视图：打开该 Bot 的编辑/管理界面。 */
+  onEditBot?: (botId: string) => void;
 }
 
 const MAX_VISIBLE_MODULES = 12;
 
-/** 右侧主区域：展示选中 Bot 的各执行模块及其过程、进展。 */
+/** 主面板：展示选中 Bot 的各执行模块及其过程、进展。 */
 export function BotProcessPanel({
   bot,
   bots,
@@ -561,6 +621,7 @@ export function BotProcessPanel({
   store,
   ipc = sessionIpc,
   onOpenSession,
+  onEditBot,
 }: BotProcessPanelProps) {
   const modules = useMemo(() => {
     if (!bot) return [];
@@ -608,12 +669,28 @@ export function BotProcessPanel({
             </div>
             <p>{bot.description || t("bot_board.process_subtitle")}</p>
           </div>
-          <span
-            className={`bot-status-badge state-${state}`}
-            data-testid="bot-process-state"
-          >
-            {stateLabel(state)}
-          </span>
+          <div className="bot-process-head-actions">
+            <span
+              className={`bot-status-badge state-${state}`}
+              data-testid="bot-process-state"
+            >
+              {stateLabel(state)}
+            </span>
+            {onEditBot ? (
+              <button
+                type="button"
+                className="bot-process-edit"
+                data-testid="bot-process-edit"
+                onClick={() => onEditBot(bot.id)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
+                  <path d="M13.5 6.5l4 4" />
+                </svg>
+                <span>{t("bots.edit")}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="bot-process-meta">
           <span>{t("bot_board.runtime", { p0: bot.runtime_id || "—" })}</span>

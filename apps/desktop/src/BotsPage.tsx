@@ -68,9 +68,13 @@ export interface BotsPageProps {
   /** 运行时状态事件监听（缺省 = 生产事件桥；测试注入替身）。 */
   eventListener?: AetherEventListener;
   onChanged?: () => void;
+  /** 初始选中的 Bot（主界面 Bots「编辑」直达；缺省选中首个）。 */
+  initialSelectedId?: string | null;
+  /** 初始即打开新建弹窗（主界面 Bots「新建 Bot」直达）。 */
+  initialCreateOpen?: boolean;
 }
 
-interface EditorState {
+export interface EditorState {
   botId: string | null;
   name: string;
   description: string;
@@ -93,7 +97,7 @@ interface EditorState {
   acceptsWorkflow: boolean;
 }
 
-const EMPTY_EDITOR: EditorState = {
+export const EMPTY_EDITOR: EditorState = {
   botId: null,
   name: "",
   description: "",
@@ -173,7 +177,7 @@ function AvatarColorSwatch({
   );
 }
 
-function editorFromBot(bot: BotEntry): EditorState {
+export function editorFromBot(bot: BotEntry): EditorState {
   const avatar = parseBotAvatarConfig(bot.avatar_ref);
   return {
     botId: bot.id,
@@ -201,7 +205,7 @@ function editorFromBot(bot: BotEntry): EditorState {
   };
 }
 
-function makeEditorBotIdentity(editor: EditorState, selected: BotEntry | null) {
+export function makeEditorBotIdentity(editor: EditorState, selected: BotEntry | null) {
   return {
     id: editor.botId ?? "",
     name: editor.name || selected?.name || t("bots.create"),
@@ -214,7 +218,7 @@ function makeEditorBotIdentity(editor: EditorState, selected: BotEntry | null) {
   };
 }
 
-function buildBotSaveInput(editor: EditorState): BotSaveInput {
+export function buildBotSaveInput(editor: EditorState): BotSaveInput {
   const customTools = editor.customTool
     .split(",")
     .map((value) => value.trim())
@@ -247,7 +251,7 @@ function buildBotSaveInput(editor: EditorState): BotSaveInput {
   };
 }
 
-function validateBotEditor(
+export function validateBotEditor(
   editor: EditorState,
   runtimes: RuntimeInfo[] | null,
 ): string | null {
@@ -284,9 +288,11 @@ interface BotEditorFieldsProps {
   modelOptions: BotModelOption[];
   modelsLoading: boolean;
   modelsError: string | null;
+  /** 主界面抽屉模式：精简字段下方说明，把加载失败等提示收敛到输入框背景/title。 */
+  compact?: boolean;
 }
 
-function BotEditorFields({
+export function BotEditorFields({
   editor,
   onChange,
   busy,
@@ -301,6 +307,7 @@ function BotEditorFields({
   modelOptions,
   modelsLoading,
   modelsError,
+  compact = false,
 }: BotEditorFieldsProps) {
   const isolation = selected?.availability.isolation_level ?? "prompt_only";
   const execAndMemory = editor.memoryEnabled && editor.tools.includes("exec");
@@ -333,7 +340,7 @@ function BotEditorFields({
 
   return (
     <>
-      {selected ? (
+      {selected && !compact ? (
         <p
           className={`bot-callout ${isolation === "enforced" ? "bot-callout-info" : "bot-callout-warn"}`}
           data-testid="bot-isolation"
@@ -358,6 +365,7 @@ function BotEditorFields({
               value={editor.name}
               maxLength={64}
               disabled={busy}
+              placeholder={compact ? t("bot_dialog.name_placeholder") : undefined}
               onChange={(event) => onChange({ ...editor, name: event.target.value })}
             />
           </label>
@@ -365,6 +373,8 @@ function BotEditorFields({
             <span className="bot-field-label">{t("bots.execution_target")}</span>
             <select
               data-testid="bot-edit-target"
+              data-state={compact && serversError ? "error" : undefined}
+              title={compact && serversError ? t("bot_dialog.options_load_failed") : undefined}
               value={
                 editor.executionTarget === "server" ? editor.executionServerId : "local"
               }
@@ -393,12 +403,12 @@ function BotEditorFields({
                 </option>
               ))}
             </select>
-            {servers !== null && !serversLoading && servers.length === 0 ? (
+            {!compact && servers !== null && !serversLoading && servers.length === 0 ? (
               <span className="bot-field-hint" data-testid="bot-target-servers-empty">
                 {t("bots.target_server_empty")}
               </span>
             ) : null}
-            {serversError ? (
+            {!compact && serversError ? (
               <span className="bot-field-hint" data-testid="bot-target-servers-error">
                 {t("bots.target_servers_load_failed", { p0: serversError })}
               </span>
@@ -408,6 +418,8 @@ function BotEditorFields({
             <span className="bot-field-label">{t("bots.runtime")}</span>
             <select
               data-testid="bot-edit-runtime"
+              data-state={compact && runtimesError ? "error" : undefined}
+              title={compact && runtimesError ? t("bot_dialog.options_load_failed") : undefined}
               value={editor.runtimeId}
               disabled={busy || runtimes === null}
               onChange={(event) => {
@@ -425,7 +437,9 @@ function BotEditorFields({
               <option value="">
                 {runtimes === null
                   ? t("bots.runtime_loading")
-                  : t("bots.runtime_placeholder")}
+                  : compact && runtimesError
+                    ? t("bot_dialog.options_load_failed")
+                    : t("bots.runtime_placeholder")}
               </option>
               {runtimes?.map((runtime) => (
                 <option
@@ -446,7 +460,7 @@ function BotEditorFields({
                 </option>
               ) : null}
             </select>
-            {runtimesError ? (
+            {!compact && runtimesError ? (
               <span className="bot-field-hint" data-testid="bot-runtime-error">
                 {t("bots.runtime_load_failed", { p0: runtimesError })}
               </span>
@@ -458,6 +472,7 @@ function BotEditorFields({
               data-testid="bot-edit-description"
               value={editor.description}
               disabled={busy}
+              placeholder={compact ? t("bot_dialog.description_placeholder") : undefined}
               onChange={(event) => onChange({ ...editor, description: event.target.value })}
             />
           </label>
@@ -612,17 +627,19 @@ function BotEditorFields({
                   </option>
                 ) : null}
               </select>
-              {modelsError ? (
+              {!compact && modelsError ? (
                 <span className="bot-field-hint" data-testid="bot-model-error">
                   {t("bots.model_load_failed", { p0: modelsError })}
                 </span>
               ) : null}
-              <span
-                className="bot-field-hint bot-field-hint-muted"
-                data-testid="bot-login-runtime-hint"
-              >
-                {t("bots.account_runtime_models_hint")}
-              </span>
+              {!compact ? (
+                <span
+                  className="bot-field-hint bot-field-hint-muted"
+                  data-testid="bot-login-runtime-hint"
+                >
+                  {t("bots.account_runtime_models_hint")}
+                </span>
+              ) : null}
             </label>
           ) : (
             <>
@@ -630,6 +647,12 @@ function BotEditorFields({
                 <span className="bot-field-label">{t("bots.provider")}</span>
                 <select
                   data-testid="bot-edit-provider"
+                  data-state={compact && (providersError || (providers !== null && providerGroups.length === 0)) ? "error" : undefined}
+                  title={
+                    compact && providersError
+                      ? t("bot_dialog.options_load_failed")
+                      : undefined
+                  }
                   value={selectedProvider?.id ?? ""}
                   disabled={busy || providers === null || providerGroups.length === 0}
                   onChange={(event) => {
@@ -645,7 +668,11 @@ function BotEditorFields({
                   <option value="">
                     {providers === null
                       ? t("bots.provider_loading")
-                      : t("bots.provider_placeholder")}
+                      : compact && providersError
+                        ? t("bot_dialog.options_load_failed")
+                        : compact && providerGroups.length === 0
+                          ? t("bot_dialog.no_providers")
+                          : t("bots.provider_placeholder")}
                   </option>
                   {providerGroups.map((group) => (
                     <option key={group.id} value={group.id}>
@@ -653,12 +680,12 @@ function BotEditorFields({
                     </option>
                   ))}
                 </select>
-                {providersError ? (
+                {!compact && providersError ? (
                   <span className="bot-field-hint" data-testid="bot-provider-error">
                     {t("bots.provider_load_failed", { p0: providersError })}
                   </span>
                 ) : null}
-                {providers !== null && !providersError && providerGroups.length === 0 ? (
+                {!compact && providers !== null && !providersError && providerGroups.length === 0 ? (
                   <span
                     className="bot-field-hint bot-field-hint-muted"
                     data-testid="bot-provider-empty"
@@ -733,6 +760,7 @@ function BotEditorFields({
               rows={5}
               value={editor.systemPrompt}
               disabled={busy}
+              placeholder={compact ? t("bot_dialog.prompt_placeholder") : undefined}
               onChange={(event) => onChange({ ...editor, systemPrompt: event.target.value })}
             />
           </label>
@@ -862,6 +890,8 @@ export function BotsPage({
   sshServersIpc = productionSshServersIpc,
   eventListener = defaultAetherEventListener,
   onChanged,
+  initialSelectedId = null,
+  initialCreateOpen = false,
 }: BotsPageProps) {
   const [bots, setBots] = useState<BotEntry[] | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -881,7 +911,7 @@ export function BotsPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(initialCreateOpen);
   const [createEditor, setCreateEditor] = useState<EditorState>(EMPTY_EDITOR);
   const [runtimes, setRuntimes] = useState<RuntimeInfo[] | null>(null);
   const [runtimesError, setRuntimesError] = useState<string | null>(null);
@@ -893,7 +923,7 @@ export function BotsPage({
   const [servers, setServers] = useState<SshServerSummary[] | null>(null);
   const [serversLoading, setServersLoading] = useState(false);
   const [serversError, setServersError] = useState<string | null>(null);
-  const selectedIdRef = useRef<string | null>(null);
+  const selectedIdRef = useRef<string | null>(initialSelectedId);
 
   const activeEditor = createOpen ? createEditor : editor;
   const activeRuntimeId = activeEditor.runtimeId.trim();

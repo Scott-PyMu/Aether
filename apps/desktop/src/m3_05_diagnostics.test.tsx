@@ -284,6 +284,8 @@ describe("App 覆盖层导航（M3-05 入口）", () => {
     expect(screen.getByTestId("settings-security-level").getAttribute("data-level")).toBe(
       "os",
     );
+    // Bots 配置/新增已移至主界面 Bots 视图，不再出现在设置页。
+    expect(screen.queryByTestId("settings-tab-bots")).toBeNull();
 
     fireEvent.click(screen.getByTestId("diagnostics-open"));
     await waitFor(() => {

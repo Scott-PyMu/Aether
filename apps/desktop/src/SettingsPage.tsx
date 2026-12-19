@@ -32,8 +32,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useAppearance } from "./appearance";
 import { extensionsIpc as productionExtensionsIpc, type ExtensionsIpc } from "./extensions";
 import { localizeError, type LocaleSetting } from "./i18n";
-import type { BotsIpc } from "./bots";
-import { BotsPage } from "./BotsPage";
 import { PresetsPage } from "./PresetsPage";
 import { presetsIpc as productionPresetsIpc, type PresetsIpc } from "./presets";
 import { ProvidersPage } from "./ProvidersPage";
@@ -86,8 +84,6 @@ export interface SettingsPageProps {
   workspacesIpc?: WorkspacesIpc;
   /** 供应商配置 IPC 契约（M3-11；缺省 = 生产实现；测试注入替身）。 */
   providersIpc?: ProvidersIpc;
-  /** ADR-047 Bot 配置 IPC 契约（缺省 = 生产实现；测试注入替身）。 */
-  botsIpc?: BotsIpc;
   /** 权限规则 IPC 契约（M6-01；缺省 = 生产实现；测试注入替身）。 */
   rulesIpc?: RulesIpc;
   /** Agent 预设 IPC 契约（M7-09；缺省 = 生产实现；测试注入替身）。 */
@@ -114,7 +110,6 @@ export type SettingsTab =
   | "providers"
   | "rules"
   | "presets"
-  | "bots"
   | "servers"
   | "extensions";
 
@@ -126,12 +121,10 @@ export function SettingsPage({
   sshServersIpc = productionSshServersIpc,
   workspacesIpc = productionWorkspacesIpc,
   providersIpc = productionProvidersIpc,
-  botsIpc,
   rulesIpc = productionRulesIpc,
   presetsIpc: presetsIpcProp = productionPresetsIpc,
   extensionsIpc: extensionsIpcProp = productionExtensionsIpc,
   activePresetId = null,
-  workspaceId = null,
   onActivePresetChange,
   onPresetsChanged,
   onBack,
@@ -537,15 +530,6 @@ export function SettingsPage({
             </button>
             <button
               type="button"
-              data-testid="settings-tab-bots"
-              data-active={String(tab === "bots")}
-              className={tab === "bots" ? "settings-tab on" : "settings-tab"}
-              onClick={() => setTab("bots")}
-            >
-              {t("settings.bots")}
-            </button>
-            <button
-              type="button"
               data-testid="settings-tab-servers"
               data-active={String(tab === "servers")}
               className={tab === "servers" ? "settings-tab on" : "settings-tab"}
@@ -624,14 +608,6 @@ export function SettingsPage({
             activePresetId={activePresetId}
             {...(onActivePresetChange ? { onActivePresetChange } : {})}
             {...(onPresetsChanged ? { onChanged: onPresetsChanged } : {})}
-          />
-        ) : null}
-
-        {tab === "bots" ? (
-          <BotsPage
-            ipc={botsIpc}
-            workspaceId={workspaceId}
-            sshServersIpc={sshServersIpc}
           />
         ) : null}
 

@@ -635,24 +635,24 @@ describe("原型版式：左栏宽度", () => {
     await renderWorkbench();
     const workbench = screen.getByTestId("workbench");
     const resizer = screen.getByRole("separator", { name: "调整侧栏宽度" });
-    expect(resizer.getAttribute("aria-valuenow")).toBe("280");
-    expect(workbench.style.getPropertyValue("--side-width")).toBe("280px");
+    expect(resizer.getAttribute("aria-valuenow")).toBe("200");
+    expect(workbench.style.getPropertyValue("--side-width")).toBe("200px");
 
     // 键盘微调（每次 16px）。
     fireEvent.keyDown(resizer, { key: "ArrowRight" });
-    expect(resizer.getAttribute("aria-valuenow")).toBe("296");
-    expect(workbench.style.getPropertyValue("--side-width")).toBe("296px");
+    expect(resizer.getAttribute("aria-valuenow")).toBe("216");
+    expect(workbench.style.getPropertyValue("--side-width")).toBe("216px");
 
     // 指针拖拽（位移 +80px）。
     fireEvent.pointerDown(resizer, { pointerId: 7, clientX: 100, button: 0 });
     fireEvent.pointerMove(resizer, { pointerId: 7, clientX: 180 });
     fireEvent.pointerUp(resizer, { pointerId: 7 });
-    expect(resizer.getAttribute("aria-valuenow")).toBe("376");
-    expect(workbench.style.getPropertyValue("--side-width")).toBe("376px");
+    expect(resizer.getAttribute("aria-valuenow")).toBe("296");
+    expect(workbench.style.getPropertyValue("--side-width")).toBe("296px");
 
     // 双击复位默认宽度。
     fireEvent.doubleClick(resizer);
-    expect(resizer.getAttribute("aria-valuenow")).toBe("280");
+    expect(resizer.getAttribute("aria-valuenow")).toBe("200");
 
     // 超上限夹到 480px。
     fireEvent.pointerDown(resizer, { pointerId: 8, clientX: 100, button: 0 });
