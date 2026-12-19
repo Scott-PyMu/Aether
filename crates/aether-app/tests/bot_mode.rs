@@ -127,29 +127,16 @@ async fn migration_seeds_builtin_bots_and_lifecycle_round_trips() {
     assert_eq!(copy["is_builtin"], json!(false));
     assert!(copy["name"].as_str().unwrap().contains("克隆"));
 
-    // 归档已取消：旧命令保持兼容但不改变 Bot 状态，默认列表始终包含。
-    let legacy_archive = bots
-        .bot_archive(&BotIdRequest { bot_id: id.clone() })
-        .unwrap();
-    assert!(legacy_archive["archived_at"].is_null());
+    // 所有现存 Bot 均为默认启用状态，默认列表始终包含。
     let list = bots.bots_list(&BotsListRequest::default()).unwrap();
     assert_eq!(list["bots"].as_array().unwrap().len(), 5);
-    let with_archived = bots
-        .bots_list(&BotsListRequest {
-            include_archived: Some(true),
-        })
-        .unwrap();
-    assert!(with_archived["bots"]
+    assert!(list["bots"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|item| item["id"] == json!(id) && item["archived_at"].is_null()));
-    let legacy_restore = bots
-        .bot_restore(&BotIdRequest { bot_id: id.clone() })
-        .unwrap();
-    assert!(legacy_restore["archived_at"].is_null());
+        .any(|item| item["id"] == json!(id) && item.get("archived_at").is_none()));
 
-    // 物理删除：名称确认 + 无活跃 Run（无需先归档）。
+    // 物理删除：名称确认 + 无活跃 Run。
     let error = bots
         .bot_delete(&BotDeleteRequest {
             bot_id: id.clone(),
@@ -172,10 +159,11 @@ async fn migration_seeds_builtin_bots_and_lifecycle_round_trips() {
     })
     .unwrap();
 
-    // 内置禁止归档/删除。
+    // 内置禁止删除。
     let error = bots
-        .bot_archive(&BotIdRequest {
+        .bot_delete(&BotDeleteRequest {
             bot_id: BUILTIN.to_owned(),
+            confirm_name: "任意".to_owned(),
         })
         .unwrap_err();
     assert_eq!(error.code.as_str(), "builtin_preset_undeletable");

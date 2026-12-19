@@ -297,14 +297,6 @@ impl IpcBackend for ArchiveControlBackend {
         self.inner.bot_duplicate(request)
     }
 
-    fn bot_archive(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
-        self.inner.bot_archive(request)
-    }
-
-    fn bot_restore(&self, request: &crate::ipc::dto::BotIdRequest) -> Result<Value, IpcError> {
-        self.inner.bot_restore(request)
-    }
-
     fn bot_delete(&self, request: &crate::ipc::dto::BotDeleteRequest) -> Result<Value, IpcError> {
         self.inner.bot_delete(request)
     }

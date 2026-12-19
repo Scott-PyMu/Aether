@@ -3408,18 +3408,6 @@ impl IpcBackend for SessionBackend {
         Ok(result)
     }
 
-    fn bot_archive(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        let result = self.bots_required()?.bot_archive(request)?;
-        self.reconcile_extensions_after_bot_change();
-        Ok(result)
-    }
-
-    fn bot_restore(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        let result = self.bots_required()?.bot_restore(request)?;
-        self.reconcile_extensions_after_bot_change();
-        Ok(result)
-    }
-
     fn bot_delete(&self, request: &BotDeleteRequest) -> Result<Value, IpcError> {
         let result = self.bots_required()?.bot_delete(request)?;
         self.reconcile_extensions_after_bot_change();

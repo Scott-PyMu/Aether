@@ -694,20 +694,6 @@
       }
     },
     {
-      "command": "bot_archive",
-      "response": {
-        "kind": "json",
-        "type": null
-      }
-    },
-    {
-      "command": "bot_restore",
-      "response": {
-        "kind": "json",
-        "type": null
-      }
-    },
-    {
       "command": "bot_delete",
       "response": {
         "kind": "json",
@@ -2850,15 +2836,6 @@
           ]
         },
         {
-          "name": "archived_at",
-          "type": "Option<i64>",
-          "required": false,
-          "optional_when": [
-            "type_option",
-            "serde_default"
-          ]
-        },
-        {
           "name": "system_prompt",
           "type": "String",
           "required": true,
@@ -3234,7 +3211,7 @@
     }
   ],
   "counts": {
-    "commands": 141,
+    "commands": 139,
     "types": 43
   }
 }

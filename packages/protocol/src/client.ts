@@ -243,8 +243,6 @@ export const COMMANDS = [
   "bots_list",
   "bot_save",
   "bot_duplicate",
-  "bot_archive",
-  "bot_restore",
   "bot_delete",
   "bot_export",
   "bot_import_preview",
@@ -385,8 +383,6 @@ export const DAEMON_COMMANDS = [
   "bots_list",
   "bot_save",
   "bot_duplicate",
-  "bot_archive",
-  "bot_restore",
   "bot_delete",
   "bot_export",
   "bot_import_preview",
@@ -1031,20 +1027,14 @@ export interface AetherClient {
   /** `runtime_models_fetch`（严格参数）。 */
   runtimeModelsFetch<T = unknown>(params: RuntimeModelsFetchRequest): Promise<T>;
 
-  /** `bots_list`（严格参数）。 */
-  botsList<T = unknown>(params: BotsListRequest): Promise<T>;
+  /** `bots_list`（无参数或空对象；保留可选过滤字段）。 */
+  botsList<T = unknown>(params?: BotsListRequest): Promise<T>;
 
   /** `bot_save`（严格参数）。 */
   botSave<T = unknown>(params: BotSaveRequest): Promise<T>;
 
   /** `bot_duplicate`（严格参数）。 */
   botDuplicate<T = unknown>(params: BotDuplicateRequest): Promise<T>;
-
-  /** `bot_archive`（严格参数）。 */
-  botArchive<T = unknown>(params: BotIdRequest): Promise<T>;
-
-  /** `bot_restore`（严格参数）。 */
-  botRestore<T = unknown>(params: BotIdRequest): Promise<T>;
 
   /** `bot_delete`（严格参数）。 */
   botDelete<T = unknown>(params: BotDeleteRequest): Promise<T>;
@@ -1512,12 +1502,6 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async botDuplicate<T = unknown>(params?: BotDuplicateRequest): Promise<T> {
       return call<T>("bot_duplicate", params);
-    },
-    async botArchive<T = unknown>(params?: BotIdRequest): Promise<T> {
-      return call<T>("bot_archive", params);
-    },
-    async botRestore<T = unknown>(params?: BotIdRequest): Promise<T> {
-      return call<T>("bot_restore", params);
     },
     async botDelete<T = unknown>(params?: BotDeleteRequest): Promise<T> {
       return call<T>("bot_delete", params);

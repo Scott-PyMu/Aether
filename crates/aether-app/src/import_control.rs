@@ -704,8 +704,6 @@ impl IpcBackend for ImportControlBackend {
         bots_list: BotsListRequest,
         bot_save: BotSaveRequest,
         bot_duplicate: BotDuplicateRequest,
-        bot_archive: BotIdRequest,
-        bot_restore: BotIdRequest,
         bot_delete: BotDeleteRequest,
         bot_export: BotIdRequest,
         bot_import_preview: BotImportRequest,

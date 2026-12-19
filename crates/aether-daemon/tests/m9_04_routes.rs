@@ -55,7 +55,7 @@ fn all_commands_are_routed_at_the_rpc_layer() {
                 "confirm_name": "x",
                 "__m9_04_unknown_member": true
             }),
-            "bot_duplicate" | "bot_archive" | "bot_restore" | "bot_export" | "bot_memory_get"
+            "bot_duplicate" | "bot_export" | "bot_memory_get"
             | "bot_memory_undo" | "bot_memory_update" => json!({
                 "bot_id": ULID,
                 "content": "x",

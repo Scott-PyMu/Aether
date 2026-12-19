@@ -290,10 +290,8 @@ export type BotSaveRequest = {
 	memory_enabled?: boolean | null,
 };
 
-/**  `bots_list`（ADR-047 §6）：Bot 清单（可选包含已归档）。 */
-export type BotsListRequest = {
-	include_archived?: boolean | null,
-};
+/**  `bots_list`（ADR-047 §6）：Bot 清单。 */
+export type BotsListRequest = Record<string, never>;
 
 export type CatalogRefreshRequest = Record<string, never>;
 

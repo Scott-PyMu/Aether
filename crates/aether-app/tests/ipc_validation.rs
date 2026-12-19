@@ -345,14 +345,6 @@ impl IpcBackend for RecordingBackend {
         self.record("bot_duplicate")
     }
 
-    fn bot_archive(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.record("bot_archive")
-    }
-
-    fn bot_restore(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.record("bot_restore")
-    }
-
     fn bot_delete(&self, _request: &BotDeleteRequest) -> Result<Value, IpcError> {
         self.record("bot_delete")
     }
@@ -2928,7 +2920,7 @@ fn commands_manifest_matches_frozen_baseline() {
     ];
     // M9 的 63 条 + ADR-045 追加 1 条 SSH 探测；M10-01 追加 11 条编排命令 + M10-02 追加 5 条
     // 子 Agent + M10-04 追加 4 条导入 + M10-05 追加 3 条附件 + M10-07 追加 1 条队列查询
-    assert_eq!(COMMANDS.len(), 141, "command surface: 137 daemon + 4 shell");
+    assert_eq!(COMMANDS.len(), 139, "command surface: 135 daemon + 4 shell");
     assert_eq!(COMMANDS[63], "workflow_create", "M10 增量从第 65 条开始");
     assert_eq!(COMMANDS[74], "subagent_spawn", "M10-02 增量从第 76 条开始");
     assert_eq!(COMMANDS[79], "session_import", "M10-04 增量从第 81 条开始");
@@ -2948,13 +2940,13 @@ fn commands_manifest_matches_frozen_baseline() {
     );
     assert_eq!(COMMANDS[93], "runtime_models_fetch");
     assert_eq!(COMMANDS[94], "bots_list", "ADR-047 增量从第 95 条开始");
-    assert_eq!(COMMANDS[106], "runtime_list_tools");
+    assert_eq!(COMMANDS[104], "runtime_list_tools");
     assert_eq!(
-        COMMANDS[113], "ssh_server_list_dir",
+        COMMANDS[111], "ssh_server_list_dir",
         "server-first SSH directory browser appends to command surface"
     );
-    assert_eq!(COMMANDS[114], "extensions_snapshot", "ADR-048 扩展中心命令从第 115 条开始");
-    assert_eq!(COMMANDS[140], "catalog_refresh");
+    assert_eq!(COMMANDS[112], "extensions_snapshot", "ADR-048 扩展中心命令从第 113 条开始");
+    assert_eq!(COMMANDS[138], "catalog_refresh");
     assert_eq!(
         &COMMANDS[..63],
         BASELINE,
@@ -3211,18 +3203,7 @@ fn bot_commands_validation_matrix() {
             "invalid_format",
             Some("bot_id"),
         ),
-        (
-            "bot_archive",
-            json!({ "bot_id": "abc" }),
-            "invalid_format",
-            Some("bot_id"),
-        ),
-        (
-            "bot_restore",
-            json!({ "bot_id": "abc" }),
-            "invalid_format",
-            Some("bot_id"),
-        ),
+
         (
             "bot_delete",
             json!({ "bot_id": ULID }),
@@ -3356,15 +3337,12 @@ fn bot_commands_validation_matrix() {
 
     let valid: Vec<(&str, Value)> = vec![
         ("bots_list", Value::Null),
-        ("bots_list", json!({ "include_archived": true })),
         ("bot_save", json!({ "name": "审查", "runtime_id": "mock" })),
         (
             "bot_save",
             json!({ "name": "审查", "runtime_id": "mock", "execution_target": "server", "execution_server_id": ULID }),
         ),
         ("bot_duplicate", json!({ "bot_id": ULID })),
-        ("bot_archive", json!({ "bot_id": ULID })),
-        ("bot_restore", json!({ "bot_id": ULID })),
         (
             "bot_delete",
             json!({ "bot_id": ULID, "confirm_name": "审查" }),

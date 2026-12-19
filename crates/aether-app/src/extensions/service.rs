@@ -150,7 +150,7 @@ impl ExtensionsService {
     ) -> Result<bool, IpcError> {
         let bots = self
             .reads
-            .bots(true)
+            .bots()
             .await
             .map_err(|error| IpcError::internal(error.to_string()))?;
         let runtime_by_bot: BTreeMap<&str, &str> = bots
@@ -2730,7 +2730,7 @@ impl ExtensionsService {
             .map_err(|error| IpcError::internal(error.to_string()))?;
         let bots = self
             .reads
-            .bots(true)
+            .bots()
             .await
             .map_err(|error| IpcError::internal(error.to_string()))?;
         let runtime_by_bot: BTreeMap<&str, &str> = bots
@@ -3301,7 +3301,7 @@ impl ExtensionsService {
     async fn reconcile_local_views(&self) -> Result<(), IpcError> {
         let bots = self
             .reads
-            .bots(true)
+            .bots()
             .await
             .map_err(|error| IpcError::internal(error.to_string()))?;
         let skills = self
@@ -3456,7 +3456,7 @@ impl ExtensionsService {
     async fn sync_all_entries(&self) -> Result<(), IpcError> {
         let bots = self
             .reads
-            .bots(true)
+            .bots()
             .await
             .map_err(|error| IpcError::internal(error.to_string()))?;
         let runtime_by_bot: BTreeMap<String, String> = bots
@@ -4468,7 +4468,7 @@ async fn snapshot_json(
         .await
         .map_err(|error| IpcError::internal(error.to_string()))?;
     let bots = reads
-        .bots(true)
+        .bots()
         .await
         .map_err(|error| IpcError::internal(error.to_string()))?;
     let bot_map: BTreeMap<&str, &Bot> = bots

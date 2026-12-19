@@ -1,8 +1,7 @@
 //! Bot 命令后端（ADR-047 §5/§6；WBS T3-5）。
 //!
 //! 覆盖 Bot 生命周期、记忆编辑器、两阶段导入导出与运行时工具目录：
-//! - `bots_list` / `bot_save` / `bot_duplicate`；
-//! - `bot_archive` / `bot_restore` / `bot_delete`（内置保护 + 归档软删 + 名称确认）；
+//! - `bots_list` / `bot_save` / `bot_duplicate` / `bot_delete`（内置保护 + 名称确认）；
 //! - `bot.memory.get` / `bot.memory.update` / `bot.memory.undo`（8 KiB + 乐观锁）；
 //! - `bot.export` / `bot.import.preview` / `bot.import.confirm`；
 //! - `runtime.list_tools`（静态目录 + 隔离分级；离线缓存由调用方 UI 保留）。
@@ -246,13 +245,13 @@ impl BotControl {
         })?
     }
 
-    /// `bots_list`：Bot 清单（所有已存在 Bot 均为启用状态；`include_archived` 仅保留兼容）。
+    /// `bots_list`：Bot 清单。
     pub fn bots_list(&self, _request: &BotsListRequest) -> Result<Value, IpcError> {
         let reads = self.reads.clone();
         let probe = Arc::clone(&self.probe);
         self.call(async move {
             let bots = reads
-                .bots(true)
+                .bots()
                 .await
                 .map_err(|error| IpcError::internal(format!("Bot 清单读取失败：{error}")))?;
             let items: Vec<Value> = bots
@@ -357,7 +356,6 @@ impl BotControl {
                 accepts_from: source.accepts_from,
                 can_delegate_to: Vec::new(),
                 memory_enabled: source.memory_enabled,
-                archived_at: None,
                 system_prompt: source.system_prompt,
                 is_builtin: false,
                 created_at: now,
@@ -380,36 +378,7 @@ impl BotControl {
         })
     }
 
-    /// 兼容旧客户端的 `bot_archive`：归档状态已取消，不再改变 Bot 状态。
-    pub fn bot_archive(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.legacy_archive_status(request)
-    }
-
-    /// 兼容旧客户端的 `bot_restore`：归档状态已取消，返回当前启用中的 Bot。
-    pub fn bot_restore(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.legacy_archive_status(request)
-    }
-
-    fn legacy_archive_status(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        let reads = self.reads.clone();
-        let probe = Arc::clone(&self.probe);
-        let bot_id = request.bot_id.clone();
-        self.call(async move {
-            let id = BotId::new(bot_id.clone())
-                .map_err(|error| IpcError::internal(format!("bot_id 非法：{error}")))?;
-            let bot = reads
-                .bot(&id)
-                .await
-                .map_err(|error| IpcError::internal(format!("Bot 读取失败：{error}")))?
-                .ok_or_else(|| IpcError::bot_not_found(&bot_id))?;
-            if bot.is_builtin {
-                return Err(IpcError::builtin_bot_protected(&bot_id));
-            }
-            Ok(bot_json(&bot, probe.as_ref()))
-        })
-    }
-
-    /// `bot_delete`：物理删除 Bot（名称确认 + 无活跃 Run/Run 占用；不再要求先归档）。
+    /// `bot_delete`：物理删除 Bot（名称确认 + 无活跃 Run/Run 占用）。
     pub fn bot_delete(&self, request: &BotDeleteRequest) -> Result<Value, IpcError> {
         let reads = self.reads.clone();
         let write = self.write.clone();
@@ -643,7 +612,6 @@ impl BotControl {
                 accepts_from: accepts_from_codes(&export.accepts_from)?,
                 can_delegate_to: Vec::new(),
                 memory_enabled: export.memory_enabled,
-                archived_at: None,
                 system_prompt: export.system_prompt,
                 is_builtin: false,
                 created_at: now,
@@ -791,8 +759,6 @@ fn bot_json(bot: &Bot, probe: &dyn BotRuntimeProbe) -> Value {
         "accepts_from": bot.accepts_from,
         "can_delegate_to": bot.can_delegate_to,
         "memory_enabled": bot.memory_enabled,
-        // 归档状态已取消：兼容响应字段恒为 null，所有已存在 Bot 均视为启用。
-        "archived_at": Option::<i64>::None,
         "is_builtin": bot.is_builtin,
         "created_at": bot.created_at,
         "updated_at": bot.updated_at,
@@ -998,7 +964,6 @@ fn merge_bot(existing: Option<&Bot>, request: &BotSaveRequest, now: i64) -> Resu
             accepts_from,
             can_delegate_to: existing.can_delegate_to.clone(),
             memory_enabled: request.memory_enabled.unwrap_or(existing.memory_enabled),
-            archived_at: None,
             system_prompt: request
                 .system_prompt
                 .clone()
@@ -1042,7 +1007,6 @@ fn merge_bot(existing: Option<&Bot>, request: &BotSaveRequest, now: i64) -> Resu
             .unwrap_or_else(|| vec![BotCallSource::GeneralAssistant, BotCallSource::Workflow]),
         can_delegate_to: Vec::new(),
         memory_enabled: request.memory_enabled.unwrap_or(true),
-        archived_at: None,
         system_prompt: request.system_prompt.clone().unwrap_or_default(),
         is_builtin: false,
         created_at: now,
@@ -1100,7 +1064,7 @@ fn accepts_from_codes(values: &[String]) -> Result<Vec<BotCallSource>, IpcError>
 
 async fn bot_names(reads: ReadPool) -> Result<Vec<String>, IpcError> {
     let bots = reads
-        .bots(true)
+        .bots()
         .await
         .map_err(|error| IpcError::internal(format!("Bot 清单读取失败：{error}")))?;
     Ok(bots.into_iter().map(|bot| bot.name).collect())
@@ -1402,7 +1366,6 @@ mod tests {
             accepts_from: vec![BotCallSource::GeneralAssistant],
             can_delegate_to: Vec::new(),
             memory_enabled: true,
-            archived_at: None,
             system_prompt: "prompt".to_owned(),
             is_builtin: false,
             created_at: 1,

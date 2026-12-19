@@ -94,7 +94,6 @@ async fn insert_bot_with_target(
         accepts_from: vec![BotCallSource::GeneralAssistant, BotCallSource::Workflow],
         can_delegate_to: Vec::new(),
         memory_enabled: true,
-        archived_at: None,
         system_prompt: String::new(),
         is_builtin: false,
         created_at: 1,

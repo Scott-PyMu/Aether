@@ -753,14 +753,9 @@ pub(crate) fn preset_delete(state: &IpcState, payload: Value) -> Result<JsonPayl
         .map(JsonPayload)
 }
 
-/// ADR-047：Bot 清单（可选包含归档）。
+/// ADR-047：Bot 清单。
 pub(crate) fn bots_list(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
-    // 兼容无参数调用（`null` / 缺省）与可选 `include_archived` 对象形态。
-    let request: BotsListRequest = if payload.is_null() {
-        BotsListRequest::default()
-    } else {
-        parse_strict(payload)?
-    };
+    let request: BotsListRequest = parse_no_params(payload)?;
     state.backend_ready()?.bots_list(&request).map(JsonPayload)
 }
 
@@ -779,25 +774,7 @@ pub(crate) fn bot_duplicate(state: &IpcState, payload: Value) -> Result<JsonPayl
         .map(JsonPayload)
 }
 
-/// ADR-047：归档 Bot（内置禁止）。
-pub(crate) fn bot_archive(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
-    let request: BotIdRequest = parse_strict(payload)?;
-    state
-        .backend_ready()?
-        .bot_archive(&request)
-        .map(JsonPayload)
-}
-
-/// ADR-047：恢复已归档 Bot。
-pub(crate) fn bot_restore(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
-    let request: BotIdRequest = parse_strict(payload)?;
-    state
-        .backend_ready()?
-        .bot_restore(&request)
-        .map(JsonPayload)
-}
-
-/// ADR-047：物理删除已归档 Bot（名称确认 + 无活跃 Run）。
+/// ADR-047：物理删除 Bot（名称确认 + 无活跃 Run）。
 pub(crate) fn bot_delete(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
     let request: BotDeleteRequest = parse_strict(payload)?;
     state.backend_ready()?.bot_delete(&request).map(JsonPayload)

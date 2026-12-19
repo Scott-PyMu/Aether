@@ -553,7 +553,7 @@ impl BotDelegationGate {
             .map(|value| value != "false")
             .unwrap_or(true);
         let config = DelegationConfig { enabled, depth: 0 };
-        let bots = self.reads.bots(true).await.map_err(|error| {
+        let bots = self.reads.bots().await.map_err(|error| {
             ToolGateError::new("internal", format!("Bot 名册读取失败：{error}"))
         })?;
         let tools = delegation_tools(&caller, &bots, config);

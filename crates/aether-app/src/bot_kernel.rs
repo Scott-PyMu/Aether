@@ -69,8 +69,6 @@ pub enum DelegationError {
     NotInRoster,
     /// 目标 Bot 不接受该来源（默认拒绝）。
     NotAccepted,
-    /// 目标 Bot 已归档。
-    Archived,
     /// 超过每会话次数上限。
     LimitReached,
     /// 派遣深度超过 1（检出环）。
@@ -86,7 +84,6 @@ impl DelegationError {
             Self::SingleBotCannotDelegate => "single_bot_cannot_delegate",
             Self::NotInRoster => "bot_not_in_allowed_bots",
             Self::NotAccepted => "bot_not_accepts_from",
-            Self::Archived => "bot_archived",
             Self::LimitReached => "bot_delegate_limit_reached",
             Self::DepthExceeded => "bot_delegation_depth_exceeded",
             Self::ConfirmationRequired => "bot_delegation_confirmation_required",
@@ -114,7 +111,7 @@ impl Default for DelegationConfig {
 
 /// 计算当前会话可暴露的派遣工具（ADR-047 D-047-9）。
 ///
-/// 过滤顺序：开关 → 会话形态 → 名册 → 来源授权 → 归档 → 次数上限。
+/// 过滤顺序：开关 → 会话形态 → 名册 → 来源授权 → 次数上限。
 /// Bot 工具名在同一会话内做前缀冲突检测（8 → 12 位）。
 pub fn delegation_tools(
     session: &Session,
@@ -577,7 +574,6 @@ mod tests {
             accepts_from: vec![BotCallSource::GeneralAssistant],
             can_delegate_to: Vec::new(),
             memory_enabled: true,
-            archived_at: None,
             system_prompt: "prompt".to_owned(),
             is_builtin: false,
             created_at: 1,

@@ -1,17 +1,5 @@
 {
   "type": "object",
-  "additionalProperties": false,
-  "properties": {
-    "include_archived": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    }
-  },
-  "maxProperties": 0
+  "maxProperties": 0,
+  "additionalProperties": false
 }

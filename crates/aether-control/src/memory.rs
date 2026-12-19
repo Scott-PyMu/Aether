@@ -472,7 +472,6 @@ mod tests {
             accepts_from: Vec::new(),
             can_delegate_to: Vec::new(),
             memory_enabled: true,
-            archived_at: None,
             system_prompt: "你是审查者".to_owned(),
             is_builtin: false,
             created_at: 1,

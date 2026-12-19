@@ -129,8 +129,6 @@ pub const COMMANDS: &[&str] = &[
     "bots_list",
     "bot_save",
     "bot_duplicate",
-    "bot_archive",
-    "bot_restore",
     "bot_delete",
     "bot_export",
     "bot_import_preview",
@@ -330,8 +328,6 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "bots_list" => handlers::bots_list(state, params),
         "bot_save" => handlers::bot_save(state, params),
         "bot_duplicate" => handlers::bot_duplicate(state, params),
-        "bot_archive" => handlers::bot_archive(state, params),
-        "bot_restore" => handlers::bot_restore(state, params),
         "bot_delete" => handlers::bot_delete(state, params),
         "bot_export" => handlers::bot_export(state, params),
         "bot_import_preview" => handlers::bot_import_preview(state, params),
@@ -447,9 +443,9 @@ mod tests {
     #[test]
     fn shell_and_daemon_routes_partition_the_frozen_command_surface() {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
-        assert_eq!(COMMANDS.len(), 141, "command surface: 137 daemon + 4 shell");
+        assert_eq!(COMMANDS.len(), 139, "command surface: 135 daemon + 4 shell");
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 137, "daemon routes: 137");
+        assert_eq!(daemon.len(), 135, "daemon routes: 135");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

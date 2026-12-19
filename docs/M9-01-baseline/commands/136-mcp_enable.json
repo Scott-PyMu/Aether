@@ -1,0 +1,73 @@
+{
+  "schema": "aether.m9-01.command-baseline.v1",
+  "command": "mcp_enable",
+  "index": 136,
+  "route": "daemon",
+  "exposure": "ui",
+  "reachable": true,
+  "params": {
+    "style": "strict",
+    "dto": "McpEnableRequest",
+    "required": [
+      "server_id",
+      "bot_id",
+      "expected_trust_epoch"
+    ],
+    "optional": [],
+    "field_types": {
+      "server_id": "String",
+      "bot_id": "String",
+      "expected_trust_epoch": "i64"
+    }
+  },
+  "accepted_shape": {
+    "server_id": "sample",
+    "bot_id": "sample",
+    "expected_trust_epoch": 1
+  },
+  "rejects": [
+    {
+      "id": "unknown_field",
+      "stage": "strict_parse",
+      "params": {
+        "__unexpected_field": true
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "unknown_field",
+        "field": "__unexpected_field"
+      }
+    },
+    {
+      "id": "invalid_json",
+      "stage": "strict_parse",
+      "params": [],
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_json"
+      }
+    },
+    {
+      "id": "missing_field",
+      "stage": "strict_parse",
+      "params": {},
+      "expect": {
+        "result": "rejected",
+        "code": "missing_field",
+        "field": "server_id"
+      }
+    },
+    {
+      "id": "invalid_type",
+      "stage": "strict_parse",
+      "params": {
+        "server_id": 12345
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_type"
+      }
+    }
+  ],
+  "note": "rejects 的期望码由 strict 解析（deny_unknown_fields）确定性给出；accepted_shape 只声明请求形态，不声明后端成功。响应体 golden 由 M9-04 追加，不改本文件。"
+}

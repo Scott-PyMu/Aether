@@ -430,14 +430,6 @@ pub trait IpcBackend: Send + Sync + 'static {
         Err(IpcError::not_implemented("bot_duplicate"))
     }
 
-    fn bot_archive(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
-        Err(IpcError::not_implemented("bot_archive"))
-    }
-
-    fn bot_restore(&self, _request: &BotIdRequest) -> Result<Value, IpcError> {
-        Err(IpcError::not_implemented("bot_restore"))
-    }
-
     fn bot_delete(&self, _request: &BotDeleteRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("bot_delete"))
     }

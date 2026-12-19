@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 141,
-    "daemon": 137,
+    "total": 139,
+    "daemon": 135,
     "shell": 4,
-    "ui": 139,
+    "ui": 137,
     "reserved": 2,
     "groups": 19
   },
@@ -112,7 +112,7 @@
     },
     {
       "group": "bot",
-      "count": 13
+      "count": 11
     },
     {
       "group": "approval",
@@ -1177,7 +1177,7 @@
       "exposure": "ui",
       "group": "bot",
       "params": {
-        "style": "strict",
+        "style": "no_params",
         "dto": "BotsListRequest"
       }
     },
@@ -1205,28 +1205,6 @@
     },
     {
       "index": 98,
-      "name": "bot_archive",
-      "route": "daemon",
-      "exposure": "ui",
-      "group": "bot",
-      "params": {
-        "style": "strict",
-        "dto": "BotIdRequest"
-      }
-    },
-    {
-      "index": 99,
-      "name": "bot_restore",
-      "route": "daemon",
-      "exposure": "ui",
-      "group": "bot",
-      "params": {
-        "style": "strict",
-        "dto": "BotIdRequest"
-      }
-    },
-    {
-      "index": 100,
       "name": "bot_delete",
       "route": "daemon",
       "exposure": "ui",
@@ -1237,7 +1215,7 @@
       }
     },
     {
-      "index": 101,
+      "index": 99,
       "name": "bot_export",
       "route": "daemon",
       "exposure": "ui",
@@ -1248,7 +1226,7 @@
       }
     },
     {
-      "index": 102,
+      "index": 100,
       "name": "bot_import_preview",
       "route": "daemon",
       "exposure": "ui",
@@ -1259,7 +1237,7 @@
       }
     },
     {
-      "index": 103,
+      "index": 101,
       "name": "bot_import_confirm",
       "route": "daemon",
       "exposure": "ui",
@@ -1270,7 +1248,7 @@
       }
     },
     {
-      "index": 104,
+      "index": 102,
       "name": "bot_memory_get",
       "route": "daemon",
       "exposure": "ui",
@@ -1281,7 +1259,7 @@
       }
     },
     {
-      "index": 105,
+      "index": 103,
       "name": "bot_memory_update",
       "route": "daemon",
       "exposure": "ui",
@@ -1292,7 +1270,7 @@
       }
     },
     {
-      "index": 106,
+      "index": 104,
       "name": "bot_memory_undo",
       "route": "daemon",
       "exposure": "ui",
@@ -1303,7 +1281,7 @@
       }
     },
     {
-      "index": 107,
+      "index": 105,
       "name": "runtime_list_tools",
       "route": "daemon",
       "exposure": "ui",
@@ -1314,7 +1292,7 @@
       }
     },
     {
-      "index": 108,
+      "index": 106,
       "name": "approval_list_pending",
       "route": "daemon",
       "exposure": "ui",
@@ -1325,7 +1303,7 @@
       }
     },
     {
-      "index": 109,
+      "index": 107,
       "name": "approval_resolve",
       "route": "daemon",
       "exposure": "ui",
@@ -1336,7 +1314,7 @@
       }
     },
     {
-      "index": 110,
+      "index": 108,
       "name": "bot_delegation_pending",
       "route": "daemon",
       "exposure": "ui",
@@ -1347,7 +1325,7 @@
       }
     },
     {
-      "index": 111,
+      "index": 109,
       "name": "bot_delegation_confirm",
       "route": "daemon",
       "exposure": "ui",
@@ -1358,7 +1336,7 @@
       }
     },
     {
-      "index": 112,
+      "index": 110,
       "name": "bot_memory_write_pending",
       "route": "daemon",
       "exposure": "ui",
@@ -1369,7 +1347,7 @@
       }
     },
     {
-      "index": 113,
+      "index": 111,
       "name": "bot_memory_write_confirm",
       "route": "daemon",
       "exposure": "ui",
@@ -1380,7 +1358,7 @@
       }
     },
     {
-      "index": 114,
+      "index": 112,
       "name": "ssh_server_list_dir",
       "route": "daemon",
       "exposure": "ui",
@@ -1391,7 +1369,7 @@
       }
     },
     {
-      "index": 115,
+      "index": 113,
       "name": "extensions_snapshot",
       "route": "daemon",
       "exposure": "ui",
@@ -1402,7 +1380,7 @@
       }
     },
     {
-      "index": 116,
+      "index": 114,
       "name": "plugin_install",
       "route": "daemon",
       "exposure": "ui",
@@ -1413,7 +1391,7 @@
       }
     },
     {
-      "index": 117,
+      "index": 115,
       "name": "plugin_trust",
       "route": "daemon",
       "exposure": "ui",
@@ -1424,7 +1402,7 @@
       }
     },
     {
-      "index": 118,
+      "index": 116,
       "name": "plugin_untrust",
       "route": "daemon",
       "exposure": "ui",
@@ -1435,7 +1413,7 @@
       }
     },
     {
-      "index": 119,
+      "index": 117,
       "name": "plugin_enable",
       "route": "daemon",
       "exposure": "ui",
@@ -1446,7 +1424,7 @@
       }
     },
     {
-      "index": 120,
+      "index": 118,
       "name": "plugin_disable",
       "route": "daemon",
       "exposure": "ui",
@@ -1457,7 +1435,7 @@
       }
     },
     {
-      "index": 121,
+      "index": 119,
       "name": "plugin_update_prepare",
       "route": "daemon",
       "exposure": "ui",
@@ -1468,7 +1446,7 @@
       }
     },
     {
-      "index": 122,
+      "index": 120,
       "name": "plugin_update_commit",
       "route": "daemon",
       "exposure": "ui",
@@ -1479,7 +1457,7 @@
       }
     },
     {
-      "index": 123,
+      "index": 121,
       "name": "plugin_update_discard",
       "route": "daemon",
       "exposure": "ui",
@@ -1490,7 +1468,7 @@
       }
     },
     {
-      "index": 124,
+      "index": 122,
       "name": "plugin_remove",
       "route": "daemon",
       "exposure": "ui",
@@ -1501,7 +1479,7 @@
       }
     },
     {
-      "index": 125,
+      "index": 123,
       "name": "skill_import",
       "route": "daemon",
       "exposure": "ui",
@@ -1512,7 +1490,7 @@
       }
     },
     {
-      "index": 126,
+      "index": 124,
       "name": "skill_trust",
       "route": "daemon",
       "exposure": "ui",
@@ -1523,7 +1501,7 @@
       }
     },
     {
-      "index": 127,
+      "index": 125,
       "name": "skill_untrust",
       "route": "daemon",
       "exposure": "ui",
@@ -1534,7 +1512,7 @@
       }
     },
     {
-      "index": 128,
+      "index": 126,
       "name": "skill_update",
       "route": "daemon",
       "exposure": "ui",
@@ -1545,7 +1523,7 @@
       }
     },
     {
-      "index": 129,
+      "index": 127,
       "name": "skill_enable",
       "route": "daemon",
       "exposure": "ui",
@@ -1556,7 +1534,7 @@
       }
     },
     {
-      "index": 130,
+      "index": 128,
       "name": "skill_disable",
       "route": "daemon",
       "exposure": "ui",
@@ -1567,7 +1545,7 @@
       }
     },
     {
-      "index": 131,
+      "index": 129,
       "name": "skill_remove",
       "route": "daemon",
       "exposure": "ui",
@@ -1578,7 +1556,7 @@
       }
     },
     {
-      "index": 132,
+      "index": 130,
       "name": "mcp_add",
       "route": "daemon",
       "exposure": "ui",
@@ -1589,7 +1567,7 @@
       }
     },
     {
-      "index": 133,
+      "index": 131,
       "name": "mcp_trust",
       "route": "daemon",
       "exposure": "ui",
@@ -1600,7 +1578,7 @@
       }
     },
     {
-      "index": 134,
+      "index": 132,
       "name": "mcp_untrust",
       "route": "daemon",
       "exposure": "ui",
@@ -1611,7 +1589,7 @@
       }
     },
     {
-      "index": 135,
+      "index": 133,
       "name": "mcp_update",
       "route": "daemon",
       "exposure": "ui",
@@ -1622,7 +1600,7 @@
       }
     },
     {
-      "index": 136,
+      "index": 134,
       "name": "mcp_test",
       "route": "daemon",
       "exposure": "ui",
@@ -1633,7 +1611,7 @@
       }
     },
     {
-      "index": 137,
+      "index": 135,
       "name": "mcp_tools",
       "route": "daemon",
       "exposure": "ui",
@@ -1644,7 +1622,7 @@
       }
     },
     {
-      "index": 138,
+      "index": 136,
       "name": "mcp_enable",
       "route": "daemon",
       "exposure": "ui",
@@ -1655,7 +1633,7 @@
       }
     },
     {
-      "index": 139,
+      "index": 137,
       "name": "mcp_disable",
       "route": "daemon",
       "exposure": "ui",
@@ -1666,7 +1644,7 @@
       }
     },
     {
-      "index": 140,
+      "index": 138,
       "name": "mcp_remove",
       "route": "daemon",
       "exposure": "ui",
@@ -1677,7 +1655,7 @@
       }
     },
     {
-      "index": 141,
+      "index": 139,
       "name": "catalog_refresh",
       "route": "daemon",
       "exposure": "ui",

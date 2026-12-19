@@ -6,7 +6,7 @@
  *  1. `docs/M9-01-baseline/manifest.json` 存在且 schema/版本/必填字段齐备；
  *  2. `commands` 与当前 `collect_commands!` 声明**逐项一致**（顺序 + 名称）；
  *  3. `entries` 路径唯一、文件存在、sha256 匹配；命令与条目一一对应；
- *  4. 计数自洽：141 = 137 daemon + 4 shell；139 可达 + 2 保留；ipc=32、business=50、
+ *  4. 计数自洽：139 = 135 daemon + 4 shell；137 可达 + 2 保留；ipc=32、business=50、
  *     事件信封 9 字段、设置 14 键、迁移 21 个（ADR-048 扩展中心 0020 + Bot 绑定 0021）；
  *  5. 辅助产物（contract/freeze）存在且哈希匹配，`contract_digest` 与当前源码重算一致
  *     （源码契约漂移即失败，防止「改了实现却没重录基线」）；
@@ -204,7 +204,7 @@ const expectedCounts = {
 for (const [key, value] of Object.entries(expectedCounts)) {
   if (counts[key] !== value) fail(`counts.${key} 必须是 ${value}，实际 ${counts[key]}`);
 }
-if (daemon !== 137) fail(`daemon 路由必须是 137，实际 ${daemon}`);
+if (daemon !== 135) fail(`daemon 路由必须是 135，实际 ${daemon}`);
 if (shell !== 4) fail(`shell 路由必须是 4，实际 ${shell}`);
 
 // ---- 辅助产物 ----
@@ -363,9 +363,9 @@ if (!stats) {
 } else {
   const rules = [
     ["commands.total", stats.commands?.total, EXPECTED_COMMANDS],
-    ["commands.daemon", stats.commands?.daemon, 137],
+    ["commands.daemon", stats.commands?.daemon, 135],
     ["commands.shell", stats.commands?.shell, 4],
-    ["commands.reachable", stats.commands?.reachable, 139],
+    ["commands.reachable", stats.commands?.reachable, 137],
     ["protocol.dod_reference_bindings_lines", stats.protocol?.dod_reference_bindings_lines, 1003],
   ];
   for (const [path, actualValue, expected] of rules) {

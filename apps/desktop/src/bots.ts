@@ -300,10 +300,7 @@ export interface BotsIpc {
 
 export const botsIpc: BotsIpc = {
   async listBots() {
-    // 归档状态已取消；仍请求 include_archived 以兼容旧后端中历史遗留数据。
-    const result = await client.botsList<{ bots: BotEntry[] }>({
-      include_archived: true,
-    });
+    const result = await client.botsList<{ bots: BotEntry[] }>();
     return result.bots;
   },
   async listRuntimes(serverId) {
