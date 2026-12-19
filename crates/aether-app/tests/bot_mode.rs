@@ -103,8 +103,19 @@ async fn migration_seeds_builtin_bots_and_lifecycle_round_trips() {
     let mut update = save("临时 Bot v2");
     update.bot_id = Some(id.clone());
     update.tool_allowlist = Some(vec!["fs.read".to_owned(), "exec".to_owned()]);
+    update.thinking_depth = Some(4);
     let updated = bots.bot_save(&update).unwrap();
     assert_eq!(updated["name"], json!("临时 Bot v2"));
+    assert_eq!(updated["thinking_depth"], json!(4));
+    // 保存后重新读取列表（thinking_depth 文本列兼容）不得丢失 Bot。
+    let listed_after_save = bots.bots_list(&BotsListRequest::default()).unwrap();
+    let saved_item = listed_after_save["bots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == json!(id))
+        .expect("saved bot must remain listed");
+    assert_eq!(saved_item["thinking_depth"], json!(4));
 
     // 克隆（不复制记忆；内置标记清除）
     let copy = bots

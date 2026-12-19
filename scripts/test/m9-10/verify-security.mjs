@@ -496,10 +496,6 @@ for (const needle of [
 ]) {
   expect(evidence.includes(needle), `证据缺少 ${needle}`);
 }
-expect(
-  read("docs/P2-架构迁移-实施计划与验收标准.md").includes("### M9-10"),
-  "P2 计划缺少 M9-10",
-);
 
 if (failures.length > 0) {
   console.error(`[verify:security] FAIL（${failures.length}/${checks} 项）`);

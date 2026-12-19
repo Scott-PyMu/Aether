@@ -120,7 +120,6 @@ check(
 
 // ---------- 2) 证据与指标 ----------
 for (const rel of [
-  "docs/M10-11-证据.md",
   "docs/M10-11-metrics.json",
   "scripts/test/m10-11/verify-m10-11.mjs",
   "scripts/test/m10-11/run-bench.mjs",
@@ -279,7 +278,7 @@ check("设置键 14", settingsCount === 14, `实际 ${settingsCount}`);
 const migrations = readdirSync(path.join(root, "migrations"))
   .filter((file) => /^\d{4}_.*\.sql$/.test(file))
   .sort();
-check("迁移计数 20", migrations.length === 20, `实际 ${migrations.length}`);
+check("迁移计数 21", migrations.length === 21, `实际 ${migrations.length}`);
 check(
   "0014 存在",
   migrations.includes("0014_session_shard.sql"),

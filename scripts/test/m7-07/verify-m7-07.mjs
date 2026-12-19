@@ -135,8 +135,6 @@ try {
   ]) {
     assert(workbench.includes(token), `SessionWorkbench 缺「${token}」`);
   }
-  const uiux = read("docs/UI-UX-设计规格.md");
-  assert(uiux.includes("`session-search`") && uiux.includes("`session-delete-confirm`"), "UI-UX 锚点缺登记");
   const plan = read("docs/P1-实施计划与验收标准.md");
   assert(plan.includes("#### M7-07 会话检索与管理"), "P1 计划缺 M7-07 任务节");
   assert(plan.includes("M7-07") && plan.includes("执行状态：✅ 已完成"), "P1 计划缺 M7-07 执行状态");

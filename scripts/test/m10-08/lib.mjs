@@ -39,7 +39,7 @@ function requireSqlite() {
 export const GIB = 1024 ** 3;
 export const MIB = 1024 ** 2;
 
-/** ADR-038 D-038-2 硬阈值（与 docs/M10-00-登记表.json `limits.sharding` 同口径）。 */
+/** ADR-038 D-038-2 硬阈值。 */
 export const THRESHOLDS = Object.freeze({
   writeP95Ms: 50,
   readP95Ms: 150,
@@ -60,7 +60,7 @@ export const DATASET_DEFAULTS = Object.freeze({
   seed: 20_261_112,
 });
 
-/** 混合事件类型（权重与 M10-08 证据 §2 一致；message.delta 为大头）。 */
+/** 混合事件类型及采样权重。 */
 export const EVENT_TYPES = Object.freeze([
   { type: "message.delta", weight: 0.62 },
   { type: "usage", weight: 0.1 },

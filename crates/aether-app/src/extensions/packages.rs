@@ -1,4 +1,4 @@
-//! ADR-047 包校验、安全解包与规范 hash。
+//! ADR-048 包校验、安全解包与规范 hash。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -782,6 +782,75 @@ pub fn stage_git_clone(
         let _ = fs::remove_dir_all(&git_dir);
     }
     Ok((branch_ref, commit_hash))
+}
+
+/// 解析 Git 仓库内的可选子目录（拒绝绝对路径、`..` 与符号链接逃逸）。
+pub fn resolve_git_subdir(root: &Path, raw: &str) -> Result<PathBuf, String> {
+    let normalized = safe_relative_path(raw.trim())?;
+    let candidate = root.join(&normalized);
+    let meta = fs::symlink_metadata(&candidate)
+        .map_err(|_| format!("Git 仓库内不存在目录：{normalized}"))?;
+    if !meta.is_dir() {
+        return Err(format!("Git 仓库路径不是目录：{normalized}"));
+    }
+    let root_canon =
+        fs::canonicalize(root).map_err(|error| format!("解析仓库目录失败：{error}"))?;
+    let candidate_canon =
+        fs::canonicalize(&candidate).map_err(|error| format!("解析子目录失败：{error}"))?;
+    if !candidate_canon.starts_with(&root_canon) {
+        return Err(format!("Git 仓库子目录越界：{normalized}"));
+    }
+    Ok(candidate)
+}
+
+const SKILL_DISCOVERY_MAX_DEPTH: usize = 6;
+
+/// 递归发现包内所有 Skill 根目录（含 `.claude/skills` 等嵌套布局，跳过依赖/构建目录）。
+pub fn discover_skill_dirs(root: &Path) -> Vec<PathBuf> {
+    const IGNORED_DIRS: &[&str] = &[
+        ".git",
+        "node_modules",
+        "target",
+        "dist",
+        "build",
+        "__pycache__",
+        ".venv",
+        "venv",
+    ];
+    let mut found = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        if dir.join("SKILL.md").is_file() {
+            found.push(dir);
+            continue;
+        }
+        if depth >= SKILL_DISCOVERY_MAX_DEPTH {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut children = Vec::new();
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if !kind.is_dir() || kind.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if IGNORED_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+            children.push(entry.path());
+        }
+        children.sort();
+        for child in children.into_iter().rev() {
+            stack.push((child, depth + 1));
+        }
+    }
+    found.sort();
+    found
 }
 
 /// 候选 MCP 的稳定摘要（用于子资产变更检测，不写入数据库）。

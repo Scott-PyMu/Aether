@@ -10,6 +10,7 @@ import {
   UNIX_TERM_GRACE_MS,
   daemonSpawnOptions,
   killDaemonTree,
+  killDaemonTreeSync,
   pidAlive,
 } from "./daemonTree";
 
@@ -111,5 +112,68 @@ describe("killDaemonTree", () => {
     });
     expect(pidAlive(42, kill)).toBe(true);
     expect(pidAlive(0, kill)).toBe(false);
+  });
+});
+
+describe("killDaemonTreeSync（9.5s 退出看门狗兜底）", () => {
+  it("Windows 同步 taskkill /T /F，超时限制在 T11 预算内", () => {
+    let alive = true;
+    const kill = vi.fn(() => {
+      if (!alive) {
+        const error = new Error("gone") as NodeJS.ErrnoException;
+        error.code = "ESRCH";
+        throw error;
+      }
+      return true;
+    });
+    const taskkill = vi.fn(() => {
+      alive = false;
+      return { status: 0, stderr: "" };
+    });
+    const result = killDaemonTreeSync({
+      pid: 567,
+      platform: "win32",
+      kill,
+      taskkill,
+      timeoutMs: 250,
+    });
+    expect(taskkill).toHaveBeenCalledWith(
+      "taskkill",
+      ["/PID", "567", "/T", "/F"],
+      expect.objectContaining({ timeout: 250, windowsHide: true }),
+    );
+    expect(result).toMatchObject({ killed: true, mechanism: "taskkill_tree_force" });
+  });
+
+  it("Unix 直接 SIGKILL 进程组（不等待宽限期）", () => {
+    let alive = true;
+    const signals: Array<{ pid: number; signal: NodeJS.Signals | 0 }> = [];
+    const kill = vi.fn((pid: number, signal: NodeJS.Signals | 0) => {
+      signals.push({ pid, signal });
+      if (signal === 0) {
+        if (!alive) {
+          const error = new Error("gone") as NodeJS.ErrnoException;
+          error.code = "ESRCH";
+          throw error;
+        }
+        return true;
+      }
+      if (signal === "SIGKILL") alive = false;
+      return true;
+    });
+    const result = killDaemonTreeSync({ pid: 765, platform: "linux", kill });
+    expect(signals.filter((item) => item.signal !== 0)).toEqual([
+      { pid: -765, signal: "SIGKILL" },
+    ]);
+    expect(result).toMatchObject({ killed: true, mechanism: "sigkill_pgid" });
+  });
+
+  it("无效 pid 幂等返回 none，不调用 kill", () => {
+    const kill = vi.fn();
+    expect(killDaemonTreeSync({ pid: 0, platform: "win32", kill })).toMatchObject({
+      killed: true,
+      mechanism: "none",
+    });
+    expect(kill).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-//! ADR-047 会话 MCP 快照核验、过滤重写与通知。
+//! ADR-048 会话 MCP 快照核验、过滤重写与通知。
 //!
 //! 执行器在首次创建适配器会话、强制重建和恢复前调用 `prepare_session_mcp`：
 //! - 旧会话无快照时按当前有效绑定生成一次 `legacy_baseline=true`；
@@ -60,9 +60,18 @@ pub async fn prepare_session_mcp(
         let snapshot = match snapshot {
             Some(snapshot) => snapshot,
             None => {
-                let plan = super::build_session_plan(reads, session_id, runtime_id, true)
+                let bot_id = super::service::session_bot_id(reads, session_id)
                     .await
                     .map_err(|error| SnapshotError::Storage(error.message))?;
+                let plan = super::build_session_plan(
+                    reads,
+                    session_id,
+                    runtime_id,
+                    bot_id.as_deref(),
+                    true,
+                )
+                .await
+                .map_err(|error| SnapshotError::Storage(error.message))?;
                 let record = SessionMcpSnapshotRecord {
                     session_id: session_id.to_owned(),
                     runtime_id: runtime_id.to_owned(),

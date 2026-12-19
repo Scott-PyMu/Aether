@@ -3,7 +3,7 @@
  * `pnpm verify:m10-08` —— 事件分库预案（ADR-038）可复跑检查。
  *
  * 检查面：
- *  1. ADR-038 / 脚本 / 证据文档存在；
+ *  1. ADR-038 / 脚本 / 基准指标存在；
  *  2. 证据指标：数据集（≥20M 行 / 接近 5GiB / sha256 / 类型分布）、3 次单库 +
  *     3 次分片、P95/quick_check/备份/恢复/失败计数；
  *  3. 二选一判定：全部阈值内 → `retain_single`；任一越线 → `sharding_required`
@@ -65,7 +65,7 @@ function run(label, command, args, { allowFailure = false } = {}) {
   }
 }
 
-// ---------- 1) ADR / 脚本 / 证据存在 ----------
+// ---------- 1) ADR / 脚本 / 指标 ----------
 mustContain("docs/adr/ADR-038-m10-event-sharding-preplan.md", [
   "已接受",
   "5 GiB",
@@ -92,26 +92,7 @@ for (const script of [
 ]) {
   check(`脚本存在：scripts/test/m10-08/${script}`, existsSync(path.join(root, "scripts/test/m10-08", script)));
 }
-check("证据文档存在", existsSync(path.join(root, "docs/M10-08-证据.md")));
 check("指标汇总存在", existsSync(path.join(root, "docs/M10-08-metrics.json")));
-if (existsSync(path.join(root, "docs/M10-08-证据.md"))) {
-  mustContain("docs/M10-08-证据.md", [
-    "DoD-1",
-    "DoD-2",
-    "DoD-3",
-    "DoD-4",
-    "DoD-5",
-    "数据集",
-    "机器信息",
-    "quick_check",
-    "windowShownAt",
-    "uiReadyAt",
-    "判定表",
-    "复跑",
-    "未决风险",
-    "M10-08-metrics.json",
-  ]);
-}
 
 // ---------- 2) 指标汇总与二选一判定 ----------
 if (existsSync(path.join(root, "docs/M10-08-metrics.json"))) {

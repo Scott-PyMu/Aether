@@ -225,7 +225,7 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
     assert_eq!(
         files.len(),
         141,
-        "?????? 141 ??M9 63 + M10 + ADR-045/046 + ADR-047 Bot 19 + ADR-047 ???? 27?"
+        "命令共 141 条（M9 63 + M10 + ADR-045/046 + ADR-047 Bot 19 + ADR-048 扩展中心 27）"
     );
     let mut seen = Vec::new();
     let mut rejects = 0usize;
@@ -330,7 +330,7 @@ fn m9_04_error_code_matrix_is_32_plus_9_and_all_reachable() {
     assert_eq!(
         BusinessCode::ALL.len(),
         50,
-        "??? 50 ??M9 9 + M10-01 9 + M10-02 6 + M10-04 7 + M10-05 4 + ADR-045 5 + ADR-046 2 + ADR-047 8?"
+        "业务码共 50 项（M9 9 + M10-01 9 + M10-02 6 + M10-04 7 + M10-05 4 + ADR-045 5 + ADR-046 2 + ADR-048 8）"
     );
 
     let mut seen_ipc = Vec::new();

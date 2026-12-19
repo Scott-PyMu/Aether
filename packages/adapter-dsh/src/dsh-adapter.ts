@@ -154,6 +154,18 @@ function parsePermissionMode(value: unknown): DshPermissionMode | undefined {
   return undefined;
 }
 
+/** ADR-048：归一化 Aether 下发的 Skill 视图根目录列表（去重、去空）。 */
+function parseSkillDirs(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const roots = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (trimmed.length > 0) roots.add(trimmed);
+  }
+  return [...roots];
+}
+
 /**
  * 从 `session/new|resume` 响应的 `configOptions` 提取 `reasoning_effort` 可用值
  * （具体 effort id；过滤 `""` = provider 默认项）。兼容标准 select 与分组形态。
@@ -396,7 +408,7 @@ interface DshSession {
   reasoningValues?: string[];
   /** ACP 侧当前已生效的 `reasoning_effort`（同值跳过；未设置过为 undefined）。 */
   appliedReasoningValue?: string;
-  /** ADR-047：会话权限档位（全权时意外 ACP 审批自动允许，不打断 run）。 */
+  /** ADR-048：会话权限档位（全权时意外 ACP 审批自动允许，不打断 run）。 */
   permissionMode?: DshPermissionMode;
   /** M7-06/ADR-024 DoD4：`session/new|resume` 广告的模型选项（provider×model）。 */
   modelOptionEntries?: DshModelOptionEntry[];
@@ -466,6 +478,7 @@ export class DshAdapter {
   private promptDir: string | null = null;
   private initializeInfo: Record<string, unknown> | null = null;
   private initializePromise: Promise<Record<string, unknown>> | null = null;
+  private defaultSkillDirsKey: string | null = null;
   private shuttingDown = false;
 
   constructor(options: DshAdapterOptions) {
@@ -589,17 +602,25 @@ export class DshAdapter {
     return this.initializePromise;
   }
 
-  /** 旧路径（无 provider_id）按需启动默认 profile；失败抛结构化错误。 */
-  private async ensureDefaultServer(): Promise<DshAcpClient> {
-    if (this.server !== null && !this.server.isClosed) return this.server;
-    await this.performInitialize();
+  /** 旧路径（无 provider_id）按需启动默认 profile；按需注入 Skill 视图根目录。 */
+  private async ensureDefaultServer(skillDirs?: readonly string[]): Promise<DshAcpClient> {
+    const desired = skillDirs !== undefined ? [...skillDirs] : [];
+    const desiredKey = JSON.stringify(desired);
+    if (this.server !== null && !this.server.isClosed) {
+      if (desiredKey === this.defaultSkillDirsKey || this.sessions.size > 0) {
+        return this.server;
+      }
+      // 尚未创建任何会话时（如 initialize 预启动后首次 session.create），按新配置重启默认 profile。
+      await this.cleanupServer();
+    }
+    await this.performInitialize(desired);
     if (this.server === null) {
       throw new RpcError(ERROR_CODES.INTERNAL_ERROR, "DSH ACP 未连接");
     }
     return this.server;
   }
 
-  private async performInitialize(): Promise<Record<string, unknown>> {
+  private async performInitialize(skillDirs: readonly string[] = []): Promise<Record<string, unknown>> {
     const cli = this.options.cli;
     const profileDir = join(cli.home, "profiles", cli.profile);
     const deltaDir = cli.deltaDir ?? join(cli.home, "aether-bridge");
@@ -649,6 +670,7 @@ export class DshAdapter {
         ...(effectiveProviderConfig !== undefined
           ? { providerConfig: effectiveProviderConfig }
           : {}),
+        ...(skillDirs.length > 0 ? { skillDirs } : {}),
       });
 
     // DoD1：版本门闩（pin 精确匹配 + 插件契约帧）。
@@ -658,6 +680,7 @@ export class DshAdapter {
       throw new RpcError(ERROR_CODES.VERSION_MISMATCH, latch.detail);
     }
 
+    this.pluginHello = null;
     this.channel = new DeltaChannel(deltaFile, {
       onFrame: (frame) => this.onDeltaFrame(frame),
       onMalformedLine: (line) =>
@@ -695,6 +718,7 @@ export class DshAdapter {
         cli.helloTimeoutMs ?? DEFAULT_PLUGIN_HELLO_TIMEOUT_MS,
       );
       this.pluginHello = hello;
+      this.defaultSkillDirsKey = JSON.stringify(skillDirs);
       this.initializeInfo = {
         capabilities: this.runtime.capabilities,
         protocol: "1.0",
@@ -744,6 +768,7 @@ export class DshAdapter {
   }
 
   private async cleanupServer(): Promise<void> {
+    this.defaultSkillDirsKey = null;
     this.channel?.stop();
     this.channel = null;
     if (this.server) {
@@ -891,6 +916,7 @@ export class DshAdapter {
     workspace?: string,
     permissionMode?: DshPermissionMode,
     toolAllowlist?: readonly string[],
+    skillDirs?: readonly string[],
   ): Promise<ProviderServer> {
     const existing = this.providerByHome.get(sessionKey) ?? this.providerServers.get(sessionKey);
     if (existing !== undefined) {
@@ -988,6 +1014,7 @@ export class DshAdapter {
       providerConfig,
       ...(permissionMode !== undefined ? { permissionMode } : {}),
       ...(toolAllowlist !== undefined ? { toolAllowlist } : {}),
+      ...(skillDirs !== undefined && skillDirs.length > 0 ? { skillDirs } : {}),
     });
     const deltaDir = join(home, "aether-bridge");
     const promptDir = join(deltaDir, "prompts");
@@ -1097,6 +1124,7 @@ export class DshAdapter {
           (item): item is string => typeof item === "string",
         )
       : [];
+    const skillDirs = parseSkillDirs(input.skill_dirs);
     const aetherSessionId =
       typeof input.aether_session_id === "string" && input.aether_session_id.length > 0
         ? input.aether_session_id
@@ -1142,10 +1170,11 @@ export class DshAdapter {
             workspace,
             permissionMode,
             toolAllowlist,
+            skillDirs,
           )
         : null;
     // 旧路径（无 provider_id）：按需启动默认 profile，不在 initialize 阶段提前启动。
-    const server = providerServer?.server ?? (await this.ensureDefaultServer());
+    const server = providerServer?.server ?? (await this.ensureDefaultServer(skillDirs));
     const promptDir = providerServer?.promptDir ?? this.promptDir;
     // ADR-047 T2-3：记忆工具经运行时原生 MCP 暴露（Session 级 HTTP 桥）。
     let memoryBridge: MemoryToolBridge | undefined;
@@ -1991,7 +2020,7 @@ export class DshAdapter {
     };
     const sessionId = input.sessionId ?? "";
     const session = this.sessions.get(sessionId);
-    // ADR-047 D-047-5：全权档意外 ACP 审批自动允许（不创建 Aether 待审批票据）。
+    // ADR-048 D-048-5：全权档意外 ACP 审批自动允许（不创建 Aether 待审批票据）。
     if (session?.permissionMode === "danger_full_access") {
       const options = input.options ?? [];
       const optionId =

@@ -1,4 +1,4 @@
-//! ADR-047 Skill 共享视图、链接身份与冲突处理。
+//! ADR-048 Skill 共享视图、链接身份与冲突处理。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,6 +30,61 @@ pub fn view_path(
     skill_name: &str,
 ) -> PathBuf {
     view_root(data_dir, override_root, runtime_id).join(skill_name)
+}
+
+/// 为单个 Bot 构建本机 Skill 视图根目录（仅包含该 Bot 绑定且校验通过的 Skill）。
+///
+/// 目录位于数据目录内部，按 `bot_id` 与 `runtime_id` 隔离；返回的根目录可直接作为
+/// DSH `customSkillDirs` / 适配器 Skill 根目录。`skills` 为 `(skill 名称, 规范目录)`。
+pub fn sync_bot_skill_root(
+    data_dir: &Path,
+    bot_id: &str,
+    runtime_id: &str,
+    skills: &[(String, String)],
+) -> Result<PathBuf, String> {
+    let root = data_dir
+        .join("extensions")
+        .join("views")
+        .join("bots")
+        .join(bot_id)
+        .join(runtime_id)
+        .join("skills");
+    fs::create_dir_all(&root).map_err(|error| format!("创建 Bot Skill 视图目录失败：{error}"))?;
+    let desired: std::collections::BTreeSet<&str> =
+        skills.iter().map(|(name, _)| name.as_str()).collect();
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !desired.contains(name.as_ref()) {
+                let path = entry.path();
+                let meta = fs::symlink_metadata(&path).ok();
+                if let Some(meta) = meta {
+                    if meta.file_type().is_symlink() || (meta.is_dir() && !meta.file_type().is_symlink()) {
+                        // Windows junction 在 symlink_metadata 下可能显示为目录：remove_link 优先。
+                        if remove_link(&path).is_err() && meta.is_dir() {
+                            let _ = fs::remove_dir_all(&path);
+                        }
+                    } else {
+                        let _ = fs::remove_file(&path);
+                    }
+                }
+            }
+        }
+    }
+    for (name, target) in skills {
+        let link = root.join(name);
+        if let Ok(meta) = fs::symlink_metadata(&link) {
+            if meta.is_dir() || meta.file_type().is_symlink() {
+                remove_link(&link)?;
+            } else {
+                fs::remove_file(&link)
+                    .map_err(|error| format!("清理旧 Bot Skill 视图失败：{error}"))?;
+            }
+        }
+        create_dir_link(Path::new(target), &link)?;
+    }
+    Ok(root)
 }
 
 pub fn temp_path_for(view_path: &Path, entry_id: &str) -> PathBuf {
@@ -150,8 +205,13 @@ pub fn remove_link(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(format!("读取链接失败：{error}")),
         Ok(meta) => {
-            if meta.is_dir() && !meta.file_type().is_symlink() {
-                // Windows junction 在 symlink_metadata 下可能显示为目录；remove_dir 仅删链接/空目录。
+            let is_symlink = meta.file_type().is_symlink();
+            #[cfg(windows)]
+            let target_is_dir = fs::metadata(path).map(|target| target.is_dir()).unwrap_or(false);
+            #[cfg(not(windows))]
+            let target_is_dir = false;
+            if meta.is_dir() || (is_symlink && target_is_dir) {
+                // Windows 目录符号链接/junction 需用 remove_dir 删除链接本身。
                 match fs::remove_dir(path) {
                     Ok(()) => Ok(()),
                     Err(error) => Err(format!("删除目录链接失败：{error}")),
@@ -212,4 +272,54 @@ pub enum FinalEntryState {
     OwnedVerified(String),
     OwnedPendingPublish(String),
     Conflict(String),
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    #[test]
+    fn sync_bot_skill_root_isolated_per_bot_and_cleans_stale_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().join("data");
+        let skill_a = dir.path().join("skill-a");
+        let skill_b = dir.path().join("skill-b");
+        std::fs::create_dir_all(&skill_a).unwrap();
+        std::fs::create_dir_all(&skill_b).unwrap();
+        std::fs::write(skill_a.join("SKILL.md"), "a").unwrap();
+        std::fs::write(skill_b.join("SKILL.md"), "b").unwrap();
+
+        let root = sync_bot_skill_root(
+            &data_dir,
+            "01J00000000000000000000B01",
+            "deepseek-harness",
+            &[("skill-a".to_owned(), skill_a.to_string_lossy().into_owned())],
+        )
+        .unwrap();
+        assert!(root.join("skill-a").exists());
+        assert!(!root.join("skill-b").exists());
+
+        let _ = sync_bot_skill_root(
+            &data_dir,
+            "01J00000000000000000000B01",
+            "deepseek-harness",
+            &[("skill-b".to_owned(), skill_b.to_string_lossy().into_owned())],
+        )
+        .unwrap();
+        assert!(!root.join("skill-a").exists());
+        assert!(root.join("skill-b").exists());
+
+        let other = sync_bot_skill_root(
+            &data_dir,
+            "01J00000000000000000000B02",
+            "deepseek-harness",
+            &[("skill-a".to_owned(), skill_a.to_string_lossy().into_owned())],
+        )
+        .unwrap();
+        assert_ne!(root, other);
+        assert!(other.join("skill-a").exists());
+        assert!(!other.join("skill-b").exists());
+    }
 }

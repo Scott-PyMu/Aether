@@ -18,7 +18,7 @@
  *   node scripts/test/verify-error-codes.mjs                # M9-01 口径（默认）
  *   node scripts/test/verify-error-codes.mjs --business-set # M9-03 起：额外校验业务码集合
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -85,7 +85,7 @@ function expectedBusinessCodes() {
   if (declared !== 50) {
     fail(
       `${BUSINESS_SOURCE} 的 BusinessCode::ALL 长度 ${declared} ≠ 50` +
-        "（ADR-018 A-7 的 9 项 + M10-01/ADR-031 的 9 项 + M10-02/ADR-032 的 6 项 + M10-04/ADR-034 的 7 项 + M10-05/ADR-035 的 4 项 + ADR-045 的 5 项 + ADR-046 的 2 项 + ADR-047 的 8 项）",
+        "（ADR-018 A-7 的 9 项 + M10-01/ADR-031 的 9 项 + M10-02/ADR-032 的 6 项 + M10-04/ADR-034 的 7 项 + M10-05/ADR-035 的 4 项 + ADR-045 的 5 项 + ADR-046 的 2 项 + ADR-048 的 8 项）",
     );
   }
   if (order.length !== declared) {
@@ -153,6 +153,30 @@ if (!Array.isArray(parsed?.business)) fail("business 必须是数组");
 const seen = new Set();
 ipc.forEach((entry, index) => checkEntry(entry, "ipc", index, seen));
 business.forEach((entry, index) => checkEntry(entry, "business", index, seen));
+
+// 每个 first_adr 必须能唯一定位一份决策记录。
+const decisions = new Map();
+for (const file of readdirSync(path.join(root, "docs/adr"))) {
+  const id = file.match(/^(ADR-\d+)-.+\.md$/)?.[1];
+  if (!id) continue;
+  if (decisions.has(id)) {
+    fail(id + " 编号重复，涉及 " + decisions.get(id) + " 和 " + file);
+  }
+  decisions.set(id, file);
+}
+for (const entry of [...ipc, ...business]) {
+  if (entry?.first_adr && !decisions.has(entry.first_adr)) {
+    fail(entry.code + " 引用的决策记录缺失 " + entry.first_adr);
+  }
+}
+const extensionCodes = business.filter((entry) => entry?.owner === "M15-01");
+if (extensionCodes.length !== 8 || extensionCodes.some((entry) => entry.first_adr !== "ADR-048")) {
+  fail("扩展中心的 8 个业务码必须归属 ADR-048");
+}
+if (decisions.get("ADR-047") !== "ADR-047-bot-mode.md" ||
+    decisions.get("ADR-048") !== "ADR-048-extension-hub.md") {
+  fail("ADR-047 对应 Bot 模式，ADR-048 对应扩展中心");
+}
 
 if (ipc.length !== IPC_EXPECTED) {
   fail(`ipc 条目数必须是 ${IPC_EXPECTED}（ADR-029 R-P0-2），实际 ${ipc.length}`);

@@ -209,7 +209,8 @@ describe("M7-10 供应商选择（ADR-028 v0.9）", () => {
         settingsIpc={settings}
       />,
     );
-    await screen.findByTestId("session-provider-select", {}, WAIT);
+    const select = await screen.findByTestId("session-provider-select", {}, WAIT);
+    expect(select.getAttribute("data-context")).toBe("create");
     const submit = screen.getByTestId("session-create-submit") as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     expect(screen.getByTestId("provider-required-notice").getAttribute("data-field")).toBe(

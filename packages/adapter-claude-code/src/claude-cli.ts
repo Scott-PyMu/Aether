@@ -64,7 +64,7 @@ export interface ClaudeRunSpec {
    * 且避免引号/换行转义问题（CLI 原生支持 `-file` 变体，实测 `claude.exe` 接受该参数）。
    */
   appendSystemPromptFile?: string;
-  /** ADR-047：会话级 `--mcp-config` 文件路径（缺省不传）。 */
+  /** ADR-048：会话级 `--mcp-config` 文件路径（缺省不传）。 */
   mcpConfigFile?: string;
 }
 
@@ -240,7 +240,7 @@ export function materializeSystemPromptFile(content: string): string {
 }
 
 /** 清理系统提示词临时文件（尽力而为：文件/目录不存在时忽略）。 */
-/** ADR-047：把会话 MCP 配置写为 Claude `--mcp-config` 私有临时文件（0600 目录）。 */
+/** ADR-048：把会话 MCP 配置写为 Claude `--mcp-config` 私有临时文件（0600 目录）。 */
 export function materializeMcpConfigFile(servers: unknown): string | undefined {
   if (!Array.isArray(servers) || servers.length === 0) return undefined;
   const mcpServers: Record<string, unknown> = {};

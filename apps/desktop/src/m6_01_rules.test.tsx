@@ -261,7 +261,7 @@ describe("RulesPage（M6-01）", () => {
     );
   });
 
-  it("SettingsPage：ADR-047 隐藏权限规则入口（RulesPage 保留但不再从设置页进入）", () => {
+  it("SettingsPage：ADR-048 隐藏权限规则入口（RulesPage 保留但不再从设置页进入）", () => {
     const rules = fakeRulesIpc([ruleEntry({ id: RULE_A, name: "允许读取" })]);
     render(<SettingsPage dataDir="C:\\data" rulesIpc={rules.ipc} onBack={() => {}} />);
     expect(screen.queryByTestId("settings-tab-rules")).toBeNull();

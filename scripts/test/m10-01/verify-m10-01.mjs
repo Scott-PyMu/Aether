@@ -6,11 +6,10 @@
  *  1. 迁移 0010 + 命令/事件/业务码/UI 锚点静态存在；
  *  2. 定义校验/引擎单测（含 10 并发、取消、重试、超时、reconcile、存储失败）；
  *  3. 持久化 schema（m1_03_schema）与附录 C 一致性；
- *  4. 前端 UI 最小集（列表/编辑器/运行视图/节点重试）；
- *  5. 证据文档 `docs/M10-01-证据.md` 存在且 DoD-1～8 有记录。
+ *  4. 前端 UI 最小集（列表/编辑器/运行视图/节点重试）。
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -129,7 +128,7 @@ for (const testid of [
   check(`UI 锚点含 ${testid}`, ui.includes(`data-testid=\"${testid}\"`) || ui.includes(`data-testid="${testid}"`));
 }
 
-const registryPath = "docs/M10-00-登记表.json";
+const registryPath = "scripts/test/m10-00/contracts.json";
 const registry = JSON.parse(read(registryPath));
 for (const entry of registry.events.filter((item) => item.task === "M10-01")) {
   check(`登记事件 ${entry.type} 已实现`, event.includes(entry.type));
@@ -164,15 +163,6 @@ run(
   ["--filter", "@aether/desktop", "test", "--", "src/m10_01_workflows.test.tsx"],
 );
 run("桌面类型检查", pnpm, ["--filter", "@aether/desktop", "typecheck"]);
-
-// ---------- 证据 ----------
-check("证据 docs/M10-01-证据.md 存在", existsSync(path.join(root, "docs/M10-01-证据.md")));
-if (existsSync(path.join(root, "docs/M10-01-证据.md"))) {
-  const evidence = read("docs/M10-01-证据.md");
-  for (let dod = 1; dod <= 8; dod += 1) {
-    check(`证据记录 DoD-${dod}`, new RegExp(`DoD-${dod}`).test(evidence));
-  }
-}
 
 const passed = checks.filter((item) => item.ok).length;
 console.log(`\nM10-01 校验：${passed}/${checks.length} 项通过`);

@@ -302,6 +302,9 @@ export type ExportDiagnosticsRequest = {
 };
 
 export type ExtensionsSnapshotRequest = {
+	/**  过滤到指定 Bot 的绑定（可选；扩展资产列表仍返回全部）。 */
+	bot_id?: string | null,
+	/**  兼容旧客户端的 Agent 视图过滤（可选；非绑定维度）。 */
 	runtime_id?: string | null,
 };
 
@@ -471,12 +474,12 @@ export type McpAddRequest = {
 
 export type McpDisableRequest = {
 	server_id: string,
-	runtime_id: string,
+	bot_id: string,
 };
 
 export type McpEnableRequest = {
 	server_id: string,
-	runtime_id: string,
+	bot_id: string,
 	expected_trust_epoch: number,
 };
 
@@ -540,12 +543,12 @@ export type PermissionsPendingRequest = {
 
 export type PluginDisableRequest = {
 	plugin_id: string,
-	runtime_id: string,
+	bot_id: string,
 };
 
 export type PluginEnableRequest = {
 	plugin_id: string,
-	runtime_id: string,
+	bot_id: string,
 	expected_trust_epoch: number,
 };
 
@@ -1149,12 +1152,12 @@ export type SettingsSetRequest = {
 
 export type SkillDisableRequest = {
 	skill_id: string,
-	runtime_id: string,
+	bot_id: string,
 };
 
 export type SkillEnableRequest = {
 	skill_id: string,
-	runtime_id: string,
+	bot_id: string,
 	expected_trust_epoch: number,
 };
 

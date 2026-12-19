@@ -1,4 +1,4 @@
-//! ADR-047 扩展中心 IPC 请求 DTO 与严格校验。
+//! ADR-048 扩展中心 IPC 请求 DTO 与严格校验。
 
 use std::collections::BTreeMap;
 
@@ -22,6 +22,10 @@ fn validate_asset_id(value: &str, field: &str) -> Result<(), IpcError> {
         return Err(IpcError::invalid_format(field, "必须为 26 位 ULID"));
     }
     Ok(())
+}
+
+fn validate_bot_id(value: &str) -> Result<(), IpcError> {
+    validate_asset_id(value, "bot_id")
 }
 
 fn validate_hash(value: &str, field: &str) -> Result<(), IpcError> {
@@ -127,12 +131,19 @@ fn validate_url(value: &str) -> Result<(), IpcError> {
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct ExtensionsSnapshotRequest {
+    /// 过滤到指定 Bot 的绑定（可选；扩展资产列表仍返回全部）。
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    /// 兼容旧客户端的 Agent 视图过滤（可选；非绑定维度）。
     #[serde(default)]
     pub runtime_id: Option<String>,
 }
 
 impl CommandRequest for ExtensionsSnapshotRequest {
     fn validate(&self) -> Result<(), IpcError> {
+        if let Some(bot_id) = &self.bot_id {
+            validate_bot_id(bot_id)?;
+        }
         if let Some(runtime_id) = &self.runtime_id {
             validate_runtime_id(runtime_id)?;
         }
@@ -173,6 +184,9 @@ impl CommandRequest for PluginInstallRequest {
                 reject_control_chars(url, "git_url", false)?;
                 if let Some(branch) = &self.branch {
                     validate_text_field(branch, "branch", 128)?;
+                }
+                if let Some(path) = &self.path {
+                    validate_path_field(path, "path")?;
                 }
             }
             "catalog" => {
@@ -260,6 +274,9 @@ impl CommandRequest for SkillUpdateRequest {
                 ensure_max_chars(url, "git_url", 2048)?;
                 if let Some(branch) = &self.branch {
                     validate_text_field(branch, "branch", 128)?;
+                }
+                if let Some(path) = &self.path {
+                    validate_path_field(path, "path")?;
                 }
             }
             other => {
@@ -516,14 +533,14 @@ impl CommandRequest for McpUntrustRequest {
 #[serde(deny_unknown_fields)]
 pub struct PluginEnableRequest {
     pub plugin_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
     pub expected_trust_epoch: i64,
 }
 
 impl CommandRequest for PluginEnableRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_asset_id(&self.plugin_id, "plugin_id")?;
-        validate_runtime_id(&self.runtime_id)?;
+        validate_bot_id(&self.bot_id)?;
         if self.expected_trust_epoch < 0 {
             return Err(IpcError::out_of_range("expected_trust_epoch", "不得为负"));
         }
@@ -535,14 +552,14 @@ impl CommandRequest for PluginEnableRequest {
 #[serde(deny_unknown_fields)]
 pub struct SkillEnableRequest {
     pub skill_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
     pub expected_trust_epoch: i64,
 }
 
 impl CommandRequest for SkillEnableRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_asset_id(&self.skill_id, "skill_id")?;
-        validate_runtime_id(&self.runtime_id)?;
+        validate_bot_id(&self.bot_id)?;
         if self.expected_trust_epoch < 0 {
             return Err(IpcError::out_of_range("expected_trust_epoch", "不得为负"));
         }
@@ -554,14 +571,14 @@ impl CommandRequest for SkillEnableRequest {
 #[serde(deny_unknown_fields)]
 pub struct McpEnableRequest {
     pub server_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
     pub expected_trust_epoch: i64,
 }
 
 impl CommandRequest for McpEnableRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_asset_id(&self.server_id, "server_id")?;
-        validate_runtime_id(&self.runtime_id)?;
+        validate_bot_id(&self.bot_id)?;
         if self.expected_trust_epoch < 0 {
             return Err(IpcError::out_of_range("expected_trust_epoch", "不得为负"));
         }
@@ -573,13 +590,13 @@ impl CommandRequest for McpEnableRequest {
 #[serde(deny_unknown_fields)]
 pub struct PluginDisableRequest {
     pub plugin_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
 }
 
 impl CommandRequest for PluginDisableRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_asset_id(&self.plugin_id, "plugin_id")?;
-        validate_runtime_id(&self.runtime_id)
+        validate_bot_id(&self.bot_id)
     }
 }
 
@@ -587,13 +604,13 @@ impl CommandRequest for PluginDisableRequest {
 #[serde(deny_unknown_fields)]
 pub struct SkillDisableRequest {
     pub skill_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
 }
 
 impl CommandRequest for SkillDisableRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_asset_id(&self.skill_id, "skill_id")?;
-        validate_runtime_id(&self.runtime_id)
+        validate_bot_id(&self.bot_id)
     }
 }
 
@@ -601,13 +618,13 @@ impl CommandRequest for SkillDisableRequest {
 #[serde(deny_unknown_fields)]
 pub struct McpDisableRequest {
     pub server_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
 }
 
 impl CommandRequest for McpDisableRequest {
     fn validate(&self) -> Result<(), IpcError> {
         validate_asset_id(&self.server_id, "server_id")?;
-        validate_runtime_id(&self.runtime_id)
+        validate_bot_id(&self.bot_id)
     }
 }
 

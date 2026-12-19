@@ -335,7 +335,7 @@ async function openSettingsTab(tab) {
 async function createSessionByUi() {
   const before = await sessions();
   const beforeIds = new Set(before.map((item) => item.id));
-  // ADR-047 D-047-5：省略权限档位默认 danger_full_access；全权会话需要绑定工作区。
+  // ADR-048 D-048-5：省略权限档位默认 danger_full_access；全权会话需要绑定工作区。
   // E2E 通过 RPC 创建真实本地工作区，再在 hero 选择器中选中它。
   const e2eWorkspaceRoot = path.join(workspaces[0].root, "e2e-workspace");
   mkdirSync(e2eWorkspaceRoot, { recursive: true });
@@ -501,7 +501,7 @@ const flowImpl = {
   },
 
   async permission_allow() {
-    // ADR-047 D-047-5：UI 新会话默认 danger_full_access；审批卡回归通过显式受限档位验证。
+    // ADR-048 D-048-5：UI 新会话默认 danger_full_access；审批卡回归通过显式受限档位验证。
     await rpcOk("session_permission_mode_set", {
       session_id: sessionId,
       permission_mode: "workspace_write",

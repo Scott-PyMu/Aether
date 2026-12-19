@@ -72,7 +72,7 @@ export function buildProtocolClient() {
     throw new Error("[protocol-client] error_codes.json 的 ipc 必须恰好 32 项");
   }
   if (!Array.isArray(errors.business) || errors.business.length !== 50) {
-    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 50 项（ADR-046 + ADR-047 扩展中心增量）");
+    throw new Error("[protocol-client] error_codes.json 的 business 必须恰好 50 项（ADR-046 + ADR-048 扩展中心增量）");
   }
 
   const commands = manifest.commands;

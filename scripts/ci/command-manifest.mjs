@@ -62,7 +62,7 @@ export const M10_ATTACHMENT_COMMANDS = [
 ];
 /** M10-07/ADR-037 队列可观测命令（同一增量分组口径）。 */
 export const M10_SCHEDULER_COMMANDS = ["queue_list"];
-export const ADR047_EXTENSION_COMMANDS = [
+export const ADR048_EXTENSION_COMMANDS = [
   "extensions_snapshot",
   "plugin_install",
   "plugin_trust",
@@ -334,12 +334,12 @@ export function buildCommandManifest() {
     }
     groupOf.set(command, "ssh-server");
   }
-  for (const command of ADR047_EXTENSION_COMMANDS) {
+  for (const command of ADR048_EXTENSION_COMMANDS) {
     if (!commands.includes(command)) {
-      throw new Error(`[command-manifest] ADR-047 extension command ${command} missing in COMMANDS`);
+      throw new Error(`[command-manifest] ADR-048 extension command ${command} missing in COMMANDS`);
     }
     if (groupOf.has(command)) {
-      throw new Error(`[command-manifest] ADR-047 extension command ${command} duplicated`);
+      throw new Error(`[command-manifest] ADR-048 extension command ${command} duplicated`);
     }
     groupOf.set(command, "extensions");
   }
@@ -407,7 +407,7 @@ export function buildCommandManifest() {
       { group: "bot-delegation", count: ADR047_DELEGATION_COMMANDS.length },
       { group: "bot-memory-write", count: ADR047_MEMORY_WRITE_COMMANDS.length },
       { group: "ssh-server", count: ADR045_SSH_SERVER_COMMANDS.length },
-      { group: "extensions", count: ADR047_EXTENSION_COMMANDS.length },
+      { group: "extensions", count: ADR048_EXTENSION_COMMANDS.length },
     ],
     commands: entries,
   };

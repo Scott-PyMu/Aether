@@ -1206,7 +1206,7 @@ export class GrokBuildAdapter {
     const options = Array.isArray(input["options"])
       ? (input["options"] as Array<{ optionId?: string; kind?: string; name?: string }>)
       : [];
-    // ADR-047 D-047-5：全权档意外 ACP 审批自动允许（不创建 Aether 待审批票据）。
+    // ADR-048 D-048-5：全权档意外 ACP 审批自动允许（不创建 Aether 待审批票据）。
     if (session.permissionMode === "danger_full_access") {
       const optionId =
         selectPermissionOption(options, "allow") ??

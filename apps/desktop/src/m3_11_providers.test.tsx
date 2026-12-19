@@ -1,5 +1,5 @@
 ﻿/**
- * M3-11 前端集成测试：模型与供应商配置（ADR-010 决策 3/4；UI-UX S-05/§2.4/§7.3）。
+ * M3-11 前端集成测试：模型与供应商配置（ADR-010 决策 3/4）。
  *
  * 覆盖：
  * - DoD3（UI 面）：内置删除入口置灰；删除二次确认；`builtin_provider_undeletable`
@@ -656,8 +656,9 @@ describe("SessionWorkbench 模型选择器集成（M3-11 DoD6/DoD7）", () => {
       // 选择模型（作用于新建会话）。
       fireEvent.click(await screen.findByTestId("model-selector-toggle", {}, WAIT));
       const item = await screen.findByTestId("model-selector-item", {}, WAIT);
-      fireEvent.click(item);
       const modelInput = screen.getByTestId("session-model-input") as HTMLInputElement;
+      expect(modelInput.value).toBe("");
+      fireEvent.click(item);
       await waitFor(() => {
         expect(modelInput.value).toBe("claude-opus");
       }, WAIT);
@@ -697,6 +698,8 @@ describe("SessionWorkbench 模型选择器集成（M3-11 DoD6/DoD7）", () => {
       expect(emptyState.textContent).toContain("没有可用的模型");
       const modelInput = screen.getByTestId("session-model-input") as HTMLInputElement;
       expect(modelInput.disabled).toBe(false);
+      fireEvent.change(modelInput, { target: { value: "manual-model" } });
+      expect(modelInput.value).toBe("manual-model");
     } finally {
       store.dispose();
     }

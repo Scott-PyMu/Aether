@@ -1194,7 +1194,7 @@ pub(crate) fn import_cancel(state: &IpcState, payload: Value) -> Result<JsonPayl
         .map(JsonPayload)
 }
 
-// ===== ADR-047 扩展中心 =====
+// ===== ADR-048 扩展中心 =====
 
 pub(crate) fn extensions_snapshot(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
     let request: ExtensionsSnapshotRequest = parse_strict(payload)?;

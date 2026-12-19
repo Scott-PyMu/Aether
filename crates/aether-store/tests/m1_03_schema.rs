@@ -254,7 +254,7 @@ fn appendix_c_explicit_indexes_exist_with_expected_columns() {
         ("idx_bots_archived_at", "bots", &["archived_at"], false),
         ("idx_bots_runtime_id", "bots", &["runtime_id"], false),
         ("idx_sessions_bot_id", "sessions", &["bot_id"], false),
-        // ADR-047 ?????0020_extension_hub.sql?
+        // ADR-048 扩展中心迁移 0020_extension_hub.sql。
         ("idx_plugins_source", "plugins", &["source"], false),
         ("uq_skills_standalone_name", "skills", &["name"], true),
         ("uq_skills_plugin_name", "skills", &["plugin_id", "name"], true),
@@ -262,9 +262,9 @@ fn appendix_c_explicit_indexes_exist_with_expected_columns() {
         ("uq_mcp_standalone_name", "mcp_servers", &["name"], true),
         ("uq_mcp_plugin_name", "mcp_servers", &["plugin_id", "name"], true),
         ("idx_mcp_servers_plugin", "mcp_servers", &["plugin_id"], false),
-        ("idx_plugin_bindings_runtime", "plugin_bindings", &["runtime_id"], false),
-        ("idx_skill_bindings_runtime", "skill_bindings", &["runtime_id"], false),
-        ("idx_mcp_bindings_runtime", "mcp_bindings", &["runtime_id"], false),
+        ("idx_plugin_bindings_bot", "plugin_bindings", &["bot_id"], false),
+        ("idx_skill_bindings_bot", "skill_bindings", &["bot_id"], false),
+        ("idx_mcp_bindings_bot", "mcp_bindings", &["bot_id"], false),
         ("idx_skill_view_entries_skill", "skill_view_entries", &["skill_id", "runtime_id"], false),
         ("idx_skill_view_entries_plugin", "skill_view_entries", &["plugin_id", "runtime_id"], false),
         ("idx_skill_view_entries_status", "skill_view_entries", &["sync_status"], false),
@@ -476,13 +476,16 @@ fn appendix_c_foreign_keys_exist() {
         // M10-05/ADR-035：附件随会话删除级联；消息删除置空 message_id。
         ("attachments", "session_id", "sessions", "id", "CASCADE"),
         ("attachments", "message_id", "messages", "id", "SET NULL"),
-        // ADR-047 ?????0020_extension_hub.sql?
+        // ADR-048 扩展中心迁移 0020_extension_hub.sql。
         ("plugin_bindings", "plugin_id", "plugins", "id", "CASCADE"),
+        ("plugin_bindings", "bot_id", "bots", "id", "CASCADE"),
         ("plugin_update_journal", "plugin_id", "plugins", "id", "CASCADE"),
         ("skills", "plugin_id", "plugins", "id", "CASCADE"),
         ("skill_bindings", "skill_id", "skills", "id", "CASCADE"),
+        ("skill_bindings", "bot_id", "bots", "id", "CASCADE"),
         ("mcp_servers", "plugin_id", "plugins", "id", "CASCADE"),
         ("mcp_bindings", "server_id", "mcp_servers", "id", "CASCADE"),
+        ("mcp_bindings", "bot_id", "bots", "id", "CASCADE"),
         ("mcp_tool_cache", "server_id", "mcp_servers", "id", "CASCADE"),
         ("skill_view_entries", "skill_id", "skills", "id", "SET NULL"),
         ("skill_view_entries", "plugin_id", "plugins", "id", "SET NULL"),

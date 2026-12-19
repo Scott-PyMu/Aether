@@ -10,17 +10,17 @@
     "dto": "McpDisableRequest",
     "required": [
       "server_id",
-      "runtime_id"
+      "bot_id"
     ],
     "optional": [],
     "field_types": {
       "server_id": "String",
-      "runtime_id": "String"
+      "bot_id": "String"
     }
   },
   "accepted_shape": {
     "server_id": "sample",
-    "runtime_id": "01J00000000000000000000000"
+    "bot_id": "sample"
   },
   "rejects": [
     {
