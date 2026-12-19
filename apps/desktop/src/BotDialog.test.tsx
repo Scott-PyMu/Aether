@@ -632,7 +632,7 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
     expect(untrustedRow.textContent).toContain("未信任");
   });
 
-  it("扩展页：运行时未保存时锁定绑定；创建模式移除附加工具ID并提示创建后配置", async () => {
+  it("扩展页：编辑模式改运行时锁定绑定；新建模式可进入扩展页且无附加工具ID", async () => {
     const existing = bot();
     const ext = fakeExtensionsIpc({
       assets: [extensionAsset("skill", "skill-1", "发布检查")],
@@ -673,9 +673,142 @@ describe("BotDialog（主界面 Bots 配置抽屉）", () => {
         onDone={() => {}}
       />,
     );
-    expect(screen.queryByTestId("bot-dialog-tab-extensions")).toBeNull();
     expect(screen.queryByTestId("bot-edit-custom-tools")).toBeNull();
-    expect(screen.getByTestId("bot-extensions-after-create")).toBeTruthy();
+    expect(screen.getByTestId("bot-dialog-tab-extensions")).toBeTruthy();
+    expect(screen.queryByTestId("bot-extensions-after-create")).toBeNull();
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-extensions"));
+    expect(await screen.findByTestId("bot-extensions-pick-runtime")).toBeTruthy();
+  });
+
+  it("新建：可在扩展页选择插件/Skill/MCP，创建成功后按新 Bot id 启用", async () => {
+    const ipc = fakeIpc();
+    const onDone = vi.fn();
+    const ext = fakeExtensionsIpc({
+      assets: [
+        extensionAsset("plugin", "plug-1", "发布插件"),
+        extensionAsset("skill", "skill-1", "发布检查"),
+        extensionAsset("mcp", "mcp-1", "文档 MCP"),
+        extensionAsset("skill", "skill-untrusted", "未信任技能", { trust_state: "untrusted" }),
+      ],
+    });
+    render(
+      <BotDialog
+        state={{ mode: "create" }}
+        bot={null}
+        ipc={ipc}
+        sshServersIpc={fakeServers()}
+        extensionsIpc={ext.ipc}
+        onClose={() => {}}
+        onDone={onDone}
+      />,
+    );
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-runtime") as HTMLSelectElement).disabled).toBe(false);
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-name"), {
+      target: { value: "新建助手" },
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-runtime"), {
+      target: { value: "claude-code" },
+    });
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-extensions"));
+    expect(await screen.findByTestId("bot-extensions")).toBeTruthy();
+    await waitFor(() => expect(ext.snapshot).toHaveBeenCalledWith({}));
+    await waitFor(() => expect(screen.getAllByTestId("bot-ext-row")).toHaveLength(4));
+    expect(screen.getByTestId("bot-extensions-count").textContent).toBe("已选择 0 / 4");
+
+    const row = (assetId: string): HTMLElement =>
+      screen
+        .getAllByTestId("bot-ext-row")
+        .find((item) => item.getAttribute("data-asset-id") === assetId) as HTMLElement;
+    for (const assetId of ["plug-1", "skill-1", "mcp-1"]) {
+      fireEvent.click(row(assetId).querySelector('[data-testid="bot-ext-toggle"]') as HTMLButtonElement);
+    }
+    expect(screen.getByTestId("bot-extensions-count").textContent).toBe("已选择 3 / 4");
+    expect(row("plug-1").getAttribute("data-enabled")).toBe("true");
+    expect(
+      (row("skill-untrusted").querySelector('[data-testid="bot-ext-toggle"]') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(ext.pluginEnable).not.toHaveBeenCalled();
+    expect(ext.skillEnable).not.toHaveBeenCalled();
+    expect(ext.mcpEnable).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("01J00000000000000000000B02"));
+    expect(ext.pluginEnable).toHaveBeenCalledWith({
+      plugin_id: "plug-1",
+      bot_id: "01J00000000000000000000B02",
+      expected_trust_epoch: 3,
+    });
+    expect(ext.skillEnable).toHaveBeenCalledWith({
+      skill_id: "skill-1",
+      bot_id: "01J00000000000000000000B02",
+      expected_trust_epoch: 3,
+    });
+    expect(ext.mcpEnable).toHaveBeenCalledWith({
+      server_id: "mcp-1",
+      bot_id: "01J00000000000000000000B02",
+      expected_trust_epoch: 3,
+    });
+    expect(ext.pluginEnable.mock.invocationCallOrder[0]!).toBeLessThan(
+      ext.skillEnable.mock.invocationCallOrder[0]!,
+    );
+    expect(ext.skillEnable.mock.invocationCallOrder[0]!).toBeLessThan(
+      ext.mcpEnable.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("新建：扩展绑定失败时回滚刚创建的 Bot，保留已选扩展并显示友好错误", async () => {
+    const ipc = fakeIpc();
+    const onDone = vi.fn();
+    const ext = fakeExtensionsIpc({
+      assets: [
+        extensionAsset("plugin", "plug-1", "发布插件"),
+        extensionAsset("skill", "skill-1", "发布检查"),
+      ],
+    });
+    ext.skillEnable.mockRejectedValueOnce({
+      code: "extension_failed",
+      message: "RAW_BIND_ERROR_91",
+    });
+    render(
+      <BotDialog
+        state={{ mode: "create" }}
+        bot={null}
+        ipc={ipc}
+        sshServersIpc={fakeServers()}
+        extensionsIpc={ext.ipc}
+        onClose={() => {}}
+        onDone={onDone}
+      />,
+    );
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-runtime") as HTMLSelectElement).disabled).toBe(false);
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-name"), {
+      target: { value: "回滚助手" },
+    });
+    fireEvent.change(screen.getByTestId("bot-edit-runtime"), {
+      target: { value: "claude-code" },
+    });
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-extensions"));
+    await waitFor(() => expect(screen.getAllByTestId("bot-ext-row")).toHaveLength(2));
+    for (const row of screen.getAllByTestId("bot-ext-row")) {
+      fireEvent.click(row.querySelector('[data-testid="bot-ext-toggle"]') as HTMLButtonElement);
+    }
+    fireEvent.click(screen.getByTestId("bot-save"));
+    await waitFor(() => {
+      expect(ipc.deleteBot).toHaveBeenCalledWith("01J00000000000000000000B02", "回滚助手");
+    });
+    expect(onDone).not.toHaveBeenCalled();
+    expect(ext.pluginEnable).toHaveBeenCalledTimes(1);
+    expect(ext.skillEnable).toHaveBeenCalledTimes(1);
+    const error = await screen.findByTestId("bot-dialog-error");
+    expect(error.textContent).toBe("操作失败，请稍后重试。");
+    expect(screen.queryByText(/RAW_BIND_ERROR_91/)).toBeNull();
+    expect(screen.getByTestId("bot-extensions")).toBeTruthy();
+    expect(screen.getByTestId("bot-extensions-count").textContent).toBe("已选择 2 / 2");
   });
 
   it("扩展页加载失败：显示本地化友好提示并可重试，不透传原始错误内容", async () => {

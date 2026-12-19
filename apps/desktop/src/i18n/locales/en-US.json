@@ -1526,5 +1526,7 @@
   "bot_dialog.extension_toggle_aria": "Toggle binding for {p0}",
   "bot_dialog.extension_enabled": "Enabled “{p0}” for this Bot",
   "bot_dialog.extension_disabled": "Disabled “{p0}” for this Bot",
-  "bot_dialog.extensions_after_create": "Plugins, Skills, and MCP servers can be bound after creation via Edit Bot → Extensions."
+  "bot_dialog.extensions_pick_runtime": "Choose a runtime on the Configuration tab before selecting plugins, Skills, and MCP servers.",
+  "bot_dialog.extensions_selected_count": "{p0} of {p1} selected",
+  "bot_dialog.extensions_selected_group_count": "{p0} of {p1} selected"
 }

@@ -119,6 +119,65 @@ function extensionSupportForRuntime(
   return { supported: false, reason: "unsupported_runtime" };
 }
 
+function extensionKey(kind: ExtensionAsset["kind"], id: string): string {
+  return `${kind}:${id}`;
+}
+
+function visibleExtensionAssets(
+  assets: ExtensionAsset[],
+  runtimeId: string,
+): ExtensionAsset[] {
+  const runtime = runtimeId.trim();
+  if (!runtime) {
+    return [];
+  }
+  return assets.filter(
+    (asset) =>
+      (asset.owner_plugin_id === null || asset.owner_plugin_id === undefined) &&
+      extensionSupportForRuntime(asset, runtime).supported,
+  );
+}
+
+function selectedCreateExtensions(
+  snapshot: ExtensionsSnapshot | null,
+  runtimeId: string,
+  selectedKeys: string[],
+): ExtensionAsset[] {
+  if (!snapshot || selectedKeys.length === 0) {
+    return [];
+  }
+  const selected = new Set(selectedKeys);
+  return visibleExtensionAssets(snapshot.assets, runtimeId).filter(
+    (asset) => asset.trust_state === "trusted" && selected.has(extensionKey(asset.kind, asset.id)),
+  );
+}
+
+async function enableExtensionForBot(
+  extensionsIpc: ExtensionsIpc,
+  botId: string,
+  asset: ExtensionAsset,
+): Promise<void> {
+  if (asset.kind === "plugin") {
+    await extensionsIpc.pluginEnable({
+      plugin_id: asset.id,
+      bot_id: botId,
+      expected_trust_epoch: asset.trust_epoch,
+    });
+  } else if (asset.kind === "skill") {
+    await extensionsIpc.skillEnable({
+      skill_id: asset.id,
+      bot_id: botId,
+      expected_trust_epoch: asset.trust_epoch,
+    });
+  } else {
+    await extensionsIpc.mcpEnable({
+      server_id: asset.id,
+      bot_id: botId,
+      expected_trust_epoch: asset.trust_epoch,
+    });
+  }
+}
+
 function extensionBindingIssue(binding: ExtensionBinding | undefined): string | null {
   if (!binding) return null;
   if (
@@ -210,12 +269,13 @@ export function BotDialog({
   // 导入模式
   const [importPath, setImportPath] = useState("");
   const [preview, setPreview] = useState<BotImportPreview | null>(null);
-  // 扩展配置（Bot 级插件 / Skill / MCP 绑定）
+  // 扩展配置（编辑：当前 Bot 绑定；新建：保存后按所选绑定）
   const [extensionsSnapshot, setExtensionsSnapshot] = useState<ExtensionsSnapshot | null>(null);
   const [extensionsLoading, setExtensionsLoading] = useState(false);
   const [extensionsBusy, setExtensionsBusy] = useState(false);
   const [extensionsError, setExtensionsError] = useState<string | null>(null);
   const [extensionsNotice, setExtensionsNotice] = useState<string | null>(null);
+  const [selectedExtensions, setSelectedExtensions] = useState<string[]>([]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const editBotId = mode === "edit" ? state.botId : null;
@@ -470,13 +530,49 @@ export function BotDialog({
     setBusy(true);
     try {
       const saved = await ipc.saveBot(buildBotSaveInput(editor));
+      if (mode === "create") {
+        const chosen = selectedCreateExtensions(
+          extensionsSnapshot,
+          editor.runtimeId,
+          selectedExtensions,
+        );
+        if (chosen.length > 0) {
+          try {
+            for (const asset of chosen) {
+              await enableExtensionForBot(extensionsIpc, saved.id, asset);
+            }
+          } catch (failure) {
+            try {
+              // 扩展绑定失败时回滚刚创建的 Bot，避免留下半配置状态。
+              await ipc.deleteBot(saved.id, saved.name);
+            } catch {
+              // 回滚失败时 Bot 已实际存在，关闭抽屉以避免重复创建。
+              onDone(saved.id);
+              return;
+            }
+            setTab("extensions");
+            report(failure);
+            return;
+          }
+        }
+      }
       onDone(saved.id);
     } catch (failure) {
       report(failure);
     } finally {
       setBusy(false);
     }
-  }, [editor, ipc, onDone, report, runtimes]);
+  }, [
+    editor,
+    extensionsIpc,
+    extensionsSnapshot,
+    ipc,
+    mode,
+    onDone,
+    report,
+    runtimes,
+    selectedExtensions,
+  ]);
 
   const handleDuplicate = useCallback(async () => {
     if (!editBotId) return;
@@ -628,11 +724,14 @@ export function BotDialog({
   }, [importPath, ipc, onDone, preview, report]);
 
   const loadExtensions = useCallback(async () => {
-    if (!editBotId) return;
+    if (mode === "import") return;
+    if (mode === "edit" && !editBotId) return;
     setExtensionsLoading(true);
     setExtensionsNotice(null);
     try {
-      const snapshot = await extensionsIpc.snapshot({ bot_id: editBotId });
+      const snapshot = await extensionsIpc.snapshot(
+        mode === "edit" && editBotId ? { bot_id: editBotId } : {},
+      );
       setExtensionsSnapshot(snapshot);
       setExtensionsError(null);
     } catch (failure) {
@@ -640,16 +739,48 @@ export function BotDialog({
     } finally {
       setExtensionsLoading(false);
     }
-  }, [editBotId, extensionsIpc]);
+  }, [editBotId, extensionsIpc, mode]);
 
   useEffect(() => {
-    if (mode === "edit" && tab === "extensions" && editBotId) {
-      void loadExtensions();
+    if (mode === "import" || tab !== "extensions") {
+      return;
     }
+    if (mode === "edit" && !editBotId) {
+      return;
+    }
+    void loadExtensions();
   }, [editBotId, loadExtensions, mode, tab]);
+
+  const extensionRuntime =
+    mode === "create" ? editor.runtimeId.trim() : (bot?.runtime_id ?? "");
+
+  // 新建模式切换运行时后，移除当前运行时不支持的待选扩展。
+  useEffect(() => {
+    if (mode !== "create" || extensionsSnapshot === null) return;
+    const allowed = new Set(
+      visibleExtensionAssets(extensionsSnapshot.assets, extensionRuntime).map((asset) =>
+        extensionKey(asset.kind, asset.id),
+      ),
+    );
+    setSelectedExtensions((previous) => {
+      const next = previous.filter((key) => allowed.has(key));
+      return next.length === previous.length ? previous : next;
+    });
+  }, [extensionRuntime, extensionsSnapshot, mode]);
 
   const toggleExtension = useCallback(
     async (asset: ExtensionAsset, enable: boolean) => {
+      if (mode === "create") {
+        const key = extensionKey(asset.kind, asset.id);
+        setSelectedExtensions((previous) =>
+          enable
+            ? previous.includes(key)
+              ? previous
+              : [...previous, key]
+            : previous.filter((item) => item !== key),
+        );
+        return;
+      }
       if (!editBotId) return;
       setExtensionsBusy(true);
       setExtensionsNotice(null);
@@ -697,7 +828,7 @@ export function BotDialog({
         setExtensionsBusy(false);
       }
     },
-    [editBotId, extensionsIpc],
+    [editBotId, extensionsIpc, mode],
   );
 
   const runtimeOrLocationChanged =
@@ -709,26 +840,29 @@ export function BotDialog({
         editor.executionServerId.trim() !== (bot.execution_server_id?.trim() ?? "")));
 
   const extensionGroups = useMemo(() => {
-    const botRuntime = bot?.runtime_id ?? "";
-    const assets = (extensionsSnapshot?.assets ?? []).filter(
-      (asset) =>
-        (asset.owner_plugin_id === null || asset.owner_plugin_id === undefined) &&
-        extensionSupportForRuntime(asset, botRuntime).supported,
+    const assets = visibleExtensionAssets(
+      extensionsSnapshot?.assets ?? [],
+      extensionRuntime,
     );
-    const enabledKeys = new Set(
-      (extensionsSnapshot?.bindings ?? [])
-        .filter((binding) => binding.bot_id === editBotId && binding.enabled)
-        .map((binding) => `${binding.kind}:${binding.asset_id}`),
-    );
+    const enabledKeys =
+      mode === "create"
+        ? new Set(selectedExtensions)
+        : new Set(
+            (extensionsSnapshot?.bindings ?? [])
+              .filter((binding) => binding.bot_id === editBotId && binding.enabled)
+              .map((binding) => extensionKey(binding.kind, binding.asset_id)),
+          );
     return (["plugin", "skill", "mcp"] as const).map((kind) => {
       const kindAssets = assets.filter((asset) => asset.kind === kind);
       return {
         kind,
         assets: kindAssets,
-        enabled: kindAssets.filter((asset) => enabledKeys.has(`${kind}:${asset.id}`)).length,
+        enabled: kindAssets.filter((asset) =>
+          enabledKeys.has(extensionKey(asset.kind, asset.id)),
+        ).length,
       };
     });
-  }, [bot?.runtime_id, editBotId, extensionsSnapshot]);
+  }, [editBotId, extensionRuntime, extensionsSnapshot, mode, selectedExtensions]);
 
   const enabledExtensions = extensionGroups.reduce((sum, group) => sum + group.enabled, 0);
   const availableExtensions = extensionGroups.reduce((sum, group) => sum + group.assets.length, 0);
@@ -747,6 +881,21 @@ export function BotDialog({
       : mode === "import"
         ? t("bots.import_hint")
         : t("bot_dialog.edit_subtitle");
+
+  const tabEntries =
+    mode === "create"
+      ? ([
+          ["config", "bot_dialog.tab_config"],
+          ["extensions", "bot_dialog.tab_extensions"],
+        ] as const)
+      : mode === "edit"
+        ? ([
+            ["config", "bot_dialog.tab_config"],
+            ["extensions", "bot_dialog.tab_extensions"],
+            ["memory", "bot_dialog.tab_memory"],
+            ["more", "bot_dialog.tab_more"],
+          ] as const)
+        : [];
 
   let footer: ReactNode;
   if (mode === "create") {
@@ -845,16 +994,9 @@ export function BotDialog({
           </button>
         </header>
 
-        {mode === "edit" ? (
+        {tabEntries.length > 0 ? (
           <nav className="bot-dialog-tabs" role="tablist" aria-label={t("bot_dialog.kicker")}>
-            {(
-              [
-                ["config", "bot_dialog.tab_config"],
-                ["extensions", "bot_dialog.tab_extensions"],
-                ["memory", "bot_dialog.tab_memory"],
-                ["more", "bot_dialog.tab_more"],
-              ] as const
-            ).map(([key, labelKey]) => (
+            {tabEntries.map(([key, labelKey]) => (
               <button
                 key={key}
                 type="button"
@@ -991,12 +1133,22 @@ export function BotDialog({
                   <p>{t("bot_dialog.extensions_hint")}</p>
                 </div>
                 <span className="bot-dialog-memory-bytes" data-testid="bot-extensions-count">
-                  {t("bot_dialog.extensions_count", {
-                    p0: enabledExtensions,
-                    p1: availableExtensions,
-                  })}
+                  {t(
+                    mode === "create"
+                      ? "bot_dialog.extensions_selected_count"
+                      : "bot_dialog.extensions_count",
+                    {
+                      p0: enabledExtensions,
+                      p1: availableExtensions,
+                    },
+                  )}
                 </span>
               </div>
+              {mode === "create" && extensionRuntime.length === 0 ? (
+                <p className="bot-ext-empty" data-testid="bot-extensions-pick-runtime">
+                  {t("bot_dialog.extensions_pick_runtime")}
+                </p>
+              ) : null}
               {runtimeOrLocationChanged ? (
                 <p
                   className="bot-dialog-banner is-notice"
@@ -1039,7 +1191,7 @@ export function BotDialog({
                   {t("bot_dialog.extensions_loading")}
                 </p>
               ) : null}
-              {extensionsSnapshot !== null
+              {extensionsSnapshot !== null && extensionRuntime.length > 0
                 ? extensionGroups.map((group) => {
                     const kindLabel = t(`extensions.kind_${group.kind}`);
                     return (
@@ -1051,10 +1203,15 @@ export function BotDialog({
                         <header className="bot-ext-group-head">
                           <h4>{kindLabel}</h4>
                           <span>
-                            {t("bot_dialog.extensions_group_count", {
-                              p0: group.enabled,
-                              p1: group.assets.length,
-                            })}
+                            {t(
+                              mode === "create"
+                                ? "bot_dialog.extensions_selected_group_count"
+                                : "bot_dialog.extensions_group_count",
+                              {
+                                p0: group.enabled,
+                                p1: group.assets.length,
+                              },
+                            )}
                           </span>
                         </header>
                         {group.assets.length === 0 ? (
@@ -1064,6 +1221,7 @@ export function BotDialog({
                         ) : (
                           <ul className="bot-ext-list">
                             {group.assets.map((asset) => {
+                              const key = extensionKey(asset.kind, asset.id);
                               const binding = extensionsSnapshot.bindings.find(
                                 (candidate) =>
                                   candidate.kind === asset.kind &&
@@ -1071,13 +1229,17 @@ export function BotDialog({
                                   candidate.bot_id === editBotId,
                               );
                               const trusted = asset.trust_state === "trusted";
-                              const enabled = binding?.enabled === true;
-                              const issue = extensionBindingIssue(binding);
+                              const enabled =
+                                mode === "create"
+                                  ? selectedExtensions.includes(key)
+                                  : binding?.enabled === true;
+                              const issue =
+                                mode === "create" ? null : extensionBindingIssue(binding);
                               const canToggle =
                                 trusted && !runtimeOrLocationChanged && !extensionsBusy;
                               return (
                                 <li
-                                  key={`${asset.kind}:${asset.id}`}
+                                  key={key}
                                   className="bot-ext-row"
                                   data-testid="bot-ext-row"
                                   data-kind={asset.kind}

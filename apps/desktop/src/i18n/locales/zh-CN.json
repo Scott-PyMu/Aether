@@ -1526,5 +1526,7 @@
   "bot_dialog.extension_toggle_aria": "切换 {p0} 的绑定状态",
   "bot_dialog.extension_enabled": "已为当前 Bot 启用「{p0}」",
   "bot_dialog.extension_disabled": "已停用「{p0}」",
-  "bot_dialog.extensions_after_create": "插件、Skill 与 MCP 可在创建后通过「编辑 Bot → 扩展」绑定。"
+  "bot_dialog.extensions_pick_runtime": "请先在「配置」页选择运行时，再选择插件、Skill 与 MCP。",
+  "bot_dialog.extensions_selected_count": "已选择 {p0} / {p1}",
+  "bot_dialog.extensions_selected_group_count": "{p0} / {p1} 已选择"
 }

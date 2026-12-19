@@ -793,11 +793,6 @@ export function BotEditorFields({
             ))}
           </div>
         </fieldset>
-        {compact && !selected ? (
-          <p className="bot-dialog-inline-note" data-testid="bot-extensions-after-create">
-            {t("bot_dialog.extensions_after_create")}
-          </p>
-        ) : null}
         {highRisk ? (
           <p className="bot-callout bot-callout-danger" data-testid="bot-high-risk-tool">
             {t("bots.high_risk_tools")}
