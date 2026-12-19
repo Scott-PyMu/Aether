@@ -1,4 +1,4 @@
-//! ADR-047 扩展中心存储层：资产、信任、绑定、视图条目、更新日志与会话 MCP 快照。
+//! ADR-048 扩展中心存储层：资产、信任、绑定、视图条目、更新日志与会话 MCP 快照。
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde_json::Value;
@@ -91,7 +91,7 @@ impl McpServerRecord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginBindingRecord {
     pub plugin_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
     pub enabled: bool,
     pub sync_status: String,
     pub sync_error: Option<String>,
@@ -101,7 +101,7 @@ pub struct PluginBindingRecord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillBindingRecord {
     pub skill_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
     pub enabled: bool,
     pub sync_status: String,
     pub sync_error: Option<String>,
@@ -111,7 +111,7 @@ pub struct SkillBindingRecord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpBindingRecord {
     pub server_id: String,
-    pub runtime_id: String,
+    pub bot_id: String,
     pub enabled: bool,
     pub sync_status: String,
     pub config_path: Option<String>,
@@ -208,7 +208,7 @@ pub fn canonical_json_text(value: &Value) -> String {
     }
 }
 
-/// 对 `servers_json` 求 ADR-047 规定的 `snapshot_hash`。
+/// 对 `servers_json` 求 ADR-048 规定的 `snapshot_hash`。
 pub fn session_snapshot_hash(servers_json: &str) -> Result<String, StoreError> {
     let value: Value = serde_json::from_str(servers_json).map_err(|error| {
         StoreError::WriteTransactionFailed {
@@ -272,7 +272,7 @@ pub enum ExtensionsCommand {
     UpsertBinding {
         kind: ExtensionAssetKind,
         id: String,
-        runtime_id: String,
+        bot_id: String,
         enabled: bool,
         sync_status: String,
         sync_error: Option<String>,
@@ -282,7 +282,7 @@ pub enum ExtensionsCommand {
     SetBindingSync {
         kind: ExtensionAssetKind,
         id: String,
-        runtime_id: String,
+        bot_id: String,
         sync_status: String,
         sync_error: Option<String>,
         config_path: Option<String>,
@@ -631,7 +631,7 @@ pub(crate) fn apply_command(
         ExtensionsCommand::UpsertBinding {
             kind,
             id,
-            runtime_id,
+            bot_id,
             enabled,
             sync_status,
             sync_error,
@@ -639,6 +639,17 @@ pub(crate) fn apply_command(
             now,
         } => {
             let transaction = connection.transaction().map_err(txn_failed)?;
+            let bot_exists: Option<String> = transaction
+                .query_row("SELECT id FROM bots WHERE id = ?1", [bot_id.as_str()], |row| {
+                    row.get(0)
+                })
+                .optional()
+                .map_err(txn_failed)?;
+            if bot_exists.is_none() {
+                return Ok(StoreOutcome::ExtensionRejected {
+                    reason: "bot_not_found".to_owned(),
+                });
+            }
             match kind {
                 ExtensionAssetKind::Plugin => {
                     let exists: Option<String> = transaction
@@ -654,14 +665,14 @@ pub(crate) fn apply_command(
                     }
                     let affected = transaction
                         .execute(
-                            "INSERT INTO plugin_bindings (plugin_id, runtime_id, enabled, sync_status, \
+                            "INSERT INTO plugin_bindings (plugin_id, bot_id, enabled, sync_status, \
                              sync_error, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-                             ON CONFLICT(plugin_id, runtime_id) DO UPDATE SET \
+                             ON CONFLICT(plugin_id, bot_id) DO UPDATE SET \
                              enabled = excluded.enabled, sync_status = excluded.sync_status, \
                              sync_error = excluded.sync_error, updated_at = excluded.updated_at",
                             params![
                                 id,
-                                runtime_id,
+                                bot_id,
                                 i64::from(*enabled),
                                 sync_status,
                                 sync_error,
@@ -691,14 +702,14 @@ pub(crate) fn apply_command(
                         Some(_) => {
                             let affected = transaction
                                 .execute(
-                                    "INSERT INTO skill_bindings (skill_id, runtime_id, enabled, sync_status, \
+                                    "INSERT INTO skill_bindings (skill_id, bot_id, enabled, sync_status, \
                                      sync_error, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-                                     ON CONFLICT(skill_id, runtime_id) DO UPDATE SET \
+                                     ON CONFLICT(skill_id, bot_id) DO UPDATE SET \
                                      enabled = excluded.enabled, sync_status = excluded.sync_status, \
                                      sync_error = excluded.sync_error, updated_at = excluded.updated_at",
                                     params![
                                         id,
-                                        runtime_id,
+                                        bot_id,
                                         i64::from(*enabled),
                                         sync_status,
                                         sync_error,
@@ -730,15 +741,15 @@ pub(crate) fn apply_command(
                         Some(_) => {
                             let affected = transaction
                                 .execute(
-                                    "INSERT INTO mcp_bindings (server_id, runtime_id, enabled, sync_status, \
+                                    "INSERT INTO mcp_bindings (server_id, bot_id, enabled, sync_status, \
                                      config_path, sync_error, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
-                                     ON CONFLICT(server_id, runtime_id) DO UPDATE SET \
+                                     ON CONFLICT(server_id, bot_id) DO UPDATE SET \
                                      enabled = excluded.enabled, sync_status = excluded.sync_status, \
                                      config_path = COALESCE(excluded.config_path, mcp_bindings.config_path), \
                                      sync_error = excluded.sync_error, updated_at = excluded.updated_at",
                                     params![
                                         id,
-                                        runtime_id,
+                                        bot_id,
                                         i64::from(*enabled),
                                         sync_status,
                                         config_path,
@@ -757,7 +768,7 @@ pub(crate) fn apply_command(
         ExtensionsCommand::SetBindingSync {
             kind,
             id,
-            runtime_id,
+            bot_id,
             sync_status,
             sync_error,
             config_path,
@@ -768,23 +779,23 @@ pub(crate) fn apply_command(
                 ExtensionAssetKind::Plugin => transaction
                     .execute(
                         "UPDATE plugin_bindings SET sync_status = ?3, sync_error = ?4, updated_at = ?5 \
-                         WHERE plugin_id = ?1 AND runtime_id = ?2",
-                        params![id, runtime_id, sync_status, sync_error, now],
+                         WHERE plugin_id = ?1 AND bot_id = ?2",
+                        params![id, bot_id, sync_status, sync_error, now],
                     )
                     .map_err(txn_failed)?,
                 ExtensionAssetKind::Skill => transaction
                     .execute(
                         "UPDATE skill_bindings SET sync_status = ?3, sync_error = ?4, updated_at = ?5 \
-                         WHERE skill_id = ?1 AND runtime_id = ?2",
-                        params![id, runtime_id, sync_status, sync_error, now],
+                         WHERE skill_id = ?1 AND bot_id = ?2",
+                        params![id, bot_id, sync_status, sync_error, now],
                     )
                     .map_err(txn_failed)?,
                 ExtensionAssetKind::Mcp => transaction
                     .execute(
                         "UPDATE mcp_bindings SET sync_status = ?3, \
                          config_path = COALESCE(?6, config_path), sync_error = ?4, updated_at = ?5 \
-                         WHERE server_id = ?1 AND runtime_id = ?2",
-                        params![id, runtime_id, sync_status, sync_error, now, config_path],
+                         WHERE server_id = ?1 AND bot_id = ?2",
+                        params![id, bot_id, sync_status, sync_error, now, config_path],
                     )
                     .map_err(txn_failed)?,
             };
@@ -1455,10 +1466,10 @@ const SKILL_COLUMNS: &str = "id, name, source, plugin_id, path, hash, metadata_j
     trust_hash, trust_epoch, status, created_at, updated_at";
 const MCP_COLUMNS: &str = "id, name, source, plugin_id, transport, config_json, secret_refs_json, \
     hash, trusted_at, trust_hash, trust_epoch, status, created_at, updated_at";
-const PLUGIN_BINDING_COLUMNS: &str = "plugin_id, runtime_id, enabled, sync_status, sync_error, updated_at";
-const SKILL_BINDING_COLUMNS: &str = "skill_id, runtime_id, enabled, sync_status, sync_error, updated_at";
+const PLUGIN_BINDING_COLUMNS: &str = "plugin_id, bot_id, enabled, sync_status, sync_error, updated_at";
+const SKILL_BINDING_COLUMNS: &str = "skill_id, bot_id, enabled, sync_status, sync_error, updated_at";
 const MCP_BINDING_COLUMNS: &str =
-    "server_id, runtime_id, enabled, sync_status, config_path, sync_error, updated_at";
+    "server_id, bot_id, enabled, sync_status, config_path, sync_error, updated_at";
 const VIEW_ENTRY_COLUMNS: &str = "id, skill_id, plugin_id, source, runtime_id, view_path, link_target, \
     verified_target, link_identity, pending_identity, temp_path, link_managed, sync_status, sync_error, \
     created_at, updated_at";
@@ -1526,7 +1537,7 @@ fn read_mcp(row: &Row<'_>) -> rusqlite::Result<McpServerRecord> {
 fn read_plugin_binding(row: &Row<'_>) -> rusqlite::Result<PluginBindingRecord> {
     Ok(PluginBindingRecord {
         plugin_id: row.get(0)?,
-        runtime_id: row.get(1)?,
+        bot_id: row.get(1)?,
         enabled: row.get::<_, i64>(2)? != 0,
         sync_status: row.get(3)?,
         sync_error: row.get(4)?,
@@ -1537,7 +1548,7 @@ fn read_plugin_binding(row: &Row<'_>) -> rusqlite::Result<PluginBindingRecord> {
 fn read_skill_binding(row: &Row<'_>) -> rusqlite::Result<SkillBindingRecord> {
     Ok(SkillBindingRecord {
         skill_id: row.get(0)?,
-        runtime_id: row.get(1)?,
+        bot_id: row.get(1)?,
         enabled: row.get::<_, i64>(2)? != 0,
         sync_status: row.get(3)?,
         sync_error: row.get(4)?,
@@ -1548,7 +1559,7 @@ fn read_skill_binding(row: &Row<'_>) -> rusqlite::Result<SkillBindingRecord> {
 fn read_mcp_binding(row: &Row<'_>) -> rusqlite::Result<McpBindingRecord> {
     Ok(McpBindingRecord {
         server_id: row.get(0)?,
-        runtime_id: row.get(1)?,
+        bot_id: row.get(1)?,
         enabled: row.get::<_, i64>(2)? != 0,
         sync_status: row.get(3)?,
         config_path: row.get(4)?,
@@ -1740,7 +1751,7 @@ impl ReadPool {
     ) -> Result<Vec<PluginBindingRecord>, StoreError> {
         self.with_connection(|connection| {
             let mut statement = connection.prepare(&format!(
-                "SELECT {PLUGIN_BINDING_COLUMNS} FROM plugin_bindings ORDER BY plugin_id ASC, runtime_id ASC"
+                "SELECT {PLUGIN_BINDING_COLUMNS} FROM plugin_bindings ORDER BY plugin_id ASC, bot_id ASC"
             ))?;
             let rows = statement.query_map([], read_plugin_binding)?;
             let mut items = Vec::new();
@@ -1755,7 +1766,7 @@ impl ReadPool {
     pub async fn extension_skill_bindings(&self) -> Result<Vec<SkillBindingRecord>, StoreError> {
         self.with_connection(|connection| {
             let mut statement = connection.prepare(&format!(
-                "SELECT {SKILL_BINDING_COLUMNS} FROM skill_bindings ORDER BY skill_id ASC, runtime_id ASC"
+                "SELECT {SKILL_BINDING_COLUMNS} FROM skill_bindings ORDER BY skill_id ASC, bot_id ASC"
             ))?;
             let rows = statement.query_map([], read_skill_binding)?;
             let mut items = Vec::new();
@@ -1770,7 +1781,7 @@ impl ReadPool {
     pub async fn extension_mcp_bindings(&self) -> Result<Vec<McpBindingRecord>, StoreError> {
         self.with_connection(|connection| {
             let mut statement = connection.prepare(&format!(
-                "SELECT {MCP_BINDING_COLUMNS} FROM mcp_bindings ORDER BY server_id ASC, runtime_id ASC"
+                "SELECT {MCP_BINDING_COLUMNS} FROM mcp_bindings ORDER BY server_id ASC, bot_id ASC"
             ))?;
             let rows = statement.query_map([], read_mcp_binding)?;
             let mut items = Vec::new();

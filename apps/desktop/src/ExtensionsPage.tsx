@@ -1,13 +1,14 @@
 ﻿/**
- * ADR-047 æ‰©å±•ä¸­å¿ƒç®¡ç†é¢ã€‚
+ * ADR-048 扩展中心管理面。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { BotAvatar } from "./BotAvatar";
 import {
-  EXTENSION_RUNTIMES,
   extensionsIpc as productionExtensionsIpc,
   type ExtensionAsset,
   type ExtensionBinding,
+  type ExtensionBot,
   type ExtensionCandidate,
   type ExtensionsIpc,
   type ExtensionsSnapshot,
@@ -55,19 +56,85 @@ function runtimeMeta(runtimeId: string): { label: string; short: string; tone: s
   );
 }
 
-function agentIconTitle(
-  runtimeId: string,
-  support: ExtensionAsset["support"][number] | undefined,
+function botSupport(
+  asset: ExtensionAsset,
+  bot: ExtensionBot,
+): ExtensionAsset["support"][number] {
+  const support = asset.support.find((item) => item.runtime_id === bot.runtime_id);
+  if (support) return support;
+  if (asset.support.length === 0) {
+    return { runtime_id: bot.runtime_id, supported: true, reason: null };
+  }
+  return {
+    runtime_id: bot.runtime_id,
+    supported: false,
+    reason: "unsupported_runtime",
+  };
+}
+
+function supportIssue(support: ExtensionAsset["support"][number]): string | null {
+  if (support.supported) return null;
+  switch (support.reason) {
+    case "unverified_runtime":
+      return t("extensions.issue_unverified_runtime");
+    case "unsupported_runtime":
+      return t("extensions.issue_unsupported_runtime");
+    default:
+      return t("extensions.issue_unsupported_generic");
+  }
+}
+
+function bindingIssue(binding: ExtensionBinding | undefined): string | null {
+  if (!binding) return null;
+  if (
+    binding.sync_status !== "error" &&
+    binding.sync_status !== "conflict" &&
+    !binding.sync_error
+  ) {
+    return null;
+  }
+  const raw = binding.sync_error ?? binding.sync_status;
+  if (raw.startsWith("view_path_conflict")) {
+    return t("extensions.issue_view_path_conflict");
+  }
+  if (
+    raw.startsWith("link_conflict") ||
+    raw === "conflict" ||
+    raw.startsWith("old_temp_conflict")
+  ) {
+    return t("extensions.issue_link_conflict");
+  }
+  if (raw === "link_target_missing") {
+    return t("extensions.issue_link_target_missing");
+  }
+  if (raw === "trust_stale" || raw === "trust_required") {
+    return t("extensions.issue_trust_stale");
+  }
+  if (raw === "unsupported_runtime") {
+    return t("extensions.issue_unsupported_runtime");
+  }
+  if (raw === "unverified_runtime") {
+    return t("extensions.issue_unverified_runtime");
+  }
+  return t("extensions.issue_sync_failed");
+}
+
+function botIssue(
+  support: ExtensionAsset["support"][number],
+  binding: ExtensionBinding | undefined,
+): string | null {
+  return supportIssue(support) ?? bindingIssue(binding);
+}
+
+function botIconTitle(
+  bot: ExtensionBot,
+  support: ExtensionAsset["support"][number],
   binding: ExtensionBinding | undefined,
 ): string {
-  const meta = runtimeMeta(runtimeId);
-  if (support && !support.supported) {
-    return `${meta.label} Â· ${t("extensions.not_available")}${support.reason ? ` (${support.reason})` : ""}`;
-  }
-  if (binding?.enabled) {
-    return `${meta.label} Â· ${t("extensions.enabled")} Â· ${binding.sync_status}`;
-  }
-  return `${meta.label} Â· ${t("extensions.disabled")}`;
+  const meta = runtimeMeta(bot.runtime_id);
+  const issue = botIssue(support, binding);
+  if (issue) return `${bot.name} · ${meta.label} · ${issue}`;
+  return `${bot.name} · ${meta.label}`;
 }
 
 function kindLabel(kind: ExtensionAsset["kind"]): string {
@@ -112,6 +179,7 @@ export function ExtensionsPage({
   const [sourcePath, setSourcePath] = useState("");
   const [gitUrl, setGitUrl] = useState("");
   const [branch, setBranch] = useState("");
+  const [gitSubdir, setGitSubdir] = useState("");
   const [catalogId, setCatalogId] = useState("");
   const [mcpName, setMcpName] = useState("");
   const [mcpTransport, setMcpTransport] = useState<"stdio" | "streamable_http">("stdio");
@@ -176,23 +244,17 @@ export function ExtensionsPage({
   );
 
   const bindingFor = useCallback(
-    (asset: ExtensionAsset, runtimeId: string): ExtensionBinding | undefined =>
+    (asset: ExtensionAsset, botId: string): ExtensionBinding | undefined =>
       snapshot?.bindings.find(
         (binding) =>
           binding.kind === asset.kind &&
           binding.asset_id === asset.id &&
-          binding.runtime_id === runtimeId,
+          binding.bot_id === botId,
       ),
     [snapshot],
   );
 
-  const bindingsFor = useCallback(
-    (asset: ExtensionAsset): ExtensionBinding[] =>
-      (snapshot?.bindings ?? []).filter(
-        (binding) => binding.kind === asset.kind && binding.asset_id === asset.id,
-      ),
-    [snapshot],
-  );
+  const bots = useMemo(() => snapshot?.bots ?? [], [snapshot]);
 
   const assets = useMemo(() => {
     const list = snapshot?.assets ?? [];
@@ -212,15 +274,29 @@ export function ExtensionsPage({
     [detailKey, snapshot],
   );
 
+  const kindCounts = useMemo(() => {
+    const counts = { all: 0, plugin: 0, skill: 0, mcp: 0 };
+    for (const asset of snapshot?.assets ?? []) {
+      counts.all += 1;
+      counts[asset.kind] += 1;
+    }
+    return counts;
+  }, [snapshot]);
+
   const installRequestBase = useMemo(
     () => ({
       source,
-      path: source === "local" || source === "zip" ? sourcePath.trim() : undefined,
+      path:
+        source === "local" || source === "zip"
+          ? sourcePath.trim()
+          : source === "git" && dialog === "skill" && gitSubdir.trim()
+            ? gitSubdir.trim()
+            : undefined,
       git_url: source === "git" ? gitUrl.trim() : undefined,
       branch: source === "git" && branch.trim() ? branch.trim() : undefined,
       catalog_id: source === "catalog" ? catalogId.trim() : undefined,
     }),
-    [branch, catalogId, gitUrl, source, sourcePath],
+    [branch, catalogId, dialog, gitSubdir, gitUrl, source, sourcePath],
   );
 
   const trustAsset = useCallback(
@@ -273,21 +349,21 @@ export function ExtensionsPage({
   );
 
   const toggleBinding = useCallback(
-    (asset: ExtensionAsset, runtimeId: string, enable: boolean) => {
+    (asset: ExtensionAsset, botId: string, enable: boolean) => {
       if (asset.kind === "plugin") {
         if (enable) {
           return runAction(
             () =>
               ipc.pluginEnable({
                 plugin_id: asset.id,
-                runtime_id: runtimeId,
+                bot_id: botId,
                 expected_trust_epoch: asset.trust_epoch,
               }),
             "extensions.notice_enabled",
           );
         }
         return runAction(
-          () => ipc.pluginDisable({ plugin_id: asset.id, runtime_id: runtimeId }),
+          () => ipc.pluginDisable({ plugin_id: asset.id, bot_id: botId }),
           "extensions.notice_disabled",
         );
       }
@@ -297,14 +373,14 @@ export function ExtensionsPage({
             () =>
               ipc.skillEnable({
                 skill_id: asset.id,
-                runtime_id: runtimeId,
+                bot_id: botId,
                 expected_trust_epoch: asset.trust_epoch,
               }),
             "extensions.notice_enabled",
           );
         }
         return runAction(
-          () => ipc.skillDisable({ skill_id: asset.id, runtime_id: runtimeId }),
+          () => ipc.skillDisable({ skill_id: asset.id, bot_id: botId }),
           "extensions.notice_disabled",
         );
       }
@@ -313,14 +389,14 @@ export function ExtensionsPage({
           () =>
             ipc.mcpEnable({
               server_id: asset.id,
-              runtime_id: runtimeId,
+              bot_id: botId,
               expected_trust_epoch: asset.trust_epoch,
             }),
           "extensions.notice_enabled",
         );
       }
       return runAction(
-        () => ipc.mcpDisable({ server_id: asset.id, runtime_id: runtimeId }),
+        () => ipc.mcpDisable({ server_id: asset.id, bot_id: botId }),
         "extensions.notice_disabled",
       );
     },
@@ -503,17 +579,45 @@ export function ExtensionsPage({
         aria-modal="true"
       >
         <header className="extensions-header">
-          <button type="button" data-testid="extensions-back" onClick={onBack}>
-            {t("extensions.back")}
-          </button>
-          <h1>{t("extensions.title")}</h1>
+          <div className="extensions-header-main">
+            <button
+              type="button"
+              className="extensions-back"
+              data-testid="extensions-back"
+              onClick={onBack}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path
+                  d="M9.5 3.5 5 8l4.5 4.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              {t("extensions.back")}
+            </button>
+            <h1>{t("extensions.title")}</h1>
+          </div>
           <div className="extensions-header-actions">
             <button
               type="button"
+              className="extensions-refresh"
               data-testid="extensions-refresh"
               disabled={busy}
               onClick={() => void reload()}
             >
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                <path
+                  d="M13 8a5 5 0 1 1-1.46-3.54M13 3v3.2H9.8"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
               {t("extensions.refresh")}
             </button>
           </div>
@@ -524,92 +628,126 @@ export function ExtensionsPage({
             className="extensions-error"
             data-testid="extension-error"
             data-error-code={errorCode ?? ""}
+            role="alert"
           >
             {error}
           </p>
         ) : null}
         {notice ? (
-          <p className="extensions-notice" data-testid="extension-notice">
+          <p className="extensions-notice" data-testid="extension-notice" role="status">
             {notice}
           </p>
         ) : null}
 
         <div className="extensions-toolbar">
-          <input
-            data-testid="extensions-search"
-            placeholder={t("extensions.search")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {(["all", "plugin", "skill", "mcp"] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              data-testid={`extensions-filter-${kind}`}
-              data-active={String(filter === kind)}
-              onClick={() => setFilter(kind)}
+          <div className="extensions-search-field">
+            <svg
+              className="extensions-search-icon"
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              aria-hidden="true"
             >
-              {kind === "all" ? t("extensions.filter_all") : kindLabel(kind)}
-            </button>
-          ))}
-          {filter === "plugin" ? (
+              <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <path
+                d="m10.5 10.5 3 3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+            <input
+              type="search"
+              data-testid="extensions-search"
+              placeholder={t("extensions.search")}
+              aria-label={t("extensions.search")}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+          <div className="extensions-filters">
+            {(["all", "plugin", "skill", "mcp"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="extensions-filter"
+                data-testid={`extensions-filter-${kind}`}
+                data-active={String(filter === kind)}
+                aria-pressed={filter === kind}
+                onClick={() => setFilter(kind)}
+              >
+                <span>{kind === "all" ? t("extensions.filter_all") : kindLabel(kind)}</span>
+                <span className="extensions-filter-count">{kindCounts[kind]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="extensions-toolbar-actions">
             <button
               type="button"
-              className="extensions-entry-action"
-              data-testid="extensions-install-entry"
-              title={t("extensions.install_plugin")}
-              aria-label={t("extensions.install_plugin")}
+              className="extensions-catalog-refresh"
+              data-testid="extensions-catalog"
               disabled={busy}
-              onClick={() => openDialog("plugin")}
+              onClick={() =>
+                void runAction(
+                  () => ipc.catalogRefresh({}),
+                  "extensions.notice_catalog",
+                )
+              }
             >
-              +
+              {t("extensions.catalog_refresh")}
             </button>
-          ) : null}
-          {filter === "skill" ? (
-            <button
-              type="button"
-              className="extensions-entry-action"
-              data-testid="extensions-skill-entry"
-              title={t("extensions.import_skill")}
-              aria-label={t("extensions.import_skill")}
-              disabled={busy}
-              onClick={() => openDialog("skill")}
-            >
-              +
-            </button>
-          ) : null}
-          {filter === "mcp" ? (
-            <button
-              type="button"
-              className="extensions-entry-action"
-              data-testid="extensions-mcp-entry"
-              title={t("extensions.mcp_add")}
-              aria-label={t("extensions.mcp_add")}
-              disabled={busy}
-              onClick={() => openDialog("mcp")}
-            >
-              +
-            </button>
-          ) : null}
-          <button
-            type="button"
-            data-testid="extensions-catalog"
-            disabled={busy}
-            onClick={() =>
-              void runAction(
-                () => ipc.catalogRefresh({}),
-                "extensions.notice_catalog",
-              )
-            }
-          >
-            {t("extensions.catalog_refresh")}
-          </button>
-          {snapshot?.catalog.source_url ? (
-            <span data-testid="extensions-catalog-state">
-              {snapshot.catalog.source_url} ({snapshot.catalog.entries})
-            </span>
-          ) : null}
+            {filter === "plugin" ? (
+              <button
+                type="button"
+                className="extensions-entry-action"
+                data-testid="extensions-install-entry"
+                title={t("extensions.install_plugin")}
+                aria-label={t("extensions.install_plugin")}
+                disabled={busy}
+                onClick={() => openDialog("plugin")}
+              >
+                +
+              </button>
+            ) : null}
+            {filter === "skill" ? (
+              <button
+                type="button"
+                className="extensions-entry-action"
+                data-testid="extensions-skill-entry"
+                title={t("extensions.import_skill")}
+                aria-label={t("extensions.import_skill")}
+                disabled={busy}
+                onClick={() => openDialog("skill")}
+              >
+                +
+              </button>
+            ) : null}
+            {filter === "mcp" ? (
+              <button
+                type="button"
+                className="extensions-entry-action"
+                data-testid="extensions-mcp-entry"
+                title={t("extensions.mcp_add")}
+                aria-label={t("extensions.mcp_add")}
+                disabled={busy}
+                onClick={() => openDialog("mcp")}
+              >
+                +
+              </button>
+            ) : null}
+          </div>
         </div>
+        {snapshot?.catalog.source_url ? (
+          <p
+            className="extensions-catalog-state"
+            data-testid="extensions-catalog-state"
+            title={`${snapshot.catalog.source_url} (${snapshot.catalog.entries})`}
+          >
+            <span className="extensions-catalog-url">{snapshot.catalog.source_url}</span>
+            <span className="extensions-catalog-count">({snapshot.catalog.entries})</span>
+          </p>
+        ) : null}
 
         {snapshot && snapshot.notices.length > 0 ? (
           <section className="extensions-notices" data-testid="extension-snapshot-stale">
@@ -628,22 +766,54 @@ export function ExtensionsPage({
           className={hasSideContent ? "extensions-layout has-side" : "extensions-layout"}
         >
           <div className="extensions-list" data-testid="extensions-list">
-            {loading ? <p>{t("extensions.loading")}</p> : null}
+            {loading ? (
+              <div className="extensions-state extensions-loading" role="status">
+                <span className="extensions-spinner" aria-hidden="true" />
+                <p>{t("extensions.loading")}</p>
+              </div>
+            ) : null}
             {!loading && assets.length === 0 ? (
-              <p data-testid="extensions-empty">{t("extensions.empty")}</p>
+              <div className="extensions-state extensions-empty" data-testid="extensions-empty">
+                <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+                  <path
+                    d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M4 8.5 12 13l8-4.5M12 13v7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <p>{t("extensions.empty")}</p>
+                {snapshot && snapshot.assets.length === 0 && filter === "all" && !query.trim() ? (
+                  <button
+                    type="button"
+                    className="extensions-btn extensions-btn-primary"
+                    disabled={busy}
+                    onClick={() => openDialog("plugin")}
+                  >
+                    {t("extensions.install_plugin")}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             {assets.map((asset) => {
               const inherited =
                 asset.kind !== "plugin" && Boolean(asset.owner_plugin_id) && Boolean(asset.inherited_trust);
-              const supports = (
-                asset.support.length > 0
-                  ? asset.support
-                  : EXTENSION_RUNTIMES.map((runtimeId) => ({
-                      runtime_id: runtimeId,
-                      supported: true,
-                      reason: null,
-                    }))
-              ).slice(0, 5);
+              const botEntries = bots.slice(0, 5).map((bot) => {
+                const support = botSupport(asset, bot);
+                return {
+                  bot,
+                  support,
+                  binding: bindingFor(asset, bot.id),
+                };
+              });
               return (
                 <article
                   key={`${asset.kind}:${asset.id}`}
@@ -663,47 +833,55 @@ export function ExtensionsPage({
                       setDetailKey(`${asset.kind}:${asset.id}`);
                     }}
                   >
-                    <header>
-                      <strong>{asset.name}</strong>
-                      <span>{kindLabel(asset.kind)}</span>
-                      {asset.version ? (
-                        <span>{t("extensions.version_label", { p0: asset.version })}</span>
-                      ) : null}
-                      <span data-testid="extension-trust-state">
-                        {inherited ? t("extensions.inherited_trust") : trustLabel(asset.trust_state)}
+                    <header className="extension-card-head">
+                      <div className="extension-card-title">
+                        <strong className="extension-card-name">{asset.name}</strong>
+                        {asset.version ? (
+                          <span className="extension-card-version">
+                            {t("extensions.version_label", { p0: asset.version })}
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="extension-kind-badge" data-kind={asset.kind}>
+                        {kindLabel(asset.kind)}
                       </span>
                     </header>
-                    <div className="extension-agents" data-testid="extension-agent-icons">
-                      {supports.map((support) => {
-                        const meta = runtimeMeta(support.runtime_id);
-                        const binding = bindingFor(asset, support.runtime_id);
-                        const title = agentIconTitle(support.runtime_id, support, binding);
-                        return (
-                          <span
-                            key={support.runtime_id}
-                            className="extension-agent-icon"
-                            data-testid="extension-agent-icon"
-                            data-runtime-id={support.runtime_id}
-                            data-supported={String(support.supported)}
-                            data-enabled={String(Boolean(binding?.enabled))}
-                            title={title}
-                            aria-label={title}
-                            style={{ color: support.supported ? meta.tone : undefined }}
-                          >
-                            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                              <circle cx="8" cy="5" r="2.5" fill="currentColor" />
-                              <path
-                                d="M3.5 13.5c.6-3 2.4-4.5 4.5-4.5s3.9 1.5 4.5 4.5"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.6"
-                                strokeLinecap="round"
+                    <div className="extension-card-footer">
+                      <span
+                        className="extension-trust-badge"
+                        data-testid="extension-trust-state"
+                        data-trust={inherited ? "inherited" : asset.trust_state}
+                      >
+                        {inherited ? t("extensions.inherited_trust") : trustLabel(asset.trust_state)}
+                      </span>
+                      <div className="extension-agents" data-testid="extension-bot-icons">
+                        {botEntries.map(({ bot, support, binding }) => {
+                          const title = botIconTitle(bot, support, binding);
+                          const issue = botIssue(support, binding);
+                          return (
+                            <span
+                              key={bot.id}
+                              className="extension-bot-avatar-chip"
+                              data-testid="extension-bot-icon"
+                              data-bot-id={bot.id}
+                              data-runtime-id={bot.runtime_id}
+                              data-execution-target={bot.execution_target}
+                              data-supported={String(support.supported)}
+                              data-enabled={String(Boolean(binding?.enabled))}
+                              title={title}
+                              aria-label={title}
+                              role="img"
+                            >
+                              <BotAvatar
+                                bot={bot}
+                                size="xs"
+                                animated={false}
+                                state={issue ? "unavailable" : "idle"}
                               />
-                            </svg>
-                            <span>{meta.short}</span>
-                          </span>
-                        );
-                      })}
+                            </span>
+                          );
+                        })}
+                      </div>
                     </div>
                   </button>
                 </article>
@@ -714,40 +892,46 @@ export function ExtensionsPage({
           {hasSideContent ? (
             <aside className="extensions-side">
               {snapshot && snapshot.candidates.length > 0 ? (
-              <section data-testid="extensions-updates">
-                <h2>{t("extensions.updates_title")}</h2>
-                {snapshot.candidates.map((candidate) => (
-                  <div key={candidate.candidate_id} data-testid="extension-update-candidate">
-                    <p>
-                      {candidate.plugin_name ?? candidate.plugin_id} â†’ {String(candidate.version ?? "")} (
-                      {candidate.stage})
-                    </p>
-                    <p className="extension-hash">{candidate.new_hash}</p>
-                    <div className="extension-actions">
-                      <button
-                        type="button"
-                        data-testid="extension-update"
-                        disabled={busy || candidate.stage !== "staged"}
-                        onClick={() => void commitUpdate(candidate)}
-                      >
-                        {t("extensions.commit_update")}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="extension-discard"
-                        disabled={busy || !["staged", "discarding"].includes(candidate.stage)}
-                        onClick={() => void discardUpdate(candidate)}
-                      >
-                        {t("extensions.discard_update")}
-                      </button>
+                <section className="extensions-side-section" data-testid="extensions-updates">
+                  <h2>{t("extensions.updates_title")}</h2>
+                  {snapshot.candidates.map((candidate) => (
+                    <div
+                      key={candidate.candidate_id}
+                      className="extension-update-row"
+                      data-testid="extension-update-candidate"
+                    >
+                      <p className="extension-update-title">
+                        {candidate.plugin_name ?? candidate.plugin_id} →{" "}
+                        {String(candidate.version ?? "")} ({candidate.stage})
+                      </p>
+                      <p className="extension-hash">{candidate.new_hash}</p>
+                      <div className="extension-actions">
+                        <button
+                          type="button"
+                          className="extensions-btn extensions-btn-primary extensions-btn-sm"
+                          data-testid="extension-update"
+                          disabled={busy || candidate.stage !== "staged"}
+                          onClick={() => void commitUpdate(candidate)}
+                        >
+                          {t("extensions.commit_update")}
+                        </button>
+                        <button
+                          type="button"
+                          className="extensions-btn extensions-btn-sm"
+                          data-testid="extension-discard"
+                          disabled={busy || !["staged", "discarding"].includes(candidate.stage)}
+                          onClick={() => void discardUpdate(candidate)}
+                        >
+                          {t("extensions.discard_update")}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </section>
+                  ))}
+                </section>
               ) : null}
 
               {mcpToolsResult ? (
-                <section data-testid="mcp-tools-result">
+                <section className="extensions-side-section" data-testid="mcp-tools-result">
                   <h2>{t("extensions.mcp_tools_result")}</h2>
                   <pre>{JSON.stringify(mcpToolsResult, null, 2)}</pre>
                 </section>
@@ -762,23 +946,14 @@ export function ExtensionsPage({
             asset.kind !== "plugin" &&
             Boolean(asset.owner_plugin_id) &&
             Boolean(asset.inherited_trust);
-          const supports =
-            asset.support.length > 0
-              ? asset.support
-              : EXTENSION_RUNTIMES.map((runtimeId) => ({
-                  runtime_id: runtimeId,
-                  supported: true,
-                  reason: null,
-                }));
-          const bindings = bindingsFor(asset);
-          const viewEntries = (snapshot?.view_entries ?? []).filter(
-            (entry) =>
-              entry.skill_id === asset.id ||
-              entry.plugin_id === asset.id ||
-              (asset.owner_plugin_id !== undefined &&
-                asset.owner_plugin_id !== null &&
-                entry.plugin_id === asset.owner_plugin_id),
-          );
+          const botEntries = bots.map((bot) => {
+            const support = botSupport(asset, bot);
+            return {
+              bot,
+              support,
+              binding: bindingFor(asset, bot.id),
+            };
+          });
           return (
             <div
               className="extensions-modal-backdrop"
@@ -802,211 +977,236 @@ export function ExtensionsPage({
                   </h2>
                   <button
                     type="button"
+                    className="extensions-modal-close"
                     data-testid="extension-detail-close"
                     aria-label={t("extensions.close")}
                     disabled={busy}
                     onClick={() => setDetailKey(null)}
                   >
-                    Ã—
+                    ×
                   </button>
                 </header>
 
-                <div className="extension-detail-meta">
-                  <p>
-                    <span data-testid="extension-trust-state">
-                      {inherited ? t("extensions.inherited_trust") : trustLabel(asset.trust_state)}
-                    </span>
-                    {asset.version ? ` Â· ${t("extensions.version_label", { p0: asset.version })}` : ""}
-                  </p>
-                  <p className="extension-hash">{asset.hash}</p>
-                  {asset.source ? (
-                    <p>
-                      {t("extensions.source")}: {asset.source}
-                    </p>
-                  ) : null}
-                  {asset.transport ? (
-                    <p>
-                      {t("extensions.transport")}: {asset.transport}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="extension-actions">
-                  {!inherited && asset.trust_state !== "trusted" ? (
-                    <button
-                      type="button"
-                      data-testid="extension-trust"
-                      disabled={busy}
-                      onClick={() => void trustAsset(asset)}
-                    >
-                      {t("extensions.trust")}
-                    </button>
-                  ) : null}
-                  {!inherited && asset.trust_state === "trusted" ? (
-                    <button
-                      type="button"
-                      data-testid="extension-untrust"
-                      disabled={busy}
-                      onClick={() => void untrustAsset(asset)}
-                    >
-                      {t("extensions.untrust")}
-                    </button>
-                  ) : null}
-                  {asset.kind === "plugin" && !inherited ? (
-                    <button
-                      type="button"
-                      data-testid="extension-prepare"
-                      disabled={busy}
-                      onClick={() => void prepareUpdate(asset)}
-                    >
-                      {t("extensions.check_update")}
-                    </button>
-                  ) : null}
-                  {asset.kind === "mcp" && asset.trust_state === "trusted" ? (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="mcp-test"
-                        disabled={busy}
-                        onClick={() => testMcp(asset.id, false)}
+                <div className="extensions-modal-body extension-detail-body">
+                  <div className="extension-detail-meta">
+                    <p className="extension-detail-meta-row">
+                      <span
+                        className="extension-trust-badge"
+                        data-testid="extension-trust-state"
+                        data-trust={inherited ? "inherited" : asset.trust_state}
                       >
-                        {t("extensions.mcp_test")}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="mcp-tools"
-                        disabled={busy}
-                        onClick={() => testMcp(asset.id, true)}
-                      >
-                        {t("extensions.mcp_tools")}
-                      </button>
-                    </>
-                  ) : null}
-                  {!inherited ? (
-                    <button
-                      type="button"
-                      data-testid="extension-remove"
-                      disabled={busy}
-                      onClick={() => void removeAsset(asset)}
-                    >
-                      {t("extensions.remove")}
-                    </button>
-                  ) : null}
-                </div>
-
-                <section className="extension-detail-section">
-                  <h3>{t("extensions.agents")}</h3>
-                  <div className="extension-agent-list">
-                    {supports.map((support) => {
-                      const binding = bindingFor(asset, support.runtime_id);
-                      const meta = runtimeMeta(support.runtime_id);
-                      return (
-                        <div
-                          key={support.runtime_id}
-                          className="extension-agent-row"
-                          data-testid="extension-agent-row"
-                          data-runtime-id={support.runtime_id}
+                        {inherited ? t("extensions.inherited_trust") : trustLabel(asset.trust_state)}
+                      </span>
+                      {asset.version ? (
+                        <span className="extension-detail-version">
+                          {t("extensions.version_label", { p0: asset.version })}
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="extension-hash">{asset.hash}</p>
+                    {asset.source ? (
+                      <p className="extension-detail-meta-row">
+                        <span className="extension-meta-label">{t("extensions.source")}</span>
+                        <span
+                          className="extension-meta-value"
+                          title={asset.source_ref ?? undefined}
                         >
-                          <span
-                            className="extension-agent-icon"
-                            data-supported={String(support.supported)}
-                            data-enabled={String(Boolean(binding?.enabled))}
-                            style={{ color: support.supported ? meta.tone : undefined }}
-                            title={agentIconTitle(support.runtime_id, support, binding)}
-                          >
-                            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                              <circle cx="8" cy="5" r="2.5" fill="currentColor" />
-                              <path
-                                d="M3.5 13.5c.6-3 2.4-4.5 4.5-4.5s3.9 1.5 4.5 4.5"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.6"
-                                strokeLinecap="round"
-                              />
-                            </svg>
-                            <span>{meta.short}</span>
-                          </span>
-                          <span className="extension-agent-name">{meta.label}</span>
-                          <span className="extension-agent-state">
-                            {support.supported
-                              ? t("extensions.supported")
-                              : `${t("extensions.not_available")}${
-                                  support.reason ? ` (${support.reason})` : ""
-                                }`}
-                            {binding
-                              ? ` Â· ${
-                                  binding.enabled ? t("extensions.enabled") : t("extensions.disabled")
-                                } Â· ${binding.sync_status}${
-                                  binding.sync_error ? ` (${binding.sync_error})` : ""
-                                }`
-                              : ""}
-                          </span>
-                          {!inherited &&
-                          asset.trust_state === "trusted" &&
-                          support.supported ? (
-                            <button
-                              type="button"
-                              data-testid="extension-binding-toggle"
-                              data-runtime-id={support.runtime_id}
-                              data-action={binding?.enabled ? "disable" : "enable"}
-                              disabled={busy}
-                              onClick={() =>
-                                void toggleBinding(asset, support.runtime_id, !binding?.enabled)
-                              }
-                            >
-                              {binding?.enabled
-                                ? t("extensions.disable")
-                                : t("extensions.enable")}
-                            </button>
-                          ) : null}
-                        </div>
-                      );
-                    })}
+                          {asset.source}
+                        </span>
+                      </p>
+                    ) : null}
+                    {asset.transport ? (
+                      <p className="extension-detail-meta-row">
+                        <span className="extension-meta-label">{t("extensions.transport")}</span>
+                        <span className="extension-meta-value">{asset.transport}</span>
+                      </p>
+                    ) : null}
                   </div>
-                </section>
 
-                {bindings.length > 0 ? (
-                  <p className="extension-detail-bindings">
-                    {t("extensions.binding_status")}:{" "}
-                    {bindings
-                      .map((binding) => `${binding.runtime_id}=${binding.sync_status}`)
-                      .join(" Â· ")}
-                  </p>
-                ) : null}
+                  <div className="extension-actions">
+                    {!inherited && asset.trust_state !== "trusted" ? (
+                      <button
+                        type="button"
+                        className="extensions-btn extensions-btn-primary"
+                        data-testid="extension-trust"
+                        disabled={busy}
+                        onClick={() => void trustAsset(asset)}
+                      >
+                        {t("extensions.trust")}
+                      </button>
+                    ) : null}
+                    {!inherited && asset.trust_state === "trusted" ? (
+                      <button
+                        type="button"
+                        className="extensions-btn"
+                        data-testid="extension-untrust"
+                        disabled={busy}
+                        onClick={() => void untrustAsset(asset)}
+                      >
+                        {t("extensions.untrust")}
+                      </button>
+                    ) : null}
+                    {asset.kind === "plugin" && !inherited ? (
+                      <button
+                        type="button"
+                        className="extensions-btn"
+                        data-testid="extension-prepare"
+                        disabled={busy}
+                        onClick={() => void prepareUpdate(asset)}
+                      >
+                        {t("extensions.check_update")}
+                      </button>
+                    ) : null}
+                    {asset.kind === "mcp" && asset.trust_state === "trusted" ? (
+                      <>
+                        <button
+                          type="button"
+                          className="extensions-btn"
+                          data-testid="mcp-test"
+                          disabled={busy}
+                          onClick={() => testMcp(asset.id, false)}
+                        >
+                          {t("extensions.mcp_test")}
+                        </button>
+                        <button
+                          type="button"
+                          className="extensions-btn"
+                          data-testid="mcp-tools"
+                          disabled={busy}
+                          onClick={() => testMcp(asset.id, true)}
+                        >
+                          {t("extensions.mcp_tools")}
+                        </button>
+                      </>
+                    ) : null}
+                    {!inherited ? (
+                      <button
+                        type="button"
+                        className="extensions-btn extensions-btn-danger"
+                        data-testid="extension-remove"
+                        disabled={busy}
+                        onClick={() => void removeAsset(asset)}
+                      >
+                        {t("extensions.remove")}
+                      </button>
+                    ) : null}
+                  </div>
 
-                {viewEntries.length > 0 ? (
                   <section className="extension-detail-section">
-                    <h3>{t("extensions.view_entries")}</h3>
-                    <ul>
-                      {viewEntries.map((entry) => (
-                        <li key={entry.id}>
-                          {entry.runtime_id} Â· {entry.sync_status} Â· {entry.view_path}
-                        </li>
-                      ))}
-                    </ul>
+                    <h3>{t("extensions.bots")}</h3>
+                    {botEntries.length === 0 ? (
+                      <p className="extension-detail-bindings" data-testid="extensions-no-bots">
+                        {t("extensions.no_bots")}
+                      </p>
+                    ) : (
+                      <div className="extension-agent-list" data-testid="extension-bot-list">
+                        {botEntries.map(({ bot, support, binding }) => {
+                          const meta = runtimeMeta(bot.runtime_id);
+                          const location =
+                            bot.execution_target === "server"
+                              ? `${t("extensions.location_server")}${
+                                  bot.execution_server_id ? `:${bot.execution_server_id}` : ""
+                                }`
+                              : t("extensions.location_local");
+                          const issue = botIssue(support, binding);
+                          return (
+                            <div
+                              key={bot.id}
+                              className="extension-agent-row"
+                              data-testid="extension-bot-row"
+                              data-bot-id={bot.id}
+                              data-runtime-id={bot.runtime_id}
+                              data-execution-target={bot.execution_target}
+                              data-status={issue ? "error" : "ok"}
+                            >
+                              <span
+                                className="extension-bot-avatar"
+                                data-testid="extension-bot-avatar"
+                                data-bot-id={bot.id}
+                              >
+                                <BotAvatar
+                                  bot={bot}
+                                  size="sm"
+                                  animated={false}
+                                  state={issue ? "unavailable" : "idle"}
+                                />
+                              </span>
+                              <span className="extension-agent-name" data-testid="extension-bot-name">
+                                {bot.name}
+                              </span>
+                              <span className="extension-agent-meta">
+                                {meta.label} · {location}
+                              </span>
+                              <span
+                                className="extension-bot-status"
+                                data-testid="extension-bot-status"
+                                data-state={issue ? "error" : "ok"}
+                              >
+                                <span
+                                  className="extension-status-light"
+                                  data-testid="extension-bot-status-light"
+                                  data-state={issue ? "error" : "ok"}
+                                  title={issue ?? t("extensions.status_ok")}
+                                  aria-label={issue ?? t("extensions.status_ok")}
+                                  role="img"
+                                />
+                                {issue ? (
+                                  <span
+                                    className="extension-bot-issue"
+                                    data-testid="extension-bot-issue"
+                                  >
+                                    {issue}
+                                  </span>
+                                ) : null}
+                              </span>
+                              {!inherited &&
+                              asset.trust_state === "trusted" &&
+                              support.supported ? (
+                                <button
+                                  type="button"
+                                  className="extensions-btn extensions-btn-sm extension-binding-toggle"
+                                  data-testid="extension-binding-toggle"
+                                  data-bot-id={bot.id}
+                                  data-runtime-id={bot.runtime_id}
+                                  data-action={binding?.enabled ? "disable" : "enable"}
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void toggleBinding(asset, bot.id, !binding?.enabled)
+                                  }
+                                >
+                                  {binding?.enabled
+                                    ? t("extensions.disable")
+                                    : t("extensions.enable")}
+                                </button>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </section>
-                ) : null}
 
-                {asset.manifest !== undefined && asset.manifest !== null ? (
-                  <section className="extension-detail-section">
-                    <h3>{t("extensions.manifest")}</h3>
-                    <pre className="extension-json">{JSON.stringify(asset.manifest, null, 2)}</pre>
-                  </section>
-                ) : null}
+                  {asset.manifest !== undefined && asset.manifest !== null ? (
+                    <section className="extension-detail-section">
+                      <h3>{t("extensions.manifest")}</h3>
+                      <pre className="extension-json">{JSON.stringify(asset.manifest, null, 2)}</pre>
+                    </section>
+                  ) : null}
 
-                {asset.config !== undefined && asset.config !== null ? (
-                  <section className="extension-detail-section">
-                    <h3>{t("extensions.config")}</h3>
-                    <pre className="extension-json">{JSON.stringify(asset.config, null, 2)}</pre>
-                  </section>
-                ) : null}
+                  {asset.config !== undefined && asset.config !== null ? (
+                    <section className="extension-detail-section">
+                      <h3>{t("extensions.config")}</h3>
+                      <pre className="extension-json">{JSON.stringify(asset.config, null, 2)}</pre>
+                    </section>
+                  ) : null}
 
-                {asset.secret_states && Object.keys(asset.secret_states).length > 0 ? (
-                  <section className="extension-detail-section">
-                    <h3>{t("extensions.credentials")}</h3>
-                    <pre className="extension-json">{JSON.stringify(asset.secret_states, null, 2)}</pre>
-                  </section>
-                ) : null}
+                  {asset.secret_states && Object.keys(asset.secret_states).length > 0 ? (
+                    <section className="extension-detail-section">
+                      <h3>{t("extensions.credentials")}</h3>
+                      <pre className="extension-json">{JSON.stringify(asset.secret_states, null, 2)}</pre>
+                    </section>
+                  ) : null}
+                </div>
               </div>
             </div>
           );
@@ -1033,12 +1233,13 @@ export function ExtensionsPage({
                 <h2>{dialogTitle}</h2>
                 <button
                   type="button"
+                  className="extensions-modal-close"
                   data-testid="extension-dialog-close"
                   aria-label={t("extensions.close")}
                   disabled={busy}
                   onClick={() => setDialog(null)}
                 >
-                  Ã—
+                  ×
                 </button>
               </header>
 
@@ -1090,6 +1291,18 @@ export function ExtensionsPage({
                           onChange={(event) => setBranch(event.target.value)}
                         />
                       </label>
+                      {dialog === "skill" ? (
+                        <label>
+                          {t("extensions.git_subdir")}
+                          <input
+                            data-testid="extension-install-subdir"
+                            placeholder=".claude/skills/<name>"
+                            value={gitSubdir}
+                            disabled={busy}
+                            onChange={(event) => setGitSubdir(event.target.value)}
+                          />
+                        </label>
+                      ) : null}
                     </>
                   ) : null}
                   {source === "catalog" ? (
@@ -1106,6 +1319,7 @@ export function ExtensionsPage({
                   <div className="extension-actions">
                     <button
                       type="button"
+                      className="extensions-btn"
                       data-testid="extension-dialog-cancel"
                       disabled={busy}
                       onClick={() => setDialog(null)}
@@ -1115,6 +1329,7 @@ export function ExtensionsPage({
                     {dialog === "plugin" ? (
                       <button
                         type="button"
+                        className="extensions-btn extensions-btn-primary"
                         data-testid="extension-install-submit"
                         disabled={busy}
                         onClick={() => void installPlugin()}
@@ -1124,6 +1339,7 @@ export function ExtensionsPage({
                     ) : (
                       <button
                         type="button"
+                        className="extensions-btn extensions-btn-primary"
                         data-testid="extension-skill-import"
                         disabled={busy}
                         onClick={() => void importSkill()}
@@ -1215,6 +1431,7 @@ export function ExtensionsPage({
                   <div className="extension-actions">
                     <button
                       type="button"
+                      className="extensions-btn"
                       data-testid="extension-dialog-cancel"
                       disabled={busy}
                       onClick={() => setDialog(null)}
@@ -1223,6 +1440,7 @@ export function ExtensionsPage({
                     </button>
                     <button
                       type="button"
+                      className="extensions-btn extensions-btn-primary"
                       data-testid="mcp-add-submit"
                       disabled={busy}
                       onClick={() => void addMcp()}

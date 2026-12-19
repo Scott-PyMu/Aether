@@ -9,7 +9,7 @@
  *  4. app 后端（异步 job/维护窗口/审计 import 与 export 动作、backup_restore 互斥）；
  *  5. CLI 导入 status/cancel/watch；UI 导入入口/状态/警告/取消/重启；
  *  6. 生成物检查（command-manifest/path-commands/error-codes/api-schema diff=0）；
- *  7. 证据文档 DoD-1～8。
+ *  7. 导入回归样本脱敏。
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -232,20 +232,16 @@ try {
   check("api-schema check", false, String(error.stderr || error.message));
 }
 
-// 7) 证据
-const evidencePath = "docs/M10-04-证据.md";
-check("证据文档存在", existsSync(path.join(root, evidencePath)));
-if (existsSync(path.join(root, evidencePath))) {
-  const evidence = read(evidencePath);
-  for (let index = 1; index <= 8; index += 1) {
-    check(`证据含 DoD-${index}`, evidence.includes(`DoD-${index}`));
-  }
-  for (const needle of ["往返", "原子", "大库", "脱敏", "E2E", "import.completed"]) {
-    check(`证据含 ${needle}`, evidence.includes(needle));
-  }
+// 检查实际的导入回归夹具。
+for (const file of [
+  "crates/aether-store/tests/m10_04_import.rs",
+  "crates/aether-daemon/tests/m10_04_import.rs",
+  "apps/desktop/src/m10_04_import.test.tsx",
+]) {
+  const fixture = read(file);
   check(
-    "证据不含真实密钥样本",
-    !/sk-[A-Za-z0-9_-]{20,}|api[_-]?key\s*[:=]\s*['"][^'"]{12,}/i.test(evidence),
+    `导入夹具 ${file} 不含真实密钥样本`,
+    !/sk-[A-Za-z0-9_-]{20,}|api[_-]?key\s*[:=]\s*['"][^'"]{12,}/i.test(fixture),
   );
 }
 

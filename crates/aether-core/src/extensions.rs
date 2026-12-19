@@ -1,4 +1,4 @@
-//! ADR-047 扩展中心领域类型与常量。
+//! ADR-048 扩展中心领域类型与常量。
 //!
 //! 仅包含跨 crate 共享的枚举、状态派生与限制常量；文件、网络和数据库操作分别位于
 //! `aether-app::extensions` 与 `aether-store::extensions`。
@@ -67,7 +67,7 @@ impl AssetTrustState {
         }
     }
 
-    /// 由 `hash`、`trust_hash`、`trusted_at` 派生信任状态（ADR-047 D-047-10）。
+    /// 由 `hash`、`trust_hash`、`trusted_at` 派生信任状态（ADR-048 D-048-10）。
     pub fn derive(hash: &str, trust_hash: Option<&str>, trusted_at: Option<i64>) -> Self {
         match (trust_hash, trusted_at) {
             (None, _) => Self::Untrusted,

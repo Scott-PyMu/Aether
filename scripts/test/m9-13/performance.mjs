@@ -314,7 +314,7 @@ async function measureApp() {
     await sleep(2_000);
     const idleRss = measureProcessTree(app.process()?.pid);
 
-    // ADR-047 D-047-5：省略档位默认全权并要求绑定工作区；性能基线显式使用受限档位。
+    // ADR-048 D-048-5：省略档位默认全权并要求绑定工作区；性能基线显式使用受限档位。
     const created = await rpc("session_create", {
       runtime_id: "mock",
       title: "M9-13 performance session",

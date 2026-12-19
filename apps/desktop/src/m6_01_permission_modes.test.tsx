@@ -288,7 +288,7 @@ describe("M6-01 权限模式选择器", () => {
     expect(screen.getByTestId("permission-mode-boundary").getAttribute("data-mode")).toBe(
       "workspace_write",
     );
-    // 新建会话：ADR-047 D-047-5 由核心默认 danger_full_access，UI 不再透传 permission_mode。
+    // 新建会话：ADR-048 D-048-5 由核心默认 danger_full_access，UI 不再透传 permission_mode。
     fireEvent.click(screen.getByTestId("session-create-submit"));
     await waitFor(() => expect(ipc.createSession).toHaveBeenCalled(), WAIT);
     const input = vi.mocked(ipc.createSession).mock.calls[0]?.[0];

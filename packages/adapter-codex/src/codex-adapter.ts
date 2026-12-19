@@ -194,7 +194,7 @@ interface CodexSession {
   providerId?: string;
   /** ADR-028 v0.9：per-session `CODEX_HOME`（首次补选时创建并复制/采用原生状态）。 */
   home?: string;
-  /** ADR-047: session mcp servers */
+  /** ADR-048: session mcp servers */
   mcpServers?: unknown[];
   /**
    * 会话工作区根（核心 `session.create.workspace`）：新会话映射为 `--cd`，

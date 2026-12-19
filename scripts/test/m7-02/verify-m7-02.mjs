@@ -5,8 +5,7 @@
  * 覆盖：
  * - 静态：gate/routing 模块落点与常量（A5 公式、固定优先级常量）、DTO/bindings
  *   契约（`runtime_id` 可选、`no_candidate_runtime`）、`health.concurrency_gate`、
- *   `queue` 响应、审计动作、UI 锚点（`runtime-auto-route` / `queue-position`）与
- *   UI-UX §7.3 实现登记；
+ *   `queue` 响应、审计动作、UI 锚点（`runtime-auto-route` / `queue-position`）；
  * - DoD1/DoD2/DoD5：`m7_02_routing`（路由矩阵/热插拔联动/手动优先/模型硬条件/
  *   审计与 `routed` 回显）+ `aether-control --lib`（路由与闸门单测，含 8GB 模拟）；
  * - DoD3：`m7_02_gate`（参数注入/排队/health 快照/不超卖/FIFO 推进/A-6 合成矩阵/
@@ -126,12 +125,13 @@ try {
   assert(bindings.includes("runtime_id?: string | null"), "bindings 缺可选 runtime_id");
   assert(bindings.includes('"no_candidate_runtime"'), "bindings 缺 no_candidate_runtime");
 
-  // 6) UI 锚点与类型（§7.1 规则 5：新增 testid 已登记 UI-UX §7.3）。
+  // 6) UI 锚点与类型。
   const workbench = read("apps/desktop/src/SessionWorkbench.tsx");
   for (const token of [
-    "runtime-auto-route",
-    'data-auto={String(autoRoute)}',
-    "queue-position",
+    'data-testid="runtime-auto-route"',
+    "const displayAutoRoute = draftPickers ? autoRoute : false;",
+    'data-auto={String(displayAutoRoute)}',
+    'data-testid="queue-position"',
     "data-position={queueNotice.position}",
     "data-limit={queueNotice.limit}",
   ]) {
@@ -142,10 +142,6 @@ try {
   assert(sessionTs.includes("runtime_id?: string"), "session.ts 的 runtime_id 未改可选");
   const healthTs = read("apps/desktop/src/health.ts");
   assert(healthTs.includes("concurrency_gate"), "health.ts 缺 concurrency_gate");
-  const uiux = read("docs/UI-UX-设计规格.md");
-  for (const token of ["`runtime-auto-route`", "`queue-position`", "M7-02"]) {
-    assert(uiux.includes(token), `UI-UX 缺锚点登记「${token}」`);
-  }
 
   // 7) ADR 与计划登记。
   assert(

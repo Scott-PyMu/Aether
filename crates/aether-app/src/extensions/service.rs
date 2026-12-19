@@ -1,4 +1,4 @@
-//! ADR-047 扩展中心服务：命令编排、文件生命周期与恢复。
+//! ADR-048 扩展中心服务：命令编排、文件生命周期与恢复。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -9,7 +9,10 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use aether_core::{AssetTrustState, ExtensionAssetKind, SkillViewSyncStatus, EXTENSION_MCP_TOTAL_TIMEOUT_MS};
+use aether_core::{
+    AssetTrustState, Bot, BotExecutionTarget, BotId, ExtensionAssetKind, SessionId,
+    SkillViewSyncStatus, EXTENSION_MCP_TOTAL_TIMEOUT_MS,
+};
 use aether_security::SecretStore;
 use aether_store::{
     AuditLogRecord, ExtensionsCommand, McpServerRecord, McpToolCacheGuard, McpToolRecord,
@@ -128,6 +131,69 @@ impl ExtensionsService {
         self.extensions_root().join("catalog").join("cache.json")
     }
 
+    async fn binding_bot(&self, bot_id: &str) -> Result<Bot, IpcError> {
+        let id = BotId::new(bot_id.to_owned())
+            .map_err(|error| IpcError::invalid_format("bot_id", error.to_string()))?;
+        self.reads
+            .bot(&id)
+            .await
+            .map_err(|error| IpcError::internal(format!("读取 Bot 失败：{error}")))?
+            .ok_or_else(|| IpcError::invalid_value(format!("bot_id 不存在：{bot_id}")))
+    }
+
+    async fn other_bot_binding_keeps_runtime(
+        &self,
+        kind: ExtensionAssetKind,
+        id: &str,
+        except_bot_id: &str,
+        runtime_id: &str,
+    ) -> Result<bool, IpcError> {
+        let bots = self
+            .reads
+            .bots(true)
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        let runtime_by_bot: BTreeMap<&str, &str> = bots
+            .iter()
+            .filter(|bot| bot.execution_target == BotExecutionTarget::Local)
+            .map(|bot| (bot.id.as_str(), bot.runtime_id.as_str()))
+            .collect();
+        let candidates: Vec<(String, bool)> = match kind {
+            ExtensionAssetKind::Plugin => self
+                .reads
+                .extension_plugin_bindings()
+                .await
+                .map_err(|error| IpcError::internal(error.to_string()))?
+                .into_iter()
+                .filter(|binding| binding.plugin_id == id)
+                .map(|binding| (binding.bot_id, binding.enabled))
+                .collect(),
+            ExtensionAssetKind::Skill => self
+                .reads
+                .extension_skill_bindings()
+                .await
+                .map_err(|error| IpcError::internal(error.to_string()))?
+                .into_iter()
+                .filter(|binding| binding.skill_id == id)
+                .map(|binding| (binding.bot_id, binding.enabled))
+                .collect(),
+            ExtensionAssetKind::Mcp => self
+                .reads
+                .extension_mcp_bindings()
+                .await
+                .map_err(|error| IpcError::internal(error.to_string()))?
+                .into_iter()
+                .filter(|binding| binding.server_id == id)
+                .map(|binding| (binding.bot_id, binding.enabled))
+                .collect(),
+        };
+        Ok(candidates.into_iter().any(|(bot_id, enabled)| {
+            enabled
+                && bot_id != except_bot_id
+                && runtime_by_bot.get(bot_id.as_str()).copied() == Some(runtime_id)
+        }))
+    }
+
     // ------------------------------------------------------------------
     // Commands
     // ------------------------------------------------------------------
@@ -136,22 +202,30 @@ impl ExtensionsService {
         &self,
         request: &ExtensionsSnapshotRequest,
     ) -> Result<Value, IpcError> {
-        let reads = self.reads.clone();
-        let write = self.write.clone();
-        let data_dir = self.data_dir.clone();
-        let runtime_filter = request.runtime_id.clone();
-        let view_override = self.view_root_override.clone();
-        let lock = self.mutation_lock.clone();
+        let service = self.clone();
+        let request = request.clone();
         self.call(async move {
-            let _guard = lock.lock().await;
+            let _guard = service.mutation_lock.lock().await;
+            service.reconcile_local_views().await?;
             snapshot_json(
-                &reads,
-                &write,
-                &data_dir,
-                view_override.as_deref(),
-                runtime_filter.as_deref(),
+                &service.reads,
+                &service.write,
+                &service.data_dir,
+                service.view_root_override.as_deref(),
+                request.bot_id.as_deref(),
+                request.runtime_id.as_deref(),
             )
             .await
+        })
+    }
+
+    /// Bot 运行位置/绑定 Agent 变更后，同步本机受管 Skill 视图（供命令层调用）。
+    pub fn reconcile_bot_bindings(&self) -> Result<Value, IpcError> {
+        let service = self.clone();
+        self.call(async move {
+            let _guard = service.mutation_lock.lock().await;
+            service.reconcile_local_views().await?;
+            Ok(json!({"ok": true}))
         })
     }
 
@@ -299,7 +373,7 @@ impl ExtensionsService {
         self.call(async move {
             let _guard = service.mutation_lock.lock().await;
             service
-                .enable_plugin(&request.plugin_id, &request.runtime_id, request.expected_trust_epoch)
+                .enable_plugin(&request.plugin_id, &request.bot_id, request.expected_trust_epoch)
                 .await
         })
     }
@@ -310,7 +384,7 @@ impl ExtensionsService {
         self.call(async move {
             let _guard = service.mutation_lock.lock().await;
             service
-                .enable_skill(&request.skill_id, &request.runtime_id, request.expected_trust_epoch)
+                .enable_skill(&request.skill_id, &request.bot_id, request.expected_trust_epoch)
                 .await
         })
     }
@@ -321,7 +395,7 @@ impl ExtensionsService {
         self.call(async move {
             let _guard = service.mutation_lock.lock().await;
             service
-                .enable_mcp(&request.server_id, &request.runtime_id, request.expected_trust_epoch)
+                .enable_mcp(&request.server_id, &request.bot_id, request.expected_trust_epoch)
                 .await
         })
     }
@@ -331,7 +405,7 @@ impl ExtensionsService {
         let request = request.clone();
         self.call(async move {
             let _guard = service.mutation_lock.lock().await;
-            service.disable_plugin(&request.plugin_id, &request.runtime_id).await
+            service.disable_plugin(&request.plugin_id, &request.bot_id).await
         })
     }
 
@@ -340,7 +414,7 @@ impl ExtensionsService {
         let request = request.clone();
         self.call(async move {
             let _guard = service.mutation_lock.lock().await;
-            service.disable_skill(&request.skill_id, &request.runtime_id).await
+            service.disable_skill(&request.skill_id, &request.bot_id).await
         })
     }
 
@@ -349,7 +423,7 @@ impl ExtensionsService {
         let request = request.clone();
         self.call(async move {
             let _guard = service.mutation_lock.lock().await;
-            service.disable_mcp(&request.server_id, &request.runtime_id).await
+            service.disable_mcp(&request.server_id, &request.bot_id).await
         })
     }
 
@@ -627,11 +701,16 @@ impl ExtensionsService {
                 return Err(error);
             }
         };
-        let skill_root = match find_skill_root(&staging) {
-            Some(path) => path,
-            None => {
+        let skill_root = match resolve_skill_root(
+            &staging,
+            &install.source,
+            install.git_url.as_deref(),
+            install.path.as_deref(),
+        ) {
+            Ok(path) => path,
+            Err(error) => {
                 cleanup_dir(&staging);
-                return Err(IpcError::invalid_value("Skill 包缺少 SKILL.md"));
+                return Err(IpcError::invalid_value(error));
             }
         };
         let draft = match packages::validate_skill_dir(&skill_root, ".") {
@@ -660,6 +739,7 @@ impl ExtensionsService {
         cleanup_dir(&staging);
         let metadata = skill_metadata_with_source(
             &draft.metadata_json,
+            &source,
             source_ref.as_deref(),
             commit_hash.as_deref(),
         );
@@ -801,11 +881,16 @@ impl ExtensionsService {
                 return Err(error);
             }
         };
-        let skill_root = match find_skill_root(&staging) {
-            Some(path) => path,
-            None => {
+        let skill_root = match resolve_skill_root(
+            &staging,
+            &install.source,
+            install.git_url.as_deref(),
+            install.path.as_deref(),
+        ) {
+            Ok(path) => path,
+            Err(error) => {
                 cleanup_dir(&staging);
-                return Err(IpcError::invalid_value("Skill 包缺少 SKILL.md"));
+                return Err(IpcError::invalid_value(error));
             }
         };
         let draft = match packages::validate_skill_dir(&skill_root, ".") {
@@ -838,6 +923,7 @@ impl ExtensionsService {
         cleanup_dir(&staging);
         let metadata = skill_metadata_with_source(
             &draft.metadata_json,
+            &source,
             source_ref.as_deref(),
             commit_hash.as_deref(),
         );
@@ -1391,9 +1477,14 @@ impl ExtensionsService {
     async fn enable_plugin(
         &self,
         plugin_id: &str,
-        runtime_id: &str,
+        bot_id: &str,
         expected_trust_epoch: i64,
     ) -> Result<Value, IpcError> {
+        let bot = self.binding_bot(bot_id).await?;
+        if bot.archived_at.is_some() {
+            return Err(IpcError::invalid_value(format!("Bot 已归档：{bot_id}")));
+        }
+        let runtime_id = bot.runtime_id.as_str();
         ensure_runtime_supported(runtime_id, ExtensionAssetKind::Plugin)?;
         let plugin = self
             .reads
@@ -1409,10 +1500,31 @@ impl ExtensionsService {
             expected_trust_epoch,
         )?;
         let now = now_ms();
+        if bot.execution_target == BotExecutionTarget::Server {
+            self.upsert_binding(
+                ExtensionAssetKind::Plugin,
+                plugin_id,
+                bot_id,
+                true,
+                "synced",
+                None,
+                now,
+            )
+            .await?;
+            return Ok(binding_json(
+                ExtensionAssetKind::Plugin,
+                plugin_id,
+                bot_id,
+                runtime_id,
+                true,
+                ("synced", None),
+                Some("next_session"),
+            ));
+        }
         self.upsert_binding(
             ExtensionAssetKind::Plugin,
             plugin_id,
-            runtime_id,
+            bot_id,
             true,
             "pending",
             None,
@@ -1443,7 +1555,7 @@ impl ExtensionsService {
                     self.set_binding_sync(
                         ExtensionAssetKind::Plugin,
                         plugin_id,
-                        runtime_id,
+                        bot_id,
                         "conflict",
                         Some(format!("view_path_conflict:{view_str}")),
                         now,
@@ -1452,10 +1564,10 @@ impl ExtensionsService {
                     return Ok(binding_json(
                         ExtensionAssetKind::Plugin,
                         plugin_id,
+                        bot_id,
                         runtime_id,
                         true,
-                        "conflict",
-                        Some("view_path_conflict"),
+                        ("conflict", Some("view_path_conflict")),
                         None,
                     ));
                 }
@@ -1493,10 +1605,10 @@ impl ExtensionsService {
         Ok(binding_json(
             ExtensionAssetKind::Plugin,
             plugin_id,
+            bot_id,
             runtime_id,
             true,
-            &status.0,
-            status.1.as_deref(),
+            (&status.0, status.1.as_deref()),
             Some("next_session"),
         ))
     }
@@ -1504,9 +1616,14 @@ impl ExtensionsService {
     async fn enable_skill(
         &self,
         skill_id: &str,
-        runtime_id: &str,
+        bot_id: &str,
         expected_trust_epoch: i64,
     ) -> Result<Value, IpcError> {
+        let bot = self.binding_bot(bot_id).await?;
+        if bot.archived_at.is_some() {
+            return Err(IpcError::invalid_value(format!("Bot 已归档：{bot_id}")));
+        }
+        let runtime_id = bot.runtime_id.as_str();
         ensure_runtime_supported(runtime_id, ExtensionAssetKind::Skill)?;
         let skill = self
             .reads
@@ -1528,10 +1645,31 @@ impl ExtensionsService {
             expected_trust_epoch,
         )?;
         let now = now_ms();
+        if bot.execution_target == BotExecutionTarget::Server {
+            self.upsert_binding(
+                ExtensionAssetKind::Skill,
+                skill_id,
+                bot_id,
+                true,
+                "synced",
+                None,
+                now,
+            )
+            .await?;
+            return Ok(binding_json(
+                ExtensionAssetKind::Skill,
+                skill_id,
+                bot_id,
+                runtime_id,
+                true,
+                ("synced", None),
+                Some("next_session"),
+            ));
+        }
         self.upsert_binding(
             ExtensionAssetKind::Skill,
             skill_id,
-            runtime_id,
+            bot_id,
             true,
             "pending",
             None,
@@ -1563,6 +1701,7 @@ impl ExtensionsService {
                         json!({
                             "kind": "link_conflict",
                             "asset_id": skill_id,
+                            "bot_id": bot_id,
                             "runtime_id": runtime_id,
                             "reasons": ["path_conflict"],
                             "path": view_str,
@@ -1574,7 +1713,7 @@ impl ExtensionsService {
                     self.set_binding_sync(
                         ExtensionAssetKind::Skill,
                         skill_id,
-                        runtime_id,
+                        bot_id,
                         "conflict",
                         Some("link_conflict".to_owned()),
                         now,
@@ -1583,10 +1722,10 @@ impl ExtensionsService {
                     return Ok(binding_json(
                         ExtensionAssetKind::Skill,
                         skill_id,
+                        bot_id,
                         runtime_id,
                         true,
-                        "conflict",
-                        Some("link_conflict"),
+                        ("conflict", Some("link_conflict")),
                         None,
                     ));
                 }
@@ -1595,7 +1734,7 @@ impl ExtensionsService {
                 self.set_binding_sync(
                     ExtensionAssetKind::Skill,
                     skill_id,
-                    runtime_id,
+                    bot_id,
                     "conflict",
                     Some(format!("view_path_conflict:{view_str}")),
                     now,
@@ -1604,10 +1743,10 @@ impl ExtensionsService {
                 return Ok(binding_json(
                     ExtensionAssetKind::Skill,
                     skill_id,
+                    bot_id,
                     runtime_id,
                     true,
-                    "conflict",
-                    Some("view_path_conflict"),
+                    ("conflict", Some("view_path_conflict")),
                     None,
                 ));
             }
@@ -1645,10 +1784,10 @@ impl ExtensionsService {
         Ok(binding_json(
             ExtensionAssetKind::Skill,
             skill_id,
+            bot_id,
             runtime_id,
             true,
-            &status.0,
-            status.1.as_deref(),
+            (&status.0, status.1.as_deref()),
             Some("next_session"),
         ))
     }
@@ -1656,9 +1795,14 @@ impl ExtensionsService {
     async fn enable_mcp(
         &self,
         server_id: &str,
-        runtime_id: &str,
+        bot_id: &str,
         expected_trust_epoch: i64,
     ) -> Result<Value, IpcError> {
+        let bot = self.binding_bot(bot_id).await?;
+        if bot.archived_at.is_some() {
+            return Err(IpcError::invalid_value(format!("Bot 已归档：{bot_id}")));
+        }
+        let runtime_id = bot.runtime_id.as_str();
         let server = self
             .reads
             .extension_mcp_server(server_id)
@@ -1683,7 +1827,7 @@ impl ExtensionsService {
         self.upsert_binding(
             ExtensionAssetKind::Mcp,
             server_id,
-            runtime_id,
+            bot_id,
             true,
             "synced",
             None,
@@ -1696,6 +1840,7 @@ impl ExtensionsService {
             "success",
             json!({
                 "asset_id": server_id,
+                "bot_id": bot_id,
                 "runtime_id": runtime_id,
                 "enabled": true,
                 "sync_status": "synced",
@@ -1707,15 +1852,15 @@ impl ExtensionsService {
         Ok(binding_json(
             ExtensionAssetKind::Mcp,
             server_id,
+            bot_id,
             runtime_id,
             true,
-            "synced",
-            None,
+            ("synced", None),
             Some("next_session"),
         ))
     }
 
-    async fn disable_plugin(&self, plugin_id: &str, runtime_id: &str) -> Result<Value, IpcError> {
+    async fn disable_plugin(&self, plugin_id: &str, bot_id: &str) -> Result<Value, IpcError> {
         let exists = self
             .reads
             .extension_plugin(plugin_id)
@@ -1725,29 +1870,62 @@ impl ExtensionsService {
         if !exists {
             return Err(IpcError::invalid_value(format!("plugin_id 不存在：{plugin_id}")));
         }
+        let bot = self.binding_bot(bot_id).await?;
+        let runtime_id = bot.runtime_id.as_str();
         let now = now_ms();
+        if bot.execution_target == BotExecutionTarget::Server {
+            self.upsert_binding(
+                ExtensionAssetKind::Plugin,
+                plugin_id,
+                bot_id,
+                false,
+                "synced",
+                None,
+                now,
+            )
+            .await?;
+            return Ok(binding_json(
+                ExtensionAssetKind::Plugin,
+                plugin_id,
+                bot_id,
+                runtime_id,
+                false,
+                ("synced", None),
+                None,
+            ));
+        }
         self.upsert_binding(
             ExtensionAssetKind::Plugin,
             plugin_id,
-            runtime_id,
+            bot_id,
             false,
             "pending",
             None,
             now,
         )
         .await?;
-        self.write
-            .execute(StoreCommand::Extensions {
-                command: ExtensionsCommand::MarkViewEntriesPendingRemove {
-                    kind: ExtensionAssetKind::Plugin,
-                    id: plugin_id.to_owned(),
-                    runtime_id: Some(runtime_id.to_owned()),
-                    now,
-                },
-            })
-            .await
-            .map_err(|error| IpcError::internal(error.to_string()))?;
-        self.sync_all_entries().await?;
+        let keep_views = self
+            .other_bot_binding_keeps_runtime(
+                ExtensionAssetKind::Plugin,
+                plugin_id,
+                bot_id,
+                runtime_id,
+            )
+            .await?;
+        if !keep_views {
+            self.write
+                .execute(StoreCommand::Extensions {
+                    command: ExtensionsCommand::MarkViewEntriesPendingRemove {
+                        kind: ExtensionAssetKind::Plugin,
+                        id: plugin_id.to_owned(),
+                        runtime_id: Some(runtime_id.to_owned()),
+                        now,
+                    },
+                })
+                .await
+                .map_err(|error| IpcError::internal(error.to_string()))?;
+            self.sync_all_entries().await?;
+        }
         let entries = self
             .reads
             .extension_view_entries()
@@ -1758,28 +1936,37 @@ impl ExtensionsService {
                 && entry.plugin_id.as_deref() == Some(plugin_id)
                 && entry.sync_status == "conflict"
         });
-        let status = if has_conflict { "conflict" } else { "synced" };
+        let status = if has_conflict {
+            "conflict".to_owned()
+        } else if keep_views {
+            self.binding_status(ExtensionAssetKind::Plugin, plugin_id, runtime_id)
+                .await?
+                .0
+        } else {
+            "synced".to_owned()
+        };
+        let sync_error = has_conflict.then(|| "link_conflict".to_owned());
         self.set_binding_sync(
             ExtensionAssetKind::Plugin,
             plugin_id,
-            runtime_id,
-            status,
-            if has_conflict { Some("link_conflict".to_owned()) } else { None },
+            bot_id,
+            &status,
+            sync_error.clone(),
             now,
         )
         .await?;
         Ok(binding_json(
             ExtensionAssetKind::Plugin,
             plugin_id,
+            bot_id,
             runtime_id,
             false,
-            status,
-            if has_conflict { Some("link_conflict") } else { None },
+            (&status, sync_error.as_deref()),
             None,
         ))
     }
 
-    async fn disable_skill(&self, skill_id: &str, runtime_id: &str) -> Result<Value, IpcError> {
+    async fn disable_skill(&self, skill_id: &str, bot_id: &str) -> Result<Value, IpcError> {
         let skill = self
             .reads
             .extension_skill(skill_id)
@@ -1792,29 +1979,62 @@ impl ExtensionsService {
                 "插件子 Skill 不能独立禁用",
             ));
         }
+        let bot = self.binding_bot(bot_id).await?;
+        let runtime_id = bot.runtime_id.as_str();
         let now = now_ms();
+        if bot.execution_target == BotExecutionTarget::Server {
+            self.upsert_binding(
+                ExtensionAssetKind::Skill,
+                skill_id,
+                bot_id,
+                false,
+                "synced",
+                None,
+                now,
+            )
+            .await?;
+            return Ok(binding_json(
+                ExtensionAssetKind::Skill,
+                skill_id,
+                bot_id,
+                runtime_id,
+                false,
+                ("synced", None),
+                None,
+            ));
+        }
         self.upsert_binding(
             ExtensionAssetKind::Skill,
             skill_id,
-            runtime_id,
+            bot_id,
             false,
             "pending",
             None,
             now,
         )
         .await?;
-        self.write
-            .execute(StoreCommand::Extensions {
-                command: ExtensionsCommand::MarkViewEntriesPendingRemove {
-                    kind: ExtensionAssetKind::Skill,
-                    id: skill_id.to_owned(),
-                    runtime_id: Some(runtime_id.to_owned()),
-                    now,
-                },
-            })
-            .await
-            .map_err(|error| IpcError::internal(error.to_string()))?;
-        self.sync_all_entries().await?;
+        let keep_views = self
+            .other_bot_binding_keeps_runtime(
+                ExtensionAssetKind::Skill,
+                skill_id,
+                bot_id,
+                runtime_id,
+            )
+            .await?;
+        if !keep_views {
+            self.write
+                .execute(StoreCommand::Extensions {
+                    command: ExtensionsCommand::MarkViewEntriesPendingRemove {
+                        kind: ExtensionAssetKind::Skill,
+                        id: skill_id.to_owned(),
+                        runtime_id: Some(runtime_id.to_owned()),
+                        now,
+                    },
+                })
+                .await
+                .map_err(|error| IpcError::internal(error.to_string()))?;
+            self.sync_all_entries().await?;
+        }
         let entries = self
             .reads
             .extension_view_entries()
@@ -1825,28 +2045,37 @@ impl ExtensionsService {
                 && entry.skill_id.as_deref() == Some(skill_id)
                 && entry.sync_status == "conflict"
         });
-        let status = if has_conflict { "conflict" } else { "synced" };
+        let status = if has_conflict {
+            "conflict".to_owned()
+        } else if keep_views {
+            self.binding_status(ExtensionAssetKind::Skill, skill_id, runtime_id)
+                .await?
+                .0
+        } else {
+            "synced".to_owned()
+        };
+        let sync_error = has_conflict.then(|| "link_conflict".to_owned());
         self.set_binding_sync(
             ExtensionAssetKind::Skill,
             skill_id,
-            runtime_id,
-            status,
-            if has_conflict { Some("link_conflict".to_owned()) } else { None },
+            bot_id,
+            &status,
+            sync_error.clone(),
             now,
         )
         .await?;
         Ok(binding_json(
             ExtensionAssetKind::Skill,
             skill_id,
+            bot_id,
             runtime_id,
             false,
-            status,
-            if has_conflict { Some("link_conflict") } else { None },
+            (&status, sync_error.as_deref()),
             None,
         ))
     }
 
-    async fn disable_mcp(&self, server_id: &str, runtime_id: &str) -> Result<Value, IpcError> {
+    async fn disable_mcp(&self, server_id: &str, bot_id: &str) -> Result<Value, IpcError> {
         let existing = self
             .reads
             .extension_mcp_server(server_id)
@@ -1859,11 +2088,13 @@ impl ExtensionsService {
                 "插件子 MCP 不能独立禁用",
             ));
         }
+        let bot = self.binding_bot(bot_id).await?;
+        let runtime_id = bot.runtime_id.as_str();
         let now = now_ms();
         self.upsert_binding(
             ExtensionAssetKind::Mcp,
             server_id,
-            runtime_id,
+            bot_id,
             false,
             "synced",
             None,
@@ -1876,6 +2107,7 @@ impl ExtensionsService {
             "success",
             json!({
                 "asset_id": server_id,
+                "bot_id": bot_id,
                 "runtime_id": runtime_id,
                 "enabled": false,
                 "sync_status": "synced",
@@ -1887,10 +2119,10 @@ impl ExtensionsService {
         Ok(binding_json(
             ExtensionAssetKind::Mcp,
             server_id,
+            bot_id,
             runtime_id,
             false,
-            "synced",
-            None,
+            ("synced", None),
             None,
         ))
     }
@@ -2492,21 +2724,38 @@ impl ExtensionsService {
             .extension_plugin_bindings()
             .await
             .map_err(|error| IpcError::internal(error.to_string()))?;
+        let bots = self
+            .reads
+            .bots(true)
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        let runtime_by_bot: BTreeMap<&str, &str> = bots
+            .iter()
+            .filter(|bot| bot.execution_target == BotExecutionTarget::Local)
+            .map(|bot| (bot.id.as_str(), bot.runtime_id.as_str()))
+            .collect();
         let existing_entries = self
             .reads
             .extension_view_entries()
             .await
             .map_err(|error| IpcError::internal(error.to_string()))?;
         let mut new_entries = Vec::new();
+        let mut covered_runtimes = BTreeSet::new();
         for binding in bindings
             .iter()
             .filter(|binding| binding.plugin_id == plugin_id && binding.enabled)
         {
+            let Some(runtime_id) = runtime_by_bot.get(binding.bot_id.as_str()).copied() else {
+                continue;
+            };
+            if !covered_runtimes.insert(runtime_id.to_owned()) {
+                continue;
+            }
             for skill in &upsert_skills {
-                let view = self.view_path(&binding.runtime_id, &skill.name);
+                let view = self.view_path(runtime_id, &skill.name);
                 let view_str = view.to_string_lossy().to_string();
                 if existing_entries.iter().any(|entry| {
-                    entry.runtime_id == binding.runtime_id && entry.view_path == view_str
+                    entry.runtime_id == runtime_id && entry.view_path == view_str
                 }) {
                     continue;
                 }
@@ -2516,7 +2765,7 @@ impl ExtensionsService {
                     skill_id: Some(skill.id.clone()),
                     plugin_id: Some(plugin_id.to_owned()),
                     source: "plugin".to_owned(),
-                    runtime_id: binding.runtime_id.clone(),
+                    runtime_id: runtime_id.to_owned(),
                     view_path: view_str,
                     link_target: skill.path.clone(),
                     verified_target: None,
@@ -2598,6 +2847,28 @@ impl ExtensionsService {
             }
         }
         self.sync_all_entries().await?;
+        // 远端 Bot 没有本地视图条目，提交更新后恢复其绑定状态为已同步（下次会话按新版本投递）。
+        for binding in bindings
+            .iter()
+            .filter(|binding| binding.plugin_id == plugin_id && binding.enabled)
+        {
+            let remote_bot = bots
+                .iter()
+                .find(|bot| bot.id.as_str() == binding.bot_id)
+                .is_some_and(|bot| bot.execution_target == BotExecutionTarget::Server);
+            if remote_bot {
+                let _ = self
+                    .set_binding_sync(
+                        ExtensionAssetKind::Plugin,
+                        plugin_id,
+                        &binding.bot_id,
+                        "synced",
+                        None,
+                        now_ms(),
+                    )
+                    .await;
+            }
+        }
         cleanup_dir(&old_path);
         let _ = fs::remove_file(sidecar_meta_path(&PathBuf::from(&journal.new_path)));
         if let Err(error) = self.delete_journal(plugin_id, candidate_id, "committed").await {
@@ -2877,7 +3148,7 @@ impl ExtensionsService {
         &self,
         kind: ExtensionAssetKind,
         id: &str,
-        runtime_id: &str,
+        bot_id: &str,
         enabled: bool,
         sync_status: &str,
         sync_error: Option<String>,
@@ -2889,7 +3160,7 @@ impl ExtensionsService {
                 command: ExtensionsCommand::UpsertBinding {
                     kind,
                     id: id.to_owned(),
-                    runtime_id: runtime_id.to_owned(),
+                    bot_id: bot_id.to_owned(),
                     enabled,
                     sync_status: sync_status.to_owned(),
                     sync_error,
@@ -2906,6 +3177,7 @@ impl ExtensionsService {
                     BusinessCode::NotUserControllable,
                     "子资产不接受独立绑定",
                 ),
+                "bot_not_found" => IpcError::invalid_value("绑定失败：Bot 不存在"),
                 _ => IpcError::invalid_value(format!("绑定失败：{reason}")),
             }),
             other => Err(IpcError::internal(format!("保存绑定失败：{other:?}"))),
@@ -2916,7 +3188,7 @@ impl ExtensionsService {
         &self,
         kind: ExtensionAssetKind,
         id: &str,
-        runtime_id: &str,
+        bot_id: &str,
         sync_status: &str,
         sync_error: Option<String>,
         now: i64,
@@ -2926,7 +3198,7 @@ impl ExtensionsService {
                 command: ExtensionsCommand::SetBindingSync {
                     kind,
                     id: id.to_owned(),
-                    runtime_id: runtime_id.to_owned(),
+                    bot_id: bot_id.to_owned(),
                     sync_status: sync_status.to_owned(),
                     sync_error,
                     config_path: None,
@@ -3022,7 +3294,173 @@ impl ExtensionsService {
         Ok(())
     }
 
+    async fn reconcile_local_views(&self) -> Result<(), IpcError> {
+        let bots = self
+            .reads
+            .bots(true)
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        let skills = self
+            .reads
+            .extension_skills()
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        let skill_bindings = self
+            .reads
+            .extension_skill_bindings()
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        let plugin_bindings = self
+            .reads
+            .extension_plugin_bindings()
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        let skill_by_id: BTreeMap<&str, &SkillRecord> = skills
+            .iter()
+            .map(|skill| (skill.id.as_str(), skill))
+            .collect();
+        let active_local_bots: BTreeMap<&str, &str> = bots
+            .iter()
+            .filter(|bot| {
+                bot.archived_at.is_none()
+                    && bot.execution_target == BotExecutionTarget::Local
+                    && !bot.runtime_id.is_empty()
+            })
+            .map(|bot| (bot.id.as_str(), bot.runtime_id.as_str()))
+            .collect();
+        // (runtime_id, skill_id) -> (skill 名称, 父插件 id, canonical 路径)
+        let mut desired: BTreeMap<(String, String), (String, Option<String>, String)> =
+            BTreeMap::new();
+        for binding in skill_bindings.iter().filter(|binding| binding.enabled) {
+            let Some(runtime_id) = active_local_bots.get(binding.bot_id.as_str()).copied() else {
+                continue;
+            };
+            let Some(skill) = skill_by_id.get(binding.skill_id.as_str()).copied() else {
+                continue;
+            };
+            if skill.source != "standalone" || skill.status != "active" {
+                continue;
+            }
+            desired.insert(
+                (runtime_id.to_owned(), skill.id.clone()),
+                (skill.name.clone(), None, skill.path.clone()),
+            );
+        }
+        for binding in plugin_bindings.iter().filter(|binding| binding.enabled) {
+            let Some(runtime_id) = active_local_bots.get(binding.bot_id.as_str()).copied() else {
+                continue;
+            };
+            for skill in skills.iter().filter(|skill| {
+                skill.plugin_id.as_deref() == Some(binding.plugin_id.as_str())
+                    && skill.status == "active"
+            }) {
+                desired.insert(
+                    (runtime_id.to_owned(), skill.id.clone()),
+                    (
+                        skill.name.clone(),
+                        Some(binding.plugin_id.clone()),
+                        skill.path.clone(),
+                    ),
+                );
+            }
+        }
+        let now = now_ms();
+        let entries = self
+            .reads
+            .extension_view_entries()
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        for mut entry in entries {
+            let key = entry
+                .skill_id
+                .as_ref()
+                .map(|skill_id| (entry.runtime_id.clone(), skill_id.clone()));
+            let matches = key
+                .as_ref()
+                .and_then(|key| desired.get(key))
+                .is_some_and(|(name, plugin_id, _)| {
+                    plugin_id.as_deref() == entry.plugin_id.as_deref()
+                        && self
+                            .view_path(&entry.runtime_id, name)
+                            .to_string_lossy()
+                            == entry.view_path
+                });
+            if matches {
+                if entry.sync_status == "pending_remove" {
+                    entry.sync_status = "pending".to_owned();
+                    entry.sync_error = None;
+                    entry.updated_at = now;
+                    self.upsert_view_entry(entry).await?;
+                }
+            } else if entry.sync_status != "pending_remove" {
+                entry.sync_status = "pending_remove".to_owned();
+                entry.sync_error = None;
+                entry.updated_at = now;
+                self.upsert_view_entry(entry).await?;
+            }
+        }
+        let existing = self
+            .reads
+            .extension_view_entries()
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        for ((runtime_id, skill_id), (name, plugin_id, path)) in desired {
+            let view = self.view_path(&runtime_id, &name);
+            let view_str = view.to_string_lossy().to_string();
+            let existing_here = existing.iter().find(|entry| {
+                entry.runtime_id == runtime_id && entry.view_path == view_str
+            });
+            if let Some(entry) = existing_here {
+                if entry.skill_id.as_deref() == Some(skill_id.as_str())
+                    && entry.plugin_id == plugin_id
+                {
+                    continue;
+                }
+                continue;
+            }
+            let entry_id = now_ulid();
+            let entry = SkillViewEntryRecord {
+                id: entry_id.clone(),
+                skill_id: Some(skill_id),
+                plugin_id: plugin_id.clone(),
+                source: if plugin_id.is_some() {
+                    "plugin".to_owned()
+                } else {
+                    "standalone".to_owned()
+                },
+                runtime_id,
+                view_path: view_str,
+                link_target: path,
+                verified_target: None,
+                link_identity: None,
+                pending_identity: None,
+                temp_path: Some(
+                    views::temp_path_for(&view, &entry_id)
+                        .to_string_lossy()
+                        .to_string(),
+                ),
+                link_managed: true,
+                sync_status: "pending".to_owned(),
+                sync_error: None,
+                created_at: now,
+                updated_at: now,
+            };
+            self.upsert_view_entry(entry).await?;
+        }
+        self.sync_all_entries().await
+    }
+
     async fn sync_all_entries(&self) -> Result<(), IpcError> {
+        let bots = self
+            .reads
+            .bots(true)
+            .await
+            .map_err(|error| IpcError::internal(error.to_string()))?;
+        let runtime_by_bot: BTreeMap<String, String> = bots
+            .into_iter()
+            .filter(|bot| bot.execution_target == BotExecutionTarget::Local)
+            .map(|bot| (bot.id.as_str().to_owned(), bot.runtime_id))
+            .collect();
         let entries = self
             .reads
             .extension_view_entries()
@@ -3033,28 +3471,36 @@ impl ExtensionsService {
             let plugin_id = entry.plugin_id.clone();
             let skill_id = entry.skill_id.clone();
             let updated = self.reconcile_entry(entry).await?;
-            // 更新绑定汇总状态。
+            // 更新绑定汇总状态（同一运行时的多个 Bot 共享视图，状态同步到各自绑定）。
             let now = now_ms();
             if let Some(plugin_id) = plugin_id {
-                if let Some(binding) = self
+                let bound_bots: Vec<String> = self
                     .reads
                     .extension_plugin_bindings()
                     .await
                     .map_err(|error| IpcError::internal(error.to_string()))?
                     .into_iter()
-                    .find(|binding| binding.plugin_id == plugin_id && binding.runtime_id == runtime_id)
-                {
-                    if binding.enabled {
-                        let status = self
-                            .binding_status(ExtensionAssetKind::Plugin, &plugin_id, &runtime_id)
-                            .await?;
+                    .filter(|binding| {
+                        binding.plugin_id == plugin_id
+                            && binding.enabled
+                            && runtime_by_bot
+                                .get(binding.bot_id.as_str())
+                                .is_some_and(|runtime| runtime == &runtime_id)
+                    })
+                    .map(|binding| binding.bot_id)
+                    .collect();
+                if !bound_bots.is_empty() {
+                    let status = self
+                        .binding_status(ExtensionAssetKind::Plugin, &plugin_id, &runtime_id)
+                        .await?;
+                    for bot_id in bound_bots {
                         let _ = self
                             .set_binding_sync(
                                 ExtensionAssetKind::Plugin,
                                 &plugin_id,
-                                &runtime_id,
+                                &bot_id,
                                 &status.0,
-                                status.1,
+                                status.1.clone(),
                                 now,
                             )
                             .await;
@@ -3062,25 +3508,33 @@ impl ExtensionsService {
                 }
             }
             if let Some(skill_id) = skill_id {
-                if let Some(binding) = self
+                let bound_bots: Vec<String> = self
                     .reads
                     .extension_skill_bindings()
                     .await
                     .map_err(|error| IpcError::internal(error.to_string()))?
                     .into_iter()
-                    .find(|binding| binding.skill_id == skill_id && binding.runtime_id == runtime_id)
-                {
-                    if binding.enabled {
-                        let status = self
-                            .binding_status(ExtensionAssetKind::Skill, &skill_id, &runtime_id)
-                            .await?;
+                    .filter(|binding| {
+                        binding.skill_id == skill_id
+                            && binding.enabled
+                            && runtime_by_bot
+                                .get(binding.bot_id.as_str())
+                                .is_some_and(|runtime| runtime == &runtime_id)
+                    })
+                    .map(|binding| binding.bot_id)
+                    .collect();
+                if !bound_bots.is_empty() {
+                    let status = self
+                        .binding_status(ExtensionAssetKind::Skill, &skill_id, &runtime_id)
+                        .await?;
+                    for bot_id in bound_bots {
                         let _ = self
                             .set_binding_sync(
                                 ExtensionAssetKind::Skill,
                                 &skill_id,
-                                &runtime_id,
+                                &bot_id,
                                 &status.0,
-                                status.1,
+                                status.1.clone(),
                                 now,
                             )
                             .await;
@@ -3681,15 +4135,53 @@ impl ExtensionsService {
         session_id: &str,
         runtime_id: &str,
     ) -> Result<SessionMcpPlan, IpcError> {
-        build_session_plan(&self.reads, session_id, runtime_id, false).await
+        let bot_id = session_bot_id(&self.reads, session_id).await?;
+        build_session_plan(
+            &self.reads,
+            session_id,
+            runtime_id,
+            bot_id.as_deref(),
+            false,
+        )
+        .await
+    }
+
+    /// 为指定 Bot 构建会话 MCP 快照（会话创建时 Bot 已解析，无需先落库会话行）。
+    pub async fn session_mcp_plan_for_bot(
+        &self,
+        session_id: &str,
+        runtime_id: &str,
+        bot_id: Option<&str>,
+    ) -> Result<SessionMcpPlan, IpcError> {
+        build_session_plan(&self.reads, session_id, runtime_id, bot_id, false).await
     }
 }
 
-/// 按当前有效绑定生成会话 MCP 快照计划（legacy_baseline 用于上线前旧会话首次恢复）。
+pub(crate) async fn session_bot_id(
+    reads: &ReadPool,
+    session_id: &str,
+) -> Result<Option<String>, IpcError> {
+    if session_id.is_empty() {
+        return Ok(None);
+    }
+    let Ok(id) = SessionId::new(session_id.to_owned()) else {
+        return Ok(None);
+    };
+    let session = reads
+        .session(&id)
+        .await
+        .map_err(|error| IpcError::internal(error.to_string()))?;
+    Ok(session
+        .and_then(|session| session.bot_id)
+        .map(|bot_id| bot_id.as_str().to_owned()))
+}
+
+/// 按当前有效 Bot 绑定生成会话 MCP 快照计划（legacy_baseline 用于上线前旧会话首次恢复）。
 pub async fn build_session_plan(
     reads: &ReadPool,
     session_id: &str,
     runtime_id: &str,
+    bot_id: Option<&str>,
     legacy_baseline: bool,
 ) -> Result<SessionMcpPlan, IpcError> {
     let plugins = reads
@@ -3709,29 +4201,40 @@ pub async fn build_session_plan(
         .await
         .map_err(|error| IpcError::internal(error.to_string()))?;
     let mut selected = Vec::new();
-    for server in &servers {
-        if server.source == "standalone" {
-            let enabled = mcp_bindings.iter().any(|binding| {
-                binding.server_id == server.id
-                    && binding.runtime_id == runtime_id
-                    && binding.enabled
-            });
-            if !enabled || !server.trust_state().is_trusted() {
-                continue;
+    if let Some(bot_id) = bot_id {
+        let runtime_supported_mcp = check_runtime_support(runtime_id, ExtensionAssetKind::Mcp, None).is_ok();
+        let runtime_supported_plugin =
+            check_runtime_support(runtime_id, ExtensionAssetKind::Plugin, None).is_ok();
+        for server in &servers {
+            if server.source == "standalone" {
+                if !runtime_supported_mcp {
+                    continue;
+                }
+                let enabled = mcp_bindings.iter().any(|binding| {
+                    binding.server_id == server.id
+                        && binding.bot_id == bot_id
+                        && binding.enabled
+                });
+                if !enabled || !server.trust_state().is_trusted() {
+                    continue;
+                }
+                selected.push(snapshot_server_json(server, None)?);
+            } else if let Some(plugin_id) = &server.plugin_id {
+                if !runtime_supported_plugin || !runtime_supported_mcp {
+                    continue;
+                }
+                let plugin = plugins.iter().find(|plugin| &plugin.id == plugin_id);
+                let Some(plugin) = plugin else { continue };
+                let enabled = plugin_bindings.iter().any(|binding| {
+                    binding.plugin_id == *plugin_id
+                        && binding.bot_id == bot_id
+                        && binding.enabled
+                });
+                if !enabled || !plugin.trust_state().is_trusted() {
+                    continue;
+                }
+                selected.push(snapshot_server_json(server, Some(plugin))?);
             }
-            selected.push(snapshot_server_json(server, None)?);
-        } else if let Some(plugin_id) = &server.plugin_id {
-            let plugin = plugins.iter().find(|plugin| &plugin.id == plugin_id);
-            let Some(plugin) = plugin else { continue };
-            let enabled = plugin_bindings.iter().any(|binding| {
-                binding.plugin_id == *plugin_id
-                    && binding.runtime_id == runtime_id
-                    && binding.enabled
-            });
-            if !enabled || !plugin.trust_state().is_trusted() {
-                continue;
-            }
-            selected.push(snapshot_server_json(server, Some(plugin))?);
         }
     }
     selected.sort_by(|left, right| {
@@ -3745,15 +4248,19 @@ pub async fn build_session_plan(
     });
     let hash = sha256_hex(canonical_json(&servers_json).as_bytes());
     let mut enabled_plugin_ids: Vec<(String, String)> = Vec::new();
-    for binding in plugin_bindings
-        .iter()
-        .filter(|binding| binding.runtime_id == runtime_id && binding.enabled)
-    {
-        if let Some(plugin) = plugins
-            .iter()
-            .find(|plugin| plugin.id == binding.plugin_id && plugin.trust_state().is_trusted())
-        {
-            enabled_plugin_ids.push((plugin.id.clone(), plugin.hash.clone()));
+    if let Some(bot_id) = bot_id {
+        if check_runtime_support(runtime_id, ExtensionAssetKind::Plugin, None).is_ok() {
+            for binding in plugin_bindings
+                .iter()
+                .filter(|binding| binding.bot_id == bot_id && binding.enabled)
+            {
+                if let Some(plugin) = plugins
+                    .iter()
+                    .find(|plugin| plugin.id == binding.plugin_id && plugin.trust_state().is_trusted())
+                {
+                    enabled_plugin_ids.push((plugin.id.clone(), plugin.hash.clone()));
+                }
+            }
         }
     }
     Ok(SessionMcpPlan {
@@ -3767,6 +4274,119 @@ pub async fn build_session_plan(
             .filter_map(|item| item.get("server_id").and_then(Value::as_str).map(str::to_owned))
             .collect(),
     })
+}
+
+/// Bot 绑定且已通过信任/完整性校验的 Skill 列表（按实际执行的 Agent 过滤支持矩阵）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotSkillAsset {
+    pub skill_id: String,
+    pub plugin_id: Option<String>,
+    pub name: String,
+    pub path: String,
+}
+
+pub(crate) async fn enabled_bot_skills(
+    reads: &ReadPool,
+    bot_id: &str,
+    runtime_id: &str,
+) -> Result<Vec<BotSkillAsset>, String> {
+    let skills = reads
+        .extension_skills()
+        .await
+        .map_err(|error| format!("读取 Skill 记录失败：{error}"))?;
+    let plugins = reads
+        .extension_plugins()
+        .await
+        .map_err(|error| format!("读取插件记录失败：{error}"))?;
+    let skill_bindings = reads
+        .extension_skill_bindings()
+        .await
+        .map_err(|error| format!("读取 Skill 绑定失败：{error}"))?;
+    let plugin_bindings = reads
+        .extension_plugin_bindings()
+        .await
+        .map_err(|error| format!("读取插件绑定失败：{error}"))?;
+    let plugin_map: BTreeMap<&str, &PluginRecord> = plugins
+        .iter()
+        .map(|plugin| (plugin.id.as_str(), plugin))
+        .collect();
+    let skill_supported = check_runtime_support(runtime_id, ExtensionAssetKind::Skill, None).is_ok();
+    let plugin_supported =
+        check_runtime_support(runtime_id, ExtensionAssetKind::Plugin, None).is_ok();
+    if !skill_supported {
+        return Ok(Vec::new());
+    }
+    let mut selected = Vec::new();
+    for skill in &skills {
+        if skill.status != "active" {
+            continue;
+        }
+        if skill.source == "standalone" {
+            let enabled = skill_bindings.iter().any(|binding| {
+                binding.skill_id == skill.id && binding.bot_id == bot_id && binding.enabled
+            });
+            if !enabled {
+                continue;
+            }
+            if skill.trust_state() != AssetTrustState::Trusted
+                || skill.trust_hash.as_deref() != Some(skill.hash.as_str())
+            {
+                return Err(format!(
+                    "Skill {} 未通过信任校验，不能投递（请重新信任）",
+                    skill.name
+                ));
+            }
+        } else if let Some(plugin_id) = skill.plugin_id.as_deref() {
+            if !plugin_supported {
+                continue;
+            }
+            let enabled = plugin_bindings.iter().any(|binding| {
+                binding.plugin_id == plugin_id
+                    && binding.bot_id == bot_id
+                    && binding.enabled
+            });
+            if !enabled {
+                continue;
+            }
+            let Some(plugin) = plugin_map.get(plugin_id).copied() else {
+                continue;
+            };
+            if plugin.trust_state() != AssetTrustState::Trusted
+                || plugin.trust_hash.as_deref() != Some(plugin.hash.as_str())
+            {
+                return Err(format!(
+                    "父插件 {} 未通过信任校验，不能投递其 Skill",
+                    plugin.name
+                ));
+            }
+        } else {
+            continue;
+        }
+        let source = Path::new(&skill.path);
+        if !source.join("SKILL.md").is_file() {
+            return Err(format!("Skill {} 缺少 SKILL.md", skill.name));
+        }
+        let actual_hash = packages::canonical_tree_hash(source)?;
+        if actual_hash != skill.hash {
+            return Err(format!(
+                "Skill {} 本地内容 hash 与信任记录不一致（可能被篡改）",
+                skill.name
+            ));
+        }
+        selected.push(BotSkillAsset {
+            skill_id: skill.id.clone(),
+            plugin_id: skill.plugin_id.clone(),
+            name: skill.name.clone(),
+            path: skill.path.clone(),
+        });
+    }
+    selected.sort_by(|left, right| left.name.cmp(&right.name));
+    for pair in selected.windows(2) {
+        if pair[0].name == pair[1].name {
+            return Err(format!("投递结果中存在同名 Skill：{}", pair[0].name));
+        }
+    }
+    Ok(selected)
 }
 
 #[derive(Debug, Clone)]
@@ -3837,12 +4457,48 @@ async fn snapshot_json(
     _write: &WriteQueue,
     data_dir: &Path,
     view_override: Option<&Path>,
+    bot_filter: Option<&str>,
     runtime_filter: Option<&str>,
 ) -> Result<Value, IpcError> {
     let plugins = reads
         .extension_plugins()
         .await
         .map_err(|error| IpcError::internal(error.to_string()))?;
+    let bots = reads
+        .bots(true)
+        .await
+        .map_err(|error| IpcError::internal(error.to_string()))?;
+    let bot_map: BTreeMap<&str, &Bot> = bots
+        .iter()
+        .map(|bot| (bot.id.as_str(), bot))
+        .collect();
+    let filter_bot = bot_filter.and_then(|id| bot_map.get(id).copied());
+    if bot_filter.is_some() && filter_bot.is_none() {
+        return Err(IpcError::invalid_value(format!(
+            "bot_id 不存在：{}",
+            bot_filter.unwrap_or_default()
+        )));
+    }
+    let effective_runtime_filter = match (runtime_filter, filter_bot) {
+        (Some(runtime), Some(bot)) if bot.runtime_id != runtime => {
+            // 同时按 Bot 与 Agent 过滤且不匹配：返回空集合（保持严格交集）。
+            return Ok(json!({
+                "assets": [],
+                "bindings": [],
+                "view_entries": [],
+                "candidates": [],
+                "catalog": {"source_url": null, "updated_at": null, "entries": 0, "cached": false},
+                "notices": [],
+                "bots": bots.iter().filter(|bot| bot.archived_at.is_none()).map(bot_snapshot_json).collect::<Vec<_>>(),
+                "bot_id": bot_filter,
+                "runtime_id": runtime_filter,
+                "generated_at": now_ms(),
+            }));
+        }
+        (Some(runtime), _) => Some(runtime),
+        (None, Some(bot)) => Some(bot.runtime_id.as_str()),
+        (None, None) => None,
+    };
     let skills = reads
         .extension_skills()
         .await
@@ -3898,40 +4554,64 @@ async fn snapshot_json(
     }
     let bindings = {
         let mut list = Vec::new();
+        let binding_matches = |bot_id: &str| {
+            if bot_filter.is_some_and(|filter| filter != bot_id) {
+                return false;
+            }
+            let Some(bot) = bot_map.get(bot_id).copied() else {
+                return false;
+            };
+            runtime_filter.is_none_or(|filter| bot.runtime_id == filter)
+        };
         for binding in &plugin_bindings {
-            if runtime_filter.is_some_and(|filter| binding.runtime_id != filter) {
+            if !binding_matches(&binding.bot_id) {
                 continue;
             }
+            let runtime_id = bot_map
+                .get(binding.bot_id.as_str())
+                .map(|bot| bot.runtime_id.as_str())
+                .unwrap_or_default();
             list.push(json!({
                 "kind": "plugin",
                 "asset_id": binding.plugin_id,
-                "runtime_id": binding.runtime_id,
+                "bot_id": binding.bot_id,
+                "runtime_id": runtime_id,
                 "enabled": binding.enabled,
                 "sync_status": binding.sync_status,
                 "sync_error": binding.sync_error,
             }));
         }
         for binding in &skill_bindings {
-            if runtime_filter.is_some_and(|filter| binding.runtime_id != filter) {
+            if !binding_matches(&binding.bot_id) {
                 continue;
             }
+            let runtime_id = bot_map
+                .get(binding.bot_id.as_str())
+                .map(|bot| bot.runtime_id.as_str())
+                .unwrap_or_default();
             list.push(json!({
                 "kind": "skill",
                 "asset_id": binding.skill_id,
-                "runtime_id": binding.runtime_id,
+                "bot_id": binding.bot_id,
+                "runtime_id": runtime_id,
                 "enabled": binding.enabled,
                 "sync_status": binding.sync_status,
                 "sync_error": binding.sync_error,
             }));
         }
         for binding in &mcp_bindings {
-            if runtime_filter.is_some_and(|filter| binding.runtime_id != filter) {
+            if !binding_matches(&binding.bot_id) {
                 continue;
             }
+            let runtime_id = bot_map
+                .get(binding.bot_id.as_str())
+                .map(|bot| bot.runtime_id.as_str())
+                .unwrap_or_default();
             list.push(json!({
                 "kind": "mcp",
                 "asset_id": binding.server_id,
-                "runtime_id": binding.runtime_id,
+                "bot_id": binding.bot_id,
+                "runtime_id": runtime_id,
                 "enabled": binding.enabled,
                 "sync_status": binding.sync_status,
                 "sync_error": binding.sync_error,
@@ -3942,7 +4622,9 @@ async fn snapshot_json(
     };
     let view_entries_json: Vec<Value> = view_entries
         .iter()
-        .filter(|entry| runtime_filter.is_none_or(|filter| entry.runtime_id == filter))
+        .filter(|entry| {
+            effective_runtime_filter.is_none_or(|filter| entry.runtime_id == filter)
+        })
         .map(|entry| {
             json!({
                 "id": entry.id,
@@ -4002,6 +4684,11 @@ async fn snapshot_json(
         .map(notice_json)
         .collect();
     let _ = view_override;
+    let bots_json: Vec<Value> = bots
+        .iter()
+        .filter(|bot| bot.archived_at.is_none())
+        .map(bot_snapshot_json)
+        .collect();
     Ok(json!({
         "assets": assets,
         "bindings": bindings,
@@ -4009,19 +4696,37 @@ async fn snapshot_json(
         "candidates": candidates,
         "catalog": catalog,
         "notices": notices_json,
+        "bots": bots_json,
+        "bot_id": bot_filter,
         "runtime_id": runtime_filter,
         "generated_at": now_ms(),
     }))
 }
 
-fn check_runtime_support(
+fn bot_snapshot_json(bot: &Bot) -> Value {
+    json!({
+        "id": bot.id.as_str(),
+        "name": bot.name,
+        "description": bot.description,
+        "avatar_ref": bot.avatar_ref,
+        "runtime_id": bot.runtime_id,
+        "execution_target": bot.execution_target.as_str(),
+        "execution_server_id": bot.execution_server_id,
+    })
+}
+
+pub(crate) fn check_runtime_support(
     runtime_id: &str,
-    _kind: ExtensionAssetKind,
+    kind: ExtensionAssetKind,
     _transport: Option<&str>,
 ) -> Result<(), &'static str> {
     match runtime_id {
         "claude-code" | "codex" => Ok(()),
-        "deepseek-harness" | "grok-build" => Err("unverified_runtime"),
+        "deepseek-harness" => match kind {
+            ExtensionAssetKind::Skill => Ok(()),
+            ExtensionAssetKind::Plugin | ExtensionAssetKind::Mcp => Err("unverified_runtime"),
+        },
+        "grok-build" => Err("unverified_runtime"),
         _ => Err("unsupported_runtime"),
     }
 }
@@ -4067,12 +4772,13 @@ fn plugin_asset_json(
             "reason": if supported { Value::Null } else { Value::String("unverified_runtime".to_owned()) },
         }));
     }
+    let source = normalized_source_label(Some(&plugin.source), plugin.source_ref.as_deref());
     json!({
         "kind": "plugin",
         "id": plugin.id,
         "name": plugin.name,
         "version": plugin.version,
-        "source": plugin.source,
+        "source": source,
         "source_ref": plugin.source_ref,
         "commit_hash": plugin.commit_hash,
         "hash": plugin.hash,
@@ -4117,11 +4823,37 @@ fn skill_asset_json(
         }));
     }
     let _ = all_skills;
+    let metadata = serde_json::from_str::<Value>(skill.metadata_json.as_deref().unwrap_or("{}"))
+        .unwrap_or(Value::Null);
+    let (source, source_ref, commit_hash) = match parent {
+        Some(plugin) => (
+            normalized_source_label(Some(&plugin.source), plugin.source_ref.as_deref()),
+            plugin.source_ref.clone(),
+            plugin.commit_hash.clone(),
+        ),
+        None => {
+            let source_ref = metadata
+                .get("source_ref")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let source = normalized_source_label(
+                metadata.get("source_kind").and_then(Value::as_str),
+                source_ref.as_deref(),
+            );
+            let commit_hash = metadata
+                .get("commit_hash")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            (source, source_ref, commit_hash)
+        }
+    };
     json!({
         "kind": "skill",
         "id": skill.id,
         "name": skill.name,
-        "source": skill.source,
+        "source": source,
+        "source_ref": source_ref,
+        "commit_hash": commit_hash,
         "owner_plugin_id": skill.plugin_id,
         "inherited_trust": parent.is_some(),
         "hash": skill.hash,
@@ -4129,9 +4861,10 @@ fn skill_asset_json(
         "trusted_at": parent.and_then(|plugin| plugin.trusted_at).or(skill.trusted_at),
         "trust_epoch": parent.map(|plugin| plugin.trust_epoch).unwrap_or(skill.trust_epoch),
         "status": skill.status,
-        "description": serde_json::from_str::<Value>(skill.metadata_json.as_deref().unwrap_or("{}"))
-            .ok()
-            .and_then(|value| value.get("description").and_then(Value::as_str).map(str::to_owned)),
+        "description": metadata
+            .get("description")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         "support": support,
         "created_at": skill.created_at,
         "updated_at": skill.updated_at,
@@ -4196,15 +4929,16 @@ fn secret_states_json(refs_json: &str) -> Value {
 fn binding_json(
     kind: ExtensionAssetKind,
     id: &str,
+    bot_id: &str,
     runtime_id: &str,
     enabled: bool,
-    sync_status: &str,
-    sync_error: Option<&str>,
+    (sync_status, sync_error): (&str, Option<&str>),
     effective_at: Option<&str>,
 ) -> Value {
     json!({
         "kind": kind.as_str(),
         "asset_id": id,
+        "bot_id": bot_id,
         "runtime_id": runtime_id,
         "enabled": enabled,
         "sync_status": sync_status,
@@ -4379,11 +5113,16 @@ fn materialize_plugin_mcp(id: &str, draft: &DraftMcp) -> Result<secrets::Materia
 
 fn skill_metadata_with_source(
     metadata_json: &str,
+    source_kind: &str,
     source_ref: Option<&str>,
     commit_hash: Option<&str>,
 ) -> String {
     let mut value: Value = serde_json::from_str(metadata_json).unwrap_or_else(|_| json!({}));
     if let Some(object) = value.as_object_mut() {
+        object.insert(
+            "source_kind".to_owned(),
+            Value::String(source_kind.to_owned()),
+        );
         object.insert(
             "source_ref".to_owned(),
             source_ref.map(|value| Value::String(value.to_owned())).unwrap_or(Value::Null),
@@ -4396,26 +5135,142 @@ fn skill_metadata_with_source(
     value.to_string()
 }
 
-fn find_skill_root(staging: &Path) -> Option<PathBuf> {
-    if staging.join("SKILL.md").is_file() {
-        return Some(staging.to_path_buf());
+/// 将安装来源规整为详情界面展示用的来源标签：GitHub/GitLab 等托管平台优先，
+/// 其次回落到 local / zip / git / catalog；不再把内部 `standalone` 关系暴露给用户。
+fn normalized_source_label(source_kind: Option<&str>, source_ref: Option<&str>) -> String {
+    if let Some(reference) = source_ref {
+        let lower = reference.to_ascii_lowercase();
+        if lower.contains("github.com") {
+            return "github".to_owned();
+        }
+        if lower.contains("gitlab.com") {
+            return "gitlab".to_owned();
+        }
+        if lower.contains("gitee.com") {
+            return "gitee".to_owned();
+        }
+        if lower.contains("bitbucket.org") {
+            return "bitbucket".to_owned();
+        }
     }
-    let mut dirs = Vec::new();
-    if let Ok(entries) = fs::read_dir(staging) {
-        for entry in entries.flatten() {
-            if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-                let path = entry.path();
-                if path.join("SKILL.md").is_file() {
-                    dirs.push(path);
-                }
+    match source_kind.unwrap_or_default() {
+        "local" => "local".to_owned(),
+        "zip" => "zip".to_owned(),
+        "git" => "git".to_owned(),
+        "catalog" => "catalog".to_owned(),
+        "plugin" => "plugin".to_owned(),
+        _ if source_ref.is_some() => "local".to_owned(),
+        _ => "standalone".to_owned(),
+    }
+}
+
+fn skill_source_name_hint(
+    source: &str,
+    git_url: Option<&str>,
+    path: Option<&str>,
+) -> Option<String> {
+    let raw = match source {
+        "git" => git_url?,
+        "local" | "zip" => path?,
+        _ => return None,
+    };
+    let trimmed = raw.trim().trim_end_matches(['/', '\\']);
+    let segment = trimmed.rsplit(['/', '\\']).next()?.trim();
+    if segment.is_empty() {
+        return None;
+    }
+    let stem = if source == "git" {
+        segment.strip_suffix(".git").unwrap_or(segment)
+    } else if source == "zip" {
+        segment.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(segment)
+    } else {
+        segment
+    };
+    Some(stem.to_ascii_lowercase())
+}
+
+fn skill_hint_matches(folder: &str, hint: &str) -> bool {
+    let folder = folder.to_ascii_lowercase();
+    if folder == hint {
+        return true;
+    }
+    for suffix in ["-skill", "_skill", "-skills", "_skills"] {
+        if let Some(base) = hint.strip_suffix(suffix) {
+            if folder == base {
+                return true;
             }
         }
     }
-    if dirs.len() == 1 {
-        dirs.pop()
-    } else {
-        None
+    false
+}
+
+fn find_skill_root(
+    staging: &Path,
+    subdir: Option<&str>,
+    name_hint: Option<&str>,
+) -> Result<PathBuf, String> {
+    if let Some(raw) = subdir.map(str::trim).filter(|value| !value.is_empty()) {
+        let dir = packages::resolve_git_subdir(staging, raw)?;
+        if dir.join("SKILL.md").is_file() {
+            return Ok(dir);
+        }
+        let nested = packages::discover_skill_dirs(&dir);
+        return match nested.as_slice() {
+            [only] => Ok(only.clone()),
+            [] => Err(format!("指定子目录缺少 SKILL.md：{raw}")),
+            _ => Err(format!(
+                "指定子目录包含多个 Skill（{} 个），请指向具体 Skill 目录",
+                nested.len()
+            )),
+        };
     }
+    let candidates = packages::discover_skill_dirs(staging);
+    match candidates.as_slice() {
+        [] => return Err("Skill 包缺少 SKILL.md".to_owned()),
+        [only] => return Ok(only.clone()),
+        _ => {}
+    }
+    if let Some(hint) = name_hint {
+        let matched: Vec<&PathBuf> = candidates
+            .iter()
+            .filter(|dir| {
+                dir.file_name()
+                    .and_then(|name| name.to_str())
+                    .map(|folder| skill_hint_matches(folder, hint))
+                    .unwrap_or(false)
+            })
+            .collect();
+        if let [only] = matched.as_slice() {
+            return Ok((*only).clone());
+        }
+    }
+    let preview = candidates
+        .iter()
+        .take(8)
+        .map(|path| {
+            path.strip_prefix(staging)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(format!(
+        "包内包含多个 Skill（{} 个）：{}；请通过子目录指定要导入的 Skill",
+        candidates.len(),
+        preview
+    ))
+}
+
+fn resolve_skill_root(
+    staging: &Path,
+    source: &str,
+    git_url: Option<&str>,
+    path: Option<&str>,
+) -> Result<PathBuf, String> {
+    let subdir = if source == "git" { path } else { None };
+    let hint = skill_source_name_hint(source, git_url, path);
+    find_skill_root(staging, subdir, hint.as_deref())
 }
 
 fn validate_new_name(name: &str) -> Result<(), IpcError> {
@@ -4809,5 +5664,234 @@ fn now_ms() -> i64 {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(duration) => i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
         Err(_) => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    fn plugin_record(source: &str, source_ref: Option<&str>) -> PluginRecord {
+        PluginRecord {
+            id: "01J00000000000000000000P01".to_owned(),
+            name: "demo".to_owned(),
+            version: "1.0.0".to_owned(),
+            source: source.to_owned(),
+            source_ref: source_ref.map(str::to_owned),
+            commit_hash: None,
+            manifest_json: "{}".to_owned(),
+            hash: "a".repeat(64),
+            install_path: "install".to_owned(),
+            trusted_at: None,
+            trust_hash: None,
+            trust_epoch: 0,
+            status: "active".to_owned(),
+            created_at: 1,
+            updated_at: 1,
+        }
+    }
+
+    fn write_skill_md(dir: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        std::fs::write(dir.join("SKILL.md"), "demo").map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn source_labels_prefer_git_host_and_hide_internal_standalone() {
+        assert_eq!(
+            normalized_source_label(None, Some("https://github.com/example/skills.git#HEAD")),
+            "github"
+        );
+        assert_eq!(
+            normalized_source_label(Some("git"), Some("https://gitlab.com/a/b.git#main")),
+            "gitlab"
+        );
+        assert_eq!(
+            normalized_source_label(None, Some("https://gitee.com/a/b.git")),
+            "gitee"
+        );
+        assert_eq!(
+            normalized_source_label(None, Some("https://bitbucket.org/a/b.git")),
+            "bitbucket"
+        );
+        assert_eq!(normalized_source_label(Some("local"), Some("C:/skills/demo")), "local");
+        assert_eq!(normalized_source_label(Some("zip"), Some("C:/pkg.zip")), "zip");
+        assert_eq!(normalized_source_label(Some("git"), Some("C:/repo")), "git");
+        assert_eq!(
+            normalized_source_label(Some("catalog"), Some("https://example.test/catalog")),
+            "catalog"
+        );
+        assert_eq!(normalized_source_label(Some("plugin"), None), "plugin");
+        assert_eq!(normalized_source_label(None, Some("C:/legacy/skill")), "local");
+        assert_eq!(normalized_source_label(Some("unknown"), None), "standalone");
+        assert_eq!(normalized_source_label(None, None), "standalone");
+    }
+
+    #[test]
+    fn skill_source_hints_cover_git_local_zip_and_invalid_inputs() {
+        assert_eq!(
+            skill_source_name_hint(
+                "git",
+                Some("https://github.com/example/My-Skill.git/"),
+                None
+            ),
+            Some("my-skill".to_owned())
+        );
+        assert_eq!(
+            skill_source_name_hint("local", None, Some("C:\\skills\\Local-Skill\\")),
+            Some("local-skill".to_owned())
+        );
+        assert_eq!(
+            skill_source_name_hint("zip", None, Some("C:/skills/My.Skill.zip")),
+            Some("my.skill".to_owned())
+        );
+        assert_eq!(skill_source_name_hint("catalog", None, None), None);
+        assert_eq!(skill_source_name_hint("git", None, None), None);
+        assert_eq!(skill_source_name_hint("local", None, Some("/")), None);
+
+        assert!(skill_hint_matches("demo", "demo"));
+        assert!(skill_hint_matches("demo", "demo-skill"));
+        assert!(skill_hint_matches("demo", "demo_skill"));
+        assert!(skill_hint_matches("demo", "demo-skills"));
+        assert!(skill_hint_matches("demo", "demo_skills"));
+        assert!(!skill_hint_matches("other", "demo-skill"));
+        assert!(!skill_hint_matches("demo", "demo-other"));
+    }
+
+    #[test]
+    fn find_skill_root_handles_single_skill_hint_matching_and_ambiguity() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = dir.path().join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(find_skill_root(&empty, None, None).is_err());
+
+        let single = dir.path().join("single").join("nested");
+        write_skill_md(&single).unwrap();
+        assert_eq!(
+            find_skill_root(&dir.path().join("single"), None, None).unwrap(),
+            single
+        );
+
+        let multiple = dir.path().join("multiple");
+        let demo = multiple.join("packages").join("demo");
+        let other = multiple.join("packages").join("other");
+        write_skill_md(&demo).unwrap();
+        write_skill_md(&other).unwrap();
+        assert!(find_skill_root(&multiple, None, None).is_err());
+        assert_eq!(
+            find_skill_root(&multiple, None, Some("demo-skill")).unwrap(),
+            demo
+        );
+        assert!(find_skill_root(&multiple, None, Some("missing")).is_err());
+
+        assert_eq!(
+            find_skill_root(&multiple, Some("packages/demo"), None).unwrap(),
+            demo
+        );
+        assert!(!find_skill_root(&multiple, Some("packages"), None).unwrap_err().is_empty());
+        assert!(!find_skill_root(&empty, Some("missing"), None).unwrap_err().is_empty());
+    }
+
+    #[test]
+    fn resolve_skill_root_handles_git_subdir_missing_and_multiple_nested() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("repo");
+        let skill = root.join("skills").join("demo");
+        write_skill_md(&skill).unwrap();
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        let nested = root.join("group");
+        write_skill_md(&nested.join("one")).unwrap();
+        write_skill_md(&nested.join("two")).unwrap();
+        std::fs::write(root.join("file.txt"), "x").unwrap();
+
+        assert_eq!(
+            resolve_skill_root(
+                &root,
+                "git",
+                Some("https://github.com/example/repo.git"),
+                Some("skills")
+            )
+            .unwrap(),
+            skill
+        );
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            Some("empty")
+        )
+        .is_err());
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            Some("group")
+        )
+        .is_err());
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            Some("file.txt")
+        )
+        .is_err());
+        assert_eq!(
+            resolve_skill_root(
+                &root,
+                "git",
+                Some("https://github.com/example/repo.git"),
+                Some("skills/demo")
+            )
+            .unwrap(),
+            skill
+        );
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            None
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn plugin_update_source_ref_resolves_local_git_catalog_and_unsupported() {
+        let data_dir = Path::new("C:/data");
+        match resolve_plugin_source_ref(&plugin_record("local", Some("C:/pkg")), data_dir) {
+            PluginUpdateSource::Local { path } => assert_eq!(path, "C:/pkg"),
+            _ => panic!("expected local source"),
+        }
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("zip", None), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
+        match resolve_plugin_source_ref(
+            &plugin_record("git", Some("https://example.test/repo.git#main")),
+            data_dir,
+        ) {
+            PluginUpdateSource::Git { url, branch } => {
+                assert_eq!(url, "https://example.test/repo.git");
+                assert_eq!(branch, "main");
+            }
+            _ => panic!("expected git source"),
+        }
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("git", Some("no-branch")), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
+        match resolve_plugin_source_ref(&plugin_record("catalog", Some("cat-1")), data_dir) {
+            PluginUpdateSource::Catalog { id } => assert_eq!(id, "cat-1"),
+            _ => panic!("expected catalog source"),
+        }
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("catalog", None), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("weird", None), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
     }
 }

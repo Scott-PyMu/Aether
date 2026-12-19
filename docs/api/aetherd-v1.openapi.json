@@ -1218,6 +1218,17 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "bot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
           "runtime_id": {
             "anyOf": [
               {
@@ -1496,14 +1507,14 @@
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
-          "runtime_id": {
+          "bot_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           }
         },
         "required": [
           "server_id",
-          "runtime_id"
+          "bot_id"
         ]
       },
       "McpEnableRequest": {
@@ -1514,7 +1525,7 @@
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
-          "runtime_id": {
+          "bot_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
@@ -1524,7 +1535,7 @@
         },
         "required": [
           "server_id",
-          "runtime_id",
+          "bot_id",
           "expected_trust_epoch"
         ]
       },
@@ -1825,14 +1836,14 @@
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
-          "runtime_id": {
+          "bot_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           }
         },
         "required": [
           "plugin_id",
-          "runtime_id"
+          "bot_id"
         ]
       },
       "PluginEnableRequest": {
@@ -1843,7 +1854,7 @@
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
-          "runtime_id": {
+          "bot_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
@@ -1853,7 +1864,7 @@
         },
         "required": [
           "plugin_id",
-          "runtime_id",
+          "bot_id",
           "expected_trust_epoch"
         ]
       },
@@ -3741,14 +3752,14 @@
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
-          "runtime_id": {
+          "bot_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           }
         },
         "required": [
           "skill_id",
-          "runtime_id"
+          "bot_id"
         ]
       },
       "SkillEnableRequest": {
@@ -3759,7 +3770,7 @@
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
-          "runtime_id": {
+          "bot_id": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
           },
@@ -3769,7 +3780,7 @@
         },
         "required": [
           "skill_id",
-          "runtime_id",
+          "bot_id",
           "expected_trust_epoch"
         ]
       },

@@ -661,7 +661,7 @@ pub struct SessionBackend {
     delegation: Option<Arc<crate::bot_delegation::BotDelegationGate>>,
     /// ADR-045：SSH 工作区命令执行体（`None` = 未接线 → SSH 命令回 `core_not_ready`）。
     ssh: Option<crate::ssh_control::SshControl>,
-    /// ADR-047 扩展中心服务。
+    /// ADR-048 扩展中心服务。
     extensions: Option<crate::extensions::ExtensionsService>,
     /// ADR-028 v0.9：供应商凭据预检（broker 可用性 + key 可读；读取后立即丢弃）。
     provider_env: Option<Arc<crate::provider_env::ProviderEnvHook>>,
@@ -780,7 +780,7 @@ impl SessionBackend {
         self
     }
 
-    /// ADR-047 扩展中心服务注入。
+    /// ADR-048 扩展中心服务注入。
     #[must_use]
     pub fn with_extensions(mut self, extensions: crate::extensions::ExtensionsService) -> Self {
         self.extensions = Some(extensions);
@@ -791,6 +791,18 @@ impl SessionBackend {
         self.extensions.as_ref().ok_or_else(|| {
             IpcError::core_not_ready("扩展中心服务未启用（core_not_ready）")
         })
+    }
+
+    fn reconcile_extensions_after_bot_change(&self) {
+        let Some(service) = self.extensions.as_ref() else {
+            return;
+        };
+        if let Err(error) = service.reconcile_bot_bindings() {
+            tracing::warn!(
+                error = %error,
+                "Bot 配置变更后同步扩展本机视图失败（下次快照/会话会重试）"
+            );
+        }
     }
 
     fn ssh_required(&self) -> Result<&crate::ssh_control::SshControl, IpcError> {
@@ -1617,7 +1629,7 @@ impl IpcBackend for SessionBackend {
         let provider_env = self.provider_env.clone();
         let extensions = self.extensions.clone();
         let thinking_depth_request = request.thinking_depth_value()?;
-        // ADR-047 D-047-5：省略权限档位默认完全放行；显式受限档位与旧会话一致。
+        // ADR-048 D-048-5：省略权限档位默认完全放行；显式受限档位与旧会话一致。
         let permission_mode = request
             .permission_mode_value()?
             .unwrap_or(PermissionMode::DangerFullAccess);
@@ -2138,10 +2150,14 @@ impl IpcBackend for SessionBackend {
             }
             // 记忆注入读取最终工作区（sandbox）：全权会话不会把 base 的未提交
             // 记忆文件带进 prompt，而 git worktree 只包含 HEAD 内容。
-            // ADR-047：创建会话前按当前有效绑定生成 MCP 快照种子（与 sessions 同事务落库）。
+            // ADR-048：创建会话前按 Bot 当前有效绑定生成 MCP 快照种子（与 sessions 同事务落库）。
             let mcp_snapshot = match extensions.as_ref() {
                 Some(service) => match service
-                    .session_mcp_plan("", runtime.id.as_str())
+                    .session_mcp_plan_for_bot(
+                        "",
+                        runtime.id.as_str(),
+                        bot.as_ref().map(|bot| bot.id.as_str()),
+                    )
                     .await
                 {
                     Ok(plan) => Some(aether_control::SessionMcpSnapshotSeed {
@@ -3386,23 +3402,33 @@ impl IpcBackend for SessionBackend {
     }
 
     fn bot_save(&self, request: &BotSaveRequest) -> Result<Value, IpcError> {
-        self.bots_required()?.bot_save(request)
+        let result = self.bots_required()?.bot_save(request)?;
+        self.reconcile_extensions_after_bot_change();
+        Ok(result)
     }
 
     fn bot_duplicate(&self, request: &BotDuplicateRequest) -> Result<Value, IpcError> {
-        self.bots_required()?.bot_duplicate(request)
+        let result = self.bots_required()?.bot_duplicate(request)?;
+        self.reconcile_extensions_after_bot_change();
+        Ok(result)
     }
 
     fn bot_archive(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.bots_required()?.bot_archive(request)
+        let result = self.bots_required()?.bot_archive(request)?;
+        self.reconcile_extensions_after_bot_change();
+        Ok(result)
     }
 
     fn bot_restore(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.bots_required()?.bot_restore(request)
+        let result = self.bots_required()?.bot_restore(request)?;
+        self.reconcile_extensions_after_bot_change();
+        Ok(result)
     }
 
     fn bot_delete(&self, request: &BotDeleteRequest) -> Result<Value, IpcError> {
-        self.bots_required()?.bot_delete(request)
+        let result = self.bots_required()?.bot_delete(request)?;
+        self.reconcile_extensions_after_bot_change();
+        Ok(result)
     }
 
     fn bot_export(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
@@ -3414,7 +3440,9 @@ impl IpcBackend for SessionBackend {
     }
 
     fn bot_import_confirm(&self, request: &BotImportRequest) -> Result<Value, IpcError> {
-        self.bots_required()?.bot_import_confirm(request)
+        let result = self.bots_required()?.bot_import_confirm(request)?;
+        self.reconcile_extensions_after_bot_change();
+        Ok(result)
     }
 
     fn bot_memory_get(&self, request: &BotMemoryGetRequest) -> Result<Value, IpcError> {

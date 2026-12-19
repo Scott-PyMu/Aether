@@ -14,8 +14,7 @@
  *        **未预合入终态 DDL**（代码块中无未注释的 `CREATE TABLE permission_rules`）；
  *      - 事件类型不变（附录 B 注记既有发射点）。
  *   3) ADR-006 v0.8：全集 32 / 登记行 20；9 个新错误码逐行在表。
- *   4) UI-UX v0.7：C10 计数 63；§5 新文案行（`paused` + 9 错误码）；§7.3
- *      `session-pause-toggle` / `archive` / `file-reference` 与「十五组」。
+ *   4) 桌面中英文状态和错误文案、暂停/归档/文件引用入口。
  *   5) 设置键代码落点：`SETTINGS_KEY_ALLOWLIST` 8 键；校验/缺省映射在案。
  *   6) P1 计划 v0.7：§9 正式编号标注；§10 第 2–7 项闭合；基线冻结行。
  *   7) 基线保护：迁移 0001–0003 未改、无 0004+ 迁移文件；
@@ -150,20 +149,22 @@ function checkDesignDoc() {
   console.log("[dod2] 设计 v1.16+：ADR 引用/计数/规划位（M6-01/M7-09 终态已合入）/事件不变 核验通过");
 }
 
+const p1ErrorCodes = [
+  "pause_unsupported",
+  "rule_not_found",
+  "no_candidate_runtime",
+  "provider_error",
+  "session_not_found",
+  "workspace_not_found",
+  "workspace_in_use",
+  "preset_not_found",
+  "builtin_preset_undeletable",
+];
+
 function checkAdr006() {
   const text = read("docs/adr/ADR-006-startup-commands-and-error-codes.md");
   expect(text.includes("错误码登记表（全集 32；本表登记行 20）"), "ADR-006 附录 B 标题未更新");
-  for (const code of [
-    "pause_unsupported",
-    "rule_not_found",
-    "no_candidate_runtime",
-    "provider_error",
-    "session_not_found",
-    "workspace_not_found",
-    "workspace_in_use",
-    "preset_not_found",
-    "builtin_preset_undeletable",
-  ]) {
+  for (const code of p1ErrorCodes) {
     expect(text.includes(`\`${code}\``), `ADR-006 缺少错误码 ${code}`);
   }
   expect(text.includes("v0.8"), "ADR-006 缺少 v0.8 变更记录");
@@ -171,28 +172,24 @@ function checkAdr006() {
 }
 
 function checkUiUx() {
-  const text = read("docs/UI-UX-设计规格.md");
-  expect(text.includes("设计规格 v0.7"), "UI-UX 标题未升 v0.7");
-  expect(text.includes("63 个可调用命令"), "UI-UX C10 命令计数未更新为 63");
-  for (const token of [
-    "`paused`（状态）",
-    "`pause_unsupported`",
-    "`rule_not_found`",
-    "`no_candidate_runtime`",
-    "`provider_error`",
-    "`session_not_found`",
-    "`workspace_not_found`",
-    "`workspace_in_use`",
-    "`preset_not_found`",
-    "`builtin_preset_undeletable`",
-    "`session-pause-toggle`",
-    "`archive`",
-    "`file-reference`",
-    "十五组",
-  ]) {
-    expect(text.includes(token), `UI-UX 缺少登记标记「${token}」`);
+  for (const locale of ["zh-CN", "en-US"]) {
+    const messages = JSON.parse(read(`apps/desktop/src/i18n/locales/${locale}.json`));
+    expect(messages["session.paused"]?.trim(), `${locale} 缺少暂停状态`);
+    for (const code of p1ErrorCodes) {
+      for (const field of ["title", "message"]) {
+        const key = `error.${code}.${field}`;
+        expect(messages[key]?.trim(), `${locale} 缺少 ${key}`);
+      }
+    }
   }
-  console.log("[dod2] UI-UX v0.7：文案 10 行 / 锚点三组（十五组）/ C10=63 核验通过");
+  for (const [component, id] of [
+    ["TopBar", "session-pause-toggle"],
+    ["BackupPage", "archive"],
+    ["SessionWorkbench", "file-reference"],
+  ]) {
+    const source = read(`apps/desktop/src/${component}.tsx`);
+    expect(source.includes(`data-testid="${id}"`), `${component} 缺少 ${id}`);
+  }
 }
 
 // ===== DoD5②：设置键代码落点 =====
@@ -278,7 +275,7 @@ const CHECKS = [
   ["DoD1：批次评审意见（复审通过 + 全部闭环 + §6/§7）", checkReviewOpinion],
   ["DoD2：设计文档 v1.16（ADR 引用/计数/规划位/附录 B）", checkDesignDoc],
   ["DoD2：ADR-006 v0.8（9 错误码 + 计数）", checkAdr006],
-  ["DoD2：UI-UX v0.7（文案/锚点/计数）", checkUiUx],
+  ["DoD2：桌面文案和组件锚点", checkUiUx],
   ["DoD5②：设置键代码落点（8 键/校验/缺省/单测）", checkSettingsKeys],
   ["DoD3/4/6：P1 计划 v0.7（编号/基线/§10 闭合）", checkP1Plan],
   ["基线保护：迁移 0001–0003 与 bindings.ts", checkBaselineProtection],

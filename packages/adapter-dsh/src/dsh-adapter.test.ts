@@ -1029,3 +1029,22 @@ describe("DSH ACP initialize 预算（ADR-043 / M7-03 冷启动）", () => {
     expect(dshInitializeTimeoutMs({ AETHER_DSH_INIT_TIMEOUT_MS: "bad" })).toBe(30_000);
   });
 });
+
+describe("ADR-048 DSH Skill 视图投递", () => {
+  it("session.create skill_dirs 注入 skill-filesystem customSkillDirs（预启动后按新配置重启）", { timeout: 60_000 }, async () => {
+    const harness = new Harness();
+    await harness.start();
+    await harness.requestResult("initialize", {});
+    const skillRoot = join(harness.home, "views", "deepseek-harness", "skills");
+    const created = await harness.requestResult("session.create", {
+      skill_dirs: [skillRoot, skillRoot, "  "],
+    });
+    expect(created.session_id).toBeTruthy();
+    const patch = readFileSync(join(harness.home, "aether-dsh-acp.patch.yml"), "utf8");
+    expect(patch).toContain("- id: skill-filesystem");
+    expect(patch).toContain("customSkillDirs:");
+    expect(patch).toContain(JSON.stringify(skillRoot));
+    expect(patch.split(JSON.stringify(skillRoot)).length - 1).toBe(1);
+    await harness.shutdown();
+  });
+});

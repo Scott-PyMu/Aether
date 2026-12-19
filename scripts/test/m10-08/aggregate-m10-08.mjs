@@ -30,7 +30,6 @@ function parseArgs(argv) {
   const options = {
     results: path.join(repoRoot, "dist-out", "m10-08", "results"),
     out: path.join(repoRoot, "docs", "M10-08-metrics.json"),
-    evidence: path.join(repoRoot, "docs", "M10-08-证据.md"),
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];

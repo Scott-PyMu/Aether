@@ -275,7 +275,7 @@ impl Harness {
     }
 
     fn create_session(&self, runtime_id: &str, title: &str) -> String {
-        // ADR-047 D-047-5：省略档位默认全权并要求绑定工作区；权限桥回归显式使用受限档位。
+        // ADR-048 D-048-5：省略档位默认全权并要求绑定工作区；权限桥回归显式使用受限档位。
         let created = self.call(
             "session_create",
             json!({

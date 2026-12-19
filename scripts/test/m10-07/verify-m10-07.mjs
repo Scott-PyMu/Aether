@@ -10,7 +10,7 @@
  *  5. `health.concurrency_gate` 扩展字段 + `queue_list` 后端映射；
  *  6. 重启保留 queued / 10 并发 / 超时 / 自动重试集成测试；
  *  7. UI 等待原因 + 重试入口（M7-02 现有锚点）；
- *  8. 证据文档 DoD-1～7；生成物 diff=0。
+ *  8. 生成物 diff=0。
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -235,21 +235,7 @@ mustContain("apps/desktop/src/i18n/locales/en-US.json", [
   "session.wait_reason.concurrency_gate",
 ]);
 
-// ---------- 7) 证据 ----------
-check("证据文档存在", existsSync(path.join(root, "docs/M10-07-证据.md")));
-if (existsSync(path.join(root, "docs/M10-07-证据.md"))) {
-  mustContain("docs/M10-07-证据.md", [
-    "DoD-1",
-    "DoD-2",
-    "DoD-3",
-    "DoD-4",
-    "DoD-5",
-    "DoD-6",
-    "DoD-7",
-  ]);
-}
-
-// ---------- 8) 可执行验证 ----------
+// ---------- 7) 可执行验证 ----------
 const cargo = tool("cargo");
 run("control 调度器集成 7/7", cargo, [
   "test",

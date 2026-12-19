@@ -184,9 +184,9 @@ pub struct SessionCreateParams<'a> {
     /// 会话工作区根（绝对路径；适配器投影为 CLI 工作目录——Claude `cwd` /
     /// Codex `--cd` / DSH ACP `session/new.cwd`）。缺省 = 适配器自身 cwd。
     pub workspace: Option<&'a str>,
-    /// ADR-047：会话 MCP 快照解析后的配置数组（缺省 = 不传，保持既有行为）。
+    /// ADR-048：会话 MCP 快照解析后的配置数组（缺省 = 不传，保持既有行为）。
     pub mcp_servers: Option<&'a serde_json::Value>,
-    /// ADR-047：当前会话已同步的 Skill 视图目录列表（缺省 = 不传，保持既有行为）。
+    /// ADR-048：当前会话已同步的 Skill 视图目录列表（缺省 = 不传，保持既有行为）。
     pub skill_dirs: Option<&'a serde_json::Value>,
     /// ADR-047：核心注入的工具目录（`delegate_to_*` / `memory.*` /
     /// `submit_task_result`）。仅对声明 `supports_dynamic_tools` 的适配器下发；

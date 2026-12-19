@@ -225,7 +225,7 @@ fn create_session(
         model: None,
         provider_id: None,
         thinking_depth: None,
-        // ADR-047 扩展中心 D-047-5：省略档位默认全权并要求绑定工作区；本用例验证 Bot 目标选择，显式使用受限档位。
+        // ADR-048 扩展中心 D-048-5：省略档位默认全权并要求绑定工作区；本用例验证 Bot 目标选择，显式使用受限档位。
         permission_mode: Some("workspace_write".to_owned()),
         preset_id: None,
         bot_id: Some(bot_id.to_owned()),

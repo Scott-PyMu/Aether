@@ -37,7 +37,7 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     assert_eq!(
         daemon_commands.len(),
 137,
-        "daemon 路由必须 137 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 5 + ADR-046 2 + ADR-047 Bot 19 + ???? 27）"
+        "daemon 路由必须 137 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 5 + ADR-046 2 + ADR-047 Bot 19 + ADR-048 扩展中心 27）"
 
     );
     let mut id = 100;

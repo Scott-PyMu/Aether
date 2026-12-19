@@ -12,7 +12,7 @@
  * - DoD3：删除安全（引用 → `workspace_in_use` 不删行/不级联；只删行不删磁盘；审计）；
  * - DoD4：`workspaces.memory_files` 恒空数组（store 测试）；
  * - DoD5：左栏树（`m7_08_workspace_tree.test.tsx`：分组/计数/折叠/创建/改名/删除/改派 +
- *   常驻基准提示 + 入口去重）+ UI-UX §7.3 锚点登记（静态）；
+ *   常驻基准提示 + 入口去重）和组件锚点；
  * - DoD6：M3-08 `workspace_set` E2E 新口径复跑（换根仅新会话生效，R15）+
  *   M3-12 分组回归 + 全量前端/工作区回归；`verify:m1-03`（M7-08 不新增迁移；
  *   基准快照落 `sessions.config` JSON 键）。
@@ -219,23 +219,11 @@ try {
     assert(workspaceTs.includes(token), `workspace.ts 缺「${token}」`);
   }
   const settingsPage = read("apps/desktop/src/SettingsPage.tsx");
-  for (const token of ["settings-workspace-entry", "已有会话不迁移", "缺省工作区"]) {
+  for (const token of ['data-testid="settings-workspace-entry"', "已有会话不迁移", "缺省工作区"]) {
     assert(settingsPage.includes(token), `SettingsPage 缺「${token}」`);
   }
 
-  // 7) UI-UX §7.3 锚点登记 + 计划状态 + 验证入口 + 证据归档。
-  const uiux = read("docs/UI-UX-设计规格.md");
-  for (const token of [
-    "`workspace-tree`",
-    "`workspace-item`",
-    "`workspace-create`",
-    "workspace-item-count",
-    "workspace-assign",
-    "settings-workspace-entry",
-    "工作区实现登记（2026-10-20）",
-  ]) {
-    assert(uiux.includes(token), `UI-UX 规格缺「${token}」`);
-  }
+  // 7) 计划状态、验证入口和证据归档。
   const plan = read("docs/P1-实施计划与验收标准.md");
   assert(plan.includes("#### M7-08 工作区管理与多工作区"), "P1 计划缺 M7-08 任务节");
   assert(plan.includes("执行状态：✅ 已完成（2026-10-20）"), "P1 计划缺 M7-08 执行状态");

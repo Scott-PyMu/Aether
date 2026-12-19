@@ -6,7 +6,7 @@
  * - 静态：22 边状态机与 `PAUSE_RESUME_CAPABILITY`、生命周期 pause/resume/标记/门禁/
  *   审计/诊断统计、D6 `session.pause`（10s；adapters + adapter-sdk）、四适配器
  *   `pause_resume` 声明与处理、Mock `--no-pause-resume` 负向夹具、`pause_unsupported`
- *   错误码、命令注册三处与 bindings、UI 锚点（`session-pause-toggle`）/文案/UI-UX 登记；
+ *   错误码、命令注册三处与 bindings、UI 锚点（`session-pause-toggle`）/文案；
  * - DoD1/2/4/5/6：`m7_03_pause`（aether-control 10 用例：状态机/交互矩阵/重启/审计/统计）
  *   + `aether-core --lib`（22 边白名单）；
  * - DoD3：夹具构建 + `m7_03_pause`（aether-tauri 3 用例：能力门/端到端/非法矩阵）
@@ -202,9 +202,6 @@ try {
   for (const token of ['data-testid="paused-notice"', "supportsPauseResume", "onTogglePause"]) {
     assert(workbench.includes(token), `SessionWorkbench 缺少「${token}」`);
   }
-  const uiux = read("docs/UI-UX-设计规格.md");
-  assert(uiux.includes("`session-pause-toggle`"), "UI-UX 缺少 session-pause-toggle 登记");
-  assert(uiux.includes("M7-03"), "UI-UX 缺少 M7-03 登记");
   const plan = read("docs/P1-实施计划与验收标准.md");
   assert(plan.includes("M7-03 会话暂停/恢复"), "P1 计划缺 M7-03 任务节");
 

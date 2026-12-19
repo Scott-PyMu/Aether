@@ -6,7 +6,7 @@
       "type": "string",
       "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
     },
-    "runtime_id": {
+    "bot_id": {
       "type": "string",
       "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
     },
@@ -16,7 +16,7 @@
   },
   "required": [
     "skill_id",
-    "runtime_id",
+    "bot_id",
     "expected_trust_epoch"
   ]
 }

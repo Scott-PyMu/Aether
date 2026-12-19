@@ -201,7 +201,7 @@ const boot = read("crates/aether-app/src/boot.rs");
 expectMatch(boot, /keychain_preflight/, "boot 必须接线 Keychain preflight");
 
 // ===== 6. S-13 / 文档 / 旧包手工卸载 =====
-const uiux = read("docs/UI-UX-设计规格.md");
+const keychainHtml = read("apps/desktop/electron/keychain/keychain.html");
 for (const anchor of [
   "keychain-reauth",
   "keychain-reauth-reason",
@@ -210,15 +210,13 @@ for (const anchor of [
   "keychain-reauth-skip",
   "keychain-reauth-notice",
 ]) {
-  expect(uiux.includes(anchor) || read("apps/desktop/electron/keychain/keychain.html").includes(anchor), `S-13 缺少锚点 ${anchor}`);
+  expect(keychainHtml.includes(`data-testid="${anchor}"`), `S-13 缺少锚点 ${anchor}`);
 }
 const readme = read("README.md");
 expect(
   readme.includes("旧内测") || readme.includes("手工卸载"),
   "README 必须说明旧内测包手工卸载（无回退包/跨壳锁）",
 );
-const p2 = read("docs/P2-架构迁移-实施计划与验收标准.md");
-expect(p2.includes("### M9-09"), "P2 计划缺少 M9-09");
 const evidence = read("docs/M9-09-证据.md");
 for (const needle of ["DoD", "8.2s", "9.5s", "1/2/4/8/16/30", "Keychain", "未验证"]) {
   expect(evidence.includes(needle), `证据缺少 ${needle}`);

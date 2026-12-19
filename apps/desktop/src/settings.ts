@@ -45,7 +45,7 @@ export const UI_PROVIDER_SELECTION_KEY = "ui.provider_selection";
 export const UI_LOCALE_KEY = "ui.locale";
 /** 界面主题设置键（M10-06/ADR-036；`system`/`light`/`dark`，缺省 `system`）。 */
 export const UI_THEME_KEY = "ui.theme";
-/** ADR-047：扩展目录源地址（仅 HTTPS 元数据；空值表示未配置）。 */
+/** ADR-048：扩展目录源地址（仅 HTTPS 元数据；空值表示未配置）。 */
 export const EXTENSIONS_CATALOG_URL_KEY = "extensions.catalog_url";
 
 /** 未备份提醒状态（`backup_list.reminder` 投影；核心时钟计算，可注入）。 */
