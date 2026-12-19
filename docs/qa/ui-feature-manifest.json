@@ -1,7 +1,7 @@
 {
   "schema": "aether.ui-feature-manifest.v1",
   "version": 1,
-  "source": "docs/UI-UX-设计规格.md v0.22",
+  "source": "apps/desktop/src, apps/desktop/electron",
   "owner": "user",
   "policy": "ADR-044 / docs/自动化开发流程.md",
   "anchor_groups": [
@@ -462,6 +462,6 @@
       "providers",
       "presets"
     ],
-    "notes": "Initial inventory for ADR-044 I2. The PR layer uses Mock Electron + real aetherd; real_adapter=all features are additionally covered by the nightly real-adapter layer (I4). UI-UX anchors are the 29 groups from v0.22; P0 testids are listed as extra_testids."
+    "notes": "The PR layer uses Mock Electron + real aetherd. Features with real_adapter=all also run nightly. P0 testids are listed as extra_testids."
   }
 }
