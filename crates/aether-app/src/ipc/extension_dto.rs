@@ -737,3 +737,629 @@ impl CommandRequest for McpToolsRequest {
 pub struct CatalogRefreshRequest {}
 
 impl CommandRequest for CatalogRefreshRequest {}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    const ID: &str = "01J00000000000000000000B01";
+    const ID2: &str = "01J00000000000000000000B02";
+
+    fn hash() -> String {
+        "0123456789abcdef".repeat(4)
+    }
+
+    fn map(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+        entries
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    fn install_request(source: &str) -> PluginInstallRequest {
+        PluginInstallRequest {
+            source: source.to_owned(),
+            path: None,
+            git_url: None,
+            branch: None,
+            catalog_id: None,
+        }
+    }
+
+    #[test]
+    fn snapshot_and_install_validations_cover_bot_id_and_git_subdir() {
+        let snapshot = ExtensionsSnapshotRequest {
+            bot_id: None,
+            runtime_id: None,
+        };
+        assert!(snapshot.validate().is_ok());
+        let filtered = ExtensionsSnapshotRequest {
+            bot_id: Some(ID.to_owned()),
+            runtime_id: Some("claude-code".to_owned()),
+        };
+        assert!(filtered.validate().is_ok());
+        assert!(ExtensionsSnapshotRequest {
+            bot_id: Some("not-a-ulid".to_owned()),
+            runtime_id: None,
+        }
+        .validate()
+        .is_err());
+        assert!(ExtensionsSnapshotRequest {
+            bot_id: None,
+            runtime_id: Some("bad runtime".to_owned()),
+        }
+        .validate()
+        .is_err());
+
+        let mut local = install_request("local");
+        assert!(local.validate().is_err());
+        local.path = Some("C:/skills/demo".to_owned());
+        assert!(local.validate().is_ok());
+        local.path = Some(String::new());
+        assert!(local.validate().is_err());
+        local.path = Some("中".repeat(1366));
+        assert!(local.validate().is_err());
+        let mut zip = install_request("zip");
+        zip.path = Some("C:/skills/demo.zip".to_owned());
+        assert!(zip.validate().is_ok());
+
+        let mut git = install_request("git");
+        assert!(git.validate().is_err());
+        git.git_url = Some("https://github.com/example/skills.git".to_owned());
+        git.branch = Some("main".to_owned());
+        git.path = Some("packages/demo".to_owned());
+        assert!(git.validate().is_ok());
+        git.path = Some("bad\u{0007}path".to_owned());
+        assert!(git.validate().is_err());
+        git.path = None;
+        git.branch = Some("bad\u{0007}branch".to_owned());
+        assert!(git.validate().is_err());
+        let mut catalog = install_request("catalog");
+        assert!(catalog.validate().is_err());
+        catalog.catalog_id = Some("catalog-id".to_owned());
+        assert!(catalog.validate().is_ok());
+        assert!(install_request("unknown").validate().is_err());
+
+        let import = SkillImportRequest {
+            source: "git".to_owned(),
+            path: Some("skills/demo".to_owned()),
+            git_url: Some("https://github.com/example/skills.git".to_owned()),
+            branch: Some("main".to_owned()),
+            catalog_id: None,
+        };
+        assert!(import.validate().is_ok());
+        assert!(SkillImportRequest {
+            source: "git".to_owned(),
+            path: None,
+            git_url: None,
+            branch: None,
+            catalog_id: None,
+        }
+        .validate()
+        .is_err());
+    }
+
+    #[test]
+    fn skill_update_validation_covers_source_inference_and_errors() {
+        let base = SkillUpdateRequest {
+            skill_id: ID.to_owned(),
+            expected_hash: hash(),
+            source: None,
+            path: Some("C:/skills/demo".to_owned()),
+            git_url: None,
+            branch: None,
+        };
+        assert!(base.validate().is_ok());
+        let mut local = base.clone();
+        local.path = None;
+        assert!(local.validate().is_err());
+        let mut zip = base.clone();
+        zip.source = Some("zip".to_owned());
+        assert!(zip.validate().is_ok());
+        zip.path = Some(String::new());
+        assert!(zip.validate().is_err());
+        let mut git = base.clone();
+        git.source = None;
+        git.path = Some("skills/demo".to_owned());
+        git.git_url = Some("https://github.com/example/skills.git".to_owned());
+        assert!(git.validate().is_ok());
+        git.git_url = None;
+        git.source = Some("git".to_owned());
+        assert!(git.validate().is_err());
+        git.source = None;
+        git.git_url = Some("https://github.com/example/skills.git".to_owned());
+        git.branch = Some("bad\u{0007}".to_owned());
+        assert!(git.validate().is_err());
+        git.branch = None;
+        git.path = Some("bad\u{0007}".to_owned());
+        assert!(git.validate().is_err());
+        git.path = None;
+        git.source = Some("catalog".to_owned());
+        assert!(git.validate().is_err());
+        assert!(SkillUpdateRequest {
+            skill_id: "bad".to_owned(),
+            ..base.clone()
+        }
+        .validate()
+        .is_err());
+        assert!(SkillUpdateRequest {
+            expected_hash: "short".to_owned(),
+            ..base
+        }
+        .validate()
+        .is_err());
+    }
+
+    #[test]
+    fn mcp_validation_covers_stdio_http_and_updates() {
+        let stdio = McpAddRequest {
+            name: "demo".to_owned(),
+            transport: "stdio".to_owned(),
+            command: Some("node".to_owned()),
+            args: Some(vec!["server.mjs".to_owned()]),
+            env: Some(map(&[("DEMO_TOKEN", "x")])),
+            url: None,
+            headers: None,
+        };
+        assert!(stdio.validate().is_ok());
+        let mut bad = stdio.clone();
+        bad.name = String::new();
+        assert!(bad.validate().is_err());
+        bad.name = "bad\u{0007}name".to_owned();
+        assert!(bad.validate().is_err());
+        bad.name = "x".repeat(MAX_LABEL_CHARS + 1);
+        assert!(bad.validate().is_err());
+        let mut no_command = stdio.clone();
+        no_command.command = None;
+        assert!(no_command.validate().is_err());
+        let mut stdio_url = stdio.clone();
+        stdio_url.url = Some("http://example.test".to_owned());
+        assert!(stdio_url.validate().is_err());
+        let mut too_many_args = stdio.clone();
+        too_many_args.args = Some(vec!["a".to_owned(); MAX_EXTENSION_ARGS + 1]);
+        assert!(too_many_args.validate().is_err());
+        let mut bad_arg = stdio.clone();
+        bad_arg.args = Some(vec!["bad\u{0007}".to_owned()]);
+        assert!(bad_arg.validate().is_err());
+        let mut bad_env_key = stdio.clone();
+        bad_env_key.env = Some(map(&[("bad key", "x")]));
+        assert!(bad_env_key.validate().is_err());
+        let mut bad_env_value = stdio.clone();
+        bad_env_value.env = Some(map(&[("OK", "bad\u{0007}")]));
+        assert!(bad_env_value.validate().is_err());
+
+        let http = McpAddRequest {
+            name: "remote".to_owned(),
+            transport: "streamable_http".to_owned(),
+            command: None,
+            args: None,
+            env: None,
+            url: Some("https://example.test/mcp".to_owned()),
+            headers: Some(map(&[("X-Demo", "1")])),
+        };
+        assert!(http.validate().is_ok());
+        let mut http_bad = http.clone();
+        http_bad.url = None;
+        assert!(http_bad.validate().is_err());
+        http_bad.url = Some("ftp://example.test".to_owned());
+        assert!(http_bad.validate().is_err());
+        http_bad.url = Some(String::new());
+        assert!(http_bad.validate().is_err());
+        let mut http_command = http.clone();
+        http_command.command = Some("node".to_owned());
+        assert!(http_command.validate().is_err());
+        let mut http_headers = http.clone();
+        http_headers.headers = Some(map(&[("bad header", "1")]));
+        assert!(http_headers.validate().is_err());
+        let mut http_transport = http;
+        http_transport.transport = "stdio2".to_owned();
+        assert!(http_transport.validate().is_err());
+
+        let update = McpUpdateRequest {
+            server_id: ID.to_owned(),
+            expected_hash: hash(),
+            name: Some("renamed".to_owned()),
+            transport: Some("streamable_http".to_owned()),
+            command: Some("node".to_owned()),
+            args: Some(vec!["server.mjs".to_owned()]),
+            env: Some(map(&[("DEMO", "1")])),
+            url: Some("https://example.test/mcp".to_owned()),
+            headers: Some(map(&[("X-Demo", "1")])),
+            clear_secrets: Some(vec!["env.DEMO".to_owned()]),
+        };
+        assert!(update.validate().is_ok());
+        let mut bad_update = update.clone();
+        bad_update.transport = Some("bad".to_owned());
+        assert!(bad_update.validate().is_err());
+        bad_update.transport = Some("stdio".to_owned());
+        bad_update.name = Some(String::new());
+        assert!(bad_update.validate().is_err());
+        bad_update.name = Some("ok".to_owned());
+        bad_update.command = Some("bad\u{0007}".to_owned());
+        assert!(bad_update.validate().is_err());
+        bad_update.command = None;
+        bad_update.args = Some(vec!["bad\u{0007}".to_owned()]);
+        assert!(bad_update.validate().is_err());
+        bad_update.args = None;
+        bad_update.env = Some(map(&[("bad key", "1")]));
+        assert!(bad_update.validate().is_err());
+        bad_update.env = None;
+        bad_update.url = Some("ftp://bad".to_owned());
+        assert!(bad_update.validate().is_err());
+        bad_update.url = None;
+        bad_update.headers = Some(map(&[("bad header", "1")]));
+        assert!(bad_update.validate().is_err());
+        bad_update.headers = None;
+        bad_update.clear_secrets = Some(vec![String::new()]);
+        assert!(bad_update.validate().is_err());
+        bad_update.clear_secrets = Some(vec!["x".to_owned(); MAX_EXTENSION_ENV_ITEMS + MAX_EXTENSION_HEADER_ITEMS + 1]);
+        assert!(bad_update.validate().is_err());
+        bad_update.clear_secrets = None;
+        bad_update.server_id = "bad".to_owned();
+        assert!(bad_update.validate().is_err());
+        bad_update.server_id = ID.to_owned();
+        bad_update.expected_hash = "short".to_owned();
+        assert!(bad_update.validate().is_err());
+    }
+
+    #[test]
+    fn trust_update_remove_and_bot_binding_validation_matrix() {
+        assert!(PluginTrustRequest {
+            plugin_id: ID.to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: 0,
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginTrustRequest {
+            plugin_id: "bad".to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: 0,
+        }
+        .validate()
+        .is_err());
+        assert!(PluginTrustRequest {
+            plugin_id: ID.to_owned(),
+            expected_hash: "bad".to_owned(),
+            expected_trust_epoch: 0,
+        }
+        .validate()
+        .is_err());
+        assert!(PluginTrustRequest {
+            plugin_id: ID.to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+        assert!(SkillTrustRequest {
+            skill_id: ID.to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(SkillTrustRequest {
+            skill_id: "bad".to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: 0,
+        }
+        .validate()
+        .is_err());
+        assert!(SkillTrustRequest {
+            skill_id: ID.to_owned(),
+            expected_hash: "bad".to_owned(),
+            expected_trust_epoch: 0,
+        }
+        .validate()
+        .is_err());
+        assert!(SkillTrustRequest {
+            skill_id: ID.to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+        assert!(McpTrustRequest {
+            server_id: ID.to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(McpTrustRequest {
+            server_id: "bad".to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: 0,
+        }
+        .validate()
+        .is_err());
+        assert!(McpTrustRequest {
+            server_id: ID.to_owned(),
+            expected_hash: "bad".to_owned(),
+            expected_trust_epoch: 0,
+        }
+        .validate()
+        .is_err());
+        assert!(McpTrustRequest {
+            server_id: ID.to_owned(),
+            expected_hash: hash(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+
+        assert!(PluginUntrustRequest {
+            plugin_id: ID.to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginUntrustRequest {
+            plugin_id: ID.to_owned(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+        assert!(PluginUntrustRequest {
+            plugin_id: "bad".to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_err());
+        assert!(SkillUntrustRequest {
+            skill_id: ID.to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(SkillUntrustRequest {
+            skill_id: "bad".to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_err());
+        assert!(SkillUntrustRequest {
+            skill_id: ID.to_owned(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+        assert!(McpUntrustRequest {
+            server_id: ID.to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(McpUntrustRequest {
+            server_id: "bad".to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_err());
+        assert!(McpUntrustRequest {
+            server_id: ID.to_owned(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+
+        assert!(PluginEnableRequest {
+            plugin_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginEnableRequest {
+            plugin_id: ID.to_owned(),
+            bot_id: "bad".to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_err());
+        assert!(PluginEnableRequest {
+            plugin_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+        assert!(SkillEnableRequest {
+            skill_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(SkillEnableRequest {
+            skill_id: ID.to_owned(),
+            bot_id: "bad".to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_err());
+        assert!(SkillEnableRequest {
+            skill_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+        assert!(McpEnableRequest {
+            server_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_ok());
+        assert!(McpEnableRequest {
+            server_id: ID.to_owned(),
+            bot_id: "bad".to_owned(),
+            expected_trust_epoch: 1,
+        }
+        .validate()
+        .is_err());
+        assert!(McpEnableRequest {
+            server_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+            expected_trust_epoch: -1,
+        }
+        .validate()
+        .is_err());
+
+        assert!(PluginDisableRequest {
+            plugin_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginDisableRequest {
+            plugin_id: "bad".to_owned(),
+            bot_id: ID2.to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(PluginDisableRequest {
+            plugin_id: ID.to_owned(),
+            bot_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(SkillDisableRequest {
+            skill_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(SkillDisableRequest {
+            skill_id: "bad".to_owned(),
+            bot_id: ID2.to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(SkillDisableRequest {
+            skill_id: ID.to_owned(),
+            bot_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(McpDisableRequest {
+            server_id: ID.to_owned(),
+            bot_id: ID2.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(McpDisableRequest {
+            server_id: "bad".to_owned(),
+            bot_id: ID2.to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(McpDisableRequest {
+            server_id: ID.to_owned(),
+            bot_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+
+        assert!(PluginRemoveRequest {
+            plugin_id: ID.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginRemoveRequest {
+            plugin_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(SkillRemoveRequest {
+            skill_id: ID.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(SkillRemoveRequest {
+            skill_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(McpRemoveRequest {
+            server_id: ID.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(McpRemoveRequest {
+            server_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(PluginUpdatePrepareRequest {
+            plugin_id: ID.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginUpdatePrepareRequest {
+            plugin_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(PluginUpdateCommitRequest {
+            plugin_id: ID.to_owned(),
+            expected_candidate_id: ID2.to_owned(),
+            expected_hash: hash(),
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginUpdateCommitRequest {
+            plugin_id: ID.to_owned(),
+            expected_candidate_id: "bad".to_owned(),
+            expected_hash: hash(),
+        }
+        .validate()
+        .is_err());
+        assert!(PluginUpdateCommitRequest {
+            plugin_id: ID.to_owned(),
+            expected_candidate_id: ID2.to_owned(),
+            expected_hash: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(PluginUpdateDiscardRequest {
+            plugin_id: ID.to_owned(),
+            expected_candidate_id: ID2.to_owned(),
+            expected_hash: hash(),
+        }
+        .validate()
+        .is_ok());
+        assert!(PluginUpdateDiscardRequest {
+            plugin_id: ID.to_owned(),
+            expected_candidate_id: "bad".to_owned(),
+            expected_hash: hash(),
+        }
+        .validate()
+        .is_err());
+        assert!(McpTestRequest {
+            server_id: ID.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(McpTestRequest {
+            server_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(McpToolsRequest {
+            server_id: ID.to_owned(),
+        }
+        .validate()
+        .is_ok());
+        assert!(McpToolsRequest {
+            server_id: "bad".to_owned(),
+        }
+        .validate()
+        .is_err());
+        assert!(CatalogRefreshRequest {}.validate().is_ok());
+    }
+}

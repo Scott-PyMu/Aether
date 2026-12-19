@@ -986,3 +986,67 @@ pub fn canonical_mcp_hash(
     let text = serde_json::to_string(&Value::Object(canonical)).map_err(|error| error.to_string())?;
     Ok(sha256_hex(text.as_bytes()))
 }
+
+#[cfg(test)]
+mod git_subdir_and_discovery_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    #[test]
+    fn resolve_git_subdir_accepts_nested_and_rejects_files_missing_and_escapes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("repo");
+        let nested = root.join("skills").join("demo");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(root.join("README.md"), "readme").unwrap();
+
+        assert_eq!(
+            resolve_git_subdir(&root, "skills/demo").unwrap(),
+            nested
+        );
+        assert!(resolve_git_subdir(&root, "missing").is_err());
+        assert!(resolve_git_subdir(&root, "README.md").is_err());
+        assert!(resolve_git_subdir(&root, "../escape").is_err());
+        assert!(resolve_git_subdir(&root, "/absolute").is_err());
+        assert!(resolve_git_subdir(&root, "C:/absolute").is_err());
+        assert!(resolve_git_subdir(&root, "bad:name").is_err());
+        assert!(resolve_git_subdir(&root, "CON").is_err());
+        assert!(resolve_git_subdir(&root, "   ").is_err());
+        assert!(resolve_git_subdir(&root, "").is_err());
+    }
+
+    #[test]
+    fn discover_skill_dirs_finds_nested_and_skips_ignored_and_too_deep_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("repo");
+        let nested = root.join("packages").join("demo");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("SKILL.md"), "nested").unwrap();
+        let claude = root.join(".claude").join("skills").join("extra");
+        fs::create_dir_all(&claude).unwrap();
+        fs::write(claude.join("SKILL.md"), "claude").unwrap();
+        let ignored = root.join("node_modules").join("ignored");
+        fs::create_dir_all(&ignored).unwrap();
+        fs::write(ignored.join("SKILL.md"), "ignored").unwrap();
+        fs::write(root.join("README.md"), "file").unwrap();
+
+        let mut deep = root.join("deep");
+        for level in 0..7 {
+            deep = deep.join(format!("d{level}"));
+        }
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("SKILL.md"), "too deep").unwrap();
+
+        let found = discover_skill_dirs(&root);
+        assert!(found.contains(&nested));
+        assert!(found.contains(&claude));
+        assert!(!found.contains(&ignored));
+        assert!(!found.contains(&deep));
+
+        let standalone = dir.path().join("single");
+        fs::create_dir_all(&standalone).unwrap();
+        fs::write(standalone.join("SKILL.md"), "root").unwrap();
+        assert_eq!(discover_skill_dirs(&standalone), vec![standalone]);
+    }
+}
