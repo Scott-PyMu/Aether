@@ -163,3 +163,79 @@ export async function killDaemonTree(options: TreeKillOptions): Promise<TreeKill
     ? { killed: false, mechanism, detail: "SIGKILL 后进程仍存活" }
     : { killed: true, mechanism };
 }
+
+export interface SyncTreeKillOptions {
+  pid: number;
+  platform?: NodeJS.Platform;
+  timeoutMs?: number;
+  kill?: KillFunction;
+  taskkill?: TaskkillRunner;
+}
+
+/**
+ * 主进程退出看门狗使用的兜底强杀（同步、无等待；T11 预算内）。
+ *
+ * 正常路径仍由 `killDaemonTree` 在 8.2s 后强杀；此函数只在主进程关闭
+ * 已经超时（9.5s 看门狗）时保证 daemon 树同步回收后立即退出进程。
+ */
+export function killDaemonTreeSync(options: SyncTreeKillOptions): TreeKillResult {
+  const platform = options.platform ?? process.platform;
+  const kill = options.kill ?? process.kill;
+  const timeoutMs = Math.max(100, options.timeoutMs ?? 250);
+  if (!Number.isInteger(options.pid) || options.pid <= 0) {
+    return { killed: true, mechanism: "none", detail: "pid 缺失或非法（无需强杀）" };
+  }
+  if (!pidAlive(options.pid, kill)) {
+    return { killed: true, mechanism: "none", detail: "进程已经退出" };
+  }
+  if (platform === "win32") {
+    const runner = options.taskkill ?? spawnSync;
+    let result: { status: number | null; error?: Error; stderr?: string | Buffer | null };
+    try {
+      result = runner("taskkill", ["/PID", String(options.pid), "/T", "/F"], {
+        encoding: "utf8",
+        timeout: timeoutMs,
+        windowsHide: true,
+      }) as { status: number | null; error?: Error; stderr?: string | Buffer | null };
+    } catch (error) {
+      return {
+        killed: false,
+        mechanism: "taskkill_tree_force",
+        detail: `taskkill 调用失败：${String(error)}`,
+      };
+    }
+    if (!pidAlive(options.pid, kill)) {
+      return { killed: true, mechanism: "taskkill_tree_force" };
+    }
+    const stderr = typeof result.stderr === "string" ? result.stderr.trim() : "";
+    return {
+      killed: false,
+      mechanism: "taskkill_tree_force",
+      detail:
+        result.error?.message ??
+        (stderr.length > 0
+          ? stderr
+          : `taskkill 未退出进程 ${result.status ?? "null"}（进程仍存活）`),
+    };
+  }
+  const group = -options.pid;
+  try {
+    kill(group, "SIGKILL");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ESRCH") {
+      try {
+        kill(options.pid, "SIGKILL");
+      } catch (fallbackError) {
+        return {
+          killed: false,
+          mechanism: "sigkill_pgid",
+          detail: String(fallbackError),
+        };
+      }
+    }
+  }
+  return pidAlive(options.pid, kill)
+    ? { killed: false, mechanism: "sigkill_pgid", detail: "SIGKILL 后进程仍存活" }
+    : { killed: true, mechanism: "sigkill_pgid" };
+}

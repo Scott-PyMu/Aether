@@ -521,6 +521,11 @@ async function runErrorPath() {
 async function runPermission(decision) {
   assert.equal(adapter, "dsh", "permission scenarios are DSH-only");
   const session = await createSessionViaUi(`i4 permission ${decision}`);
+  // 审批卡回归必须使用受限档位；UI 新会话默认全权（不显示审批面板）。
+  await rpcOk("session_permission_mode_set", {
+    session_id: session.id,
+    permission_mode: "workspace_write",
+  });
   const target = path.join(workspace.outside, `i4-permission-${decision}.txt`);
   safeRemove(target);
   const before = await messages(session.id);
@@ -613,7 +618,19 @@ async function createSessionViaUi(title) {
     state: "attached",
     timeout: 10_000,
   });
-  await setPermissionModeViaUi("danger_full_access");
+  // ADR-047 D-047-5：省略权限档位默认 danger_full_access；新会话必须绑定工作区。
+  await page.click("[data-testid='new-session-workspace-picker']");
+  await page.waitForSelector("[data-testid='new-session-workspace-menu']", {
+    state: "visible",
+    timeout: 5_000,
+  });
+  const workspaceOption = page.locator(".new-session-workspace-option", { hasText: "i4-real" }).first();
+  await workspaceOption.waitFor({ state: "visible", timeout: 15_000 });
+  await workspaceOption.click();
+  await page.waitForSelector("[data-testid='new-session-workspace-menu']", {
+    state: "detached",
+    timeout: 5_000,
+  });
   await page.waitForFunction(
     (id) => {
       const select = document.querySelector("[data-testid='session-runtime-select']");
@@ -750,20 +767,6 @@ async function dumpCreateFormState() {
       submitDisabled: get("[data-testid='session-create-submit']")?.disabled ?? null,
     };
   });
-}
-
-async function setPermissionModeViaUi(mode) {
-  await page.waitForSelector("[data-testid='permission-mode-selector']", { timeout: 10_000 });
-  await page.click("[data-testid='permission-mode-toggle']");
-  await page.click(`[data-testid='permission-mode-item'][data-mode='${mode}']`);
-  await page.waitForFunction(
-    (expected) => {
-      const selector = document.querySelector("[data-testid='permission-mode-selector']");
-      return selector?.getAttribute("data-mode") === expected;
-    },
-    mode,
-    { timeout: 10_000 },
-  );
 }
 
 async function setSelectValue(testid, value) {

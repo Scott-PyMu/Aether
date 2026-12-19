@@ -48,6 +48,7 @@ import {
   T11_BUDGET_MS,
   daemonSpawnOptions,
   killDaemonTree,
+  killDaemonTreeSync,
 } from "./daemonTree";
 import {
   daemonLogPathFor,
@@ -472,7 +473,24 @@ function installLifecycle(): void {
     }
     event.preventDefault();
     runtime.quitting = true;
-    runtime.shutdownStartedAt = Date.now();
+    const shutdownStartedAt = Date.now();
+    runtime.shutdownStartedAt = shutdownStartedAt;
+    // T11 兜底：正常关闭路径若因 Electron/同步/异步链异常迟迟不退出，
+    // 到 9.5s 硬预算时同步强杀 daemon 树并立即退出，保证 ≤10s 且不留孤儿。
+    setTimeout(() => {
+      const daemonPid = runtime.client?.pid ?? 0;
+      runtime.logger.log("error", "app.shutdown.watchdog", {
+        daemonPid,
+        elapsedMs: Date.now() - shutdownStartedAt,
+        hardBudgetMs: MAIN_EXIT_HARD_BUDGET_MS,
+      });
+      const killed = killDaemonTreeSync({ pid: daemonPid, timeoutMs: 250 });
+      runtime.logger.log(killed.killed ? "warn" : "error", "app.shutdown.watchdog_kill", {
+        daemonPid,
+        ...killed,
+      });
+      app.exit(0);
+    }, MAIN_EXIT_HARD_BUDGET_MS);
     runtime.logger.log("info", "app.shutdown.start", {
       daemonPid: client.pid,
       gracefulBudgetMs: DAEMON_SHUTDOWN_BUDGET_MS,
@@ -480,7 +498,7 @@ function installLifecycle(): void {
       t11BudgetMs: T11_BUDGET_MS,
     });
     void (async () => {
-      const started = Date.now();
+      const started = shutdownStartedAt;
       const exit = await client.shutdown(DAEMON_SHUTDOWN_BUDGET_MS);
       if (exit === null) {
         const elapsed = Date.now() - started;
@@ -498,8 +516,8 @@ function installLifecycle(): void {
           daemonPid: client.pid,
           ...killed,
         });
-        const untilT11 = Math.max(0, T11_BUDGET_MS - (Date.now() - started));
-        await client.waitForExit(untilT11);
+        // killDaemonTree 已在强杀后校验 PID 消失；不再等待 child 的 exit 事件：
+        // Windows 下 taskkill 与未决 exit 回调并存时会挂住主进程事件循环并越过 T11。
       }
       runtime.client = null;
       runtime.bridge?.dispose();
