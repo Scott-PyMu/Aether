@@ -1966,7 +1966,7 @@ mod tests {
     #[test]
     fn floor_and_policy_are_explicit() {
         assert_eq!(MIN_SUPPORTED_SCHEMA, 14);
-        assert_eq!(program_schema(), 20);
+        assert_eq!(program_schema(), 21);
         assert_eq!(SchemaPolicy::Any.as_str(), "any");
         assert_eq!(SchemaPolicy::RequireProgram.as_str(), "require_program");
     }

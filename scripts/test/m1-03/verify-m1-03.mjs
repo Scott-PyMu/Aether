@@ -219,8 +219,8 @@ function applyDdl(model, sql, source) {
       model.tables.set(match[1], parseVirtualTable(match[1], match[2]));
       continue;
     }
-    // ADR-025 附录 A-1：同步触发器不改变表/索引模型（行为由 store 测试断言）。
-    if (/^CREATE TRIGGER\b/i.test(statement)) continue;
+    // ADR-025 附录 A-1：同步触发器及删除触发器不改变表/索引模型（行为由 store 测试断言）。
+    if (/^(?:CREATE|DROP)\s+TRIGGER\b/i.test(statement)) continue;
     match = /^CREATE TABLE\s+(\w+)\s*\(([\s\S]*)\)$/i.exec(statement);
     if (match) {
       model.tables.set(match[1], parseTable(match[1], match[2]));
@@ -309,6 +309,15 @@ function applyDdl(model, sql, source) {
       const index = model.indexes.findIndex((item) => item.name === match[1]);
       if (index < 0) throw new Error(`${source}: DROP INDEX 目标不存在「${match[1]}」`);
       model.indexes.splice(index, 1);
+      continue;
+    }
+    match = /^DROP TABLE\s+(?:IF EXISTS\s+)?(\w+)$/i.exec(statement);
+    if (match) {
+      if (!model.tables.has(match[1])) {
+        throw new Error(`${source}: DROP TABLE 目标不存在「${match[1]}」`);
+      }
+      model.tables.delete(match[1]);
+      model.indexes = model.indexes.filter((index) => index.table !== match[1]);
       continue;
     }
     match =

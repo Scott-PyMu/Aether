@@ -2,6 +2,17 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "bot_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
     "runtime_id": {
       "anyOf": [
         {
