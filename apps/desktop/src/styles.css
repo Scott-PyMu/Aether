@@ -11601,6 +11601,13 @@ select.form-input {
   height: 14px;
 }
 
+/* WCO：折叠按钮上移到标题区，与 Aether 软件名同一行对齐。 */
+:root[data-wco="true"] .side-collapse {
+  top: calc(2px - var(--app-titlebar-height));
+  z-index: 2001;
+  -webkit-app-region: no-drag;
+}
+
 .side-nav {
   display: flex;
   flex-direction: column;
