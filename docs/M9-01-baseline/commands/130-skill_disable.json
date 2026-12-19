@@ -10,17 +10,17 @@
     "dto": "SkillDisableRequest",
     "required": [
       "skill_id",
-      "runtime_id"
+      "bot_id"
     ],
     "optional": [],
     "field_types": {
       "skill_id": "String",
-      "runtime_id": "String"
+      "bot_id": "String"
     }
   },
   "accepted_shape": {
     "skill_id": "sample",
-    "runtime_id": "01J00000000000000000000000"
+    "bot_id": "sample"
   },
   "rejects": [
     {

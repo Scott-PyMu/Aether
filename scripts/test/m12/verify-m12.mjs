@@ -162,7 +162,7 @@ function task07() {
   const business = errors.business ?? errors.business_codes ?? [];
   check(business.length === 50, "business_code 必须 50");
   const migrations = readdirSync(`${root}/migrations`).filter((name) => name.endsWith(".sql"));
-  check(migrations.length === 20, `迁移必须 0001–0020（实际 ${migrations.length}）`);
+  check(migrations.length === 21, `迁移必须 0001–0021（实际 ${migrations.length}）`);
   run("cargo", ["test", "--workspace", "-j", "1", "--", "--test-threads=1"], "M12-07 cargo test");
   run("cargo", ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], "M12-07 clippy");
   run("pnpm", ["verify:error-codes"], "M12-07 error codes");

@@ -92,7 +92,7 @@ export interface SettingsPageProps {
   rulesIpc?: RulesIpc;
   /** Agent 预设 IPC 契约（M7-09；缺省 = 生产实现；测试注入替身）。 */
   presetsIpc?: PresetsIpc;
-  /** 扩展中心 IPC 契约（ADR-047：设置页目录源刷新；缺省 = 生产实现）。 */
+  /** 扩展中心 IPC 契约（ADR-048：设置页目录源刷新；缺省 = 生产实现）。 */
   extensionsIpc?: ExtensionsIpc;
   /** 新建会话入口当前选中的预设（M7-09「使用中」标记数据源；`null` = 未选）。 */
   activePresetId?: string | null;
@@ -164,7 +164,7 @@ export function SettingsPage({
   const [appearanceBusy, setAppearanceBusy] = useState(false);
   const [appearanceNotice, setAppearanceNotice] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
-  // ADR-047：设置页「插件」tab 管理目录源与刷新（仅 HTTPS 元数据）。
+  // ADR-048：设置页「插件」tab 管理目录源与刷新（仅 HTTPS 元数据）。
   const [catalogUrl, setCatalogUrl] = useState("");
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogNotice, setCatalogNotice] = useState<string | null>(null);

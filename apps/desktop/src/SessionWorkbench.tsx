@@ -1718,7 +1718,7 @@ export function SessionWorkbench({
 
   // M6-01/ADR-014：会话切换/生效值变化时回显档位；非法值回退缺省 `workspace_write`
   // （会话列表刷新但档位不变时不重置用户当前调整，与思考深度回显同口径）。
-  // ADR-047 D-047-5：新建会话省略 permission_mode 时由核心落 danger_full_access；
+  // ADR-048 D-048-5：新建会话省略 permission_mode 时由核心落 danger_full_access；
   // 草稿态无活动会话时按实际默认档位展示，旧会话仍按存储值回显。
   const activeSessionPermissionMode: PermissionMode = activeSession
     ? normalizePermissionMode(activeSession.permission_mode)
@@ -1975,7 +1975,7 @@ export function SessionWorkbench({
       ...(providerIdForPayload ? { provider_id: providerIdForPayload } : {}),
       // M3-10/ADR-010：会话级思考深度随 `session_create` 透传（缺省 2）。
       thinking_depth: thinkingDepth,
-      // ADR-047 D-047-5：新建会话省略 permission_mode（默认 danger_full_access）。
+      // ADR-048 D-048-5：新建会话省略 permission_mode（默认 danger_full_access）。
       // M7-09/ADR-026：预设随 `session_create` 透传（合成提示词由核心完成）。
       // ADR-047：Bot 与预设互斥（bot_id 为主入口）。
       ...(selectedBotId
@@ -4391,7 +4391,7 @@ export function SessionWorkbench({
                   </div>
                 ) : null}
               </div>
-              {/* ADR-047 D-047-5：隐藏 selector，按实际档位显示徽标。 */}
+              {/* ADR-048 D-048-5：隐藏 selector，按实际档位显示徽标。 */}
               <span
                 className="permission-mode-badge"
                 data-testid="permission-mode-boundary"

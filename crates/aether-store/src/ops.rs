@@ -637,7 +637,7 @@ pub enum StoreCommand {
     Subagent {
         command: crate::subagent::SubagentCommand,
     },
-    /// ADR-047 扩展中心写操作（由 [`crate::extensions::apply_command`] 处理）。
+    /// ADR-048 扩展中心写操作（由 [`crate::extensions::apply_command`] 处理）。
     Extensions {
         command: crate::extensions::ExtensionsCommand,
     },
@@ -1572,7 +1572,7 @@ pub(crate) fn apply_command(
                         bot.avatar_ref,
                         bot.runtime_id,
                         bot.model_id,
-                        bot.thinking_depth.map(i64::from),
+                        bot.thinking_depth.map(|depth| depth.to_string()),
                         fallback,
                         permission,
                         allowlist,
@@ -1621,7 +1621,7 @@ pub(crate) fn apply_command(
                         bot.avatar_ref,
                         bot.runtime_id,
                         bot.model_id,
-                        bot.thinking_depth.map(i64::from),
+                        bot.thinking_depth.map(|depth| depth.to_string()),
                         fallback,
                         permission,
                         allowlist,
@@ -3445,10 +3445,7 @@ fn read_bot_row(row: &Row<'_>) -> rusqlite::Result<Bot> {
         avatar_ref: row.get(3)?,
         runtime_id: row.get(4)?,
         model_id: row.get(5)?,
-        thinking_depth: row
-            .get::<_, Option<i64>>(6)?
-            .map(|value| u8::try_from(value).map_err(|_| parse_column_error(6, "thinking_depth")))
-            .transpose()?,
+        thinking_depth: parse_bot_thinking_depth(row, 6)?,
         model_fallback: parse_json_column(row.get(7)?, 7, "model_fallback_json")?,
         permission: parse_json_column(row.get(8)?, 8, "permission_json")?,
         tool_allowlist: parse_json_column(row.get(9)?, 9, "tool_allowlist_json")?,
@@ -3469,6 +3466,30 @@ fn read_bot_row(row: &Row<'_>) -> rusqlite::Result<Bot> {
         },
         execution_server_id: row.get(20)?,
     })
+}
+
+/// ADR-047 迁移 0017 将 `bots.thinking_depth` 建为 TEXT，但写入与历史数据可能
+/// 同时出现文本/整数/空值；读侧按 SQLite 动态类型兼容解析，避免保存后列表读取失败。
+fn parse_bot_thinking_depth(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<u8>> {
+    use rusqlite::types::ValueRef;
+    match row.get_ref(column)? {
+        ValueRef::Null => Ok(None),
+        ValueRef::Integer(value) => u8::try_from(value)
+            .map(Some)
+            .map_err(|_| parse_column_error(column, "thinking_depth")),
+        ValueRef::Text(bytes) => {
+            let text = std::str::from_utf8(bytes)
+                .map_err(|_| parse_column_error(column, "thinking_depth"))?;
+            let value: i64 = text
+                .trim()
+                .parse()
+                .map_err(|_| parse_column_error(column, "thinking_depth"))?;
+            u8::try_from(value)
+                .map(Some)
+                .map_err(|_| parse_column_error(column, "thinking_depth"))
+        }
+        _ => Err(parse_column_error(column, "thinking_depth")),
+    }
 }
 
 fn read_preset_row(row: &Row<'_>) -> rusqlite::Result<Preset> {

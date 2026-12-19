@@ -108,14 +108,14 @@ check("M9-01 基线 commands=141", baseline.counts?.commands === 141, String(bas
 check("M9-01 基线 daemon=137 / shell=4", baseline.counts?.daemon === 137 && baseline.counts?.shell === 4);
 check("M9-01 基线业务码=50", baseline.counts?.business_codes === 50);
 check("M9-01 基线设置键=14", baseline.counts?.settings_keys === 14);
-check("M9-01 基线迁移=20", baseline.counts?.migrations === 20);
+check("M9-01 基线迁移=21", baseline.counts?.migrations === 21);
 const manifest = json("packages/protocol/src/command-manifest.json");
 check("命令面 141", (manifest.commands ?? manifest).length === 141);
 const errorCodes = json("packages/protocol/src/error_codes.json");
 check("IpcErrorCode 32", errorCodes.ipc?.length === 32);
 check("业务码 50", errorCodes.business?.length === 50);
 const migrations = readdirSync(path.join(root, "migrations")).filter((name) => /^\d{4}_.*\.sql$/.test(name));
-check("迁移计数 20", migrations.length === 20, String(migrations.length));
+check("迁移计数 21", migrations.length === 21, String(migrations.length));
 check("0014 存在且 0015 不存在", migrations.includes("0014_session_shard.sql") && !migrations.includes("0015_session_shard.sql"));
 
 // ── 3. M10-03 发布门（DoD-5） ──────────────────────────────────────────────

@@ -39,8 +39,9 @@ use aether_control::{
     RunRequest, SubmitOutcome,
 };
 use aether_core::{
-    ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, RuntimeStatus, Session,
-    SessionId, TokenUsage, Workspace, WorkspaceSsh, WorkspaceSshAuthKind, WorkspaceTransport,
+    Bot, ErrorInfo, EventEnvelope, EventPayload, EventType, RunId, RuntimeId, RuntimeStatus,
+    Session, SessionId, TokenUsage, Workspace, WorkspaceSsh, WorkspaceSshAuthKind,
+    WorkspaceTransport,
 };
 use aether_security::{KeychainRef, Redactor, SecretStore};
 use aether_store::{AuditLogRecord, ReadPool, StoreCommand, WriteQueue};
@@ -1191,7 +1192,7 @@ impl AdapterRunExecutor {
     /// ADR-028 v0.9：`selection` 为旧会话补选目标（provider + 可选 model）；
     /// `force_create=true` 时即使已有适配器会话映射也重新下发 `session.create`
     /// （携带同一 `native_id`，由适配器复制/采用原生状态；不静默重建）。
-    /// ADR-047：核验会话 MCP 快照并解析凭据（凭据仅在内存解析；失败条目先过滤重写）。
+    /// ADR-048：核验会话 MCP 快照并解析凭据（凭据仅在内存解析；失败条目先过滤重写）。
     async fn session_mcp_servers(
         &self,
         session: &Session,
@@ -1215,28 +1216,71 @@ impl AdapterRunExecutor {
         Ok(serde_json::Value::Array(servers))
     }
 
-    /// ADR-047：读取当前 runtime 已同步的 Skill 视图目录（适配器按需投影到会话私有位置）。
+    /// 读取会话所属 Bot，用于按 Bot 实际执行 Agent 投递扩展。
+    async fn session_bot(&self, session: &Session) -> Option<Bot> {
+        let bot_id = session.bot_id.as_ref()?;
+        match self.reads.bot(bot_id).await {
+            Ok(Some(bot)) => Some(bot),
+            Ok(None) => {
+                tracing::warn!(session_id = %session.id, bot_id = %bot_id, "会话绑定的 Bot 不存在，跳过扩展投递");
+                None
+            }
+            Err(error) => {
+                tracing::warn!(session_id = %session.id, bot_id = %bot_id, error = %error, "Bot 读取失败，跳过扩展投递");
+                None
+            }
+        }
+    }
+
+    /// ADR-048：按 Bot 绑定与该会话实际执行的 Agent 计算本机会话 Skill 视图目录。
     async fn session_skill_dirs(
         &self,
         session: &Session,
     ) -> Result<Option<serde_json::Value>, ErrorInfo> {
-        let entries = self
-            .reads
-            .extension_view_entries()
-            .await
-            .map_err(|error| error_info("storage_error", error.to_string()))?;
-        let dirs: Vec<String> = entries
-            .into_iter()
-            .filter(|entry| {
-                entry.runtime_id == session.runtime_id.as_str()
-                    && entry.sync_status == "synced"
-                    && std::path::Path::new(&entry.view_path).is_dir()
-            })
-            .map(|entry| entry.view_path)
+        if session.session_type != aether_core::SessionType::SingleBot {
+            return Ok(None);
+        }
+        let Some(bot) = self.session_bot(session).await else {
+            return Ok(None);
+        };
+        if bot.execution_target != aether_core::BotExecutionTarget::Local {
+            return Ok(None);
+        }
+        let assets = crate::extensions::service::enabled_bot_skills(
+            &self.reads,
+            bot.id.as_str(),
+            session.runtime_id.as_str(),
+        )
+        .await
+        .map_err(|error| error_info("extension_skill_delivery_failed", error))?;
+        if assets.is_empty() {
+            return Ok(None);
+        }
+        let runtime = session.runtime_id.as_str();
+        if !matches!(runtime, "deepseek-harness" | "codex" | "claude-code") {
+            return Ok(None);
+        }
+        let data_dir = self.data_dir.as_deref().ok_or_else(|| {
+            error_info("storage_error", "缺少数据目录，无法构建 Bot Skill 视图")
+        })?;
+        let entries: Vec<(String, String)> = assets
+            .iter()
+            .map(|asset| (asset.name.clone(), asset.path.clone()))
             .collect();
-        if dirs.is_empty() {
-            Ok(None)
+        let root = crate::extensions::views::sync_bot_skill_root(
+            data_dir,
+            bot.id.as_str(),
+            runtime,
+            &entries,
+        )
+        .map_err(|error| error_info("extension_skill_delivery_failed", error))?;
+        if runtime == "deepseek-harness" {
+            Ok(Some(json!([root.to_string_lossy().to_string()])))
         } else {
+            let dirs: Vec<String> = assets
+                .iter()
+                .map(|asset| root.join(&asset.name).to_string_lossy().into_owned())
+                .collect();
             Ok(Some(json!(dirs)))
         }
     }
@@ -1284,6 +1328,7 @@ impl AdapterRunExecutor {
         // 会话工作区根随 `session.create` 下发：适配器投影为 CLI 工作目录
         // （Claude `cwd` / Codex `--cd` / DSH `session/new.cwd`），否则 CLI 继承
         // 适配器进程 cwd（aetherd 启动目录，通常是安装目录——不是用户配置的工作区）。
+        let workspace_record = self.session_workspace_record(session).await?;
         let workspace = self.session_workspace(session).await;
         if let Some(root) = workspace.as_deref() {
             tracing::debug!(
@@ -1292,8 +1337,41 @@ impl AdapterRunExecutor {
                 "session.create 下发会话工作区（适配器 CLI 工作目录）"
             );
         }
+        let session_bot = self.session_bot(session).await;
+        let remote_skill_delivery = match (workspace_record.as_ref(), session_bot.as_ref()) {
+            (Some(record), Some(bot))
+                if record.transport == WorkspaceTransport::Ssh
+                    && session.session_type == aether_core::SessionType::SingleBot =>
+            {
+                Some(
+                    crate::extensions::remote::sync_remote_session_skills(
+                        &self.reads,
+                        self.data_dir.as_deref(),
+                        self.secrets.as_ref(),
+                        record,
+                        bot.id.as_str(),
+                        session.runtime_id.as_str(),
+                    )
+                    .await
+                    .map_err(|error| {
+                        error_info("extension_remote_skill_delivery_failed", error)
+                    })?,
+                )
+            }
+            _ => None,
+        };
         let session_mcp_servers = self.session_mcp_servers(session).await?;
-        let session_skill_dirs = self.session_skill_dirs(session).await?;
+        let session_skill_dirs = if let Some(delivery) = &remote_skill_delivery {
+            if session.runtime_id.as_str() == "deepseek-harness" {
+                Some(json!([delivery.remote_root.clone()]))
+            } else if delivery.skill_dirs.is_empty() {
+                None
+            } else {
+                Some(json!(delivery.skill_dirs))
+            }
+        } else {
+            self.session_skill_dirs(session).await?
+        };
         let injected_tools = self.delegation_tool_definitions(session).await;
         if !injected_tools.is_empty() {
             tracing::debug!(

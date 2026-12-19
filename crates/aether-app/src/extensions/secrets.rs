@@ -1,4 +1,4 @@
-//! ADR-047 凭据引用、存储与按会话解析。
+//! ADR-048 凭据引用、存储与按会话解析。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

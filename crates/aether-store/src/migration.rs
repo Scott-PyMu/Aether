@@ -137,11 +137,17 @@ pub const EMBEDDED_MIGRATIONS: &[MigrationFile] = &[
         name: "0019_bot_execution_server.sql",
         bytes: include_bytes!("../../../migrations/0019_bot_execution_server.sql"),
     },
-    // ADR-047 扩展中心（Skill / MCP / Plugin）：10 表 + 4 触发器。
+    // ADR-048 扩展中心（Skill / MCP / Plugin）：10 表 + 4 触发器。
     MigrationFile {
         version: 20,
         name: "0020_extension_hub.sql",
         bytes: include_bytes!("../../../migrations/0020_extension_hub.sql"),
+    },
+    // ADR-048 修订：扩展绑定归属 Bot（Bot 决定实际执行的 Agent 与本地/远端位置）。
+    MigrationFile {
+        version: 21,
+        name: "0021_bot_extension_bindings.sql",
+        bytes: include_bytes!("../../../migrations/0021_bot_extension_bindings.sql"),
     },
 ];
 

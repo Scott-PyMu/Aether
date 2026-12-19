@@ -74,7 +74,7 @@ mustContain(migration, [
 const migrations = readdirSync(path.join(root, "migrations"))
   .filter((file) => /^\d{4}_.*\.sql$/.test(file))
   .sort();
-check("迁移计数 20", migrations.length === 20, `实际 ${migrations.length}`);
+check("迁移计数 21", migrations.length === 21, `实际 ${migrations.length}`);
 
 // ---------- 2) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");

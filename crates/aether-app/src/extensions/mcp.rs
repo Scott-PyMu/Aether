@@ -1,4 +1,4 @@
-//! ADR-047 MCP 连通性测试与工具发现（stdio / streamable_http）。
+//! ADR-048 MCP 连通性测试与工具发现（stdio / streamable_http）。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};

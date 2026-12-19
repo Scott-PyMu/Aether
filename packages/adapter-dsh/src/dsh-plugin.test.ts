@@ -152,6 +152,19 @@ describe("插件落盘与 overlay（DoD2）", () => {
     expect(none.join("\n")).toContain("- id: tool-web\n  disabled: true");
   });
 
+  it("skillDirs 注入 skill-filesystem customSkillDirs（YAML 安全转义）", () => {
+    const text = buildPatchText({
+      skillDirs: ["/data/extensions/views/deepseek-harness/skills", "C:\\views\\skills"],
+    });
+    expect(text).toContain("- id: skill-filesystem");
+    expect(text).toContain("  config:");
+    expect(text).toContain("    customSkillDirs:");
+    expect(text).toContain('      - "/data/extensions/views/deepseek-harness/skills"');
+    expect(text).toContain('      - "C:\\\\views\\\\skills"');
+    expect(buildPatchText({})).not.toContain("customSkillDirs");
+    expect(buildPatchText({ skillDirs: [] })).not.toContain("customSkillDirs");
+  });
+
   it("validateProviderConfig 拒绝空/畸形形状", () => {
     expect(() => validateProviderConfig(null)).toThrow("JSON 对象");
     expect(() => validateProviderConfig({})).toThrow('"providers"');

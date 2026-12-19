@@ -1,5 +1,5 @@
 /**
- * ADR-047 扩展中心桌面入口基础交互回归（扩展页信任/设置页目录源）。
+ * ADR-048 扩展中心桌面入口基础交互回归（扩展页信任/设置页目录源）。
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,9 @@ import type { SettingsIpc } from "./settings";
 afterEach(cleanup);
 
 const PLUGIN_ID = "01J8ZQ5R0N7W9Y8X6V4T2S0K9A";
+const BOT_CLAUDE = "01J8ZQ5R0N7W9Y8X6V4T2S0K9G";
+const BOT_DSH = "01J8ZQ5R0N7W9Y8X6V4T2S0K9H";
+const BOT_CODEX = "01J8ZQ5R0N7W9Y8X6V4T2S0K9I";
 const WAIT = { timeout: 5000 };
 
 function expectEnabled(node: HTMLElement): void {
@@ -38,8 +41,18 @@ function fakeExtensionsIpc(overrides: Partial<ExtensionsIpc> = {}): ExtensionsIp
     bindings: [],
     view_entries: [],
     candidates: [],
+    bots: [
+      {
+        id: BOT_CLAUDE,
+        name: "Claude Bot",
+        runtime_id: "claude-code",
+        execution_target: "local",
+        execution_server_id: null,
+      },
+    ],
     catalog: { source_url: null, updated_at: null, entries: 0, cached: false },
     notices: [],
+    bot_id: null,
     runtime_id: "claude-code",
     generated_at: 1,
   };
@@ -96,7 +109,7 @@ function fakeSettingsIpc(): SettingsIpc {
   };
 }
 
-describe("ADR-047 扩展中心 UI", () => {
+describe("ADR-048 扩展中心 UI", () => {
   it("扩展页展示聚合快照并携带 hash/代次执行信任", async () => {
     const ipc = fakeExtensionsIpc();
     render(<ExtensionsPage ipc={ipc} onBack={() => undefined} />);
@@ -104,10 +117,12 @@ describe("ADR-047 扩展中心 UI", () => {
     expect(detail.getAttribute("data-kind")).toBe("plugin");
     expect(detail.getAttribute("data-trust-state")).toBe("untrusted");
     expect(screen.getByTestId("extensions-hub")).toBeTruthy();
-    // 不再显示运行时选择器，卡片下方直接展示对应 agent 小图标。
+    // 不再显示运行时选择器，卡片下方展示绑定目标 Bot 小图标。
     expect(screen.queryByTestId("extensions-runtime")).toBeNull();
-    expect(within(detail).getByTestId("extension-agent-icons")).toBeTruthy();
-    expect(within(detail).getAllByTestId("extension-agent-icon")).toHaveLength(1);
+    expect(within(detail).getByTestId("extension-bot-icons")).toBeTruthy();
+    const botIcons = within(detail).getAllByTestId("extension-bot-icon");
+    expect(botIcons).toHaveLength(1);
+    expect(botIcons[0]?.getAttribute("data-bot-id")).toBe(BOT_CLAUDE);
 
     // 点击卡片进入详情查看完整内容并执行操作。
     fireEvent.click(within(detail).getByTestId("extension-open-detail"));
@@ -241,7 +256,8 @@ describe("ADR-047 扩展中心 UI", () => {
           kind: "skill",
           id: skillId,
           name: "trusted-skill",
-          source: "standalone",
+          source: "github",
+          source_ref: "https://github.com/example/skills.git#HEAD",
           hash: "c".repeat(64),
           trust_state: "trusted",
           trust_epoch: 1,
@@ -257,7 +273,7 @@ describe("ADR-047 扩展中心 UI", () => {
           kind: "skill",
           id: inheritedSkillId,
           name: "inherited-skill",
-          source: "plugin",
+          source: "github",
           hash: "d".repeat(64),
           trust_state: "untrusted",
           trust_epoch: 0,
@@ -287,6 +303,7 @@ describe("ADR-047 扩展中心 UI", () => {
         {
           kind: "plugin",
           asset_id: pluginId,
+          bot_id: BOT_CLAUDE,
           runtime_id: "claude-code",
           enabled: true,
           sync_status: "synced",
@@ -295,6 +312,7 @@ describe("ADR-047 扩展中心 UI", () => {
         {
           kind: "plugin",
           asset_id: pluginId,
+          bot_id: BOT_DSH,
           runtime_id: "deepseek-harness",
           enabled: false,
           sync_status: "pending",
@@ -303,6 +321,7 @@ describe("ADR-047 扩展中心 UI", () => {
         {
           kind: "skill",
           asset_id: skillId,
+          bot_id: BOT_CODEX,
           runtime_id: "codex",
           enabled: true,
           sync_status: "synced",
@@ -311,6 +330,7 @@ describe("ADR-047 扩展中心 UI", () => {
         {
           kind: "skill",
           asset_id: skillId,
+          bot_id: BOT_CLAUDE,
           runtime_id: "claude-code",
           enabled: false,
           sync_status: "error",
@@ -319,6 +339,7 @@ describe("ADR-047 扩展中心 UI", () => {
         {
           kind: "mcp",
           asset_id: mcpId,
+          bot_id: BOT_CLAUDE,
           runtime_id: "claude-code",
           enabled: true,
           sync_status: "synced",
@@ -327,10 +348,34 @@ describe("ADR-047 扩展中心 UI", () => {
         {
           kind: "mcp",
           asset_id: mcpId,
+          bot_id: BOT_CODEX,
           runtime_id: "codex",
           enabled: false,
           sync_status: "pending",
           sync_error: "not synced",
+        },
+      ],
+      bots: [
+        {
+          id: BOT_CLAUDE,
+          name: "Claude Bot",
+          runtime_id: "claude-code",
+          execution_target: "local",
+          execution_server_id: null,
+        },
+        {
+          id: BOT_DSH,
+          name: "DeepSeek Bot",
+          runtime_id: "deepseek-harness",
+          execution_target: "server",
+          execution_server_id: "01J8ZQ5R0N7W9Y8X6V4T2S0S01",
+        },
+        {
+          id: BOT_CODEX,
+          name: "Codex Bot",
+          runtime_id: "codex",
+          execution_target: "local",
+          execution_server_id: null,
         },
       ],
       view_entries: [
@@ -379,6 +424,7 @@ describe("ADR-047 扩展中心 UI", () => {
           detail: {},
         },
       ],
+      bot_id: null,
       runtime_id: "claude-code",
       generated_at: 1,
     };
@@ -450,20 +496,41 @@ describe("ADR-047 扩展中心 UI", () => {
     await waitFor(() => expect(ipc.pluginUpdatePrepare).toHaveBeenCalledWith({ plugin_id: pluginId }), WAIT);
     await waitFor(() => expectEnabled(within(dialog).getByTestId("extension-prepare")), WAIT);
 
-    const pluginToggle = (runtimeId: string) =>
+    // Bot 行只展示头像与状态灯：异常时红灯 + 可读原因，不直接暴露错误码。
+    const botRow = (botId: string) =>
+      within(dialog)
+        .getAllByTestId("extension-bot-row")
+        .find((node) => node.getAttribute("data-bot-id") === botId)!;
+    expect(botRow(BOT_CLAUDE).getAttribute("data-status")).toBe("ok");
+    expect(within(botRow(BOT_CLAUDE)).getByTestId("extension-bot-status-light").getAttribute("data-state")).toBe("ok");
+    expect(botRow(BOT_CLAUDE).textContent).not.toContain("synced");
+    expect(botRow(BOT_CLAUDE).textContent).not.toContain("支持");
+    // 当前插件不支持 codex：红灯 + 可读原因，不出现 unverified_runtime 原始码。
+    expect(botRow(BOT_CODEX).getAttribute("data-status")).toBe("error");
+    expect(within(botRow(BOT_CODEX)).getByTestId("extension-bot-status-light").getAttribute("data-state")).toBe("error");
+    expect(botRow(BOT_CODEX).textContent).not.toContain("unverified_runtime");
+    expect(within(botRow(BOT_CODEX)).getByTestId("extension-bot-issue").textContent?.length).toBeGreaterThan(0);
+
+    const pluginToggle = (botId: string) =>
       within(dialog)
         .getAllByTestId("extension-binding-toggle")
-        .find((node) => node.getAttribute("data-runtime-id") === runtimeId)!;
-    fireEvent.click(pluginToggle("claude-code"));
-    await waitFor(() =>
-      expect(ipc.pluginDisable).toHaveBeenCalledWith({ plugin_id: pluginId, runtime_id: "claude-code" }), WAIT);
-    await waitFor(() => expectEnabled(pluginToggle("claude-code")), WAIT);
-    fireEvent.click(pluginToggle("deepseek-harness"));
+        .find((node) => node.getAttribute("data-bot-id") === botId)!;
+    fireEvent.click(pluginToggle(BOT_CLAUDE));
+    await waitFor(
+      () =>
+        expect(ipc.pluginDisable).toHaveBeenCalledWith({
+          plugin_id: pluginId,
+          bot_id: BOT_CLAUDE,
+        }),
+      WAIT,
+    );
+    await waitFor(() => expectEnabled(pluginToggle(BOT_CLAUDE)), WAIT);
+    fireEvent.click(pluginToggle(BOT_DSH));
     await waitFor(
       () =>
         expect(ipc.pluginEnable).toHaveBeenCalledWith({
           plugin_id: pluginId,
-          runtime_id: "deepseek-harness",
+          bot_id: BOT_DSH,
           expected_trust_epoch: 1,
         }),
       WAIT,
@@ -510,20 +577,26 @@ describe("ADR-047 扩展中心 UI", () => {
     await waitFor(() => expect(ipc.mcpTools).toHaveBeenCalledWith({ server_id: mcpId }), WAIT);
     await waitFor(() => expectEnabled(within(dialog).getByTestId("mcp-tools")), WAIT);
 
-    const mcpToggle = (runtimeId: string) =>
+    const mcpToggle = (botId: string) =>
       within(dialog)
         .getAllByTestId("extension-binding-toggle")
-        .find((node) => node.getAttribute("data-runtime-id") === runtimeId)!;
-    fireEvent.click(mcpToggle("claude-code"));
-    await waitFor(() =>
-      expect(ipc.mcpDisable).toHaveBeenCalledWith({ server_id: mcpId, runtime_id: "claude-code" }), WAIT);
+        .find((node) => node.getAttribute("data-bot-id") === botId)!;
+    fireEvent.click(mcpToggle(BOT_CLAUDE));
+    await waitFor(
+      () =>
+        expect(ipc.mcpDisable).toHaveBeenCalledWith({
+          server_id: mcpId,
+          bot_id: BOT_CLAUDE,
+        }),
+      WAIT,
+    );
     await waitFor(() => expectEnabled(within(dialog).getByTestId("mcp-tools")), WAIT);
-    fireEvent.click(mcpToggle("codex"));
+    fireEvent.click(mcpToggle(BOT_CODEX));
     await waitFor(
       () =>
         expect(ipc.mcpEnable).toHaveBeenCalledWith({
           server_id: mcpId,
-          runtime_id: "codex",
+          bot_id: BOT_CODEX,
           expected_trust_epoch: 2,
         }),
       WAIT,
@@ -542,25 +615,35 @@ describe("ADR-047 扩展中心 UI", () => {
     // Skill 详情：toggle 启停、untrust、remove。
     fireEvent.click(within(card("trusted-skill")).getByTestId("extension-open-detail"));
     dialog = await screen.findByTestId("extension-detail-dialog", {}, WAIT);
-    const skillToggle = (runtimeId: string) =>
+    expect(within(dialog).getByText("github")).toBeTruthy();
+    expect(within(dialog).queryByText("standalone")).toBeNull();
+    expect(within(dialog).getAllByTestId("extension-bot-avatar")).toHaveLength(3);
+    expect(within(dialog).queryByText("Ds")).toBeNull();
+    const skillToggle = (botId: string) =>
       within(dialog)
         .getAllByTestId("extension-binding-toggle")
-        .find((node) => node.getAttribute("data-runtime-id") === runtimeId)!;
-    fireEvent.click(skillToggle("codex"));
-    await waitFor(() =>
-      expect(ipc.skillDisable).toHaveBeenCalledWith({ skill_id: skillId, runtime_id: "codex" }), WAIT);
-    await waitFor(() => expectEnabled(skillToggle("codex")), WAIT);
-    fireEvent.click(skillToggle("claude-code"));
+        .find((node) => node.getAttribute("data-bot-id") === botId)!;
+    fireEvent.click(skillToggle(BOT_CODEX));
+    await waitFor(
+      () =>
+        expect(ipc.skillDisable).toHaveBeenCalledWith({
+          skill_id: skillId,
+          bot_id: BOT_CODEX,
+        }),
+      WAIT,
+    );
+    await waitFor(() => expectEnabled(skillToggle(BOT_CODEX)), WAIT);
+    fireEvent.click(skillToggle(BOT_CLAUDE));
     await waitFor(
       () =>
         expect(ipc.skillEnable).toHaveBeenCalledWith({
           skill_id: skillId,
-          runtime_id: "claude-code",
+          bot_id: BOT_CLAUDE,
           expected_trust_epoch: 1,
         }),
       WAIT,
     );
-    await waitFor(() => expectEnabled(skillToggle("codex")), WAIT);
+    await waitFor(() => expectEnabled(skillToggle(BOT_CODEX)), WAIT);
     fireEvent.click(within(dialog).getByTestId("extension-untrust"));
     await waitFor(
       () => expect(ipc.skillUntrust).toHaveBeenCalledWith({ skill_id: skillId, expected_trust_epoch: 1 }), WAIT);
@@ -578,7 +661,7 @@ describe("ADR-047 扩展中心 UI", () => {
     expect(within(dialog).queryByTestId("extension-untrust")).toBeNull();
     expect(within(dialog).queryByTestId("extension-remove")).toBeNull();
     expect(within(dialog).queryByTestId("extension-binding-toggle")).toBeNull();
-    expect(dialog.textContent).toContain("/views/inherited-skill");
+    expect(dialog.textContent).not.toContain("/views/inherited-skill");
     fireEvent.click(within(dialog).getByTestId("extension-detail-close"));
   });
 
@@ -602,6 +685,7 @@ describe("ADR-047 扩展中心 UI", () => {
           kind: "skill",
           id: skillId,
           name: "untrusted-skill",
+          source: "github",
           hash: "b".repeat(64),
           trust_state: "untrusted",
           trust_epoch: 0,
@@ -621,8 +705,18 @@ describe("ADR-047 扩展中心 UI", () => {
       bindings: [],
       view_entries: [],
       candidates: [],
+      bots: [
+        {
+          id: BOT_CLAUDE,
+          name: "Claude Bot",
+          runtime_id: "claude-code",
+          execution_target: "local",
+          execution_server_id: null,
+        },
+      ],
       catalog: { source_url: null, updated_at: null, entries: 0, cached: false },
       notices: [],
+      bot_id: null,
       runtime_id: "claude-code",
       generated_at: 1,
     };

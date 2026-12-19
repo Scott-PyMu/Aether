@@ -1152,7 +1152,7 @@ mod tests {
         assert_eq!(
             crate::ipc::dto::SETTINGS_KEY_ALLOWLIST.len(),
             14,
-            "ADR-047 后设置键共 14 个（新增 `enable_session_bot_delegation`、`ssh.servers`、`extensions.catalog_url`）"
+            "ADR-048 后设置键共 14 个（新增 `enable_session_bot_delegation`、`ssh.servers`、`extensions.catalog_url`）"
         );
     }
 

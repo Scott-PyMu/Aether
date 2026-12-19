@@ -1,5 +1,5 @@
 /**
- * ADR-047 扩展中心 IPC 客户端封装。
+ * ADR-048 扩展中心 IPC 客户端封装。
  */
 import { client } from "@aether/protocol";
 import type {
@@ -44,6 +44,8 @@ export interface ExtensionAsset {
   name: string;
   version?: string | null;
   source?: string | null;
+  source_ref?: string | null;
+  commit_hash?: string | null;
   hash: string;
   trust_state: "untrusted" | "trusted" | "changed";
   trust_epoch: number;
@@ -57,9 +59,20 @@ export interface ExtensionAsset {
   secret_states?: Record<string, string>;
 }
 
+export interface ExtensionBot {
+  id: string;
+  name: string;
+  runtime_id: string;
+  execution_target: "local" | "server";
+  execution_server_id?: string | null;
+  description?: string;
+  avatar_ref?: string | null;
+}
+
 export interface ExtensionBinding {
   kind: "plugin" | "skill" | "mcp";
   asset_id: string;
+  bot_id: string;
   runtime_id: string;
   enabled: boolean;
   sync_status: string;
@@ -110,6 +123,7 @@ export interface ExtensionsSnapshot {
   bindings: ExtensionBinding[];
   view_entries: ExtensionViewEntry[];
   candidates: ExtensionCandidate[];
+  bots: ExtensionBot[];
   catalog: {
     source_url: string | null;
     updated_at: number | null;
@@ -117,6 +131,7 @@ export interface ExtensionsSnapshot {
     cached: boolean;
   };
   notices: ExtensionNotice[];
+  bot_id: string | null;
   runtime_id: string | null;
   generated_at: number;
 }

@@ -92,7 +92,7 @@ export function materializeCodexProviderConfig(
 
 const CODEX_MCP_MARKER = "\n# Aether MCP servers (ADR-047)\n";
 
-/** ADR-047：把会话级 MCP 定义写入隔离 CODEX_HOME/config.toml（仅 Aether 生成的配置）。 */
+/** ADR-048：把会话级 MCP 定义写入隔离 CODEX_HOME/config.toml（仅 Aether 生成的配置）。 */
 export function materializeCodexMcpConfig(home: string, servers: unknown): string | undefined {
   if (!Array.isArray(servers)) return undefined;
   const path = join(home, "config.toml");
@@ -151,7 +151,7 @@ export function materializeCodexMcpConfig(home: string, servers: unknown): strin
 }
 
 /**
- * ADR-047：把当前会话已核验的 Skill 视图目录投影到隔离 CODEX_HOME/skills。
+ * ADR-048：把当前会话已核验的 Skill 视图目录投影到隔离 CODEX_HOME/skills。
  * 仅创建会话私有目录链接；不删除或认领共享视图；已存在同名项保留不动。
  */
 export function materializeCodexSkillLinks(home: string, skillDirs: unknown): void {

@@ -278,6 +278,11 @@ export interface PatchOptions {
    */
   toolAllowlist?: readonly string[];
   /**
+   * ADR-048：DSH Skill 共享视图根目录；注入 `skill-filesystem.config.customSkillDirs`，
+   * 让 DSH 会话发现并加载 Aether 扩展中心已启用并同步的 Skill。
+   */
+  skillDirs?: readonly string[];
+  /**
    * `llm-pi-ai` 行的 composition base 配置（官方分层：插件行 config 为 base，
    * `settings.yaml` 为用户覆盖层）。声明 `{providers: {...}}` 使 provider 路由在
    * 插件 apply 时**同步注册**（与 `deepseek-official` 同路径），消除
@@ -374,6 +379,13 @@ export function buildPatchText(options: PatchOptions): string {
   }
   if (options.toolAllowlist !== undefined) {
     lines.push(...dshToolPolicyPatchLines(options.toolAllowlist));
+  }
+  if (options.skillDirs !== undefined && options.skillDirs.length > 0) {
+    lines.push("- id: skill-filesystem", "  config:", "    customSkillDirs:");
+    for (const dir of options.skillDirs) {
+      lines.push(`      - ${JSON.stringify(dir)}`);
+    }
+    lines.push("");
   }
   const streamPlugin = options.pluginName ?? PLUGIN_PACKAGE_NAME;
   const promptPlugin = options.promptPluginName ?? PROMPT_PLUGIN_PACKAGE_NAME;

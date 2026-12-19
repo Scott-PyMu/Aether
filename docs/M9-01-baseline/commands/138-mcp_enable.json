@@ -10,19 +10,19 @@
     "dto": "McpEnableRequest",
     "required": [
       "server_id",
-      "runtime_id",
+      "bot_id",
       "expected_trust_epoch"
     ],
     "optional": [],
     "field_types": {
       "server_id": "String",
-      "runtime_id": "String",
+      "bot_id": "String",
       "expected_trust_epoch": "i64"
     }
   },
   "accepted_shape": {
     "server_id": "sample",
-    "runtime_id": "01J00000000000000000000000",
+    "bot_id": "sample",
     "expected_trust_epoch": 1
   },
   "rejects": [

@@ -176,12 +176,12 @@ pub struct SessionCreateOptions {
     pub route: Option<RouteDecision>,
     /// 标题自动生成（新建会话未填标题时置位；首条用户消息后由核心生成标题）。
     pub auto_title: bool,
-    /// ADR-047：会话 MCP 快照种子（`Some` = 创建会话时与 sessions 行同事务落库；
+    /// ADR-048：会话 MCP 快照种子（`Some` = 创建会话时与 sessions 行同事务落库；
     /// `None` = 落空快照，保证每个新建会话都有快照行）。
     pub mcp_snapshot: Option<SessionMcpSnapshotSeed>,
 }
 
-/// ADR-047：创建会话时随会话同事务写入的 MCP 快照内容。
+/// ADR-048：创建会话时随会话同事务写入的 MCP 快照内容。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionMcpSnapshotSeed {
     pub servers_json: String,
@@ -1075,7 +1075,7 @@ impl SessionManager {
             .write
             .execute(StoreCommand::EnsureRuntime { runtime })
             .await?;
-        // ADR-047：会话行与 MCP 快照行同事务写入（空集合也落行）。
+        // ADR-048：会话行与 MCP 快照行同事务写入（空集合也落行）。
         let snapshot = match options.mcp_snapshot {
             Some(seed) => aether_store::SessionMcpSnapshotRecord {
                 session_id: session_id.as_str().to_owned(),

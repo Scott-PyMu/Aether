@@ -2953,7 +2953,7 @@ fn commands_manifest_matches_frozen_baseline() {
         COMMANDS[113], "ssh_server_list_dir",
         "server-first SSH directory browser appends to command surface"
     );
-    assert_eq!(COMMANDS[114], "extensions_snapshot", "ADR-047 ???????? 115 ???");
+    assert_eq!(COMMANDS[114], "extensions_snapshot", "ADR-048 扩展中心命令从第 115 条开始");
     assert_eq!(COMMANDS[140], "catalog_refresh");
     assert_eq!(
         &COMMANDS[..63],

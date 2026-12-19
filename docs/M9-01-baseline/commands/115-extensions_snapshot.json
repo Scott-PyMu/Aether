@@ -10,9 +10,11 @@
     "dto": "ExtensionsSnapshotRequest",
     "required": [],
     "optional": [
+      "bot_id",
       "runtime_id"
     ],
     "field_types": {
+      "bot_id": "Option<String>",
       "runtime_id": "Option<String>"
     }
   },
