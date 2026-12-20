@@ -14035,6 +14035,46 @@ select.form-input {
   flex-shrink: 0;
 }
 
+.bot-process-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--bd2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--tx);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform 110ms var(--ease-out);
+}
+
+.bot-process-edit:hover {
+  border-color: color-mix(in srgb, var(--bd2) 70%, var(--tx3));
+  background: var(--hover);
+}
+
+.bot-process-edit:active {
+  transform: scale(0.97);
+}
+
+.bot-process-edit svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* ===== Bot 配置抽屉（新建 / 编辑 / 导入） ===== */
 
 .bot-dialog-overlay {
@@ -14740,6 +14780,7 @@ select.form-input {
   }
 
   .bot-side-add:active,
+  .bot-process-edit:active,
   .bot-dialog-btn:active:not(:disabled),
   .bot-dialog-action-card:hover:not(:disabled) {
     transform: none;

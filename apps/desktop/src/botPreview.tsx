@@ -414,6 +414,7 @@ function BotBoardPreview() {
                 store={demoStore}
                 ipc={demoIpc}
                 onOpenSession={noop}
+                onEditBot={noop}
               />
             </div>
           </div>
