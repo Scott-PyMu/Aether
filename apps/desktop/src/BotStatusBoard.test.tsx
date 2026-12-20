@@ -405,7 +405,8 @@ describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
       />,
     );
     expect(screen.getByTestId("bot-process-missing").textContent).toContain("—");
-    fireEvent.click(screen.getByTestId("bot-process-open-session"));
+    expect(screen.queryByTestId("bot-process-open-session")).toBeNull();
+    fireEvent.click(screen.getByTestId("bot-module-open-session"));
     expect(onOpenSession).toHaveBeenCalledWith(orphanSession.id);
   });
 

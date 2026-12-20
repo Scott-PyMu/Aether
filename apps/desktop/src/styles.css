@@ -4427,7 +4427,6 @@ button.model-menu-row:hover {
   font-size: 12px;
 }
 
-.bot-process-open,
 .bot-module-open,
 .bot-step-open {
   padding: 6px 12px;
@@ -4439,7 +4438,6 @@ button.model-menu-row:hover {
   transition: var(--transition-surface);
 }
 
-.bot-process-open:hover,
 .bot-module-open:hover,
 .bot-step-open:hover {
   background: var(--hover);
@@ -9365,7 +9363,6 @@ select.form-input {
   .btn-primary:active:not(:disabled),
   .btn-add:active:not(:disabled),
   .head-btn:active:not(:disabled),
-  .bot-process-open:active:not(:disabled),
   .bot-module-open:active:not(:disabled),
   .bot-step-open:active:not(:disabled),
   .user-btn:active:not(:disabled),

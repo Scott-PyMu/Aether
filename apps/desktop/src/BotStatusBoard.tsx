@@ -644,7 +644,6 @@ export function BotProcessPanel({
   const rows = useMemo(() => computeBotRows(bots, sessions), [bots, sessions]);
   const row = bot ? rows.find((candidate) => candidate.bot.id === bot.id) ?? null : null;
   const activeCount = modules.filter((session) => isActive(session.status)).length;
-  const current = row?.current ?? modules[0] ?? null;
   const state: BotWorkState = row?.state ?? "unavailable";
 
   if (!bot) {
@@ -723,16 +722,6 @@ export function BotProcessPanel({
             {" · "}
             {t("bot_board.active_count", { p0: String(activeCount) })}
           </span>
-          {current && onOpenSession ? (
-            <button
-              type="button"
-              className="bot-process-open"
-              data-testid="bot-process-open-session"
-              onClick={() => onOpenSession(current.id)}
-            >
-              {t("bot_board.open_session")}
-            </button>
-          ) : null}
         </div>
       </header>
 
