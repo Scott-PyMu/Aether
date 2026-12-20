@@ -8,7 +8,7 @@ import {
   BOT_AVATAR_PICKER_SHAPES,
   BOT_AVATAR_SHAPES,
   BotAvatar,
-  botAvatarCoreColor,
+  botAvatarInkColor,
   botIconKind,
   botShapePath,
   encodeBotAvatarConfig,
@@ -19,7 +19,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
+describe("BotAvatar（ADR-047 Aether 星灵头像）", () => {
   it("按内置 Bot 与职责描述映射对应图标", () => {
     expect(
       botIconKind({
@@ -56,7 +56,7 @@ describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
     expect(first).toBe(second);
   });
 
-  it("渲染几何徽记与核心光环，不依赖 avatar_ref 图片", () => {
+  it("渲染拟人星灵表情与闪光，不依赖 avatar_ref 图片", () => {
     const { container, rerender } = render(
       <BotAvatar
         bot={{ id: "custom", name: "代码专家", description: "实现功能" }}
@@ -72,12 +72,17 @@ describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
     expect(avatar.getAttribute("data-size")).toBe("lg");
     expect(avatar.getAttribute("data-animated")).toBe("true");
     expect(avatar.style.getPropertyValue("--bot-avatar-accent")).toBe("#2563eb");
-    expect(avatar.style.getPropertyValue("--bot-avatar-core")).toBe("#ffffff");
+    expect(avatar.style.getPropertyValue("--bot-avatar-ink")).toBe("#ffffff");
     expect(container.querySelector("img")).toBeNull();
     expect(avatar.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
       botShapePath("hexagon"),
     );
-    expect(avatar.querySelector(".bot-avatar-core")).toBeTruthy();
+    expect(avatar.querySelector(".bot-avatar-face")).toBeTruthy();
+    expect(avatar.querySelectorAll(".bot-avatar-eye")).toHaveLength(2);
+    expect(avatar.querySelectorAll(".bot-avatar-pupil")).toHaveLength(2);
+    expect(avatar.querySelectorAll(".bot-avatar-blush")).toHaveLength(2);
+    expect(avatar.querySelector(".bot-avatar-mouth")).toBeTruthy();
+    expect(avatar.querySelector(".bot-avatar-spark")).toBeTruthy();
     expect(avatar.querySelector(".bot-avatar-alert")).toBeNull();
 
     rerender(
@@ -98,13 +103,13 @@ describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
     expect(custom.getAttribute("data-color")).toBe("#e11d48");
     expect(custom.getAttribute("data-animated")).toBe("false");
     expect(custom.style.getPropertyValue("--bot-avatar-accent")).toBe("#e11d48");
-    expect(custom.style.getPropertyValue("--bot-avatar-core")).toBe("#ffffff");
+    expect(custom.style.getPropertyValue("--bot-avatar-ink")).toBe("#ffffff");
     expect(custom.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
       botShapePath("triangle"),
     );
   });
 
-  it("等待批准与暂停时切换核心符号，浅色底使用深色核心", () => {
+  it("等待批准与暂停时切换表情和角标，浅色底使用深色墨线", () => {
     const { rerender } = render(
       <BotAvatar
         bot={{
@@ -119,11 +124,13 @@ describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
     );
     const avatar = screen.getByTestId("bot-avatar");
     expect(avatar.getAttribute("data-style")).toBe("star");
-    expect(avatar.style.getPropertyValue("--bot-avatar-core")).toBe("#1f2937");
+    expect(avatar.style.getPropertyValue("--bot-avatar-ink")).toBe("#1f2937");
     expect(avatar.querySelector(".bot-avatar-alert")).toBeTruthy();
-    expect(avatar.querySelector(".bot-avatar-core")).toBeNull();
-    expect(botAvatarCoreColor("#f4f4f4")).toBe("#1f2937");
-    expect(botAvatarCoreColor("#1f2937")).toBe("#ffffff");
+    expect(avatar.querySelector(".bot-avatar-mouth-open")).toBeTruthy();
+    expect(avatar.querySelector(".bot-avatar-mouth")).toBeNull();
+    expect(avatar.querySelector(".bot-avatar-spark")).toBeNull();
+    expect(botAvatarInkColor("#f4f4f4")).toBe("#1f2937");
+    expect(botAvatarInkColor("#1f2937")).toBe("#ffffff");
 
     rerender(
       <BotAvatar
@@ -134,7 +141,9 @@ describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
     );
     const paused = screen.getByTestId("bot-avatar");
     expect(paused.querySelector(".bot-avatar-pause")).toBeTruthy();
-    expect(paused.querySelector(".bot-avatar-core")).toBeNull();
+    expect(paused.querySelector(".bot-avatar-lids")).toBeTruthy();
+    expect(paused.querySelector(".bot-avatar-eyes-blink")).toBeNull();
+    expect(paused.querySelector(".bot-avatar-spark")).toBeNull();
 
     rerender(
       <BotAvatar
@@ -143,7 +152,9 @@ describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
         size="md"
       />,
     );
-    expect(screen.getByTestId("bot-avatar").querySelector(".bot-avatar-core")).toBeTruthy();
+    const idle = screen.getByTestId("bot-avatar");
+    expect(idle.querySelector(".bot-avatar-eyes-blink")).toBeTruthy();
+    expect(idle.querySelector(".bot-avatar-pause")).toBeNull();
   });
 
   it("解析与编码形状和颜色，旧文件路径与旧样式名兼容", () => {
@@ -180,7 +191,7 @@ describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
     );
   });
 
-  it("22 种 Aether 徽记轮廓与 20 个预设颜色均唯一", () => {
+  it("22 种 Aether 星灵轮廓与 20 个预设颜色均唯一", () => {
     expect(BOT_AVATAR_SHAPES).toHaveLength(22);
     expect(BOT_AVATAR_PICKER_SHAPES).toHaveLength(14);
     expect(BOT_AVATAR_EXTRA_SHAPES).toHaveLength(8);

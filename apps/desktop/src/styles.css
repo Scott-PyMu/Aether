@@ -7869,10 +7869,10 @@ select.form-input {
 .tool-call-artifact-ref { font-size: 11px; color: inherit; margin: 6px 0 0; }
 
 /* ADR-047 Bot 编辑器 */
-/* ADR-047：Bot 头像（Aether 徽记：几何轮廓 + 核心光环；设置静态 / Bot 界面动态） */
+/* ADR-047：Bot 头像（Aether 星灵：拟人表情与几何轮廓；设置静态 / Bot 界面动态） */
 .bot-avatar {
   --bot-avatar-accent: var(--ac);
-  --bot-avatar-core: #ffffff;
+  --bot-avatar-ink: #ffffff;
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -7931,26 +7931,67 @@ select.form-input {
 .bot-avatar-glyph {
   position: relative;
   z-index: 1;
-  width: 74%;
-  height: 74%;
+  width: 84%;
+  height: 84%;
   overflow: visible;
 }
 .bot-avatar-shape {
   fill: currentColor;
   stroke: currentColor;
-  stroke-width: 0.12;
+  stroke-width: 0.1;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.bot-avatar-core,
+.bot-avatar-blush {
+  fill: #ff9db5;
+  opacity: 0.7;
+}
+.bot-avatar-eye {
+  fill: #ffffff;
+}
+.bot-avatar-pupil {
+  fill: #1f2937;
+}
+.bot-avatar-shine {
+  fill: #ffffff;
+}
+.bot-avatar-mouth,
+.bot-avatar-lid {
+  fill: none;
+  stroke: var(--bot-avatar-ink, #1f2937);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bot-avatar-mouth-open {
+  fill: var(--bot-avatar-ink, #1f2937);
+}
+.bot-avatar-eyes-blink,
+.bot-avatar-spark,
 .bot-avatar-alert,
 .bot-avatar-pause {
   transform-box: fill-box;
   transform-origin: center;
 }
+.bot-avatar[data-animated="true"] .bot-avatar-glyph {
+  animation: bot-avatar-bob 2.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"] .bot-avatar-eyes-blink {
+  animation: bot-avatar-blink 4.8s var(--ease-in-out) infinite;
+}
+.bot-avatar[data-animated="true"] .bot-avatar-spark {
+  animation: bot-avatar-twinkle 2.6s var(--ease-in-out) infinite;
+}
 .bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-glyph,
 .bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-glyph {
-  animation: bot-avatar-pulse 2.2s var(--ease-in-out) infinite;
+  animation-duration: 1.6s;
+}
+.bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-spark,
+.bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-spark {
+  animation-duration: 1.5s;
+}
+.bot-avatar[data-animated="true"][data-state="paused"] .bot-avatar-glyph,
+.bot-avatar[data-state="unavailable"] .bot-avatar-glyph {
+  animation: none;
 }
 .bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-halo,
 .bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-halo,
@@ -7962,7 +8003,7 @@ select.form-input {
   animation: bot-avatar-glow 2.2s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-alert {
-  animation: bot-avatar-alert 1.4s var(--ease-in-out) infinite;
+  animation: bot-avatar-badge 1.4s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-ring {
   border-color: color-mix(in srgb, var(--wn) 60%, transparent);
@@ -7971,7 +8012,7 @@ select.form-input {
   border-color: color-mix(in srgb, var(--bl) 60%, transparent);
 }
 .bot-avatar[data-state="paused"] {
-  opacity: 0.86;
+  opacity: 0.88;
 }
 .bot-avatar[data-state="paused"] .bot-avatar-ring {
   border-style: dashed;
@@ -7984,13 +8025,35 @@ select.form-input {
 .bot-avatar[data-state="unavailable"] .bot-avatar-ring {
   border-color: color-mix(in srgb, var(--er) 40%, transparent);
 }
-@keyframes bot-avatar-pulse {
+@keyframes bot-avatar-bob {
   0%,
   100% {
-    transform: scale(1);
+    transform: translateY(0);
   }
   50% {
-    transform: scale(1.035);
+    transform: translateY(-1.6px);
+  }
+}
+@keyframes bot-avatar-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  94%,
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes bot-avatar-twinkle {
+  0%,
+  100% {
+    transform: scale(0.72) rotate(0deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.05) rotate(16deg);
+    opacity: 0.95;
   }
 }
 @keyframes bot-avatar-glow {
@@ -8004,22 +8067,23 @@ select.form-input {
     opacity: 0.64;
   }
 }
-@keyframes bot-avatar-alert {
+@keyframes bot-avatar-badge {
   0%,
   100% {
-    opacity: 1;
+    transform: translateY(0) scale(1);
   }
   50% {
-    opacity: 0.62;
+    transform: translateY(-1.4px) scale(1.06);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .bot-avatar-glyph,
   .bot-avatar-halo,
   .bot-avatar-ring,
+  .bot-avatar-eyes-blink,
+  .bot-avatar-spark,
   .bot-avatar-alert,
-  .bot-avatar-pause,
-  .bot-avatar-core {
+  .bot-avatar-pause {
     animation: none !important;
   }
 }
@@ -8380,21 +8444,13 @@ select.form-input {
 }
 
 .bot-shape-icon {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   overflow: visible;
 }
 
-.bot-shape-icon-shape {
-  fill: currentColor;
-  stroke: currentColor;
-  stroke-width: 0.12;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.bot-shape-icon-core {
-  fill: var(--card);
+.bot-shape-icon .bot-avatar-blush {
+  opacity: 0.5;
 }
 
 .bot-avatar-more {

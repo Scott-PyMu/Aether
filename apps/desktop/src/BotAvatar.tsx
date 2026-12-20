@@ -1,10 +1,10 @@
 /**
- * Bot 头像（ADR-047 T4-1/T4-2/T4-3，Aether 徽记）：
+ * Bot 头像（ADR-047 T4-1/T4-2/T4-3，Aether 星灵）：
  *
- * - 设置页、@ 菜单、Bot 侧栏与主界面统一使用几何徽记图标，不读取头像文件；
- * - 22 种原创几何轮廓（14 个默认 + 8 个扩展），搭配 20 个原创预设颜色；
+ * - 设置页、@ 菜单、Bot 侧栏与主界面统一使用原创拟人小精灵头像，不读取头像文件；
+ * - 22 种原创轮廓（14 个默认 + 8 个扩展），搭配 20 个原创预设颜色；
  * - `avatar_ref` 保存 `icon://robot/<shape>/<rrggbb>` 自定义形状与颜色；
- * - 等待批准 / 暂停时切换核心符号；Bot 界面按状态播放 CSS 动效（仅 transform/opacity）；
+ * - 等待批准 / 暂停时切换表情与角标；Bot 界面按状态播放 CSS 动效（仅 transform/opacity）；
  * - prefers-reduced-motion 下停止循环，保留静态状态色与环。
  */
 import type { CSSProperties } from "react";
@@ -24,16 +24,16 @@ export type BotAvatarShape =
   | "star"
   | "leaf"
   | "drop"
-  | "ring"
-  | "bolt"
-  | "arch"
+  | "puff"
+  | "cat"
+  | "bunny"
+  | "bear"
+  | "pear"
+  | "mushroom"
   | "gem"
-  | "cross"
-  | "tiles"
-  | "arrow"
-  | "comet"
   | "kite"
-  | "wave";
+  | "candy"
+  | "bean";
 
 export type BotAvatarState =
   | "working"
@@ -74,7 +74,7 @@ export interface BotAvatarProps {
 export const BOT_AVATAR_REF_PREFIX = "icon://robot/";
 export const DEFAULT_BOT_AVATAR_SHAPE: BotAvatarShape = "squircle";
 
-/** 默认选择器中的 14 种徽记轮廓。 */
+/** 默认选择器中的 14 种星灵轮廓。 */
 export const BOT_AVATAR_PICKER_SHAPES: readonly BotAvatarShape[] = [
   "squircle",
   "circle",
@@ -88,20 +88,20 @@ export const BOT_AVATAR_PICKER_SHAPES: readonly BotAvatarShape[] = [
   "star",
   "leaf",
   "drop",
-  "ring",
-  "bolt",
+  "puff",
+  "cat",
 ];
 
 /** “更多形状”中的 8 种扩展轮廓。 */
 export const BOT_AVATAR_EXTRA_SHAPES: readonly BotAvatarShape[] = [
-  "arch",
+  "bunny",
+  "bear",
+  "pear",
+  "mushroom",
   "gem",
-  "cross",
-  "tiles",
-  "arrow",
-  "comet",
   "kite",
-  "wave",
+  "candy",
+  "bean",
 ];
 
 export const BOT_AVATAR_SHAPES: readonly BotAvatarShape[] = [
@@ -145,18 +145,28 @@ export const BOT_AVATAR_COLORS: readonly BotAvatarColorOption[] = [
 /** 兼容旧版已保存的 `icon://robot/<style>/...` 形状名。 */
 const LEGACY_SHAPE_ALIASES: Record<string, BotAvatarShape> = {
   classic: "squircle",
-  cloud: "squircle",
-  clover: "gem",
-  pebble: "squircle",
+  cloud: "puff",
+  clover: "candy",
+  pebble: "bean",
   flower: "leaf",
   pill: "squircle",
   gear: "burst",
   egg: "drop",
   heart: "drop",
-  ghost: "arch",
+  ghost: "puff",
   blob: "squircle",
   sparkle: "burst",
   visor: "shield",
+  ring: "circle",
+  bolt: "puff",
+  arch: "mushroom",
+  cross: "star",
+  tiles: "squircle",
+  arrow: "puff",
+  comet: "candy",
+  wave: "bean",
+  sprout: "leaf",
+  bell: "mushroom",
 };
 
 const BUILTIN_ICON_BY_ID: Record<string, BotIconKind> = {
@@ -243,8 +253,8 @@ export function normalizeBotAvatarColor(value: string | null | undefined): strin
   return null;
 }
 
-/** 核心符号配色：高亮度底色用深色核心，其余用白色核心。 */
-export function botAvatarCoreColor(color: string): string {
+/** 表情墨色：高亮度底色用深色，其余用白色。 */
+export function botAvatarInkColor(color: string): string {
   const normalized = normalizeBotAvatarColor(color) ?? "#1f2937";
   const red = Number.parseInt(normalized.slice(1, 3), 16);
   const green = Number.parseInt(normalized.slice(3, 5), 16);
@@ -293,7 +303,7 @@ export function encodeBotAvatarConfig(config: {
 }
 
 /* ------------------------------------------------------------------ */
-/* Aether 徽记轮廓：在 [-1, 1] 坐标系内定义 22 种几何路径               */
+/* Aether 星灵轮廓：在 [-1, 1] 坐标系内定义 22 种原创几何路径           */
 /* ------------------------------------------------------------------ */
 
 function round(value: number): string {
@@ -330,10 +340,6 @@ function circlePath(cx: number, cy: number, radius: number): string {
   return `M${round(cx - radius)} ${round(cy)} A${round(radius)} ${round(radius)} 0 1 0 ${round(cx + radius)} ${round(cy)} A${round(radius)} ${round(radius)} 0 1 0 ${round(cx - radius)} ${round(cy)} Z`;
 }
 
-function squarePath(x: number, y: number, size: number): string {
-  return `M${round(x)} ${round(y)} h${round(size)} v${round(size)} h${round(-size)} Z`;
-}
-
 const SHAPE_PATHS: Record<BotAvatarShape, string> = {
   squircle:
     "M-0.62 -0.84 H0.62 Q0.84 -0.84 0.84 -0.62 V0.62 Q0.84 0.84 0.62 0.84 H-0.62 Q-0.84 0.84 -0.84 0.62 V-0.62 Q-0.84 -0.84 -0.62 -0.84 Z",
@@ -354,16 +360,14 @@ const SHAPE_PATHS: Record<BotAvatarShape, string> = {
   star: starPath(5, 0.95, 0.44, -90),
   leaf: "M0 -0.88 C0.62 -0.58 0.84 -0.04 0 0.88 C-0.84 -0.04 -0.62 -0.58 0 -0.88 Z",
   drop: "M0 -0.94 C0.36 -0.4 0.72 0 0.72 0.28 A0.72 0.72 0 0 1 -0.72 0.28 C-0.72 0 -0.36 -0.4 0 -0.94 Z",
-  ring: `${circlePath(0, 0, 0.86)} ${circlePath(0, 0, 0.46)}`,
-  bolt: polygonPath([
-    [0.18, -0.92],
-    [-0.62, 0.12],
-    [-0.12, 0.12],
-    [-0.28, 0.92],
-    [0.62, -0.16],
-    [0.1, -0.16],
-  ]),
-  arch: "M-0.72 0.84 V-0.1 C-0.72 -0.62 -0.4 -0.9 0 -0.9 C0.4 -0.9 0.72 -0.62 0.72 -0.1 V0.84 H0.32 V-0.1 C0.32 -0.4 0.18 -0.54 0 -0.54 C-0.18 -0.54 -0.32 -0.4 -0.32 -0.1 V0.84 Z",
+  puff: "M-0.6 0.5 C-0.92 0.5 -0.98 0.12 -0.7 0.04 C-0.78 -0.3 -0.4 -0.48 -0.14 -0.26 C0 -0.68 0.52 -0.68 0.56 -0.24 C0.88 -0.32 0.98 0.04 0.7 0.14 C0.92 0.42 0.6 0.62 0.38 0.46 C0.12 0.58 -0.34 0.58 -0.6 0.5 Z",
+  cat: "M-0.6 -0.88 L-0.16 -0.5 C-0.06 -0.52 0.06 -0.52 0.16 -0.5 L0.6 -0.88 L0.76 -0.32 C0.88 -0.1 0.9 0.12 0.86 0.28 C0.78 0.68 0.42 0.88 0 0.88 C-0.42 0.88 -0.78 0.68 -0.86 0.28 C-0.9 0.12 -0.88 -0.1 -0.76 -0.32 Z",
+  bunny:
+    "M-0.32 -0.16 C-0.58 -0.42 -0.66 -0.92 -0.4 -0.98 C-0.18 -1.02 -0.1 -0.6 -0.08 -0.3 C-0.04 -0.26 0.04 -0.26 0.08 -0.3 C0.1 -0.6 0.18 -1.02 0.4 -0.98 C0.66 -0.92 0.58 -0.42 0.32 -0.16 C0.64 0.02 0.8 0.32 0.76 0.52 C0.7 0.78 0.38 0.9 0 0.9 C-0.38 0.9 -0.7 0.78 -0.76 0.52 C-0.8 0.32 -0.64 0.02 -0.32 -0.16 Z",
+  bear: "M-0.7 -0.34 C-0.96 -0.42 -0.98 -0.82 -0.68 -0.9 C-0.48 -0.96 -0.28 -0.82 -0.18 -0.62 C-0.06 -0.64 0.06 -0.64 0.18 -0.62 C0.28 -0.82 0.48 -0.96 0.68 -0.9 C0.98 -0.82 0.96 -0.42 0.7 -0.34 C0.88 -0.1 0.9 0.32 0.74 0.54 C0.56 0.8 0.28 0.9 0 0.9 C-0.28 0.9 -0.56 0.8 -0.74 0.54 C-0.9 0.32 -0.88 -0.1 -0.7 -0.34 Z",
+  pear: "M0 -0.9 C0.3 -0.9 0.42 -0.58 0.42 -0.36 C0.76 -0.1 0.84 0.28 0.72 0.54 C0.6 0.8 0.3 0.9 0 0.9 C-0.3 0.9 -0.6 0.8 -0.72 0.54 C-0.84 0.28 -0.76 -0.1 -0.42 -0.36 C-0.42 -0.58 -0.3 -0.9 0 -0.9 Z",
+  mushroom:
+    "M-0.86 0.1 C-0.86 -0.54 -0.46 -0.9 0 -0.9 C0.46 -0.9 0.86 -0.54 0.86 0.1 C0.86 0.24 0.76 0.3 0.6 0.3 L0.32 0.3 L0.32 0.58 C0.32 0.76 0.2 0.88 0 0.88 C-0.2 0.88 -0.32 0.76 -0.32 0.58 L-0.32 0.3 L-0.6 0.3 C-0.76 0.3 -0.86 0.24 -0.86 0.1 Z",
   gem: polygonPath([
     [-0.42, -0.86],
     [0.42, -0.86],
@@ -371,51 +375,46 @@ const SHAPE_PATHS: Record<BotAvatarShape, string> = {
     [0, 0.9],
     [-0.86, -0.24],
   ]),
-  cross: polygonPath([
-    [-0.28, -0.86],
-    [0.28, -0.86],
-    [0.28, -0.28],
-    [0.86, -0.28],
-    [0.86, 0.28],
-    [0.28, 0.28],
-    [0.28, 0.86],
-    [-0.28, 0.86],
-    [-0.28, 0.28],
-    [-0.86, 0.28],
-    [-0.86, -0.28],
-    [-0.28, -0.28],
-  ]),
-  tiles: [
-    squarePath(-0.68, -0.68, 0.5),
-    squarePath(0.18, -0.68, 0.5),
-    squarePath(-0.68, 0.18, 0.5),
-    squarePath(0.18, 0.18, 0.5),
-  ].join(" "),
-  arrow: polygonPath([
-    [-0.74, -0.62],
-    [0.12, -0.62],
-    [0.84, 0],
-    [0.12, 0.62],
-    [-0.74, 0.62],
-    [-0.04, 0],
-  ]),
-  comet: `${circlePath(0.22, -0.22, 0.58)} ${polygonPath([
-    [-0.12, 0.34],
-    [-0.9, 0.9],
-    [-0.3, -0.1],
-  ])}`,
   kite: polygonPath([
     [0, -0.94],
     [0.64, 0.1],
     [0, 0.9],
     [-0.64, 0.1],
   ]),
-  wave: "M-0.86 -0.2 C-0.56 -0.9 -0.24 -0.9 0 -0.32 C0.24 0.26 0.56 0.26 0.86 -0.44 L0.86 0.04 C0.56 0.74 0.24 0.74 0 0.16 C-0.24 -0.42 -0.56 -0.42 -0.86 0.28 Z",
+  candy:
+    "M-0.5 -0.52 C-0.72 -0.72 -0.94 -0.7 -0.94 -0.44 C-0.94 -0.22 -0.84 -0.06 -0.76 0 C-0.84 0.06 -0.94 0.22 -0.94 0.44 C-0.94 0.7 -0.72 0.72 -0.5 0.52 C-0.34 0.74 -0.1 0.8 0 0.8 C0.1 0.8 0.34 0.74 0.5 0.52 C0.72 0.72 0.94 0.7 0.94 0.44 C0.94 0.22 0.84 0.06 0.76 0 C0.84 -0.06 0.94 -0.22 0.94 -0.44 C0.94 -0.7 0.72 -0.72 0.5 -0.52 C0.34 -0.74 0.1 -0.8 0 -0.8 C-0.1 -0.8 -0.34 -0.74 -0.5 -0.52 Z",
+  bean: "M0 -0.78 C0.46 -0.9 0.86 -0.56 0.82 -0.14 C0.78 0.34 0.42 0.86 -0.08 0.84 C-0.52 0.82 -0.86 0.42 -0.8 -0.04 C-0.76 -0.38 -0.46 -0.68 0 -0.78 Z",
+};
+
+/** 每种轮廓的表情锚点 [x, y, scale]。 */
+const SHAPE_FACES: Record<BotAvatarShape, readonly [number, number, number]> = {
+  squircle: [0, 0.04, 0.92],
+  circle: [0, 0.04, 0.92],
+  hexagon: [0, 0.04, 0.9],
+  diamond: [0, 0.02, 0.8],
+  triangle: [0, 0.18, 0.78],
+  pentagon: [0, 0.08, 0.86],
+  octagon: [0, 0.04, 0.9],
+  shield: [0, 0.02, 0.88],
+  burst: [0, 0.04, 0.82],
+  star: [0, 0.04, 0.68],
+  leaf: [0, 0.03, 0.82],
+  drop: [0, 0.2, 0.82],
+  puff: [0, 0.08, 0.8],
+  cat: [0, 0.14, 0.84],
+  bunny: [0, 0.2, 0.82],
+  bear: [0, 0.1, 0.86],
+  pear: [0, 0.2, 0.8],
+  mushroom: [0, -0.14, 0.78],
+  gem: [0, 0.02, 0.82],
+  kite: [0, 0.08, 0.72],
+  candy: [0, 0.02, 0.72],
+  bean: [0, 0.04, 0.82],
 };
 
 const shapePathCache = new Map<BotAvatarShape, string>();
 
-/** 生成徽记轮廓的 SVG path（按需缓存）。 */
+/** 生成星灵轮廓的 SVG path（按需缓存）。 */
 export function botShapePath(shape: BotAvatarShape): string {
   const key = parseAvatarShape(shape) ?? DEFAULT_BOT_AVATAR_SHAPE;
   const cached = shapePathCache.get(key);
@@ -425,7 +424,76 @@ export function botShapePath(shape: BotAvatarShape): string {
   return path;
 }
 
-/** 设置页形状选择器里的小图标（轮廓 + 核心圆点，无动画）。 */
+type FaceMood = "normal" | "alert" | "paused";
+
+/** 拟人表情：圆眼、腮红与嘴；等待批准 / 暂停时切换表情。 */
+function AvatarFace({ shape, mood }: { shape: BotAvatarShape; mood: FaceMood }) {
+  const [ax, ay, scale] = SHAPE_FACES[shape];
+  const eyeX = 0.285;
+  const eyeY = -0.04;
+  const alert = mood === "alert";
+  const paused = mood === "paused";
+  const pupilDx = alert ? 0 : 0.015;
+  const pupilDy = alert ? -0.035 : 0.015;
+  return (
+    <g
+      className="bot-avatar-face"
+      transform={`translate(${round(ax)} ${round(ay)}) scale(${round(scale)})`}
+    >
+      <ellipse className="bot-avatar-blush" cx="-0.46" cy="0.13" rx="0.12" ry="0.07" />
+      <ellipse className="bot-avatar-blush" cx="0.46" cy="0.13" rx="0.12" ry="0.07" />
+      {paused ? (
+        <g className="bot-avatar-lids">
+          <path
+            className="bot-avatar-lid"
+            d={`M${round(-eyeX - 0.09)} ${round(eyeY)} Q${round(-eyeX)} ${round(eyeY + 0.09)} ${round(-eyeX + 0.09)} ${round(eyeY)}`}
+            strokeWidth="0.055"
+          />
+          <path
+            className="bot-avatar-lid"
+            d={`M${round(eyeX - 0.09)} ${round(eyeY)} Q${round(eyeX)} ${round(eyeY + 0.09)} ${round(eyeX + 0.09)} ${round(eyeY)}`}
+            strokeWidth="0.055"
+          />
+        </g>
+      ) : (
+        <g className="bot-avatar-eyes-blink">
+          {[-eyeX, eyeX].map((cx) => (
+            <g key={cx}>
+              <circle className="bot-avatar-eye" cx={round(cx)} cy={round(eyeY)} r="0.2" />
+              <circle
+                className="bot-avatar-pupil"
+                cx={round(cx + pupilDx)}
+                cy={round(eyeY + pupilDy)}
+                r="0.11"
+              />
+              <circle
+                className="bot-avatar-shine"
+                cx={round(cx + pupilDx - 0.04)}
+                cy={round(eyeY + pupilDy - 0.045)}
+                r="0.038"
+              />
+            </g>
+          ))}
+        </g>
+      )}
+      {alert ? (
+        <ellipse className="bot-avatar-mouth-open" cx="0" cy="0.23" rx="0.07" ry="0.09" />
+      ) : (
+        <path
+          className="bot-avatar-mouth"
+          d={
+            paused
+              ? "M-0.08 0.22 Q0 0.25 0.08 0.22"
+              : "M-0.12 0.18 Q0 0.31 0.12 0.18"
+          }
+          strokeWidth="0.055"
+        />
+      )}
+    </g>
+  );
+}
+
+/** 设置页形状选择器里的小图标（轮廓 + 表情，无动画）。 */
 export function BotShapeIcon({
   shape,
   className,
@@ -441,11 +509,11 @@ export function BotShapeIcon({
       aria-hidden="true"
     >
       <path
-        className="bot-shape-icon-shape"
+        className="bot-avatar-shape"
         d={botShapePath(resolved)}
         fillRule="evenodd"
       />
-      <circle className="bot-shape-icon-core" cx="0" cy="0" r="0.18" />
+      <AvatarFace shape={resolved} mood="normal" />
     </svg>
   );
 }
@@ -461,13 +529,14 @@ export function BotAvatar({
   const config = parseBotAvatarConfig(bot.avatar_ref);
   const shape = config.custom ? config.style : defaultBotAvatarShape(kind);
   const color = config.color ?? defaultBotAvatarColor(kind);
-  const coreColor = botAvatarCoreColor(color);
+  const inkColor = botAvatarInkColor(color);
   const style = {
     "--bot-avatar-accent": color,
-    "--bot-avatar-core": coreColor,
+    "--bot-avatar-ink": inkColor,
   } as CSSProperties;
   const alert = state === "waiting_permission";
   const paused = state === "paused";
+  const mood: FaceMood = alert ? "alert" : paused ? "paused" : "normal";
   return (
     <span
       className={className ? `bot-avatar ${className}` : "bot-avatar"}
@@ -489,22 +558,65 @@ export function BotAvatar({
           d={botShapePath(shape)}
           fillRule="evenodd"
         />
+        <AvatarFace shape={shape} mood={mood} />
+        {!alert && !paused ? (
+          <g transform="translate(0.82 -0.78)">
+            <path
+              className="bot-avatar-spark"
+              d="M0 -0.13 L0.035 -0.035 L0.13 0 L0.035 0.035 L0 0.13 L-0.035 0.035 L-0.13 0 L-0.035 -0.035 Z"
+              fill="currentColor"
+            />
+          </g>
+        ) : null}
         {alert ? (
-          <g className="bot-avatar-alert" fill="var(--bot-avatar-core)">
-            <rect x="-0.1" y="-0.46" width="0.2" height="0.56" rx="0.1" />
-            <circle cx="0" cy="0.34" r="0.11" />
+          <g transform="translate(0.7 -0.7)">
+            <g className="bot-avatar-alert">
+              <circle
+                r="0.3"
+                fill="var(--bot-avatar-accent)"
+                stroke="var(--bot-avatar-ink)"
+                strokeWidth="0.06"
+              />
+              <rect
+                x="-0.05"
+                y="-0.16"
+                width="0.1"
+                height="0.2"
+                rx="0.05"
+                fill="var(--bot-avatar-ink)"
+              />
+              <circle cy="0.12" r="0.055" fill="var(--bot-avatar-ink)" />
+            </g>
           </g>
-        ) : paused ? (
-          <g className="bot-avatar-pause" fill="var(--bot-avatar-core)">
-            <rect x="-0.25" y="-0.27" width="0.17" height="0.54" rx="0.085" />
-            <rect x="0.08" y="-0.27" width="0.17" height="0.54" rx="0.085" />
+        ) : null}
+        {paused ? (
+          <g transform="translate(0.7 -0.7)">
+            <g className="bot-avatar-pause">
+              <circle
+                r="0.3"
+                fill="var(--bot-avatar-accent)"
+                stroke="var(--bot-avatar-ink)"
+                strokeWidth="0.06"
+              />
+              <rect
+                x="-0.13"
+                y="-0.12"
+                width="0.08"
+                height="0.24"
+                rx="0.04"
+                fill="var(--bot-avatar-ink)"
+              />
+              <rect
+                x="0.05"
+                y="-0.12"
+                width="0.08"
+                height="0.24"
+                rx="0.04"
+                fill="var(--bot-avatar-ink)"
+              />
+            </g>
           </g>
-        ) : (
-          <g className="bot-avatar-core" fill="none" stroke="var(--bot-avatar-core)">
-            <circle cx="0" cy="0" r="0.3" strokeWidth="0.09" />
-            <circle cx="0" cy="0" r="0.1" fill="var(--bot-avatar-core)" stroke="none" />
-          </g>
-        )}
+        ) : null}
       </svg>
     </span>
   );

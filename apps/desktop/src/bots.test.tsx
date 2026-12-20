@@ -729,8 +729,8 @@ describe("BotsPage", () => {
       "bot-avatar",
     );
     expect(screen.getAllByTestId(/^bot-avatar-style-/).length).toBeGreaterThanOrEqual(22);
-    fireEvent.click(screen.getByTestId("bot-avatar-style-arrow"));
-    expect(preview.getAttribute("data-style")).toBe("arrow");
+    fireEvent.click(screen.getByTestId("bot-avatar-style-cat"));
+    expect(preview.getAttribute("data-style")).toBe("cat");
     fireEvent.click(screen.getByTestId("bot-avatar-style-triangle"));
     const swatch = container.querySelector(
       '[data-testid="bot-avatar-color-preset"][data-color="#2563eb"]',
