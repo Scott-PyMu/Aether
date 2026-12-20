@@ -397,7 +397,7 @@ describe("BotsPage", () => {
     fireEvent.click(screen.getByTestId("bot-create"));
     await screen.findByTestId("bot-create-dialog");
     fireEvent.change(screen.getByTestId("bot-edit-name"), {
-      target: { value: "Grok Bot" },
+      target: { value: "构建助手" },
     });
     const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
     await waitFor(() => expect(runtimeSelect.disabled).toBe(false));
@@ -729,20 +729,20 @@ describe("BotsPage", () => {
       "bot-avatar",
     );
     expect(screen.getAllByTestId(/^bot-avatar-style-/).length).toBeGreaterThanOrEqual(22);
-    fireEvent.click(screen.getByTestId("bot-avatar-style-heart"));
-    expect(preview.getAttribute("data-style")).toBe("heart");
+    fireEvent.click(screen.getByTestId("bot-avatar-style-arrow"));
+    expect(preview.getAttribute("data-style")).toBe("arrow");
     fireEvent.click(screen.getByTestId("bot-avatar-style-triangle"));
     const swatch = container.querySelector(
-      '[data-testid="bot-avatar-color-preset"][data-color="#1084fe"]',
+      '[data-testid="bot-avatar-color-preset"][data-color="#2563eb"]',
     ) as HTMLElement | null;
     expect(swatch).toBeTruthy();
     fireEvent.click(swatch!);
     expect(preview.getAttribute("data-style")).toBe("triangle");
-    expect(preview.getAttribute("data-color")).toBe("#1084fe");
+    expect(preview.getAttribute("data-color")).toBe("#2563eb");
     fireEvent.click(screen.getByTestId("bot-save"));
     await screen.findByTestId("bots-notice");
     expect(saveBot).toHaveBeenCalledWith(
-      expect.objectContaining({ avatar_ref: "icon://robot/triangle/1084fe" }),
+      expect.objectContaining({ avatar_ref: "icon://robot/triangle/2563eb" }),
     );
   });
 

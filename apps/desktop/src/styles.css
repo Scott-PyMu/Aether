@@ -7869,18 +7869,24 @@ select.form-input {
 .tool-call-artifact-ref { font-size: 11px; color: inherit; margin: 6px 0 0; }
 
 /* ADR-047 Bot 编辑器 */
-/* ADR-047：Bot 头像（Grok Bot 风格：彩色变形团子 + 眼睛；设置静态 / Bot 界面动态） */
+/* ADR-047：Bot 头像（Aether 徽记：几何轮廓 + 核心光环；设置静态 / Bot 界面动态） */
 .bot-avatar {
   --bot-avatar-accent: var(--ac);
-  --bot-avatar-eye: #ffffff;
+  --bot-avatar-core: #ffffff;
   position: relative;
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--bot-avatar-accent) 16%, var(--card));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bot-avatar-accent) 22%, transparent);
+  border-radius: 30%;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--bot-avatar-accent) 20%, var(--card)),
+    color-mix(in srgb, var(--bot-avatar-accent) 9%, var(--card))
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--bot-avatar-accent) 24%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.05);
   color: var(--bot-avatar-accent);
   isolation: isolate;
 }
@@ -7907,10 +7913,10 @@ select.form-input {
   border-radius: inherit;
   background: radial-gradient(
     circle at 32% 28%,
-    color-mix(in srgb, var(--bot-avatar-accent) 38%, transparent),
-    transparent 68%
+    color-mix(in srgb, var(--bot-avatar-accent) 34%, transparent),
+    transparent 70%
   );
-  opacity: 0.4;
+  opacity: 0.38;
   pointer-events: none;
 }
 .bot-avatar-ring {
@@ -7925,43 +7931,38 @@ select.form-input {
 .bot-avatar-glyph {
   position: relative;
   z-index: 1;
-  width: 78%;
-  height: 78%;
+  width: 74%;
+  height: 74%;
   overflow: visible;
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.18));
 }
 .bot-avatar-shape {
   fill: currentColor;
-  stroke: none;
+  stroke: currentColor;
+  stroke-width: 0.12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.bot-eye {
-  fill: var(--bot-avatar-eye);
+.bot-avatar-core,
+.bot-avatar-alert,
+.bot-avatar-pause {
   transform-box: fill-box;
   transform-origin: center;
 }
-.bot-avatar[data-animated="true"][data-state="idle"] .bot-avatar-glyph {
-  animation: bot-avatar-breathe 1.8s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="idle"] .bot-eye {
-  animation: bot-avatar-blink 5.2s var(--ease-in-out) infinite;
-}
 .bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-glyph,
 .bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-glyph {
-  animation: bot-avatar-breathe 1.8s var(--ease-in-out) infinite;
+  animation: bot-avatar-pulse 2.2s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-halo,
-.bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-halo {
-  animation: bot-avatar-halo 1.8s var(--ease-in-out) infinite;
+.bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-halo,
+.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-halo {
+  animation: bot-avatar-glow 2.2s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-ring {
   border-color: color-mix(in srgb, var(--ok) 55%, transparent);
-  animation: bot-avatar-halo 1.8s var(--ease-in-out) infinite;
+  animation: bot-avatar-glow 2.2s var(--ease-in-out) infinite;
 }
-.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-glyph {
-  animation: bot-avatar-rock 1.8s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-halo {
-  animation: bot-avatar-halo 1.8s var(--ease-in-out) infinite;
+.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-alert {
+  animation: bot-avatar-alert 1.4s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-ring {
   border-color: color-mix(in srgb, var(--wn) 60%, transparent);
@@ -7970,10 +7971,7 @@ select.form-input {
   border-color: color-mix(in srgb, var(--bl) 60%, transparent);
 }
 .bot-avatar[data-state="paused"] {
-  opacity: 0.84;
-}
-.bot-avatar[data-state="paused"] .bot-eye {
-  transform: scaleY(0.26);
+  opacity: 0.86;
 }
 .bot-avatar[data-state="paused"] .bot-avatar-ring {
   border-style: dashed;
@@ -7986,53 +7984,42 @@ select.form-input {
 .bot-avatar[data-state="unavailable"] .bot-avatar-ring {
   border-color: color-mix(in srgb, var(--er) 40%, transparent);
 }
-@keyframes bot-avatar-breathe {
+@keyframes bot-avatar-pulse {
   0%,
   100% {
-    transform: translateY(0) scale(1);
-    opacity: 0.94;
+    transform: scale(1);
   }
   50% {
-    transform: translateY(-1.5px) scale(1.045);
+    transform: scale(1.035);
+  }
+}
+@keyframes bot-avatar-glow {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.32;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.64;
+  }
+}
+@keyframes bot-avatar-alert {
+  0%,
+  100% {
     opacity: 1;
   }
-}
-@keyframes bot-avatar-halo {
-  0%,
-  100% {
-    transform: scale(0.92);
-    opacity: 0.3;
-  }
   50% {
-    transform: scale(1.08);
-    opacity: 0.68;
-  }
-}
-@keyframes bot-avatar-rock {
-  0%,
-  100% {
-    transform: rotate(-5deg);
-  }
-  50% {
-    transform: rotate(5deg);
-  }
-}
-@keyframes bot-avatar-blink {
-  0%,
-  90%,
-  100% {
-    transform: scaleY(1);
-  }
-  93%,
-  96% {
-    transform: scaleY(0.12);
+    opacity: 0.62;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .bot-avatar-glyph,
   .bot-avatar-halo,
   .bot-avatar-ring,
-  .bot-eye {
+  .bot-avatar-alert,
+  .bot-avatar-pause,
+  .bot-avatar-core {
     animation: none !important;
   }
 }
@@ -8367,7 +8354,7 @@ select.form-input {
   height: 34px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 50%;
+  border-radius: 10px;
   background: transparent;
   color: var(--tx3);
   cursor: pointer;
@@ -8398,11 +8385,15 @@ select.form-input {
   overflow: visible;
 }
 
-.bot-shape-icon path {
+.bot-shape-icon-shape {
   fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 0.12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.bot-shape-icon .bot-shape-icon-eye {
+.bot-shape-icon-core {
   fill: var(--card);
 }
 

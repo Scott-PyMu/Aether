@@ -187,7 +187,7 @@ export interface BotSaveInput {
   bot_id?: string;
   name: string;
   description?: string;
-  /** `icon://robot/<shape>/<rrggbb>` Grok Bot 风格团子形状与颜色；不读取头像文件。 */
+  /** `icon://robot/<shape>/<rrggbb>` Aether 徽记形状与颜色；不读取头像文件。 */
   avatar_ref?: string | null;
   runtime_id: string;
   execution_target?: BotExecutionTarget;

@@ -2,8 +2,13 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  BOT_AVATAR_COLORS,
+  BOT_AVATAR_EXTRA_SHAPES,
+  BOT_AVATAR_PICKER_COLORS,
+  BOT_AVATAR_PICKER_SHAPES,
   BOT_AVATAR_SHAPES,
   BotAvatar,
+  botAvatarCoreColor,
   botIconKind,
   botShapePath,
   encodeBotAvatarConfig,
@@ -14,7 +19,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe("BotAvatar（ADR-047 Grok Bot 风格团子头像）", () => {
+describe("BotAvatar（ADR-047 Aether 徽记头像）", () => {
   it("按内置 Bot 与职责描述映射对应图标", () => {
     expect(
       botIconKind({
@@ -51,7 +56,7 @@ describe("BotAvatar（ADR-047 Grok Bot 风格团子头像）", () => {
     expect(first).toBe(second);
   });
 
-  it("渲染彩色团子与眼睛，不依赖 avatar_ref 图片", () => {
+  it("渲染几何徽记与核心光环，不依赖 avatar_ref 图片", () => {
     const { container, rerender } = render(
       <BotAvatar
         bot={{ id: "custom", name: "代码专家", description: "实现功能" }}
@@ -66,13 +71,14 @@ describe("BotAvatar（ADR-047 Grok Bot 风格团子头像）", () => {
     expect(avatar.getAttribute("data-state")).toBe("working");
     expect(avatar.getAttribute("data-size")).toBe("lg");
     expect(avatar.getAttribute("data-animated")).toBe("true");
-    expect(avatar.style.getPropertyValue("--bot-avatar-accent")).toBe("#1084fe");
+    expect(avatar.style.getPropertyValue("--bot-avatar-accent")).toBe("#2563eb");
+    expect(avatar.style.getPropertyValue("--bot-avatar-core")).toBe("#ffffff");
     expect(container.querySelector("img")).toBeNull();
     expect(avatar.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
       botShapePath("hexagon"),
     );
-    expect(avatar.querySelectorAll(".bot-eye")).toHaveLength(2);
-    expect(avatar.querySelector(".bot-avatar-exclamation")).toBeNull();
+    expect(avatar.querySelector(".bot-avatar-core")).toBeTruthy();
+    expect(avatar.querySelector(".bot-avatar-alert")).toBeNull();
 
     rerender(
       <BotAvatar
@@ -80,7 +86,7 @@ describe("BotAvatar（ADR-047 Grok Bot 风格团子头像）", () => {
           id: "custom",
           name: "代码专家",
           description: "实现功能",
-          avatar_ref: "icon://robot/triangle/ff263c",
+          avatar_ref: "icon://robot/triangle/e11d48",
         }}
         state="idle"
         size="sm"
@@ -89,28 +95,46 @@ describe("BotAvatar（ADR-047 Grok Bot 风格团子头像）", () => {
     );
     const custom = screen.getByTestId("bot-avatar");
     expect(custom.getAttribute("data-style")).toBe("triangle");
-    expect(custom.getAttribute("data-color")).toBe("#ff263c");
+    expect(custom.getAttribute("data-color")).toBe("#e11d48");
     expect(custom.getAttribute("data-animated")).toBe("false");
-    expect(custom.style.getPropertyValue("--bot-avatar-accent")).toBe("#ff263c");
-    expect(custom.style.getPropertyValue("--bot-avatar-eye")).toBe("#ffffff");
+    expect(custom.style.getPropertyValue("--bot-avatar-accent")).toBe("#e11d48");
+    expect(custom.style.getPropertyValue("--bot-avatar-core")).toBe("#ffffff");
     expect(custom.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
       botShapePath("triangle"),
     );
   });
 
-  it("等待批准时切换为 ! 形态，浅色底使用深色眼睛", () => {
+  it("等待批准与暂停时切换核心符号，浅色底使用深色核心", () => {
     const { rerender } = render(
       <BotAvatar
-        bot={{ id: "custom", name: "审查", description: "风险审查", avatar_ref: "icon://robot/star/f4f4f4" }}
+        bot={{
+          id: "custom",
+          name: "审查",
+          description: "风险审查",
+          avatar_ref: "icon://robot/star/f4f4f4",
+        }}
         state="waiting_permission"
         size="md"
       />,
     );
     const avatar = screen.getByTestId("bot-avatar");
     expect(avatar.getAttribute("data-style")).toBe("star");
-    expect(avatar.style.getPropertyValue("--bot-avatar-eye")).toBe("#1a1a1a");
-    expect(avatar.querySelector(".bot-avatar-exclamation")).toBeTruthy();
-    expect(avatar.querySelector(".bot-eye")).toBeNull();
+    expect(avatar.style.getPropertyValue("--bot-avatar-core")).toBe("#1f2937");
+    expect(avatar.querySelector(".bot-avatar-alert")).toBeTruthy();
+    expect(avatar.querySelector(".bot-avatar-core")).toBeNull();
+    expect(botAvatarCoreColor("#f4f4f4")).toBe("#1f2937");
+    expect(botAvatarCoreColor("#1f2937")).toBe("#ffffff");
+
+    rerender(
+      <BotAvatar
+        bot={{ id: "custom", name: "审查", description: "风险审查" }}
+        state="paused"
+        size="md"
+      />,
+    );
+    const paused = screen.getByTestId("bot-avatar");
+    expect(paused.querySelector(".bot-avatar-pause")).toBeTruthy();
+    expect(paused.querySelector(".bot-avatar-core")).toBeNull();
 
     rerender(
       <BotAvatar
@@ -119,48 +143,54 @@ describe("BotAvatar（ADR-047 Grok Bot 风格团子头像）", () => {
         size="md"
       />,
     );
-    expect(screen.getByTestId("bot-avatar").querySelectorAll(".bot-eye")).toHaveLength(2);
+    expect(screen.getByTestId("bot-avatar").querySelector(".bot-avatar-core")).toBeTruthy();
   });
 
   it("解析与编码形状和颜色，旧文件路径与旧样式名兼容", () => {
     expect(parseBotAvatarConfig("C:/avatars/a.png")).toEqual({
-      style: "circle",
+      style: "squircle",
       color: null,
       custom: false,
     });
     expect(parseBotAvatarConfig("icon://robot/visor/2f6fbf")).toEqual({
-      style: "hexagon",
+      style: "shield",
       color: "#2f6fbf",
       custom: true,
     });
     expect(parseBotAvatarConfig("icon://robot/gear")).toEqual({
-      style: "gear",
+      style: "burst",
       color: null,
       custom: true,
     });
-    expect(parseBotAvatarConfig("icon://robot/flower/d97706")).toEqual({
-      style: "flower",
+    expect(parseBotAvatarConfig("icon://robot/leaf/d97706")).toEqual({
+      style: "leaf",
       color: "#d97706",
       custom: true,
     });
     expect(parseBotAvatarConfig("icon://robot/unknown/123456")).toEqual({
-      style: "circle",
+      style: "squircle",
       color: null,
       custom: false,
     });
-    expect(encodeBotAvatarConfig({ style: "triangle", color: "#FF263C" })).toBe(
-      "icon://robot/triangle/ff263c",
+    expect(encodeBotAvatarConfig({ style: "triangle", color: "#E11D48" })).toBe(
+      "icon://robot/triangle/e11d48",
     );
-    expect(encodeBotAvatarConfig({ style: "circle", color: null })).toBe(
-      "icon://robot/circle",
+    expect(encodeBotAvatarConfig({ style: "squircle", color: null })).toBe(
+      "icon://robot/squircle",
     );
   });
 
-  it("22 种 Grok Bot 形状都能生成不同轮廓", () => {
+  it("22 种 Aether 徽记轮廓与 20 个预设颜色均唯一", () => {
     expect(BOT_AVATAR_SHAPES).toHaveLength(22);
+    expect(BOT_AVATAR_PICKER_SHAPES).toHaveLength(14);
+    expect(BOT_AVATAR_EXTRA_SHAPES).toHaveLength(8);
+    expect(new Set(BOT_AVATAR_SHAPES).size).toBe(22);
+    expect(BOT_AVATAR_COLORS).toHaveLength(20);
+    expect(BOT_AVATAR_PICKER_COLORS).toHaveLength(12);
+    expect(new Set(BOT_AVATAR_COLORS.map((option) => option.value)).size).toBe(20);
     const paths = BOT_AVATAR_SHAPES.map((shape) => botShapePath(shape));
     expect(
-      paths.every((d) => d.startsWith("M") && d.endsWith("Z") && d.length > 1000),
+      paths.every((d) => d.startsWith("M") && d.endsWith("Z") && d.length > 20),
     ).toBe(true);
     expect(new Set(paths).size).toBe(BOT_AVATAR_SHAPES.length);
   });
