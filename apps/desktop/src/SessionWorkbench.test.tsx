@@ -343,23 +343,10 @@ describe("SessionWorkbench（M3-02）", () => {
     expect(screen.getByTestId("bot-board-layout")).toBeTruthy();
     expect(screen.queryByTestId("bot-manager")).toBeNull();
 
-    // 过程面板「编辑 Bot」→ 抽屉内定位当前 Bot，并提供配置/记忆/更多操作。
-    fireEvent.click(await screen.findByTestId("bot-process-edit"));
-    const editDialog = await screen.findByTestId("bot-dialog");
-    expect(editDialog.getAttribute("data-mode")).toBe("edit");
-    expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("代码审查");
-    expect(screen.getByTestId("bot-dialog-tab-config")).toBeTruthy();
-    expect(screen.getByTestId("bot-dialog-tab-memory")).toBeTruthy();
-    expect(screen.getByTestId("bot-dialog-tab-more")).toBeTruthy();
-    expect(screen.getByTestId("bot-dialog-tab-extensions")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("bot-dialog-tab-more"));
-    expect(screen.getByTestId("bot-more-duplicate")).toBeTruthy();
-    expect(screen.getByTestId("bot-more-export")).toBeTruthy();
-    expect(screen.queryByTestId("bot-more-archive")).toBeNull();
-    expect(screen.getByTestId("bot-more-delete")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("bot-dialog-close"));
-    expect(screen.queryByTestId("bot-dialog")).toBeNull();
-    expect(screen.getByTestId("bot-board-layout")).toBeTruthy();
+    // 过程面板不提供「编辑 Bot」入口，保持纯状态看板。
+    expect(await screen.findByTestId("bot-process-panel")).toBeTruthy();
+    expect(screen.queryByTestId("bot-process-edit")).toBeNull();
+    expect(screen.getByTestId("bot-process-state").textContent).toBeTruthy();
 
     // 状态列导入入口 → 导入抽屉。
     fireEvent.click(screen.getByTestId("bot-side-import"));

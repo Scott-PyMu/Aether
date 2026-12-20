@@ -612,8 +612,6 @@ export interface BotProcessPanelProps {
   store: EventStore;
   ipc?: Pick<SessionIpc, "messagesPage">;
   onOpenSession?: (sessionId: string) => void;
-  /** 主界面 Bots 视图：打开该 Bot 的编辑/管理界面。 */
-  onEditBot?: (botId: string) => void;
 }
 
 const MAX_VISIBLE_MODULES = 12;
@@ -626,7 +624,6 @@ export function BotProcessPanel({
   store,
   ipc = sessionIpc,
   onOpenSession,
-  onEditBot,
 }: BotProcessPanelProps) {
   const modules = useMemo(() => {
     if (!bot) return [];
@@ -681,20 +678,6 @@ export function BotProcessPanel({
             >
               {stateLabel(state)}
             </span>
-            {onEditBot ? (
-              <button
-                type="button"
-                className="bot-process-edit"
-                data-testid="bot-process-edit"
-                onClick={() => onEditBot(bot.id)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
-                  <path d="M13.5 6.5l4 4" />
-                </svg>
-                <span>{t("bots.edit")}</span>
-              </button>
-            ) : null}
           </div>
         </div>
         <div className="bot-process-meta">

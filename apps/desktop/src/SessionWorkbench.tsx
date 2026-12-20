@@ -3641,7 +3641,6 @@ export function SessionWorkbench({
                 setMode("agent");
                 openSessionView(sessionId);
               }}
-              onEditBot={(botId) => setBotDialog({ mode: "edit", botId })}
             />
           </div>
         ) : null}
