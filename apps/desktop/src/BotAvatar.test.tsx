@@ -8,7 +8,6 @@ import {
   BotAvatar,
   botAvatarInkColor,
   botIconKind,
-  botShapePath,
   encodeBotAvatarConfig,
   parseBotAvatarConfig,
 } from "./BotAvatar";
@@ -17,7 +16,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
+describe("BotAvatar（ADR-047 希腊众神 2D 立绘）", () => {
   it("按内置 Bot 与职责描述映射对应图标", () => {
     expect(
       botIconKind({
@@ -54,7 +53,7 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     expect(first).toBe(second);
   });
 
-  it("渲染 Q 版神明表情与标志道具，不依赖 avatar_ref 图片", () => {
+  it("渲染 1:1 立绘资源并支持切换神明，不依赖 avatar_ref 图片文件", () => {
     const { container, rerender } = render(
       <BotAvatar
         bot={{ id: "custom", name: "代码专家", description: "实现功能" }}
@@ -72,17 +71,11 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     expect(avatar.style.getPropertyValue("--bot-avatar-accent")).toBe("#8a5a3c");
     expect(avatar.style.getPropertyValue("--bot-avatar-ink")).toBe("#ffffff");
     expect(container.querySelector("img")).toBeNull();
-    expect(avatar.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
-      botShapePath("hephaestus"),
-    );
-    expect(avatar.querySelector(".bot-avatar-face")).toBeTruthy();
-    expect(avatar.querySelectorAll(".bot-avatar-eye")).toHaveLength(2);
-    expect(avatar.querySelectorAll(".bot-avatar-pupil")).toHaveLength(2);
-    expect(avatar.querySelectorAll(".bot-avatar-iris")).toHaveLength(2);
-    expect(avatar.querySelectorAll(".bot-avatar-blush")).toHaveLength(0);
-    expect(avatar.querySelector(".bot-avatar-mouth")).toBeTruthy();
+    const sprite = avatar.querySelector(".bot-char-sprite");
+    expect(sprite).toBeTruthy();
+    const firstHref = sprite?.getAttribute("href") ?? "";
+    expect(firstHref.length).toBeGreaterThan(0);
     expect(avatar.querySelector(".bot-char-pose")).toBeTruthy();
-    expect(avatar.querySelectorAll(".bot-char-leg")).toHaveLength(2);
     expect(avatar.querySelector(".bot-god-fx")).toBeTruthy();
     expect(avatar.querySelector(".bot-avatar-alert")).toBeNull();
 
@@ -105,14 +98,12 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     expect(custom.getAttribute("data-animated")).toBe("false");
     expect(custom.style.getPropertyValue("--bot-avatar-accent")).toBe("#e11d48");
     expect(custom.style.getPropertyValue("--bot-avatar-ink")).toBe("#ffffff");
-    expect(custom.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(
-      botShapePath("ares"),
-    );
-    expect(custom.querySelector(".bot-god-crest")).toBeTruthy();
-    expect(custom.querySelectorAll(".bot-god-fx").length).toBeGreaterThanOrEqual(1);
+    const customHref = custom.querySelector(".bot-char-sprite")?.getAttribute("href") ?? "";
+    expect(customHref.length).toBeGreaterThan(0);
+    expect(customHref).not.toBe(firstHref);
   });
 
-  it("等待批准与暂停时切换表情和角标，浅色底使用深色墨线", () => {
+  it("等待批准与暂停时展示角标与睡觉标记，浅色底使用深色墨线", () => {
     const { rerender } = render(
       <BotAvatar
         bot={{
@@ -129,9 +120,8 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     expect(avatar.getAttribute("data-style")).toBe("artemis");
     expect(avatar.style.getPropertyValue("--bot-avatar-ink")).toBe("#1f2937");
     expect(avatar.querySelector(".bot-avatar-alert")).toBeTruthy();
-    expect(avatar.querySelector(".bot-avatar-mouth-open")).toBeTruthy();
-    expect(avatar.querySelector(".bot-avatar-mouth")).toBeNull();
-    expect(avatar.querySelector(".bot-god-fx")).toBeTruthy();
+    expect(avatar.querySelector(".bot-avatar-pause")).toBeNull();
+    expect(avatar.querySelector(".bot-char-zzz")).toBeTruthy();
     expect(botAvatarInkColor("#f4f4f4")).toBe("#1f2937");
     expect(botAvatarInkColor("#1f2937")).toBe("#ffffff");
 
@@ -144,8 +134,8 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     );
     const paused = screen.getByTestId("bot-avatar");
     expect(paused.querySelector(".bot-avatar-pause")).toBeTruthy();
-    expect(paused.querySelector(".bot-avatar-lids")).toBeTruthy();
-    expect(paused.querySelector(".bot-avatar-eyes-blink")).toBeNull();
+    expect(paused.querySelector(".bot-avatar-alert")).toBeNull();
+    expect(paused.querySelector(".bot-char-pose")).toBeTruthy();
 
     rerender(
       <BotAvatar
@@ -154,48 +144,7 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
         size="md"
       />,
     );
-    const idle = screen.getByTestId("bot-avatar");
-    expect(idle.querySelector(".bot-avatar-eyes-blink")).toBeTruthy();
-    expect(idle.querySelector(".bot-avatar-pause")).toBeNull();
-  });
-
-  it("12 位神明拥有独立瞳色与性别/形象特征", () => {
-    const colors = new Set<string>();
-    for (const god of BOT_AVATAR_SHAPES) {
-      const { container, unmount } = render(
-        <BotAvatar bot={{ name: "神", avatar_ref: `icon://robot/${god}/4f46e5` }} />,
-      );
-      const iris = container.querySelector(".bot-avatar-iris");
-      expect(iris).toBeTruthy();
-      colors.add(iris?.getAttribute("fill") ?? "");
-      unmount();
-    }
-    expect(colors.size).toBe(12);
-
-    for (const god of ["hera", "demeter", "athena", "artemis", "aphrodite"] as const) {
-      const { container, unmount } = render(
-        <BotAvatar bot={{ name: "神", avatar_ref: `icon://robot/${god}/4f46e5` }} />,
-      );
-      expect(container.querySelector(".bot-avatar-lash")).toBeTruthy();
-      unmount();
-    }
-    for (const god of ["zeus", "poseidon", "hephaestus"] as const) {
-      const { container, unmount } = render(
-        <BotAvatar bot={{ name: "神", avatar_ref: `icon://robot/${god}/4f46e5` }} />,
-      );
-      expect(container.querySelector(".bot-god-mustache")).toBeTruthy();
-      unmount();
-    }
-    const ares = render(
-      <BotAvatar bot={{ name: "神", avatar_ref: "icon://robot/ares/e11d48" }} />,
-    );
-    expect(ares.container.querySelector(".bot-god-scar")).toBeTruthy();
-    ares.unmount();
-    const hephaestus = render(
-      <BotAvatar bot={{ name: "神", avatar_ref: "icon://robot/hephaestus/ea580c" }} />,
-    );
-    expect(hephaestus.container.querySelector(".bot-god-soot")).toBeTruthy();
-    hephaestus.unmount();
+    expect(screen.getByTestId("bot-avatar").querySelector(".bot-avatar-pause")).toBeNull();
   });
 
   it("解析与编码神明和颜色，旧文件路径与旧样式名兼容", () => {
@@ -232,7 +181,7 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     );
   });
 
-  it("12 位希腊主神轮廓与 20 个预设颜色均唯一", () => {
+  it("12 位希腊主神立绘资源互不相同，20 个预设颜色唯一", () => {
     expect(BOT_AVATAR_SHAPES).toEqual([
       "zeus",
       "hera",
@@ -250,10 +199,17 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     expect(BOT_AVATAR_COLORS).toHaveLength(20);
     expect(BOT_AVATAR_PICKER_COLORS).toHaveLength(12);
     expect(new Set(BOT_AVATAR_COLORS.map((option) => option.value)).size).toBe(20);
-    const paths = BOT_AVATAR_SHAPES.map((shape) => botShapePath(shape));
-    expect(
-      paths.every((d) => d.startsWith("M") && d.endsWith("Z") && d.length > 20),
-    ).toBe(true);
-    expect(new Set(paths).size).toBe(BOT_AVATAR_SHAPES.length);
+
+    const hrefs = new Set<string>();
+    for (const god of BOT_AVATAR_SHAPES) {
+      const { container, unmount } = render(
+        <BotAvatar bot={{ name: "神", avatar_ref: `icon://robot/${god}` }} />,
+      );
+      const href = container.querySelector(".bot-char-sprite")?.getAttribute("href") ?? "";
+      expect(href.length).toBeGreaterThan(0);
+      hrefs.add(href);
+      unmount();
+    }
+    expect(hrefs.size).toBe(12);
   });
 });

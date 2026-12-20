@@ -7869,7 +7869,7 @@ select.form-input {
 .tool-call-artifact-ref { font-size: 11px; color: inherit; margin: 6px 0 0; }
 
 /* ADR-047 Bot 编辑器 */
-/* ADR-047：Bot 头像（Q 版希腊众神立绘；设置静态 / Bot 界面按状态播放独立动效） */
+/* ADR-047：Bot 头像（参考图 1:1 立绘 + 状态动效） */
 .bot-avatar {
   --bot-avatar-accent: var(--ac);
   --bot-avatar-ink: #ffffff;
@@ -7927,188 +7927,85 @@ select.form-input {
   height: 100%;
   overflow: visible;
 }
-.bot-avatar-shape {
-  fill: #ffd9b3;
-  stroke: #d9a87a;
-  stroke-width: 0.035;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.bot-god-tunic {
-  fill: currentColor;
-  stroke: rgb(0 0 0 / 0.28);
-  stroke-width: 0.03;
-  stroke-linejoin: round;
-}
-.bot-avatar-blush {
-  fill: #ff9db5;
-  opacity: 0.72;
-}
-.bot-avatar-eye {
-  fill: #ffffff;
-}
-.bot-avatar-pupil {
-  fill: #1f2937;
-}
-.bot-avatar-shine {
-  fill: #ffffff;
-}
-.bot-avatar-mouth,
-.bot-avatar-lid {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.bot-avatar-mouth-open {
-  fill: #8a4b32;
-}
-.bot-avatar-eyes-blink,
-.bot-avatar-alert,
-.bot-avatar-pause,
-.bot-god-fx,
-.bot-god-crest {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.bot-god-crest {
-  transform-origin: 80% 80%;
-}
-.bot-char-pose,
-.bot-char,
-.bot-char-head,
-.bot-char-leg,
-.bot-char-cape {
-  transform-box: fill-box;
-}
-.bot-char-pose {
-  transform-origin: 50% 96%;
-}
-.bot-char-head {
-  transform-origin: 50% 92%;
-}
-.bot-char-leg {
-  transform-origin: 50% 6%;
-}
-.bot-char-cape {
-  transform-origin: 85% 8%;
-}
 .bot-char-shadow {
   fill: rgb(0 0 0 / 0.12);
 }
 .bot-char-speed {
   opacity: 0;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 0.04;
+  stroke: #d99a1e;
+  stroke-width: 0.045;
   stroke-linecap: round;
 }
 .bot-char-zzz {
   opacity: 0;
   fill: none;
-  stroke: var(--bot-avatar-accent);
-  stroke-width: 0.045;
+  stroke: #475569;
+  stroke-width: 0.05;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.bot-avatar[data-animated="true"] .bot-avatar-eyes-blink {
-  animation: bot-avatar-blink 4.8s var(--ease-in-out) infinite;
+.bot-char-pose,
+.bot-char,
+.bot-god-fx,
+.bot-avatar-alert,
+.bot-avatar-pause {
+  transform-box: fill-box;
 }
-/* idle：站立待机 */
+.bot-char-pose {
+  transform-origin: 50% 96%;
+}
+.bot-char {
+  transform-origin: 50% 96%;
+}
+.bot-god-fx {
+  transform-origin: 50% 88%;
+}
+.bot-avatar-alert,
+.bot-avatar-pause {
+  transform-origin: center;
+}
+.bot-char-sprite {
+  pointer-events: none;
+}
 .bot-avatar[data-animated="true"][data-state="idle"] .bot-char {
   animation: bot-char-breathe 2.8s var(--ease-in-out) infinite;
 }
-.bot-avatar[data-animated="true"][data-state="idle"] .bot-char-head {
-  animation: bot-head-idle 3.2s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="idle"] .bot-char-cape {
-  animation: bot-cape-sway 3.2s var(--ease-in-out) infinite;
-}
-/* working：移动 + 挥砍 */
 .bot-avatar[data-animated="true"][data-state="working"] .bot-char-pose {
   animation: bot-char-lean 0.8s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="working"] .bot-char-leg-back {
-  animation: bot-leg-run-a 0.56s linear infinite;
-}
-.bot-avatar[data-animated="true"][data-state="working"] .bot-char-leg-front {
-  animation: bot-leg-run-b 0.56s linear infinite;
-}
-.bot-avatar[data-animated="true"][data-state="working"] .bot-char-head {
-  animation: bot-head-bob 0.56s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="working"] .bot-char-cape {
-  animation: bot-cape-flutter 0.7s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="working"] .bot-char-speed {
   opacity: 0.6;
   animation: bot-speed-dash 0.56s linear infinite;
 }
-/* waiting_permission：玩耍 / 催促 */
 .bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-char {
   animation: bot-char-play 1.6s var(--ease-in-out) infinite;
 }
-.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-char-leg-front {
-  animation: bot-leg-tap 0.8s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-char-head {
-  animation: bot-head-tilt 1.6s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-char-cape {
-  animation: bot-cape-sway 2.4s var(--ease-in-out) infinite;
-}
-/* paused：坐下睡觉休息 */
 .bot-avatar[data-state="paused"] .bot-char-pose {
-  transform: translate(0, 0.18) rotate(-6deg) scale(0.92);
-}
-.bot-avatar[data-state="paused"] .bot-char-leg-back {
-  transform: rotate(-68deg);
-}
-.bot-avatar[data-state="paused"] .bot-char-leg-front {
-  transform: rotate(-82deg);
-}
-.bot-avatar[data-state="paused"] .bot-char-head {
-  transform: rotate(8deg);
-}
-.bot-avatar[data-animated="true"][data-state="paused"] .bot-char {
-  animation: bot-char-snore 3.6s var(--ease-in-out) infinite;
+  transform: translate(0, 0.08) rotate(-10deg) scale(0.9);
 }
 .bot-avatar[data-state="paused"] .bot-char-zzz {
   opacity: 1;
 }
+.bot-avatar[data-animated="true"][data-state="paused"] .bot-char {
+  animation: bot-char-snore 3.6s var(--ease-in-out) infinite;
+}
 .bot-avatar[data-animated="true"][data-state="paused"] .bot-char-zzz {
   animation: bot-zzz-float 2.4s var(--ease-in-out) infinite;
 }
-/* starting：冲刺登场 */
 .bot-avatar[data-animated="true"][data-state="starting"] .bot-char-pose {
   animation: bot-char-dash 1.1s var(--ease-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="starting"] .bot-char-leg-back {
-  animation: bot-leg-run-a 0.4s linear infinite;
-}
-.bot-avatar[data-animated="true"][data-state="starting"] .bot-char-leg-front {
-  animation: bot-leg-run-b 0.4s linear infinite;
-}
-.bot-avatar[data-animated="true"][data-state="starting"] .bot-char-head {
-  animation: bot-head-bob 0.4s var(--ease-in-out) infinite;
-}
-.bot-avatar[data-animated="true"][data-state="starting"] .bot-char-cape {
-  animation: bot-cape-flutter 0.5s var(--ease-in-out) infinite;
 }
 .bot-avatar[data-animated="true"][data-state="starting"] .bot-char-speed {
   opacity: 0.65;
   animation: bot-speed-dash 0.4s linear infinite;
 }
-/* unavailable：垂首离线 */
 .bot-avatar[data-state="unavailable"] .bot-char-pose {
-  transform: translate(0, 0.08) rotate(3deg) scaleY(0.95);
-}
-.bot-avatar[data-state="unavailable"] .bot-char-head {
-  transform: rotate(7deg);
+  transform: translate(0, 0.06) rotate(4deg) scaleY(0.96);
 }
 .bot-avatar[data-state="unavailable"] .bot-god-fx {
-  transform: rotate(12deg) translateY(4%);
+  transform: rotate(4deg) translateY(2%);
 }
-/* halo / ring / badge */
 .bot-avatar[data-animated="true"][data-state="working"] .bot-avatar-halo,
 .bot-avatar[data-animated="true"][data-state="starting"] .bot-avatar-halo,
 .bot-avatar[data-animated="true"][data-state="waiting_permission"] .bot-avatar-halo {
@@ -8142,351 +8039,180 @@ select.form-input {
   border-color: color-mix(in srgb, var(--er) 40%, transparent);
 }
 
-/* 12 位神明 × 5 种状态的独立道具动效 */
+/* 12 位神明 × 5 种状态的独立立绘动效 */
 .bot-avatar[data-animated="true"][data-style="zeus"][data-state="idle"] .bot-god-fx { animation: god-zeus-idle 2.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="zeus"][data-state="working"] .bot-god-fx { animation: god-zeus-work 1.1s linear infinite; }
-.bot-avatar[data-animated="true"][data-style="zeus"][data-state="waiting_permission"] .bot-god-fx { animation: god-zeus-wait 0.9s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="zeus"][data-state="paused"] .bot-god-fx { animation: god-zeus-pause 3.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="zeus"][data-state="starting"] .bot-god-fx { animation: god-zeus-start 1.2s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="zeus"][data-state="working"] .bot-god-fx { animation: god-zeus-working 1.1s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="zeus"][data-state="waiting_permission"] .bot-god-fx { animation: god-zeus-waiting_permission 0.9s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="zeus"][data-state="paused"] .bot-god-fx { animation: god-zeus-paused 3.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="zeus"][data-state="starting"] .bot-god-fx { animation: god-zeus-starting 1.2s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="hera"][data-state="idle"] .bot-god-fx { animation: god-hera-idle 2.8s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hera"][data-state="working"] .bot-god-fx { animation: god-hera-work 1.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hera"][data-state="waiting_permission"] .bot-god-fx { animation: god-hera-wait 1s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hera"][data-state="paused"] .bot-god-fx { animation: god-hera-pause 3.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hera"][data-state="starting"] .bot-god-fx { animation: god-hera-start 1.3s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="hera"][data-state="working"] .bot-god-fx { animation: god-hera-working 1.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hera"][data-state="waiting_permission"] .bot-god-fx { animation: god-hera-waiting_permission 1s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hera"][data-state="paused"] .bot-god-fx { animation: god-hera-paused 3.6s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hera"][data-state="starting"] .bot-god-fx { animation: god-hera-starting 1.3s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="poseidon"][data-state="idle"] .bot-god-fx { animation: god-poseidon-idle 3s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="working"] .bot-god-fx { animation: god-poseidon-work 1.3s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="waiting_permission"] .bot-god-fx { animation: god-poseidon-wait 1.1s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="paused"] .bot-god-fx { animation: god-poseidon-pause 3.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="starting"] .bot-god-fx { animation: god-poseidon-start 1.2s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="working"] .bot-god-fx { animation: god-poseidon-working 1.3s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="waiting_permission"] .bot-god-fx { animation: god-poseidon-waiting_permission 1.1s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="paused"] .bot-god-fx { animation: god-poseidon-paused 3.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="poseidon"][data-state="starting"] .bot-god-fx { animation: god-poseidon-starting 1.2s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="demeter"][data-state="idle"] .bot-god-fx { animation: god-demeter-idle 2.8s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="demeter"][data-state="working"] .bot-god-fx { animation: god-demeter-work 1.2s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="demeter"][data-state="waiting_permission"] .bot-god-fx { animation: god-demeter-wait 0.8s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="demeter"][data-state="paused"] .bot-god-fx { animation: god-demeter-pause 3.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="demeter"][data-state="starting"] .bot-god-fx { animation: god-demeter-start 1.3s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="demeter"][data-state="working"] .bot-god-fx { animation: god-demeter-working 1.2s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="demeter"][data-state="waiting_permission"] .bot-god-fx { animation: god-demeter-waiting_permission 0.8s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="demeter"][data-state="paused"] .bot-god-fx { animation: god-demeter-paused 3.6s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="demeter"][data-state="starting"] .bot-god-fx { animation: god-demeter-starting 1.3s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="athena"][data-state="idle"] .bot-god-fx { animation: god-athena-idle 2.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="athena"][data-state="working"] .bot-god-fx { animation: god-athena-work 1s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="athena"][data-state="waiting_permission"] .bot-god-fx { animation: god-athena-wait 1.2s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="athena"][data-state="paused"] .bot-god-fx { animation: god-athena-pause 3.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="athena"][data-state="starting"] .bot-god-fx { animation: god-athena-start 1.2s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="athena"][data-state="working"] .bot-god-fx { animation: god-athena-working 1s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="athena"][data-state="waiting_permission"] .bot-god-fx { animation: god-athena-waiting_permission 1.2s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="athena"][data-state="paused"] .bot-god-fx { animation: god-athena-paused 3.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="athena"][data-state="starting"] .bot-god-fx { animation: god-athena-starting 1.2s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="apollo"][data-state="idle"] .bot-god-fx { animation: god-apollo-idle 4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="apollo"][data-state="working"] .bot-god-fx { animation: god-apollo-work 1.8s linear infinite; }
-.bot-avatar[data-animated="true"][data-style="apollo"][data-state="waiting_permission"] .bot-god-fx { animation: god-apollo-wait 1.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="apollo"][data-state="paused"] .bot-god-fx { animation: god-apollo-pause 3.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="apollo"][data-state="starting"] .bot-god-fx { animation: god-apollo-start 1.4s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="apollo"][data-state="working"] .bot-god-fx { animation: god-apollo-working 1.8s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="apollo"][data-state="waiting_permission"] .bot-god-fx { animation: god-apollo-waiting_permission 1.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="apollo"][data-state="paused"] .bot-god-fx { animation: god-apollo-paused 3.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="apollo"][data-state="starting"] .bot-god-fx { animation: god-apollo-starting 1.4s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="artemis"][data-state="idle"] .bot-god-fx { animation: god-artemis-idle 3s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="artemis"][data-state="working"] .bot-god-fx { animation: god-artemis-work 1.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="artemis"][data-state="waiting_permission"] .bot-god-fx { animation: god-artemis-wait 1.2s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="artemis"][data-state="paused"] .bot-god-fx { animation: god-artemis-pause 3.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="artemis"][data-state="starting"] .bot-god-fx { animation: god-artemis-start 1.3s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="artemis"][data-state="working"] .bot-god-fx { animation: god-artemis-working 1.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="artemis"][data-state="waiting_permission"] .bot-god-fx { animation: god-artemis-waiting_permission 1.2s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="artemis"][data-state="paused"] .bot-god-fx { animation: god-artemis-paused 3.6s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="artemis"][data-state="starting"] .bot-god-fx { animation: god-artemis-starting 1.3s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="ares"][data-state="idle"] .bot-god-fx { animation: god-ares-idle 2.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="ares"][data-state="working"] .bot-god-fx { animation: god-ares-work 0.9s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="ares"][data-state="waiting_permission"] .bot-god-fx { animation: god-ares-wait 0.8s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="ares"][data-state="paused"] .bot-god-fx { animation: god-ares-pause 3.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="ares"][data-state="starting"] .bot-god-fx { animation: god-ares-start 1.1s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="ares"][data-state="working"] .bot-god-fx { animation: god-ares-working 0.9s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="ares"][data-state="waiting_permission"] .bot-god-fx { animation: god-ares-waiting_permission 0.8s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="ares"][data-state="paused"] .bot-god-fx { animation: god-ares-paused 3.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="ares"][data-state="starting"] .bot-god-fx { animation: god-ares-starting 1.1s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="idle"] .bot-god-fx { animation: god-aphrodite-idle 2.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="working"] .bot-god-fx { animation: god-aphrodite-work 1.2s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="waiting_permission"] .bot-god-fx { animation: god-aphrodite-wait 1s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="paused"] .bot-god-fx { animation: god-aphrodite-pause 3.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="starting"] .bot-god-fx { animation: god-aphrodite-start 1.3s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="working"] .bot-god-fx { animation: god-aphrodite-working 1.2s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="waiting_permission"] .bot-god-fx { animation: god-aphrodite-waiting_permission 1s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="paused"] .bot-god-fx { animation: god-aphrodite-paused 3.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="aphrodite"][data-state="starting"] .bot-god-fx { animation: god-aphrodite-starting 1.3s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="idle"] .bot-god-fx { animation: god-hephaestus-idle 2.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="working"] .bot-god-fx { animation: god-hephaestus-work 1s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="waiting_permission"] .bot-god-fx { animation: god-hephaestus-wait 0.9s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="paused"] .bot-god-fx { animation: god-hephaestus-pause 3.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="starting"] .bot-god-fx { animation: god-hephaestus-start 1.2s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="working"] .bot-god-fx { animation: god-hephaestus-working 1s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="waiting_permission"] .bot-god-fx { animation: god-hephaestus-waiting_permission 0.9s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="paused"] .bot-god-fx { animation: god-hephaestus-paused 3.6s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hephaestus"][data-state="starting"] .bot-god-fx { animation: god-hephaestus-starting 1.2s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="hermes"][data-state="idle"] .bot-god-fx { animation: god-hermes-idle 2.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hermes"][data-state="working"] .bot-god-fx { animation: god-hermes-work 0.8s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hermes"][data-state="waiting_permission"] .bot-god-fx { animation: god-hermes-wait 0.9s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hermes"][data-state="paused"] .bot-god-fx { animation: god-hermes-pause 3.4s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="hermes"][data-state="starting"] .bot-god-fx { animation: god-hermes-start 1.1s var(--ease-out) infinite; }
-
+.bot-avatar[data-animated="true"][data-style="hermes"][data-state="working"] .bot-god-fx { animation: god-hermes-working 0.8s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hermes"][data-state="waiting_permission"] .bot-god-fx { animation: god-hermes-waiting_permission 0.9s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hermes"][data-state="paused"] .bot-god-fx { animation: god-hermes-paused 3.4s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="hermes"][data-state="starting"] .bot-god-fx { animation: god-hermes-starting 1.1s var(--ease-in-out) infinite; }
 .bot-avatar[data-animated="true"][data-style="dionysus"][data-state="idle"] .bot-god-fx { animation: god-dionysus-idle 2.8s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="working"] .bot-god-fx { animation: god-dionysus-work 1.2s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="waiting_permission"] .bot-god-fx { animation: god-dionysus-wait 1s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="paused"] .bot-god-fx { animation: god-dionysus-pause 3.6s var(--ease-in-out) infinite; }
-.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="starting"] .bot-god-fx { animation: god-dionysus-start 1.3s var(--ease-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="working"] .bot-god-fx { animation: god-dionysus-working 1.2s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="waiting_permission"] .bot-god-fx { animation: god-dionysus-waiting_permission 1s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="paused"] .bot-god-fx { animation: god-dionysus-paused 3.6s var(--ease-in-out) infinite; }
+.bot-avatar[data-animated="true"][data-style="dionysus"][data-state="starting"] .bot-god-fx { animation: god-dionysus-starting 1.3s var(--ease-in-out) infinite; }
 
-@keyframes bot-avatar-blink {
-  0%,
-  90%,
-  100% {
-    transform: scaleY(1);
-  }
-  94%,
-  96% {
-    transform: scaleY(0.12);
-  }
-}
-@keyframes bot-avatar-glow {
-  0%,
-  100% {
-    transform: scale(0.94);
-    opacity: 0.32;
-  }
-  50% {
-    transform: scale(1.06);
-    opacity: 0.64;
-  }
-}
-@keyframes bot-avatar-badge {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-1.4px) scale(1.06);
-  }
-}
 @keyframes bot-char-breathe {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-1.2%);
-  }
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1.6%) scale(1.015); }
 }
 @keyframes bot-char-play {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  25% {
-    transform: translateY(-1.5%) rotate(-2deg);
-  }
-  50% {
-    transform: translateY(0) rotate(0deg);
-  }
-  75% {
-    transform: translateY(-1.5%) rotate(2deg);
-  }
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-2.2%) rotate(-2deg); }
+  50% { transform: translateY(0) rotate(0deg); }
+  75% { transform: translateY(-2.2%) rotate(2deg); }
 }
 @keyframes bot-char-snore {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.985);
-  }
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.985); }
 }
 @keyframes bot-char-lean {
-  0%,
-  100% {
-    transform: translate(2%, 0) rotate(4deg);
-  }
-  50% {
-    transform: translate(4%, -1%) rotate(6deg);
-  }
+  0%, 100% { transform: translate(2%, 0) rotate(3deg); }
+  50% { transform: translate(4%, -1%) rotate(5deg); }
 }
 @keyframes bot-char-dash {
-  0% {
-    transform: translateX(-14%) rotate(8deg);
-    opacity: 0.2;
-  }
-  60% {
-    transform: translateX(2%) rotate(5deg);
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(0) rotate(3deg);
-    opacity: 1;
-  }
-}
-@keyframes bot-head-idle {
-  0%,
-  100% {
-    transform: rotate(-1.5deg);
-  }
-  50% {
-    transform: rotate(1.5deg);
-  }
-}
-@keyframes bot-head-bob {
-  0%,
-  100% {
-    transform: rotate(-3deg);
-  }
-  50% {
-    transform: rotate(3deg);
-  }
-}
-@keyframes bot-head-tilt {
-  0%,
-  100% {
-    transform: rotate(-4deg);
-  }
-  50% {
-    transform: rotate(5deg);
-  }
-}
-@keyframes bot-cape-sway {
-  0%,
-  100% {
-    transform: rotate(-3deg);
-  }
-  50% {
-    transform: rotate(3deg);
-  }
-}
-@keyframes bot-cape-flutter {
-  0%,
-  100% {
-    transform: rotate(-8deg) skewY(-2deg);
-  }
-  50% {
-    transform: rotate(6deg) skewY(4deg);
-  }
-}
-@keyframes bot-leg-run-a {
-  0%,
-  100% {
-    transform: rotate(-24deg);
-  }
-  50% {
-    transform: rotate(26deg);
-  }
-}
-@keyframes bot-leg-run-b {
-  0%,
-  100% {
-    transform: rotate(26deg);
-  }
-  50% {
-    transform: rotate(-24deg);
-  }
-}
-@keyframes bot-leg-tap {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(-10deg);
-  }
+  0% { transform: translateX(-16%) rotate(7deg); opacity: 0.2; }
+  60% { transform: translateX(2%) rotate(4deg); opacity: 1; }
+  100% { transform: translateX(0) rotate(2deg); opacity: 1; }
 }
 @keyframes bot-speed-dash {
-  0% {
-    transform: translateX(8%);
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 0.7;
-  }
-  100% {
-    transform: translateX(-8%);
-    opacity: 0;
-  }
+  0% { transform: translateX(8%); opacity: 0.15; }
+  50% { opacity: 0.7; }
+  100% { transform: translateX(-8%); opacity: 0; }
 }
 @keyframes bot-zzz-float {
-  0%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translateY(-10%);
-    opacity: 1;
-  }
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(-10%); opacity: 1; }
 }
-
-@keyframes god-zeus-idle { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes god-zeus-work { 0%, 100% { transform: rotate(-35deg) translateY(-4%); opacity: 1; } 35% { transform: rotate(30deg) translateY(4%); opacity: 0.8; } 70% { transform: rotate(-15deg) translateY(0); opacity: 1; } }
-@keyframes god-zeus-wait { 0%, 100% { transform: rotate(-8deg) translateY(0); } 50% { transform: rotate(8deg) translateY(-6%); } }
-@keyframes god-zeus-pause { 0%, 100% { transform: rotate(-20deg) scale(0.94); opacity: 0.6; } 50% { transform: rotate(-14deg) scale(0.94); opacity: 0.78; } }
-@keyframes god-zeus-start { 0% { transform: rotate(-70deg) scale(0.7); opacity: 0.3; } 60% { transform: rotate(25deg) scale(1.12); opacity: 1; } 100% { transform: rotate(0) scale(1); opacity: 1; } }
-
-@keyframes god-hera-idle { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
-@keyframes god-hera-work { 0%, 100% { transform: rotate(-12deg) scale(1); } 50% { transform: rotate(12deg) scale(1.1) translateY(-4%); } }
-@keyframes god-hera-wait { 0%, 100% { transform: rotate(-4deg) scale(1); } 25% { transform: rotate(8deg) scale(1.05); } 75% { transform: rotate(-8deg) scale(0.96); } }
-@keyframes god-hera-pause { 0%, 100% { transform: rotate(22deg) scale(0.94); opacity: 0.6; } 50% { transform: rotate(16deg) scale(0.94); opacity: 0.78; } }
-@keyframes god-hera-start { 0% { transform: rotate(-45deg) scale(0.5); opacity: 0.25; } 60% { transform: rotate(10deg) scale(1.1); opacity: 1; } 100% { transform: rotate(0) scale(1); opacity: 1; } }
-
-@keyframes god-poseidon-idle { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3%) rotate(2deg); } }
-@keyframes god-poseidon-work { 0%, 100% { transform: translateY(0) rotate(-6deg); } 45% { transform: translateY(-6%) rotate(6deg) scale(1.06); } }
-@keyframes god-poseidon-wait { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(4%) rotate(-4deg); } 75% { transform: translateY(-4%) rotate(4deg); } }
-@keyframes god-poseidon-pause { 0%, 100% { transform: rotate(18deg) translateY(4%); opacity: 0.6; } 50% { transform: rotate(14deg) translateY(3%); opacity: 0.75; } }
-@keyframes god-poseidon-start { 0% { transform: translateY(12%) rotate(-25deg) scale(0.75); opacity: 0.3; } 60% { transform: translateY(-3%) rotate(8deg) scale(1.08); opacity: 1; } 100% { transform: translateY(0) rotate(0) scale(1); opacity: 1; } }
-
-@keyframes god-demeter-idle { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
-@keyframes god-demeter-work { 0%, 100% { transform: rotate(-25deg) translateY(-2%) scale(1); } 50% { transform: rotate(20deg) translateY(3%) scale(1.08); } }
-@keyframes god-demeter-wait { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } 75% { transform: rotate(-4deg); } }
-@keyframes god-demeter-pause { 0%, 100% { transform: rotate(20deg) scaleY(0.94); opacity: 0.6; } 50% { transform: rotate(16deg) scaleY(0.92); opacity: 0.75; } }
-@keyframes god-demeter-start { 0% { transform: scaleY(0.3) rotate(-15deg); opacity: 0.3; } 60% { transform: scaleY(1.1) rotate(6deg); opacity: 1; } 100% { transform: scaleY(1) rotate(0); opacity: 1; } }
-
-@keyframes god-athena-idle { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3%) rotate(2deg); } }
-@keyframes god-athena-work { 0%, 100% { transform: translateY(0) rotate(-12deg) scale(1); } 40% { transform: translateY(-5%) rotate(14deg) scale(1.08); } 70% { transform: translateY(0) rotate(-8deg) scale(1); } }
-@keyframes god-athena-wait { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg) translateY(-3%); } }
-@keyframes god-athena-pause { 0%, 100% { transform: rotate(18deg) scale(0.94); opacity: 0.65; } 50% { transform: rotate(14deg) scale(0.92); opacity: 0.78; } }
-@keyframes god-athena-start { 0% { transform: translateY(12%) scale(0.65) rotate(-20deg); opacity: 0.2; } 60% { transform: translateY(-3%) scale(1.1) rotate(6deg); opacity: 1; } 100% { transform: translateY(0) scale(1) rotate(0); opacity: 1; } }
-
-@keyframes god-apollo-idle { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes god-apollo-work { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.08); } 100% { transform: rotate(360deg) scale(1); } }
-@keyframes god-apollo-wait { 0%, 100% { transform: scale(0.94); opacity: 0.8; } 50% { transform: scale(1.06); opacity: 1; } }
-@keyframes god-apollo-pause { 0%, 100% { transform: rotate(-14deg) scale(0.92); opacity: 0.55; } 50% { transform: rotate(-8deg) scale(0.9); opacity: 0.7; } }
-@keyframes god-apollo-start { 0% { transform: rotate(-180deg) scale(0.5); opacity: 0.2; } 60% { transform: rotate(20deg) scale(1.14); opacity: 1; } 100% { transform: rotate(0deg) scale(1); opacity: 1; } }
-
-@keyframes god-artemis-idle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
-@keyframes god-artemis-work { 0%, 100% { transform: rotate(-6deg) translateX(0) scale(1); } 50% { transform: rotate(4deg) translateX(-4%) scale(1.05); } }
-@keyframes god-artemis-wait { 0%, 100% { transform: translateX(0) rotate(0); } 50% { transform: translateX(4%) rotate(6deg); } }
-@keyframes god-artemis-pause { 0%, 100% { transform: rotate(-14deg) scale(0.94); opacity: 0.6; } 50% { transform: rotate(-8deg) scale(0.92); opacity: 0.75; } }
-@keyframes god-artemis-start { 0% { transform: translateY(12%) rotate(-30deg) scale(0.7); opacity: 0.2; } 60% { transform: translateY(-2%) rotate(8deg) scale(1.1); opacity: 1; } 100% { transform: translateY(0) rotate(0) scale(1); opacity: 1; } }
-
-@keyframes god-ares-idle { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
-@keyframes god-ares-work { 0%, 100% { transform: translateY(0) rotate(-6deg) scale(1); } 40% { transform: translateY(-6%) rotate(10deg) scale(1.08); } 70% { transform: translateY(3%) rotate(-8deg) scale(1); } }
-@keyframes god-ares-wait { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-6deg); } 40% { transform: rotate(6deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(6deg); } }
-@keyframes god-ares-pause { 0%, 100% { transform: rotate(20deg) translateY(4%); opacity: 0.6; } 50% { transform: rotate(14deg) translateY(3%); opacity: 0.75; } }
-@keyframes god-ares-start { 0% { transform: rotate(-45deg) scale(0.75); opacity: 0.3; } 60% { transform: rotate(12deg) scale(1.12); opacity: 1; } 100% { transform: rotate(0) scale(1); opacity: 1; } }
-
-@keyframes god-aphrodite-idle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
-@keyframes god-aphrodite-work { 0%, 100% { transform: rotate(-10deg) translateY(0) scale(1); } 50% { transform: rotate(14deg) translateY(-4%) scale(1.08); } }
-@keyframes god-aphrodite-wait { 0%, 100% { transform: scale(1) rotate(0); } 25% { transform: scale(1.12) rotate(12deg); } 75% { transform: scale(0.96) rotate(-6deg); } }
-@keyframes god-aphrodite-pause { 0%, 100% { transform: rotate(22deg) translateY(4%) scale(0.92); opacity: 0.6; } 50% { transform: rotate(16deg) translateY(5%) scale(0.9); opacity: 0.75; } }
-@keyframes god-aphrodite-start { 0% { transform: translateY(12%) scale(0.5) rotate(-25deg); opacity: 0.2; } 60% { transform: translateY(-4%) scale(1.15) rotate(8deg); opacity: 1; } 100% { transform: translateY(0) scale(1) rotate(0); opacity: 1; } }
-
-@keyframes god-hephaestus-idle { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes god-hephaestus-work { 0%, 100% { transform: rotate(-28deg); } 45% { transform: rotate(22deg) translateY(4%); } 60% { transform: rotate(-20deg); } }
-@keyframes god-hephaestus-wait { 0%, 100% { transform: rotate(-6deg); } 25% { transform: rotate(6deg); } 50% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
-@keyframes god-hephaestus-pause { 0%, 100% { transform: rotate(24deg) translateY(4%); opacity: 0.6; } 50% { transform: rotate(18deg) translateY(3%); opacity: 0.75; } }
-@keyframes god-hephaestus-start { 0% { transform: rotate(-50deg) scale(0.75); opacity: 0.3; } 60% { transform: rotate(18deg) scale(1.1); opacity: 1; } 100% { transform: rotate(0) scale(1); opacity: 1; } }
-
-@keyframes god-hermes-idle { 0%, 100% { transform: scaleY(0.94) rotate(-2deg); } 50% { transform: scaleY(1.04) rotate(2deg); } }
-@keyframes god-hermes-work { 0%, 100% { transform: rotate(-12deg) translateY(0) scale(1); } 50% { transform: rotate(16deg) translateY(-5%) scale(1.06); } }
-@keyframes god-hermes-wait { 0%, 100% { transform: rotate(0) scaleY(1); } 25% { transform: rotate(-10deg) scaleY(0.96); } 75% { transform: rotate(10deg) scaleY(1.05); } }
-@keyframes god-hermes-pause { 0%, 100% { transform: rotate(18deg) scaleY(0.85); opacity: 0.6; } 50% { transform: rotate(14deg) scaleY(0.82); opacity: 0.75; } }
-@keyframes god-hermes-start { 0% { transform: translateY(10%) scale(0.6) rotate(-25deg); opacity: 0.2; } 60% { transform: translateY(-3%) scale(1.14) rotate(8deg); opacity: 1; } 100% { transform: translateY(0) scale(1) rotate(0); opacity: 1; } }
-
-@keyframes god-dionysus-idle { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes god-dionysus-work { 0%, 100% { transform: rotate(-14deg) translateY(0) scale(1); } 50% { transform: rotate(14deg) translateY(-4%) scale(1.06); } }
-@keyframes god-dionysus-wait { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg) translateY(2%); } }
-@keyframes god-dionysus-pause { 0%, 100% { transform: rotate(24deg) translateY(4%); opacity: 0.6; } 50% { transform: rotate(18deg) translateY(3%); opacity: 0.75; } }
-@keyframes god-dionysus-start { 0% { transform: rotate(-35deg) scale(0.7) translateY(8%); opacity: 0.3; } 60% { transform: rotate(10deg) scale(1.12) translateY(-2%); opacity: 1; } 100% { transform: rotate(0) scale(1) translateY(0); opacity: 1; } }
+@keyframes bot-avatar-glow {
+  0%, 100% { transform: scale(0.94); opacity: 0.32; }
+  50% { transform: scale(1.06); opacity: 0.64; }
+}
+@keyframes bot-avatar-badge {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1.4px) scale(1.06); }
+}
+@keyframes god-zeus-idle { 0%, 100% { transform: rotate(-1.5deg) translateY(0); } 50% { transform: rotate(1.5deg) translateY(-1.4%); } }
+@keyframes god-zeus-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(3%, -2%) rotate(4deg) scale(1.04); } 70% { transform: translate(-3%, 0) rotate(-4deg) scale(1); } }
+@keyframes god-zeus-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-2.2399999999999998%) rotate(2deg); } }
+@keyframes god-zeus-paused { 0%, 100% { transform: rotate(2deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2deg) translateY(1%); opacity: 1; } }
+@keyframes god-zeus-starting { 0% { transform: translateX(-12%) rotate(-5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2.5deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-hera-idle { 0%, 100% { transform: rotate(-1.2deg) translateY(0); } 50% { transform: rotate(1.2deg) translateY(-1.2%); } }
+@keyframes god-hera-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(2.5%, -2%) rotate(3deg) scale(1.03); } 70% { transform: translate(-2.5%, 0) rotate(-3deg) scale(1); } }
+@keyframes god-hera-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-1.92%) rotate(2deg); } }
+@keyframes god-hera-paused { 0%, 100% { transform: rotate(2deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2deg) translateY(1%); opacity: 1; } }
+@keyframes god-hera-starting { 0% { transform: translateX(-10%) rotate(-4deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-poseidon-idle { 0%, 100% { transform: rotate(-1.8deg) translateY(0); } 50% { transform: rotate(1.8deg) translateY(-1.5%); } }
+@keyframes god-poseidon-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(3.5%, -2%) rotate(5deg) scale(1.05); } 70% { transform: translate(-3.5%, 0) rotate(-5deg) scale(1); } }
+@keyframes god-poseidon-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-2.4000000000000004%) rotate(3deg); } }
+@keyframes god-poseidon-paused { 0%, 100% { transform: rotate(3deg) translateY(1.2%); opacity: 0.88; } 50% { transform: rotate(-3deg) translateY(1.2%); opacity: 1; } }
+@keyframes god-poseidon-starting { 0% { transform: translateX(-12%) rotate(-6deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(3deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-demeter-idle { 0%, 100% { transform: rotate(-1.3deg) translateY(0); } 50% { transform: rotate(1.3deg) translateY(-1.2%); } }
+@keyframes god-demeter-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(2.5%, -2%) rotate(3.5deg) scale(1.03); } 70% { transform: translate(-2.5%, 0) rotate(-3.5deg) scale(1); } }
+@keyframes god-demeter-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-1.92%) rotate(2deg); } }
+@keyframes god-demeter-paused { 0%, 100% { transform: rotate(2deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2deg) translateY(1%); opacity: 1; } }
+@keyframes god-demeter-starting { 0% { transform: translateX(-10%) rotate(-4deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-athena-idle { 0%, 100% { transform: rotate(-1.2deg) translateY(0); } 50% { transform: rotate(1.2deg) translateY(-1.2%); } }
+@keyframes god-athena-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(3%, -2%) rotate(4deg) scale(1.04); } 70% { transform: translate(-3%, 0) rotate(-4deg) scale(1); } }
+@keyframes god-athena-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-1.92%) rotate(2.5deg); } }
+@keyframes god-athena-paused { 0%, 100% { transform: rotate(2.5deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2.5deg) translateY(1%); opacity: 1; } }
+@keyframes god-athena-starting { 0% { transform: translateX(-11%) rotate(-5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2.5deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-apollo-idle { 0%, 100% { transform: rotate(-1.6deg) translateY(0); } 50% { transform: rotate(1.6deg) translateY(-1.5%); } }
+@keyframes god-apollo-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(3%, -2%) rotate(4deg) scale(1.04); } 70% { transform: translate(-3%, 0) rotate(-4deg) scale(1); } }
+@keyframes god-apollo-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-2.4000000000000004%) rotate(2.5deg); } }
+@keyframes god-apollo-paused { 0%, 100% { transform: rotate(2.5deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2.5deg) translateY(1%); opacity: 1; } }
+@keyframes god-apollo-starting { 0% { transform: translateX(-12%) rotate(-5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2.5deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-artemis-idle { 0%, 100% { transform: rotate(-1.4deg) translateY(0); } 50% { transform: rotate(1.4deg) translateY(-1.3%); } }
+@keyframes god-artemis-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(3.5%, -2%) rotate(4.5deg) scale(1.04); } 70% { transform: translate(-3.5%, 0) rotate(-4.5deg) scale(1); } }
+@keyframes god-artemis-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-2.08%) rotate(2.5deg); } }
+@keyframes god-artemis-paused { 0%, 100% { transform: rotate(2.5deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2.5deg) translateY(1%); opacity: 1; } }
+@keyframes god-artemis-starting { 0% { transform: translateX(-13%) rotate(-6deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(3deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-ares-idle { 0%, 100% { transform: rotate(-1.8deg) translateY(0); } 50% { transform: rotate(1.8deg) translateY(-1.4%); } }
+@keyframes god-ares-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(4%, -2%) rotate(5.5deg) scale(1.06); } 70% { transform: translate(-4%, 0) rotate(-5.5deg) scale(1); } }
+@keyframes god-ares-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-3.5deg); } 50% { transform: translateY(-2.2399999999999998%) rotate(3.5deg); } }
+@keyframes god-ares-paused { 0%, 100% { transform: rotate(3.5deg) translateY(1.4%); opacity: 0.88; } 50% { transform: rotate(-3.5deg) translateY(1.4%); opacity: 1; } }
+@keyframes god-ares-starting { 0% { transform: translateX(-14%) rotate(-6.5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(3.25deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-aphrodite-idle { 0%, 100% { transform: rotate(-1.3deg) translateY(0); } 50% { transform: rotate(1.3deg) translateY(-1.3%); } }
+@keyframes god-aphrodite-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(2.5%, -2%) rotate(3.5deg) scale(1.03); } 70% { transform: translate(-2.5%, 0) rotate(-3.5deg) scale(1); } }
+@keyframes god-aphrodite-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-2.08%) rotate(2deg); } }
+@keyframes god-aphrodite-paused { 0%, 100% { transform: rotate(2deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2deg) translateY(1%); opacity: 1; } }
+@keyframes god-aphrodite-starting { 0% { transform: translateX(-10%) rotate(-4.5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2.25deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-hephaestus-idle { 0%, 100% { transform: rotate(-1.2deg) translateY(0); } 50% { transform: rotate(1.2deg) translateY(-1.2%); } }
+@keyframes god-hephaestus-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(3%, -2%) rotate(4.5deg) scale(1.04); } 70% { transform: translate(-3%, 0) rotate(-4.5deg) scale(1); } }
+@keyframes god-hephaestus-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-1.92%) rotate(2.5deg); } }
+@keyframes god-hephaestus-paused { 0%, 100% { transform: rotate(2.5deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2.5deg) translateY(1%); opacity: 1; } }
+@keyframes god-hephaestus-starting { 0% { transform: translateX(-11%) rotate(-5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2.5deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-hermes-idle { 0%, 100% { transform: rotate(-1.7deg) translateY(0); } 50% { transform: rotate(1.7deg) translateY(-1.5%); } }
+@keyframes god-hermes-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(4%, -2%) rotate(5deg) scale(1.05); } 70% { transform: translate(-4%, 0) rotate(-5deg) scale(1); } }
+@keyframes god-hermes-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-2.4000000000000004%) rotate(2.5deg); } }
+@keyframes god-hermes-paused { 0%, 100% { transform: rotate(2.5deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2.5deg) translateY(1%); opacity: 1; } }
+@keyframes god-hermes-starting { 0% { transform: translateX(-14%) rotate(-6.5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(3.25deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
+@keyframes god-dionysus-idle { 0%, 100% { transform: rotate(-1.6deg) translateY(0); } 50% { transform: rotate(1.6deg) translateY(-1.5%); } }
+@keyframes god-dionysus-work { 0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); } 35% { transform: translate(3%, -2%) rotate(4deg) scale(1.04); } 70% { transform: translate(-3%, 0) rotate(-4deg) scale(1); } }
+@keyframes god-dionysus-waiting_permission { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-2.4000000000000004%) rotate(2.5deg); } }
+@keyframes god-dionysus-paused { 0%, 100% { transform: rotate(2.5deg) translateY(1%); opacity: 0.88; } 50% { transform: rotate(-2.5deg) translateY(1%); opacity: 1; } }
+@keyframes god-dionysus-starting { 0% { transform: translateX(-12%) rotate(-5deg) scale(0.94); opacity: 0.3; } 60% { transform: translateX(2%) rotate(2.5deg) scale(1.04); opacity: 1; } 100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   .bot-avatar-glyph,
   .bot-avatar-halo,
   .bot-avatar-ring,
-  .bot-avatar-eyes-blink,
   .bot-avatar-alert,
   .bot-avatar-pause,
   .bot-char,
   .bot-char-pose,
-  .bot-char-leg,
-  .bot-char-head,
-  .bot-char-cape,
   .bot-char-speed,
   .bot-char-zzz,
-  .bot-god-fx,
-  .bot-god-crest {
+  .bot-god-fx {
     animation: none !important;
   }
 }
