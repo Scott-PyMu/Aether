@@ -252,6 +252,31 @@ describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
     expect(cards[1]?.getAttribute("data-session-id")).toBe(modules[1]!.id);
     expect(cards[1]?.getAttribute("data-status")).toBe("completed");
 
+    // 每个任务的明细默认收起，但每张卡都保留打开会话按钮。
+    const toggles = screen.getAllByTestId("bot-module-toggle");
+    expect(toggles).toHaveLength(2);
+    expect(toggles[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getAllByTestId("bot-module-open-session")).toHaveLength(2);
+    expect(screen.queryAllByTestId("bot-module-step")).toHaveLength(0);
+    expect(screen.queryByTestId("bot-module-details")).toBeNull();
+    expect(screen.queryByText("fs.read")).toBeNull();
+    expect(screen.queryByText("审查 PR 变更")).toBeNull();
+
+    await waitFor(() => {
+      const selectedProgress = Number(
+        cards[0]!.querySelector('[data-testid="bot-module-progress"]')?.getAttribute("data-progress"),
+      );
+      expect(selectedProgress).toBeGreaterThan(0);
+      expect(selectedProgress).toBeLessThanOrEqual(90);
+    });
+    expect(
+      cards[1]!
+        .querySelector('[data-testid="bot-module-progress"]')
+        ?.getAttribute("data-progress"),
+    ).toBe("100");
+
+    fireEvent.click(toggles[0]!);
+    expect(toggles[0]?.getAttribute("aria-expanded")).toBe("true");
     await waitFor(() => {
       expect(screen.getByText("fs.read")).toBeTruthy();
     });
@@ -259,22 +284,20 @@ describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
     expect(screen.getByText("实现 · 补充测试")).toBeTruthy();
     expect(screen.queryByText("其他 Bot 的会话")).toBeNull();
 
-    const selectedProgress = Number(
-      cards[0]!.querySelector('[data-testid="bot-module-progress"]')?.getAttribute("data-progress"),
-    );
-    expect(selectedProgress).toBeGreaterThan(0);
-    expect(selectedProgress).toBeLessThanOrEqual(90);
-    expect(
-      cards[1]!
-        .querySelector('[data-testid="bot-module-progress"]')
-        ?.getAttribute("data-progress"),
-    ).toBe("100");
+    fireEvent.click(toggles[1]!);
+    expect(toggles[1]?.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByTestId("bot-module-details")).toHaveLength(2);
 
     fireEvent.click(screen.getAllByTestId("bot-step-open")[0]!);
     expect(onOpenSession).toHaveBeenCalledWith(child.id);
     const footerButtons = screen.getAllByTestId("bot-module-open-session");
     fireEvent.click(footerButtons[0]!);
     expect(onOpenSession).toHaveBeenCalledWith(modules[0]!.id);
+
+    fireEvent.click(toggles[0]!);
+    expect(toggles[0]?.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("fs.read")).toBeNull();
+    expect(screen.queryByText("实现 · 补充测试")).toBeNull();
   });
 
   it("选中 Bot 没有会话时展示空态", () => {
@@ -656,13 +679,18 @@ describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
       />,
     );
 
+    const cards = screen.getAllByTestId("bot-module-card");
+    expect(cards).toHaveLength(6);
+    expect(screen.queryAllByTestId("bot-module-step")).toHaveLength(0);
+    expect(screen.queryByTestId("bot-module-empty")).toBeNull();
+    for (const toggle of screen.getAllByTestId("bot-module-toggle")) {
+      fireEvent.click(toggle);
+    }
     await waitFor(() => expect(screen.getByText("工具坏了 · 4 ms")).toBeTruthy());
     expect(screen.getByText("E2 · 7 ms")).toBeTruthy();
     expect(screen.getByText("9 ms")).toBeTruthy();
     expect(screen.getByText("执行者 · 子任务失败")).toBeTruthy();
     expect(screen.getByText("外部 Bot · 外部来源")).toBeTruthy();
-    const cards = screen.getAllByTestId("bot-module-card");
-    expect(cards).toHaveLength(6);
     expect(screen.getAllByTestId("bot-module-empty").length).toBeGreaterThanOrEqual(1);
     const openButtons = screen.getAllByTestId("bot-step-open");
     fireEvent.click(openButtons[0]!);
@@ -691,6 +719,8 @@ describe("BotProcessPanel（T4-2 右侧执行过程与进展）", () => {
       />,
     );
     await waitFor(() => expect(messagesPage).toHaveBeenCalled());
+    expect(screen.queryByTestId("bot-module-empty")).toBeNull();
+    fireEvent.click(screen.getByTestId("bot-module-toggle"));
     expect(screen.getByTestId("bot-module-empty")).toBeTruthy();
     expect(screen.getByTestId("bot-module-progress").getAttribute("data-progress")).toBe("8");
   });

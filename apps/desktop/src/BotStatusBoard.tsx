@@ -5,7 +5,7 @@
  * - 右区主面板 `BotProcessPanel`：展示选中 Bot 的各执行模块（会话/子任务）的过程与进展，
  *   进程步骤来自 EventStore 实时投影与 `messages_page` 历史消息。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import { BotAvatar } from "./BotAvatar";
 import type { BotEntry } from "./bots";
@@ -294,6 +294,8 @@ function BotModuleCard({
 }: BotModuleCardProps) {
   const eventsState = useSessionEvents(store, session.id);
   const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -522,59 +524,83 @@ function BotModuleCard({
           {t("bot_board.module_progress", { p0: String(progressPercent) })}
         </span>
       </div>
-      {steps.length === 0 ? (
-        <p className="bot-module-empty" data-testid="bot-module-empty">
-          {t("bot_board.module_empty_steps")}
-        </p>
-      ) : (
-        <ol className="bot-module-steps">
-          {steps.map((step) => (
-            <li
-              key={step.key}
-              className={`bot-module-step tone-${step.tone}`}
-              data-testid="bot-module-step"
-              data-tone={step.tone}
+      <div className="bot-module-foot">
+        <button
+          type="button"
+          className="bot-module-toggle"
+          data-testid="bot-module-toggle"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsId}
+          onClick={() => setDetailsOpen((open) => !open)}
+        >
+          <span>
+            {t(detailsOpen ? "bot_board.collapse_details" : "bot_board.expand_details")}
+          </span>
+          <span className="bot-module-step-count">
+            {t("bot_board.step_count", { p0: String(steps.length) })}
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        <div className="bot-module-foot-actions">
+          <span className="bot-module-time">{formatTime(session.updated_at)}</span>
+          {onOpenSession ? (
+            <button
+              type="button"
+              className="bot-module-open"
+              data-testid="bot-module-open-session"
+              onClick={() => onOpenSession(session.id)}
             >
-              <span className="bot-step-dot" aria-hidden="true" />
-              <div className="bot-step-body">
-                <span className="bot-step-label">
-                  {step.label}
-                  {step.statusText ? (
-                    <span className="bot-step-status">{step.statusText}</span>
-                  ) : null}
-                </span>
-                <span className="bot-step-title">{step.title}</span>
-                {step.detail ? (
-                  <span className="bot-step-detail">{step.detail}</span>
-                ) : null}
-              </div>
-              {step.openSessionId && onOpenSession ? (
-                <button
-                  type="button"
-                  className="bot-step-open"
-                  data-testid="bot-step-open"
-                  onClick={() => onOpenSession(step.openSessionId as string)}
+              {t("bot_board.open_session")}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {detailsOpen ? (
+        <div className="bot-module-details" id={detailsId} data-testid="bot-module-details">
+          {steps.length === 0 ? (
+            <p className="bot-module-empty" data-testid="bot-module-empty">
+              {t("bot_board.module_empty_steps")}
+            </p>
+          ) : (
+            <ol className="bot-module-steps">
+              {steps.map((step) => (
+                <li
+                  key={step.key}
+                  className={`bot-module-step tone-${step.tone}`}
+                  data-testid="bot-module-step"
+                  data-tone={step.tone}
                 >
-                  {t("bot_board.open_session")}
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      )}
-      <footer className="bot-module-foot">
-        <span className="bot-module-time">{formatTime(session.updated_at)}</span>
-        {onOpenSession ? (
-          <button
-            type="button"
-            className="bot-module-open"
-            data-testid="bot-module-open-session"
-            onClick={() => onOpenSession(session.id)}
-          >
-            {t("bot_board.open_session")}
-          </button>
-        ) : null}
-      </footer>
+                  <span className="bot-step-dot" aria-hidden="true" />
+                  <div className="bot-step-body">
+                    <span className="bot-step-label">
+                      {step.label}
+                      {step.statusText ? (
+                        <span className="bot-step-status">{step.statusText}</span>
+                      ) : null}
+                    </span>
+                    <span className="bot-step-title">{step.title}</span>
+                    {step.detail ? (
+                      <span className="bot-step-detail">{step.detail}</span>
+                    ) : null}
+                  </div>
+                  {step.openSessionId && onOpenSession ? (
+                    <button
+                      type="button"
+                      className="bot-step-open"
+                      data-testid="bot-step-open"
+                      onClick={() => onOpenSession(step.openSessionId as string)}
+                    >
+                      {t("bot_board.open_session")}
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      ) : null}
     </article>
   );
 }

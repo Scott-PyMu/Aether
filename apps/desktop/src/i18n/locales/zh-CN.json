@@ -1519,5 +1519,8 @@
   "bot_dialog.extension_disabled": "已停用「{p0}」",
   "bot_dialog.extensions_pick_runtime": "请先在「配置」页选择运行时，再选择插件、Skill 与 MCP。",
   "bot_dialog.extensions_selected_count": "已选择 {p0} / {p1}",
-  "bot_dialog.extensions_selected_group_count": "{p0} / {p1} 已选择"
+  "bot_dialog.extensions_selected_group_count": "{p0} / {p1} 已选择",
+  "bot_board.expand_details": "展开明细",
+  "bot_board.collapse_details": "收起明细",
+  "bot_board.step_count": "{p0} 步"
 }

@@ -4732,8 +4732,59 @@ button.model-menu-row:hover {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid var(--bd2);
+}
+
+.bot-module-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 7px;
+  color: var(--tx2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.bot-module-toggle:hover {
+  background: var(--hover);
+  color: var(--tx);
+}
+
+.bot-module-toggle svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.bot-module-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.bot-module-step-count {
+  color: var(--tx3);
+  font-size: 10px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.bot-module-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .bot-module-time {
@@ -4744,6 +4795,12 @@ button.model-menu-row:hover {
 .bot-module-open {
   padding: 4px 10px;
   font-size: 11px;
+}
+
+.bot-module-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .workbench[data-mode="bot"] .workbench-topbar,
