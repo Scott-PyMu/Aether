@@ -76,8 +76,9 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
       botShapePath("hephaestus"),
     );
     expect(avatar.querySelector(".bot-avatar-face")).toBeTruthy();
-    expect(avatar.querySelectorAll(".bot-avatar-eye")).toHaveLength(1);
-    expect(avatar.querySelectorAll(".bot-avatar-pupil")).toHaveLength(1);
+    expect(avatar.querySelectorAll(".bot-avatar-eye")).toHaveLength(2);
+    expect(avatar.querySelectorAll(".bot-avatar-pupil")).toHaveLength(2);
+    expect(avatar.querySelectorAll(".bot-avatar-iris")).toHaveLength(2);
     expect(avatar.querySelectorAll(".bot-avatar-blush")).toHaveLength(0);
     expect(avatar.querySelector(".bot-avatar-mouth")).toBeTruthy();
     expect(avatar.querySelector(".bot-char-pose")).toBeTruthy();

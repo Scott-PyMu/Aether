@@ -51,7 +51,7 @@ const demoBots: BotEntry[] = [
     description: "负责版本发布检查、变更说明与发布清单",
     runtime_id: "claude-code",
     model_id: "claude-sonnet-4-5",
-    avatar_ref: "icon://robot/hermes/d97706",
+    avatar_ref: "icon://robot/hermes",
     tool_allowlist: ["fs.read", "fs.write", "exec", "net", "memory.read", "memory.append"],
   }),
   makeBot({
@@ -60,7 +60,7 @@ const demoBots: BotEntry[] = [
     description: "对 PR 做对抗式审查，定位风险、遗漏与回归",
     runtime_id: "deepseek-harness",
     model_id: "deepseek-v4",
-    avatar_ref: "icon://robot/athena/d97706",
+    avatar_ref: "icon://robot/athena",
     availability: {
       available: true,
       missing_dependencies: [],
@@ -73,7 +73,7 @@ const demoBots: BotEntry[] = [
     description: "整理会议纪要、需求文档并输出可执行待办",
     runtime_id: "codex",
     model_id: "gpt-5.2-codex",
-    avatar_ref: "icon://robot/apollo/eab308",
+    avatar_ref: "icon://robot/apollo",
   }),
 ];
 

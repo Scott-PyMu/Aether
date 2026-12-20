@@ -187,18 +187,24 @@ const DEFAULT_COLOR_BY_KIND: Record<BotIconKind, string> = {
 
 /** 参考原始形象为每位神明设置默认主题色（仍可在编辑器中自定义）。 */
 const DEFAULT_COLOR_BY_SHAPE: Record<BotAvatarShape, string> = {
-  zeus: "#d97706",
-  hera: "#9333ea",
+  zeus: "#f4f4f4",
+  hera: "#7c3aed",
   poseidon: "#0d9488",
   demeter: "#4d7c0f",
-  athena: "#d97706",
-  apollo: "#eab308",
+  athena: "#f4f4f4",
+  apollo: "#f4f4f4",
   artemis: "#059669",
-  ares: "#e11d48",
-  aphrodite: "#be185d",
+  ares: "#c98a4b",
+  aphrodite: "#f472b6",
   hephaestus: "#8a5a3c",
-  hermes: "#d97706",
+  hermes: "#f4f4f4",
   dionysus: "#7c3aed",
+};
+
+/** 参考图中披风与主体配色不同的神明。 */
+const CAPE_COLORS: Partial<Record<BotAvatarShape, string>> = {
+  ares: "#e11d48",
+  hermes: "#ea580c",
 };
 
 const DEFAULT_SHAPE_BY_KIND: Record<BotIconKind, BotAvatarShape> = {
@@ -523,17 +529,19 @@ function SideBody({
   wingedSandals = false,
   shield,
   skin = SKIN_TONES.zeus,
+  capeColor,
 }: {
   wingedSandals?: boolean;
   shield?: ReactNode;
   skin?: SkinTone;
+  capeColor?: string;
 }) {
   return (
     <>
       <g className="bot-char-cape">
         <path
           d={CAPE_D}
-          fill="currentColor"
+          fill={capeColor ?? "currentColor"}
           opacity="0.72"
           stroke={C.dark}
           strokeWidth="0.03"
@@ -629,160 +637,199 @@ function SideBody({
 }
 
 interface FaceSpec {
-  eyePath: string;
   iris: string;
-  pupil: { cx: number; cy: number; rx: number; ry: number };
-  brow: string;
+  eyeRx: number;
+  eyeRy: number;
+  browY: number;
+  browArch: number;
+  browSlant: number;
   browColor: string;
   browWidth: number;
   mouth: string;
   mouthColor: string;
   mouthWidth: number;
   lashes?: boolean;
+  blush?: number;
   extra?: "scar" | "soot" | "flush" | "age";
 }
 
 const FACE_SPECS: Record<BotAvatarShape, FaceSpec> = {
   zeus: {
-    eyePath: "M0.08 -0.56 Q0.2 -0.62 0.32 -0.55 Q0.21 -0.51 0.08 -0.56 Z",
     iris: "#3b82f6",
-    pupil: { cx: 0.22, cy: -0.562, rx: 0.022, ry: 0.03 },
-    brow: "M0.04 -0.67 L0.34 -0.63",
+    eyeRx: 0.075,
+    eyeRy: 0.078,
+    browY: -0.675,
+    browArch: 0.015,
+    browSlant: 0.012,
     browColor: "#d8c9ad",
     browWidth: 0.055,
     mouth: "M0.2 -0.3 Q0.27 -0.31 0.34 -0.33",
     mouthColor: "#7a4b32",
     mouthWidth: 0.035,
+    blush: 0.22,
     extra: "age",
   },
   hera: {
-    eyePath: "M0.09 -0.56 Q0.2 -0.64 0.32 -0.55 Q0.21 -0.49 0.09 -0.56 Z",
     iris: "#8b5cf6",
-    pupil: { cx: 0.22, cy: -0.57, rx: 0.024, ry: 0.032 },
-    brow: "M0.07 -0.69 Q0.19 -0.74 0.32 -0.66",
+    eyeRx: 0.082,
+    eyeRy: 0.094,
+    browY: -0.675,
+    browArch: 0.04,
+    browSlant: -0.012,
     browColor: "#5f3b24",
     browWidth: 0.026,
     mouth: "M0.22 -0.3 Q0.27 -0.25 0.32 -0.3",
     mouthColor: "#a8495f",
     mouthWidth: 0.036,
     lashes: true,
+    blush: 0.42,
   },
   poseidon: {
-    eyePath: "M0.08 -0.56 Q0.2 -0.61 0.32 -0.55 Q0.21 -0.51 0.08 -0.56 Z",
     iris: "#0d9488",
-    pupil: { cx: 0.22, cy: -0.56, rx: 0.022, ry: 0.028 },
-    brow: "M0.04 -0.67 L0.34 -0.65",
+    eyeRx: 0.074,
+    eyeRy: 0.078,
+    browY: -0.67,
+    browArch: 0.01,
+    browSlant: 0.012,
     browColor: "#cfe3df",
     browWidth: 0.05,
     mouth: "M0.2 -0.3 Q0.27 -0.29 0.33 -0.32",
     mouthColor: "#7a4b32",
     mouthWidth: 0.035,
+    blush: 0.2,
     extra: "age",
   },
   demeter: {
-    eyePath: "M0.09 -0.56 Q0.2 -0.64 0.31 -0.55 Q0.21 -0.49 0.09 -0.56 Z",
     iris: "#65a30d",
-    pupil: { cx: 0.22, cy: -0.57, rx: 0.024, ry: 0.032 },
-    brow: "M0.08 -0.68 Q0.2 -0.72 0.32 -0.65",
+    eyeRx: 0.082,
+    eyeRy: 0.094,
+    browY: -0.67,
+    browArch: 0.035,
+    browSlant: -0.01,
     browColor: "#7a4b2a",
     browWidth: 0.026,
     mouth: "M0.21 -0.3 Q0.27 -0.24 0.33 -0.29",
     mouthColor: "#a8495f",
     mouthWidth: 0.036,
     lashes: true,
+    blush: 0.42,
   },
   athena: {
-    eyePath: "M0.09 -0.57 Q0.2 -0.63 0.31 -0.56 Q0.21 -0.51 0.09 -0.57 Z",
     iris: "#64748b",
-    pupil: { cx: 0.22, cy: -0.57, rx: 0.024, ry: 0.03 },
-    brow: "M0.06 -0.67 L0.33 -0.64",
+    eyeRx: 0.08,
+    eyeRy: 0.09,
+    browY: -0.67,
+    browArch: 0.022,
+    browSlant: 0,
     browColor: "#3f2f24",
-    browWidth: 0.032,
+    browWidth: 0.03,
     mouth: "M0.22 -0.3 L0.32 -0.31",
     mouthColor: "#8a4b32",
     mouthWidth: 0.034,
     lashes: true,
+    blush: 0.28,
   },
   apollo: {
-    eyePath: "M0.09 -0.57 Q0.2 -0.66 0.32 -0.56 Q0.21 -0.49 0.09 -0.57 Z",
     iris: "#eab308",
-    pupil: { cx: 0.22, cy: -0.57, rx: 0.024, ry: 0.032 },
-    brow: "M0.07 -0.69 Q0.2 -0.73 0.32 -0.65",
+    eyeRx: 0.084,
+    eyeRy: 0.096,
+    browY: -0.68,
+    browArch: 0.035,
+    browSlant: -0.008,
     browColor: "#a86f14",
     browWidth: 0.03,
     mouth: "M0.21 -0.3 Q0.27 -0.25 0.34 -0.31",
     mouthColor: "#8a4b32",
     mouthWidth: 0.034,
+    blush: 0.3,
   },
   artemis: {
-    eyePath: "M0.09 -0.57 Q0.2 -0.63 0.32 -0.55 Q0.21 -0.51 0.09 -0.57 Z",
     iris: "#94a3b8",
-    pupil: { cx: 0.22, cy: -0.57, rx: 0.022, ry: 0.028 },
-    brow: "M0.07 -0.68 L0.32 -0.66",
+    eyeRx: 0.08,
+    eyeRy: 0.09,
+    browY: -0.67,
+    browArch: 0.02,
+    browSlant: 0,
     browColor: "#5b6470",
     browWidth: 0.026,
     mouth: "M0.22 -0.3 L0.32 -0.31",
     mouthColor: "#a8495f",
     mouthWidth: 0.032,
     lashes: true,
+    blush: 0.32,
   },
   ares: {
-    eyePath: "M0.08 -0.55 Q0.2 -0.61 0.32 -0.57 Q0.21 -0.51 0.08 -0.55 Z",
     iris: "#dc2626",
-    pupil: { cx: 0.22, cy: -0.56, rx: 0.022, ry: 0.028 },
-    brow: "M0.04 -0.7 L0.33 -0.62",
+    eyeRx: 0.076,
+    eyeRy: 0.074,
+    browY: -0.685,
+    browArch: 0.006,
+    browSlant: 0.04,
     browColor: "#3b2a22",
     browWidth: 0.055,
     mouth: "M0.21 -0.27 Q0.27 -0.31 0.34 -0.27",
     mouthColor: "#6f3b2a",
     mouthWidth: 0.04,
+    blush: 0.18,
     extra: "scar",
   },
   aphrodite: {
-    eyePath: "M0.09 -0.56 Q0.2 -0.65 0.31 -0.55 Q0.21 -0.49 0.09 -0.56 Z",
     iris: "#ec4899",
-    pupil: { cx: 0.22, cy: -0.57, rx: 0.024, ry: 0.032 },
-    brow: "M0.07 -0.69 Q0.19 -0.75 0.32 -0.66",
+    eyeRx: 0.084,
+    eyeRy: 0.098,
+    browY: -0.68,
+    browArch: 0.04,
+    browSlant: -0.012,
     browColor: "#7e3f5a",
     browWidth: 0.024,
     mouth: "M0.22 -0.3 Q0.27 -0.245 0.32 -0.3",
     mouthColor: "#c2415f",
     mouthWidth: 0.038,
     lashes: true,
+    blush: 0.45,
   },
   hephaestus: {
-    eyePath: "M0.09 -0.56 Q0.2 -0.62 0.31 -0.55 Q0.21 -0.5 0.09 -0.56 Z",
     iris: "#b45309",
-    pupil: { cx: 0.22, cy: -0.565, rx: 0.022, ry: 0.03 },
-    brow: "M0.04 -0.67 Q0.18 -0.69 0.33 -0.65",
+    eyeRx: 0.074,
+    eyeRy: 0.078,
+    browY: -0.665,
+    browArch: 0.018,
+    browSlant: 0.006,
     browColor: "#5f3b24",
     browWidth: 0.06,
     mouth: "M0.21 -0.29 Q0.27 -0.25 0.33 -0.29",
     mouthColor: "#7a4b32",
     mouthWidth: 0.035,
+    blush: 0.2,
     extra: "soot",
   },
   hermes: {
-    eyePath: "M0.09 -0.57 Q0.21 -0.65 0.33 -0.56 Q0.21 -0.5 0.09 -0.57 Z",
     iris: "#06b6d4",
-    pupil: { cx: 0.23, cy: -0.57, rx: 0.024, ry: 0.032 },
-    brow: "M0.07 -0.71 Q0.2 -0.74 0.33 -0.65",
+    eyeRx: 0.084,
+    eyeRy: 0.094,
+    browY: -0.69,
+    browArch: 0.045,
+    browSlant: -0.015,
     browColor: "#5f3b24",
     browWidth: 0.028,
     mouth: "M0.2 -0.29 Q0.27 -0.25 0.34 -0.32",
     mouthColor: "#8a4b32",
     mouthWidth: 0.034,
+    blush: 0.32,
   },
   dionysus: {
-    eyePath: "M0.09 -0.55 Q0.2 -0.6 0.32 -0.55 Q0.21 -0.5 0.09 -0.55 Z",
     iris: "#9333ea",
-    pupil: { cx: 0.22, cy: -0.55, rx: 0.024, ry: 0.028 },
-    brow: "M0.08 -0.67 Q0.2 -0.7 0.32 -0.65",
+    eyeRx: 0.08,
+    eyeRy: 0.086,
+    browY: -0.665,
+    browArch: 0.03,
+    browSlant: -0.005,
     browColor: "#6b4a2f",
     browWidth: 0.03,
     mouth: "M0.21 -0.29 Q0.27 -0.23 0.33 -0.29",
     mouthColor: "#8a4b32",
     mouthWidth: 0.034,
+    blush: 0.4,
     extra: "flush",
   },
 };
@@ -791,12 +838,25 @@ function GodFace({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
   const spec = FACE_SPECS[god];
   const alert = mood === "alert";
   const paused = mood === "paused";
+  const farX = 0.02;
+  const nearX = 0.235;
+  const eyeY = -0.55;
+  const farScale = 0.88;
+  const browY = alert ? spec.browY - 0.012 : spec.browY;
+  const browArch = alert ? spec.browArch + 0.008 : spec.browArch;
+  const farBrow = `M${round(-0.09)} ${round(browY - spec.browSlant)} Q${round(0.01)} ${round(browY - browArch)} ${round(0.11)} ${round(browY + spec.browSlant)}`;
+  const nearBrow = `M${round(0.15)} ${round(browY + spec.browSlant)} Q${round(0.25)} ${round(browY - browArch)} ${round(0.37)} ${round(browY - spec.browSlant)}`;
+  const eyeBoost = alert ? 1.12 : 1;
+  const eyes = [
+    { x: farX, scale: farScale, shift: 0.008, key: "far" },
+    { x: nearX, scale: 1, shift: 0.012, key: "near" },
+  ] as const;
   return (
     <g className="bot-avatar-face">
       {spec.extra === "scar" ? (
         <path
           className="bot-god-scar"
-          d="M0.27 -0.44 L0.34 -0.51 M0.29 -0.47 L0.32 -0.45"
+          d="M0.28 -0.43 L0.35 -0.5 M0.3 -0.46 L0.33 -0.44"
           fill="none"
           stroke="#a14a32"
           strokeWidth="0.018"
@@ -807,10 +867,10 @@ function GodFace({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
         <ellipse
           className="bot-god-soot"
           cx="0.3"
-          cy="-0.38"
+          cy="-0.36"
           rx="0.05"
           ry="0.025"
-          transform="rotate(-20 0.3 -0.38)"
+          transform="rotate(-20 0.3 -0.36)"
           fill="#5b4636"
           opacity="0.35"
         />
@@ -818,8 +878,8 @@ function GodFace({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
       {spec.extra === "flush" ? (
         <ellipse
           className="bot-god-flush"
-          cx="0.27"
-          cy="-0.35"
+          cx="0.29"
+          cy="-0.33"
           rx="0.05"
           ry="0.03"
           fill="#e88a9a"
@@ -829,7 +889,7 @@ function GodFace({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
       {spec.extra === "age" ? (
         <path
           className="bot-god-age"
-          d="M0.05 -0.56 L0.01 -0.55 M0.06 -0.53 L0.02 -0.51"
+          d="M-0.06 -0.56 L-0.1 -0.55 M-0.05 -0.53 L-0.09 -0.51"
           fill="none"
           stroke={spec.browColor}
           strokeWidth="0.016"
@@ -837,64 +897,122 @@ function GodFace({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           opacity="0.55"
         />
       ) : null}
+      <ellipse
+        className="bot-god-blush"
+        cx="0.3"
+        cy="-0.34"
+        rx="0.055"
+        ry="0.032"
+        fill="#ff8fab"
+        opacity={spec.blush ?? 0.28}
+      />
       {paused ? (
         <g className="bot-avatar-lids">
           <path
             className="bot-avatar-lid"
-            d="M0.11 -0.56 Q0.21 -0.49 0.31 -0.56"
+            d={`M${round(farX - 0.065)} ${eyeY} Q${round(farX)} ${round(eyeY + 0.065)} ${round(farX + 0.065)} ${eyeY}`}
             fill="none"
             stroke={spec.browColor}
-            strokeWidth="0.032"
+            strokeWidth="0.028"
+            strokeLinecap="round"
+          />
+          <path
+            className="bot-avatar-lid"
+            d={`M${round(nearX - 0.075)} ${eyeY} Q${round(nearX)} ${round(eyeY + 0.075)} ${round(nearX + 0.075)} ${eyeY}`}
+            fill="none"
+            stroke={spec.browColor}
+            strokeWidth="0.03"
             strokeLinecap="round"
           />
         </g>
       ) : (
         <g className="bot-avatar-eyes-blink">
-          <path className="bot-avatar-eye" d={spec.eyePath} />
-          <ellipse
-            className="bot-avatar-iris"
-            cx={spec.pupil.cx}
-            cy={spec.pupil.cy}
-            rx={round(spec.pupil.rx + 0.026)}
-            ry={round(spec.pupil.ry + 0.026)}
-            fill={spec.iris}
-          />
-          <ellipse
-            className="bot-avatar-pupil"
-            cx={spec.pupil.cx}
-            cy={spec.pupil.cy}
-            rx={spec.pupil.rx}
-            ry={spec.pupil.ry}
-          />
-          <circle
-            className="bot-avatar-shine"
-            cx={round(spec.pupil.cx - 0.018)}
-            cy={round(spec.pupil.cy - 0.02)}
-            r="0.013"
-          />
+          {eyes.map(({ x, scale, shift, key }) => {
+            const rx = spec.eyeRx * scale;
+            const ry = spec.eyeRy * scale * eyeBoost;
+            const irisRx = rx * 0.62;
+            const irisRy = ry * 0.72;
+            const pupilRx = rx * 0.28;
+            const pupilRy = ry * 0.36;
+            const irisCx = x + shift;
+            const irisCy = eyeY + (alert ? -0.022 : 0.004);
+            return (
+              <g key={key}>
+                <ellipse
+                  className="bot-avatar-eye"
+                  cx={round(x)}
+                  cy={round(eyeY)}
+                  rx={round(rx)}
+                  ry={round(ry)}
+                  fill="#ffffff"
+                  stroke="#3b2a22"
+                  strokeWidth="0.018"
+                />
+                <ellipse
+                  className="bot-avatar-iris"
+                  cx={round(irisCx)}
+                  cy={round(irisCy)}
+                  rx={round(irisRx)}
+                  ry={round(irisRy)}
+                  fill={spec.iris}
+                />
+                <ellipse
+                  className="bot-avatar-pupil"
+                  cx={round(irisCx)}
+                  cy={round(irisCy)}
+                  rx={round(pupilRx)}
+                  ry={round(pupilRy)}
+                />
+                <circle
+                  className="bot-avatar-shine"
+                  cx={round(irisCx - irisRx * 0.35)}
+                  cy={round(irisCy - irisRy * 0.35)}
+                  r={round(rx * 0.16)}
+                  fill="#ffffff"
+                />
+              </g>
+            );
+          })}
           {spec.lashes ? (
-            <path
-              className="bot-avatar-lash"
-              d="M0.09 -0.58 L0.03 -0.6"
-              fill="none"
-              stroke={spec.browColor}
-              strokeWidth="0.025"
-              strokeLinecap="round"
-            />
+            <>
+              <path
+                className="bot-avatar-lash"
+                d={`M${round(nearX + spec.eyeRx * 0.75)} ${round(eyeY - 0.04)} L${round(nearX + spec.eyeRx + 0.045)} ${round(eyeY - 0.075)}`}
+                fill="none"
+                stroke={spec.browColor}
+                strokeWidth="0.022"
+                strokeLinecap="round"
+              />
+              <path
+                className="bot-avatar-lash"
+                d={`M${round(farX - spec.eyeRx * farScale * 0.75)} ${round(eyeY - 0.04)} L${round(farX - spec.eyeRx * farScale - 0.03)} ${round(eyeY - 0.07)}`}
+                fill="none"
+                stroke={spec.browColor}
+                strokeWidth="0.02"
+                strokeLinecap="round"
+              />
+            </>
           ) : null}
         </g>
       )}
       <path
-        d={alert ? "M0.06 -0.7 L0.33 -0.68" : spec.brow}
+        d={farBrow}
         fill="none"
         stroke={spec.browColor}
-        strokeWidth={alert ? round(spec.browWidth + 0.008) : spec.browWidth}
+        strokeWidth={alert ? round(spec.browWidth + 0.006) : spec.browWidth}
+        strokeLinecap="round"
+      />
+      <path
+        d={nearBrow}
+        fill="none"
+        stroke={spec.browColor}
+        strokeWidth={alert ? round(spec.browWidth + 0.006) : spec.browWidth}
         strokeLinecap="round"
       />
       {alert ? (
         <ellipse
           className="bot-avatar-mouth-open"
-          cx="0.27"
+          cx="0.26"
           cy="-0.29"
           rx="0.032"
           ry="0.04"
@@ -903,7 +1021,7 @@ function GodFace({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
       ) : (
         <path
           className="bot-avatar-mouth"
-          d={paused ? "M0.22 -0.29 Q0.27 -0.27 0.31 -0.3" : spec.mouth}
+          d={paused ? "M0.21 -0.29 Q0.26 -0.27 0.31 -0.3" : spec.mouth}
           fill="none"
           stroke={spec.mouthColor}
           strokeWidth={spec.mouthWidth}
@@ -1118,7 +1236,7 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           {head}
           <g className="bot-god-crest">
             <path
-              d="M0.02 -0.9 C-0.08 -1.06 -0.42 -1.04 -0.58 -0.84 C-0.4 -0.9 -0.22 -0.86 -0.12 -0.76 C-0.06 -0.84 -0.02 -0.88 0.02 -0.9 Z"
+              d="M0.06 -0.9 C-0.02 -1.08 -0.42 -1.08 -0.62 -0.88 C-0.42 -0.92 -0.24 -0.88 -0.12 -0.76 C-0.06 -0.84 0 -0.88 0.06 -0.9 Z"
               fill={C.gold}
               stroke={C.goldDark}
               strokeWidth="0.03"
@@ -1143,10 +1261,10 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
             {[-150, -120, -90, -60, -30].map((angle) => (
               <path
                 key={angle}
-                d="M-0.06 -0.78 L0 -1.08 L0.06 -0.78 Z"
-                fill={C.gold}
+                d="M-0.065 -0.76 L0 -1.09 L0.065 -0.76 Z"
+                fill="#fde68a"
                 stroke={C.goldDark}
-                strokeWidth="0.02"
+                strokeWidth="0.025"
                 transform={`rotate(${angle} 0 -0.42)`}
               />
             ))}
@@ -1586,6 +1704,21 @@ function GodArt({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
       </g>
       <g className="bot-char-pose">
         <g className="bot-char">
+          {god === "hera" ? (
+            <g className="bot-char-peacock" transform="translate(-0.34 -0.02)">
+              {[
+                { dx: -0.22, dy: -0.16, rot: -28 },
+                { dx: -0.12, dy: -0.24, rot: -10 },
+                { dx: 0, dy: -0.18, rot: 8 },
+              ].map((feather) => (
+                <g key={feather.dx} transform={`translate(${feather.dx} ${feather.dy}) rotate(${feather.rot})`}>
+                  <ellipse cx="0" cy="0" rx="0.085" ry="0.15" fill={C.teal} stroke={C.tealDark} strokeWidth="0.02" />
+                  <ellipse cx="0" cy="0" rx="0.045" ry="0.085" fill={C.gold} />
+                  <circle cx="0" cy="0" r="0.022" fill={C.ink} />
+                </g>
+              ))}
+            </g>
+          ) : null}
           {god === "artemis" ? (
             <g className="bot-char-quiver" transform="translate(-0.3 -0.06) rotate(-18)">
               <rect x="-0.07" y="-0.16" width="0.14" height="0.38" rx="0.045" fill={C.bronze} stroke={C.bronzeDark} strokeWidth="0.025" />
@@ -1597,7 +1730,20 @@ function GodArt({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
             wingedSandals={wingedSandals}
             shield={shield}
             skin={SKIN_TONES[god]}
+            capeColor={CAPE_COLORS[god]}
           />
+          {god === "artemis" ? (
+            <g className="bot-char-fawn" transform="translate(-0.46 0.46)">
+              <ellipse cx="0" cy="0.1" rx="0.15" ry="0.11" fill="#d9a066" stroke="#a06a34" strokeWidth="0.02" />
+              <circle cx="0.12" cy="-0.04" r="0.085" fill="#d9a066" stroke="#a06a34" strokeWidth="0.02" />
+              <ellipse cx="0.06" cy="-0.15" rx="0.03" ry="0.065" transform="rotate(-20 0.06 -0.15)" fill="#d9a066" stroke="#a06a34" strokeWidth="0.018" />
+              <ellipse cx="0.16" cy="-0.17" rx="0.028" ry="0.06" transform="rotate(18 0.16 -0.17)" fill="#d9a066" stroke="#a06a34" strokeWidth="0.018" />
+              <circle cx="0.15" cy="-0.05" r="0.014" fill={C.ink} />
+              <circle cx="0.02" cy="0.02" r="0.022" fill={C.cream} />
+              <circle cx="-0.06" cy="0.08" r="0.018" fill={C.cream} />
+              <path d="M-0.1 0.18 L-0.1 0.28 M-0.02 0.2 L-0.02 0.28 M0.06 0.2 L0.06 0.28" fill="none" stroke="#a06a34" strokeWidth="0.025" strokeLinecap="round" />
+            </g>
+          ) : null}
           {god === "zeus" ? (
             <g className="bot-char-eagle" transform="translate(-0.46 0.02)">
               <ellipse cx="0" cy="0.08" rx="0.14" ry="0.18" fill={C.brown} stroke={C.brownDark} strokeWidth="0.025" />
