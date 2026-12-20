@@ -185,6 +185,22 @@ const DEFAULT_COLOR_BY_KIND: Record<BotIconKind, string> = {
   research: "#7c3aed",
 };
 
+/** 参考原始形象为每位神明设置默认主题色（仍可在编辑器中自定义）。 */
+const DEFAULT_COLOR_BY_SHAPE: Record<BotAvatarShape, string> = {
+  zeus: "#d97706",
+  hera: "#9333ea",
+  poseidon: "#0d9488",
+  demeter: "#4d7c0f",
+  athena: "#d97706",
+  apollo: "#eab308",
+  artemis: "#059669",
+  ares: "#e11d48",
+  aphrodite: "#be185d",
+  hephaestus: "#8a5a3c",
+  hermes: "#d97706",
+  dionysus: "#7c3aed",
+};
+
 const DEFAULT_SHAPE_BY_KIND: Record<BotIconKind, BotAvatarShape> = {
   assistant: "zeus",
   code: "hephaestus",
@@ -224,6 +240,11 @@ export function botIconKind(bot: BotIdentity): BotIconKind {
 
 export function defaultBotAvatarColor(kind: BotIconKind): string {
   return DEFAULT_COLOR_BY_KIND[kind];
+}
+
+export function defaultBotAvatarColorForShape(shape: BotAvatarShape): string {
+  const key = parseAvatarShape(shape) ?? DEFAULT_BOT_AVATAR_SHAPE;
+  return DEFAULT_COLOR_BY_SHAPE[key];
 }
 
 export function defaultBotAvatarShape(kind: BotIconKind): BotAvatarShape {
@@ -361,6 +382,14 @@ const C = {
   brownDark: "#5f3b24",
   seaFoam: "#e8fbf7",
   seaDark: "#7fb8b1",
+  seaHair: "#49b3c4",
+  seaHairDark: "#1f7285",
+  blonde: "#f0c96a",
+  blondeDark: "#bf9536",
+  ice: "#c7ddf2",
+  iceDark: "#7fa3c4",
+  purpleHair: "#8b6cf0",
+  purpleHairDark: "#5533b8",
   leaf: "#4ade80",
   leafDark: "#16a34a",
   silver: "#e2e8f0",
@@ -914,7 +943,7 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
         <g className="bot-char-head">
           {neck}
           <path
-            d="M0.26 -0.84 C0.06 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.54 -0.84 L-0.42 -0.64 L-0.58 -0.52 L-0.38 -0.44 L-0.48 -0.26 L-0.24 -0.34 C-0.28 -0.54 -0.14 -0.72 0.04 -0.8 Z"
+            d="M0.26 -0.84 C0.14 -0.98 -0.1 -0.98 -0.24 -0.9 C-0.4 -0.92 -0.52 -0.8 -0.5 -0.66 C-0.62 -0.58 -0.62 -0.42 -0.5 -0.34 C-0.56 -0.22 -0.46 -0.1 -0.32 -0.14 C-0.34 -0.34 -0.22 -0.54 -0.04 -0.66 C0.04 -0.76 0.14 -0.82 0.26 -0.84 Z"
             fill={C.cream}
             stroke={C.creamDark}
             strokeWidth="0.03"
@@ -922,7 +951,7 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           />
           {head}
           <path
-            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.44 -0.04 0.32 0.12 0.1 0.18 C-0.06 0.16 -0.22 0.08 -0.28 -0.08 C-0.1 -0.04 0.06 -0.14 0.18 -0.3 Z"
+            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.48 -0.06 0.38 0.1 0.24 0.18 C0.14 0.24 0 0.2 -0.08 0.12 C-0.2 0.1 -0.28 0 -0.28 -0.12 C-0.1 -0.06 0.06 -0.14 0.18 -0.3 Z"
             fill={C.cream}
             stroke={C.creamDark}
             strokeWidth="0.03"
@@ -934,19 +963,17 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
             strokeWidth="0.03"
           />
           <path
-            d="M-0.22 -0.68 Q0.06 -0.78 0.36 -0.66"
+            d="M-0.24 -0.68 Q0.04 -0.78 0.36 -0.66"
             fill="none"
             stroke={C.gold}
-            strokeWidth="0.055"
+            strokeWidth="0.045"
             strokeLinecap="round"
           />
-          <path
-            d="M-0.08 -0.75 L-0.02 -0.9 L0.04 -0.77 L0.12 -0.88 L0.14 -0.73 Z"
-            fill={C.gold}
-            stroke={C.goldDark}
-            strokeWidth="0.02"
-            strokeLinejoin="round"
-          />
+          <ellipse cx="-0.26" cy="-0.68" rx="0.075" ry="0.035" transform="rotate(-40 -0.26 -0.68)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="-0.14" cy="-0.76" rx="0.075" ry="0.035" transform="rotate(-22 -0.14 -0.76)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="0" cy="-0.8" rx="0.075" ry="0.035" transform="rotate(-4 0 -0.8)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="0.14" cy="-0.78" rx="0.075" ry="0.035" transform="rotate(16 0.14 -0.78)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="0.27" cy="-0.72" rx="0.075" ry="0.035" transform="rotate(36 0.27 -0.72)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
           <path
             className="bot-god-mustache"
             d="M0.18 -0.34 C0.25 -0.38 0.34 -0.37 0.41 -0.31 C0.34 -0.31 0.28 -0.29 0.21 -0.27 Z"
@@ -982,6 +1009,12 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
             strokeWidth="0.025"
             strokeLinejoin="round"
           />
+          <path
+            d="M0.04 -0.94 L0.09 -0.87 L0.04 -0.8 L-0.01 -0.87 Z"
+            fill={C.leaf}
+            stroke={C.leafDark}
+            strokeWidth="0.015"
+          />
           <circle cx="0" cy="-0.34" r="0.03" fill={C.gold} stroke={C.goldDark} strokeWidth="0.015" />
           {face}
         </g>
@@ -991,29 +1024,29 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
         <g className="bot-char-head">
           {neck}
           <path
-            d="M0.26 -0.84 C0.06 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.56 -0.84 L-0.42 -0.64 L-0.62 -0.52 L-0.4 -0.44 L-0.52 -0.24 L-0.28 -0.32 C-0.32 -0.54 -0.16 -0.72 0.04 -0.8 Z"
-            fill={C.seaFoam}
-            stroke={C.seaDark}
+            d="M0.26 -0.84 C0.14 -0.98 -0.08 -0.98 -0.22 -0.9 C-0.36 -0.92 -0.48 -0.82 -0.48 -0.68 C-0.58 -0.62 -0.6 -0.48 -0.5 -0.4 C-0.56 -0.28 -0.48 -0.16 -0.34 -0.16 C-0.34 -0.34 -0.22 -0.52 -0.04 -0.64 C0.04 -0.74 0.14 -0.8 0.26 -0.84 Z"
+            fill={C.seaHair}
+            stroke={C.seaHairDark}
             strokeWidth="0.03"
             strokeLinejoin="round"
           />
           <path
-            d="M-0.36 -0.62 C-0.5 -0.5 -0.52 -0.3 -0.42 -0.14 C-0.36 -0.28 -0.3 -0.42 -0.26 -0.56 Z"
-            fill={C.seaFoam}
-            stroke={C.seaDark}
+            d="M-0.38 -0.6 C-0.52 -0.48 -0.54 -0.3 -0.44 -0.14 C-0.38 -0.28 -0.32 -0.42 -0.28 -0.56 Z"
+            fill={C.seaHair}
+            stroke={C.seaHairDark}
             strokeWidth="0.03"
           />
           {head}
           <path
-            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.46 -0.02 0.4 0.18 0.16 0.26 C-0.04 0.24 -0.24 0.14 -0.3 -0.06 C-0.1 -0.04 0.06 -0.14 0.18 -0.3 Z"
-            fill={C.seaFoam}
-            stroke={C.seaDark}
+            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.48 -0.08 0.42 0.08 0.3 0.18 C0.2 0.26 0.04 0.22 -0.06 0.14 C-0.18 0.12 -0.26 0.02 -0.28 -0.1 C-0.1 -0.06 0.06 -0.14 0.18 -0.3 Z"
+            fill={C.seaHair}
+            stroke={C.seaHairDark}
             strokeWidth="0.03"
           />
           <path
             d="M0.1 -0.82 C0.28 -0.86 0.4 -0.72 0.38 -0.58 C0.3 -0.68 0.18 -0.7 0.08 -0.66 Z"
-            fill={C.seaFoam}
-            stroke={C.seaDark}
+            fill={C.seaHair}
+            stroke={C.seaHairDark}
             strokeWidth="0.03"
           />
           <path
@@ -1026,8 +1059,8 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           <path
             className="bot-god-mustache"
             d="M0.18 -0.34 C0.25 -0.38 0.34 -0.37 0.41 -0.31 C0.34 -0.31 0.28 -0.29 0.21 -0.27 Z"
-            fill={C.seaFoam}
-            stroke={C.seaDark}
+            fill={C.seaHair}
+            stroke={C.seaHairDark}
             strokeWidth="0.02"
           />
           {face}
@@ -1039,21 +1072,21 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           {neck}
           <path
             d="M0.14 -0.86 C-0.1 -0.94 -0.36 -0.82 -0.42 -0.54 C-0.48 -0.32 -0.46 -0.06 -0.56 0.16 C-0.4 0.06 -0.3 -0.08 -0.28 -0.26 C-0.26 -0.44 -0.2 -0.56 -0.06 -0.64 C0.02 -0.72 0.08 -0.78 0.14 -0.86 Z"
-            fill={C.bronze}
-            stroke={C.bronzeDark}
+            fill={C.blonde}
+            stroke={C.blondeDark}
             strokeWidth="0.03"
             strokeLinejoin="round"
           />
           {head}
           <path
             d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
-            fill={C.bronze}
-            stroke={C.bronzeDark}
+            fill={C.blonde}
+            stroke={C.blondeDark}
             strokeWidth="0.03"
           />
-          <circle cx="-0.34" cy="-0.34" r="0.065" fill={C.bronze} stroke={C.bronzeDark} strokeWidth="0.025" />
-          <circle cx="-0.42" cy="-0.2" r="0.06" fill={C.bronze} stroke={C.bronzeDark} strokeWidth="0.025" />
-          <circle cx="-0.48" cy="-0.06" r="0.055" fill={C.bronze} stroke={C.bronzeDark} strokeWidth="0.025" />
+          <circle cx="-0.34" cy="-0.34" r="0.065" fill={C.blonde} stroke={C.blondeDark} strokeWidth="0.025" />
+          <circle cx="-0.42" cy="-0.2" r="0.06" fill={C.blonde} stroke={C.blondeDark} strokeWidth="0.025" />
+          <circle cx="-0.48" cy="-0.06" r="0.055" fill={C.blonde} stroke={C.blondeDark} strokeWidth="0.025" />
           <path
             d="M-0.2 -0.76 C-0.06 -0.92 0.16 -0.94 0.32 -0.82 C0.16 -0.82 0.04 -0.76 -0.04 -0.66 C-0.1 -0.72 -0.14 -0.76 -0.2 -0.76 Z"
             fill={C.leaf}
@@ -1062,6 +1095,13 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           />
           <ellipse cx="-0.04" cy="-0.88" rx="0.045" ry="0.08" transform="rotate(-28 -0.04 -0.88)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
           <ellipse cx="0.14" cy="-0.88" rx="0.045" ry="0.08" transform="rotate(28 0.14 -0.88)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <g transform="translate(-0.17 -0.8)">
+            <circle cx="0" cy="-0.035" r="0.028" fill={C.red} stroke={C.redDark} strokeWidth="0.012" />
+            <circle cx="0.034" cy="0" r="0.028" fill={C.red} stroke={C.redDark} strokeWidth="0.012" />
+            <circle cx="0" cy="0.035" r="0.028" fill={C.red} stroke={C.redDark} strokeWidth="0.012" />
+            <circle cx="-0.034" cy="0" r="0.028" fill={C.red} stroke={C.redDark} strokeWidth="0.012" />
+            <circle cx="0" cy="0" r="0.022" fill={C.gold} />
+          </g>
           {face}
         </g>
       );
@@ -1079,8 +1119,8 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           <g className="bot-god-crest">
             <path
               d="M0.02 -0.9 C-0.08 -1.06 -0.42 -1.04 -0.58 -0.84 C-0.4 -0.9 -0.22 -0.86 -0.12 -0.76 C-0.06 -0.84 -0.02 -0.88 0.02 -0.9 Z"
-              fill={C.sky}
-              stroke={C.skyDark}
+              fill={C.gold}
+              stroke={C.goldDark}
               strokeWidth="0.03"
             />
           </g>
@@ -1099,8 +1139,20 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
       return (
         <g className="bot-char-head">
           {neck}
+          <g className="bot-god-crown">
+            {[-150, -120, -90, -60, -30].map((angle) => (
+              <path
+                key={angle}
+                d="M-0.06 -0.78 L0 -1.08 L0.06 -0.78 Z"
+                fill={C.gold}
+                stroke={C.goldDark}
+                strokeWidth="0.02"
+                transform={`rotate(${angle} 0 -0.42)`}
+              />
+            ))}
+          </g>
           <path
-            d="M0.26 -0.84 C0.08 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.52 -0.84 L-0.42 -0.64 L-0.56 -0.54 L-0.36 -0.46 L-0.44 -0.3 L-0.24 -0.38 C-0.28 -0.56 -0.14 -0.72 0.04 -0.8 Z"
+            d="M0.26 -0.84 C0.14 -0.98 -0.1 -0.98 -0.24 -0.9 C-0.4 -0.92 -0.52 -0.8 -0.5 -0.66 C-0.62 -0.58 -0.62 -0.42 -0.5 -0.34 C-0.56 -0.22 -0.46 -0.1 -0.32 -0.14 C-0.34 -0.34 -0.22 -0.54 -0.04 -0.66 C0.04 -0.76 0.14 -0.82 0.26 -0.84 Z"
             fill={C.gold}
             stroke={C.goldDark}
             strokeWidth="0.03"
@@ -1113,10 +1165,9 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
             stroke={C.goldDark}
             strokeWidth="0.03"
           />
-          <path d="M0.02 -0.94 L0.06 -0.86 M-0.12 -0.9 L-0.08 -0.82 M0.18 -0.9 L0.14 -0.82" fill="none" stroke={C.gold} strokeWidth="0.04" strokeLinecap="round" />
-          <ellipse cx="-0.28" cy="-0.64" rx="0.075" ry="0.035" transform="rotate(-40 -0.28 -0.64)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
-          <ellipse cx="-0.14" cy="-0.74" rx="0.075" ry="0.035" transform="rotate(-20 -0.14 -0.74)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
-          <ellipse cx="0.02" cy="-0.8" rx="0.075" ry="0.035" transform="rotate(-5 0.02 -0.8)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
+          <ellipse cx="-0.28" cy="-0.64" rx="0.075" ry="0.035" transform="rotate(-40 -0.28 -0.64)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="-0.14" cy="-0.74" rx="0.075" ry="0.035" transform="rotate(-20 -0.14 -0.74)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="0.02" cy="-0.8" rx="0.075" ry="0.035" transform="rotate(-5 0.02 -0.8)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
           {face}
         </g>
       );
@@ -1125,17 +1176,18 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
         <g className="bot-char-head">
           {neck}
           <path
-            d="M0.12 -0.86 C-0.1 -0.94 -0.36 -0.82 -0.42 -0.58 C-0.46 -0.4 -0.5 -0.2 -0.62 0 C-0.44 -0.06 -0.34 -0.18 -0.28 -0.34 C-0.24 -0.5 -0.16 -0.62 -0.02 -0.7 Z"
-            fill={C.slate}
-            stroke={C.slateDark}
+            d="M0.12 -0.84 C-0.08 -0.94 -0.34 -0.86 -0.4 -0.64 C-0.44 -0.5 -0.4 -0.34 -0.32 -0.24 C-0.26 -0.36 -0.2 -0.48 -0.12 -0.58 C-0.04 -0.68 0.04 -0.76 0.12 -0.84 Z"
+            fill={C.ice}
+            stroke={C.iceDark}
             strokeWidth="0.03"
             strokeLinejoin="round"
           />
+          <circle cx="-0.4" cy="-0.56" r="0.13" fill={C.ice} stroke={C.iceDark} strokeWidth="0.03" />
           {head}
           <path
             d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
-            fill={C.slate}
-            stroke={C.slateDark}
+            fill={C.ice}
+            stroke={C.iceDark}
             strokeWidth="0.03"
           />
           <g transform="translate(0.02 -0.84) rotate(-20)">
@@ -1219,7 +1271,7 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
         <g className="bot-char-head">
           {neck}
           <path
-            d="M0.26 -0.84 C0.06 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.52 -0.82 L-0.4 -0.64 L-0.54 -0.52 L-0.36 -0.44 L-0.44 -0.28 L-0.24 -0.36 C-0.28 -0.54 -0.14 -0.72 0.04 -0.8 Z"
+            d="M0.26 -0.84 C0.14 -0.98 -0.1 -0.98 -0.24 -0.9 C-0.4 -0.92 -0.52 -0.8 -0.5 -0.66 C-0.62 -0.58 -0.62 -0.42 -0.5 -0.34 C-0.56 -0.22 -0.46 -0.1 -0.32 -0.14 C-0.34 -0.34 -0.22 -0.54 -0.04 -0.66 C0.04 -0.76 0.14 -0.82 0.26 -0.84 Z"
             fill={C.brown}
             stroke={C.brownDark}
             strokeWidth="0.03"
@@ -1227,7 +1279,7 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           />
           {head}
           <path
-            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.44 -0.04 0.32 0.12 0.1 0.18 C-0.06 0.16 -0.22 0.08 -0.28 -0.08 C-0.1 -0.04 0.06 -0.14 0.18 -0.3 Z"
+            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.48 -0.06 0.38 0.1 0.24 0.18 C0.14 0.24 0 0.2 -0.08 0.12 C-0.2 0.1 -0.28 0 -0.28 -0.12 C-0.1 -0.06 0.06 -0.14 0.18 -0.3 Z"
             fill={C.brown}
             stroke={C.brownDark}
             strokeWidth="0.03"
@@ -1238,15 +1290,6 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
             stroke={C.brownDark}
             strokeWidth="0.03"
           />
-          <path
-            d="M-0.26 -0.66 Q0.04 -0.76 0.34 -0.64"
-            fill="none"
-            stroke={C.bronze}
-            strokeWidth="0.055"
-            strokeLinecap="round"
-          />
-          <circle cx="0.15" cy="-0.72" r="0.07" fill="#7dd3fc" stroke={C.bronzeDark} strokeWidth="0.03" />
-          <circle cx="0.13" cy="-0.74" r="0.02" fill={C.white} opacity="0.75" />
           <path
             className="bot-god-mustache"
             d="M0.18 -0.34 C0.25 -0.38 0.34 -0.37 0.41 -0.31 C0.34 -0.31 0.28 -0.29 0.21 -0.27 Z"
@@ -1298,16 +1341,16 @@ function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
           {neck}
           <path
             d="M0.14 -0.86 C-0.1 -0.94 -0.36 -0.82 -0.42 -0.56 C-0.48 -0.34 -0.44 -0.1 -0.52 0.12 C-0.36 0.04 -0.28 -0.08 -0.26 -0.26 C-0.24 -0.44 -0.18 -0.56 -0.04 -0.64 C0.02 -0.72 0.08 -0.78 0.14 -0.86 Z"
-            fill={C.brown}
-            stroke={C.brownDark}
+            fill={C.purpleHair}
+            stroke={C.purpleHairDark}
             strokeWidth="0.03"
             strokeLinejoin="round"
           />
           {head}
           <path
             d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
-            fill={C.brown}
-            stroke={C.brownDark}
+            fill={C.purpleHair}
+            stroke={C.purpleHairDark}
             strokeWidth="0.03"
           />
           <ellipse cx="-0.26" cy="-0.66" rx="0.11" ry="0.055" transform="rotate(-35 -0.26 -0.66)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.025" />
@@ -1342,6 +1385,8 @@ function WeaponArt({ god }: { god: BotAvatarShape }) {
       return (
         <>
           <path d="M0 0.44 L0 -0.5" fill="none" stroke={C.gold} strokeWidth="0.055" strokeLinecap="round" />
+          <path d="M0 -0.76 C-0.12 -0.72 -0.16 -0.62 -0.12 -0.54 C-0.04 -0.6 0 -0.68 0 -0.76 Z" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <path d="M0 -0.76 C0.12 -0.72 0.16 -0.62 0.12 -0.54 C0.04 -0.6 0 -0.68 0 -0.76 Z" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
           <circle cx="0" cy="-0.62" r="0.11" fill={C.teal} stroke={C.tealDark} strokeWidth="0.03" />
           <circle cx="0" cy="-0.62" r="0.055" fill={C.gold} />
           <circle cx="0" cy="-0.62" r="0.025" fill={C.ink} />
@@ -1367,16 +1412,18 @@ function WeaponArt({ god }: { god: BotAvatarShape }) {
     case "demeter":
       return (
         <>
-          <path d="M0 0.48 L0 -0.42" fill="none" stroke={C.bronzeDark} strokeWidth="0.05" strokeLinecap="round" />
-          <path
-            d="M0 -0.42 C0.28 -0.5 0.42 -0.72 0.34 -0.88 C0.2 -0.72 0.1 -0.6 -0.02 -0.56 Z"
-            fill={C.gold}
-            stroke={C.goldDark}
-            strokeWidth="0.03"
-            strokeLinejoin="round"
-          />
-          <ellipse cx="-0.08" cy="0.2" rx="0.045" ry="0.08" transform="rotate(-28 -0.08 0.2)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
-          <ellipse cx="0.08" cy="0.06" rx="0.045" ry="0.08" transform="rotate(28 0.08 0.06)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <path d="M0 0.34 C0 0.12 -0.02 -0.08 0.02 -0.26" fill="none" stroke={C.blondeDark} strokeWidth="0.045" strokeLinecap="round" />
+          <path d="M0 0.2 C-0.1 0.02 -0.18 -0.18 -0.22 -0.4" fill="none" stroke={C.goldDark} strokeWidth="0.032" strokeLinecap="round" />
+          <path d="M0 0.2 C0.04 0 -0.02 -0.24 -0.02 -0.46" fill="none" stroke={C.goldDark} strokeWidth="0.032" strokeLinecap="round" />
+          <path d="M0 0.2 C0.1 0 0.16 -0.2 0.2 -0.42" fill="none" stroke={C.goldDark} strokeWidth="0.032" strokeLinecap="round" />
+          <ellipse cx="-0.23" cy="-0.44" rx="0.05" ry="0.1" transform="rotate(-18 -0.23 -0.44)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.018" />
+          <ellipse cx="-0.15" cy="-0.28" rx="0.045" ry="0.09" transform="rotate(-28 -0.15 -0.28)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.018" />
+          <ellipse cx="-0.02" cy="-0.5" rx="0.05" ry="0.1" fill={C.gold} stroke={C.goldDark} strokeWidth="0.018" />
+          <ellipse cx="-0.04" cy="-0.32" rx="0.045" ry="0.09" transform="rotate(-10 -0.04 -0.32)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.018" />
+          <ellipse cx="0.21" cy="-0.46" rx="0.05" ry="0.1" transform="rotate(18 0.21 -0.46)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.018" />
+          <ellipse cx="0.13" cy="-0.3" rx="0.045" ry="0.09" transform="rotate(28 0.13 -0.3)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.018" />
+          <path d="M-0.12 0.18 Q0 0.24 0.12 0.18" fill="none" stroke={C.leafDark} strokeWidth="0.045" strokeLinecap="round" />
+          <path d="M0.02 0.22 C0.1 0.28 0.14 0.34 0.12 0.4" fill="none" stroke={C.leafDark} strokeWidth="0.035" strokeLinecap="round" />
         </>
       );
     case "athena":
@@ -1397,17 +1444,12 @@ function WeaponArt({ god }: { god: BotAvatarShape }) {
     case "apollo":
       return (
         <>
-          <rect x="-0.035" y="-0.06" width="0.07" height="0.22" rx="0.03" fill={C.brownDark} stroke={C.dark} strokeWidth="0.02" />
-          <path
-            d="M0 -0.84 L0.12 -0.22 L0 -0.06 L-0.12 -0.22 Z"
-            fill={C.gold}
-            stroke={C.goldDark}
-            strokeWidth="0.03"
-            strokeLinejoin="round"
-          />
-          <path d="M0 -0.72 L0 -0.2" fill="none" stroke={C.white} strokeWidth="0.025" strokeLinecap="round" />
-          <circle cx="0" cy="-0.04" r="0.11" fill={C.gold} stroke={C.goldDark} strokeWidth="0.025" />
-          <path d="M0 -0.19 L0 -0.24 M0.11 -0.13 L0.16 -0.17 M-0.11 -0.13 L-0.16 -0.17" fill="none" stroke={C.gold} strokeWidth="0.035" strokeLinecap="round" />
+          <path d="M-0.16 -0.2 C-0.24 -0.48 -0.12 -0.72 0 -0.74 C0.12 -0.72 0.24 -0.48 0.16 -0.2" fill="none" stroke={C.gold} strokeWidth="0.06" strokeLinecap="round" />
+          <path d="M-0.16 -0.2 L0.16 -0.2" fill="none" stroke={C.gold} strokeWidth="0.07" strokeLinecap="round" />
+          <path d="M-0.16 -0.2 L-0.1 0.06 L0.1 0.06 L0.16 -0.2" fill="none" stroke={C.goldDark} strokeWidth="0.05" strokeLinejoin="round" />
+          <path d="M-0.07 -0.62 L-0.04 -0.2 M0 -0.68 L0 -0.2 M0.07 -0.62 L0.04 -0.2" fill="none" stroke={C.white} strokeWidth="0.02" />
+          <circle cx="0" cy="0.12" r="0.08" fill={C.gold} stroke={C.goldDark} strokeWidth="0.025" />
+          <path d="M0 0.01 L0 -0.04 M0.07 0.05 L0.11 0.02 M-0.07 0.05 L-0.11 0.02 M0.07 0.19 L0.11 0.22 M-0.07 0.19 L-0.11 0.22" fill="none" stroke={C.gold} strokeWidth="0.025" strokeLinecap="round" />
         </>
       );
     case "artemis":
@@ -1429,31 +1471,28 @@ function WeaponArt({ god }: { god: BotAvatarShape }) {
     case "ares":
       return (
         <>
-          <path d="M0 0.56 L0 -0.66" fill="none" stroke={C.bronzeDark} strokeWidth="0.055" strokeLinecap="round" />
+          <rect x="-0.035" y="-0.02" width="0.07" height="0.24" rx="0.03" fill={C.brownDark} stroke={C.dark} strokeWidth="0.02" />
           <path
-            d="M0 -0.9 L0.15 -0.58 L0 -0.66 L-0.15 -0.58 Z"
+            d="M0 -0.78 L0.13 -0.22 L0.06 -0.08 L-0.06 -0.08 L-0.13 -0.22 Z"
             fill={C.silver}
             stroke={C.silverDark}
             strokeWidth="0.03"
             strokeLinejoin="round"
           />
-          <path d="M0 -0.54 C-0.14 -0.46 -0.14 -0.34 -0.04 -0.26" fill="none" stroke={C.red} strokeWidth="0.05" strokeLinecap="round" />
+          <path d="M0 -0.68 L0 -0.14" fill="none" stroke={C.white} strokeWidth="0.025" strokeLinecap="round" />
+          <path d="M-0.14 -0.08 L0.14 -0.08" fill="none" stroke={C.gold} strokeWidth="0.055" strokeLinecap="round" />
+          <circle cx="0" cy="0.02" r="0.05" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
         </>
       );
     case "aphrodite":
       return (
         <>
-          <rect x="-0.03" y="-0.06" width="0.06" height="0.2" rx="0.025" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
-          <path
-            d="M0 -0.86 L0.055 -0.14 L0 -0.04 L-0.055 -0.14 Z"
-            fill={C.silver}
-            stroke={C.silverDark}
-            strokeWidth="0.025"
-            strokeLinejoin="round"
-          />
-          <circle cx="0" cy="-0.02" r="0.1" fill={C.pink} stroke={C.pinkDark} strokeWidth="0.025" />
-          <circle cx="0" cy="-0.02" r="0.045" fill={C.gold} />
-          <path d="M-0.16 0.04 C-0.24 -0.06 -0.2 -0.14 -0.12 -0.1 M0.16 0.04 C0.24 -0.06 0.2 -0.14 0.12 -0.1" fill="none" stroke={C.gold} strokeWidth="0.03" strokeLinecap="round" />
+          <path d="M0 0.02 L0 0.3" fill="none" stroke={C.gold} strokeWidth="0.065" strokeLinecap="round" />
+          <circle cx="0" cy="-0.34" r="0.22" fill={C.gold} stroke={C.goldDark} strokeWidth="0.035" />
+          <circle cx="0" cy="-0.34" r="0.16" fill="#dbeafe" stroke={C.goldDark} strokeWidth="0.02" />
+          <path d="M-0.09 -0.42 Q-0.02 -0.48 0.06 -0.42" fill="none" stroke={C.white} strokeWidth="0.03" strokeLinecap="round" />
+          <path d="M0 -0.47 C-0.03 -0.52 -0.08 -0.49 -0.05 -0.45 L0 -0.41 L0.05 -0.45 C0.08 -0.49 0.03 -0.52 0 -0.47 Z" fill={C.pink} stroke={C.pinkDark} strokeWidth="0.015" />
+          <circle cx="0" cy="0.3" r="0.05" fill={C.pink} stroke={C.pinkDark} strokeWidth="0.02" />
         </>
       );
     case "hephaestus":
@@ -1498,6 +1537,9 @@ function WeaponArt({ god }: { god: BotAvatarShape }) {
           <path d="M0 0.5 L0 -0.45" fill="none" stroke={C.brownDark} strokeWidth="0.05" strokeLinecap="round" />
           <ellipse cx="0" cy="-0.6" rx="0.11" ry="0.16" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.03" />
           <path d="M-0.07 -0.66 Q0 -0.6 0.07 -0.66 M-0.08 -0.58 Q0 -0.52 0.08 -0.58 M-0.06 -0.5 Q0 -0.45 0.06 -0.5" fill="none" stroke={C.gold} strokeWidth="0.025" strokeLinecap="round" />
+          <circle cx="-0.12" cy="-0.34" r="0.045" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.02" />
+          <circle cx="-0.02" cy="-0.28" r="0.04" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.02" />
+          <circle cx="-0.1" cy="-0.22" r="0.038" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.02" />
           <ellipse cx="-0.12" cy="-0.24" rx="0.1" ry="0.05" transform="rotate(-35 -0.12 -0.24)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
           <ellipse cx="0.1" cy="-0.12" rx="0.1" ry="0.05" transform="rotate(25 0.1 -0.12)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
         </>
@@ -1544,11 +1586,53 @@ function GodArt({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
       </g>
       <g className="bot-char-pose">
         <g className="bot-char">
+          {god === "artemis" ? (
+            <g className="bot-char-quiver" transform="translate(-0.3 -0.06) rotate(-18)">
+              <rect x="-0.07" y="-0.16" width="0.14" height="0.38" rx="0.045" fill={C.bronze} stroke={C.bronzeDark} strokeWidth="0.025" />
+              <path d="M-0.03 -0.16 L-0.03 -0.32 M0.03 -0.16 L0.03 -0.32" fill="none" stroke={C.silver} strokeWidth="0.02" />
+              <path d="M-0.06 -0.32 L-0.03 -0.38 L0 -0.32 M0 -0.32 L0.03 -0.38 L0.06 -0.32" fill={C.silver} />
+            </g>
+          ) : null}
           <SideBody
             wingedSandals={wingedSandals}
             shield={shield}
             skin={SKIN_TONES[god]}
           />
+          {god === "zeus" ? (
+            <g className="bot-char-eagle" transform="translate(-0.46 0.02)">
+              <ellipse cx="0" cy="0.08" rx="0.14" ry="0.18" fill={C.brown} stroke={C.brownDark} strokeWidth="0.025" />
+              <path d="M-0.14 0.02 C-0.26 -0.08 -0.3 0.04 -0.18 0.12 Z" fill="#6b4423" stroke={C.brownDark} strokeWidth="0.02" />
+              <circle cx="0.03" cy="-0.12" r="0.09" fill={C.cream} stroke={C.creamDark} strokeWidth="0.025" />
+              <path d="M0.1 -0.12 L0.2 -0.08 L0.1 -0.04 Z" fill={C.gold} stroke={C.goldDark} strokeWidth="0.015" />
+              <circle cx="0.05" cy="-0.14" r="0.018" fill={C.ink} />
+            </g>
+          ) : null}
+          {god === "poseidon" ? (
+            <g className="bot-char-dolphin" transform="translate(-0.5 0.5)">
+              <path d="M-0.14 0.06 C-0.04 -0.14 0.14 -0.12 0.22 0.02 C0.16 0 0.1 0.02 0.06 0.08 C0.1 0.16 0.08 0.22 0.02 0.24 C-0.02 0.18 -0.06 0.14 -0.12 0.14 Z" fill="#38bdf8" stroke={C.skyDark} strokeWidth="0.02" strokeLinejoin="round" />
+              <circle cx="0.06" cy="0.02" r="0.018" fill={C.ink} />
+            </g>
+          ) : null}
+          {god === "aphrodite" ? (
+            <g className="bot-char-dove" transform="translate(-0.42 -0.72)">
+              <path d="M-0.12 0.02 C-0.22 -0.06 -0.24 -0.16 -0.14 -0.18 C-0.04 -0.2 0.02 -0.12 0.04 -0.04 C0.1 -0.12 0.18 -0.14 0.22 -0.08 C0.26 0 0.14 0.08 0.04 0.06 C-0.02 0.12 -0.1 0.1 -0.12 0.02 Z" fill={C.white} stroke={C.slate} strokeWidth="0.02" strokeLinejoin="round" />
+              <path d="M0.22 -0.08 L0.3 -0.06 L0.23 -0.03 Z" fill={C.gold} />
+              <circle cx="0.17" cy="-0.07" r="0.012" fill={C.ink} />
+            </g>
+          ) : null}
+          {god === "hephaestus" ? (
+            <g className="bot-char-anvil" transform="translate(-0.5 0.6)">
+              <path d="M-0.2 0.02 L0.16 0.02 L0.1 -0.06 L0.24 -0.06 L0.2 -0.14 L-0.14 -0.14 L-0.18 -0.06 L-0.06 -0.06 L-0.08 0.08 L-0.18 0.08 Z" fill={C.slateDark} stroke={C.dark} strokeWidth="0.02" strokeLinejoin="round" />
+              <path d="M-0.16 0.08 L0.08 0.08" fill="none" stroke={C.dark} strokeWidth="0.025" />
+            </g>
+          ) : null}
+          {god === "dionysus" ? (
+            <g className="bot-char-cup" transform="translate(-0.38 0.18)">
+              <path d="M-0.08 -0.12 L0.08 -0.12 C0.08 0 0.04 0.06 0 0.08 C-0.04 0.06 -0.08 0 -0.08 -0.12 Z" fill={C.gold} stroke={C.goldDark} strokeWidth="0.025" />
+              <path d="M-0.055 -0.1 L0.055 -0.1 C0.05 0 0.02 0.03 0 0.04 C-0.02 0.03 -0.05 0 -0.055 -0.1 Z" fill={C.purple} />
+              <path d="M0 0.08 L0 0.18 M-0.06 0.2 L0.06 0.2" fill="none" stroke={C.gold} strokeWidth="0.035" strokeLinecap="round" />
+            </g>
+          ) : null}
           <SideHead god={god} mood={mood} />
           <g transform="translate(0.42 0.12)">
             <g className="bot-god-fx">
@@ -1595,7 +1679,7 @@ export function BotAvatar({
   const kind = botIconKind(bot);
   const config = parseBotAvatarConfig(bot.avatar_ref);
   const shape = config.custom ? config.style : defaultBotAvatarShape(kind);
-  const color = config.color ?? defaultBotAvatarColor(kind);
+  const color = config.color ?? defaultBotAvatarColorForShape(shape);
   const inkColor = botAvatarInkColor(color);
   const style = {
     "--bot-avatar-accent": color,

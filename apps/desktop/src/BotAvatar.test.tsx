@@ -69,7 +69,7 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     expect(avatar.getAttribute("data-state")).toBe("working");
     expect(avatar.getAttribute("data-size")).toBe("lg");
     expect(avatar.getAttribute("data-animated")).toBe("true");
-    expect(avatar.style.getPropertyValue("--bot-avatar-accent")).toBe("#2563eb");
+    expect(avatar.style.getPropertyValue("--bot-avatar-accent")).toBe("#8a5a3c");
     expect(avatar.style.getPropertyValue("--bot-avatar-ink")).toBe("#ffffff");
     expect(container.querySelector("img")).toBeNull();
     expect(avatar.querySelector(".bot-avatar-shape")?.getAttribute("d")).toBe(

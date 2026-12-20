@@ -40,7 +40,7 @@ import {
   BotAvatar,
   BotShapeIcon,
   botIconKind,
-  defaultBotAvatarColor,
+  defaultBotAvatarColorForShape,
   defaultBotAvatarShape,
   encodeBotAvatarConfig,
   normalizeBotAvatarColor,
@@ -314,7 +314,7 @@ export function BotEditorFields({
   const identity = makeEditorBotIdentity(editor, selected);
   const editorSelectedColor =
     normalizeBotAvatarColor(editor.iconColor) ??
-    defaultBotAvatarColor(botIconKind(identity));
+    defaultBotAvatarColorForShape(editor.iconStyle);
   const runtimeKnown =
     runtimes?.some((runtime) => runtime.id === editor.runtimeId) ?? false;
   const loginRuntime = usesAccountLoginRuntime(editor.runtimeId);
