@@ -158,6 +158,45 @@ describe("BotAvatar（ADR-047 希腊众神卡通立绘）", () => {
     expect(idle.querySelector(".bot-avatar-pause")).toBeNull();
   });
 
+  it("12 位神明拥有独立瞳色与性别/形象特征", () => {
+    const colors = new Set<string>();
+    for (const god of BOT_AVATAR_SHAPES) {
+      const { container, unmount } = render(
+        <BotAvatar bot={{ name: "神", avatar_ref: `icon://robot/${god}/4f46e5` }} />,
+      );
+      const iris = container.querySelector(".bot-avatar-iris");
+      expect(iris).toBeTruthy();
+      colors.add(iris?.getAttribute("fill") ?? "");
+      unmount();
+    }
+    expect(colors.size).toBe(12);
+
+    for (const god of ["hera", "demeter", "athena", "artemis", "aphrodite"] as const) {
+      const { container, unmount } = render(
+        <BotAvatar bot={{ name: "神", avatar_ref: `icon://robot/${god}/4f46e5` }} />,
+      );
+      expect(container.querySelector(".bot-avatar-lash")).toBeTruthy();
+      unmount();
+    }
+    for (const god of ["zeus", "poseidon", "hephaestus"] as const) {
+      const { container, unmount } = render(
+        <BotAvatar bot={{ name: "神", avatar_ref: `icon://robot/${god}/4f46e5` }} />,
+      );
+      expect(container.querySelector(".bot-god-mustache")).toBeTruthy();
+      unmount();
+    }
+    const ares = render(
+      <BotAvatar bot={{ name: "神", avatar_ref: "icon://robot/ares/e11d48" }} />,
+    );
+    expect(ares.container.querySelector(".bot-god-scar")).toBeTruthy();
+    ares.unmount();
+    const hephaestus = render(
+      <BotAvatar bot={{ name: "神", avatar_ref: "icon://robot/hephaestus/ea580c" }} />,
+    );
+    expect(hephaestus.container.querySelector(".bot-god-soot")).toBeTruthy();
+    hephaestus.unmount();
+  });
+
   it("解析与编码神明和颜色，旧文件路径与旧样式名兼容", () => {
     expect(parseBotAvatarConfig("C:/avatars/a.png")).toEqual({
       style: "zeus",

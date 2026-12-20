@@ -7956,7 +7956,6 @@ select.form-input {
 .bot-avatar-mouth,
 .bot-avatar-lid {
   fill: none;
-  stroke: #8a4b32;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
