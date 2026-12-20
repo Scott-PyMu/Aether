@@ -115,6 +115,16 @@ const demoMessages: Record<string, MessageRow[]> = {
       created_at: ago(28),
     },
   ],
+  "01JPREVIEWSESSION000000005": [
+    {
+      id: "01JPREVIEWMSG000000000005",
+      session_id: "01JPREVIEWSESSION000000005",
+      role: "user",
+      content: "根据变更清单起草对外发布公告，并标注升级注意事项与回滚步骤。",
+      seq: 1,
+      created_at: ago(6),
+    },
+  ],
 };
 
 function event(
@@ -238,6 +248,26 @@ const demoEvents: Record<string, AetherEvent[]> = {
     ),
     event("01JPREVIEWSESSION000000004", 3, "run.completed", "run-docs-1", {}, 28),
   ],
+  // 同一 Bot 的第二个进行中任务（已暂停）
+  "01JPREVIEWSESSION000000005": [
+    event("01JPREVIEWSESSION000000005", 1, "run.started", "run-release-3", {}, 6),
+    event(
+      "01JPREVIEWSESSION000000005",
+      2,
+      "tool.call_started",
+      "run-release-3",
+      { tool_call_id: "tool-write-1", tool_name: "fs.write" },
+      6,
+    ),
+    event(
+      "01JPREVIEWSESSION000000005",
+      3,
+      "tool.call_completed",
+      "run-release-3",
+      { tool_call_id: "tool-write-1", tool_name: "fs.write", duration_ms: 430 },
+      6,
+    ),
+  ],
 };
 
 const demoStore = new EventStore({ batchMs: 0 });
@@ -305,6 +335,16 @@ const demoSessionSpecs: Array<
     model: "gpt-5.2-codex",
     updated_at: ago(28),
   },
+  {
+    id: "01JPREVIEWSESSION000000005",
+    title: "整理发布公告草稿与客户通知",
+    status: "paused",
+    bot_id: "01JPREVIEWBOT000000000001",
+    bot_name: "发布助手",
+    runtime_id: "claude-code",
+    model: "claude-sonnet-4-5",
+    updated_at: ago(6),
+  },
 ];
 const demoWorkspace = "E:\\projects\\aether";
 const demoRuntimeIds: Record<string, string> = {
@@ -312,6 +352,7 @@ const demoRuntimeIds: Record<string, string> = {
   "01JPREVIEWSESSION000000002": "claude-code",
   "01JPREVIEWSESSION000000003": "deepseek-harness",
   "01JPREVIEWSESSION000000004": "codex",
+  "01JPREVIEWSESSION000000005": "claude-code",
 };
 const demoSessions: SessionSummary[] = demoSessionSpecs.map((spec) =>
   makeSession({
