@@ -187,7 +187,7 @@ export interface BotSaveInput {
   bot_id?: string;
   name: string;
   description?: string;
-  /** `icon://robot/<shape>/<rrggbb>` Aether 星灵形状与颜色；不读取头像文件。 */
+  /** `icon://robot/<god>/<rrggbb>` Q 版希腊众神立绘与主题色；不读取头像文件。 */
   avatar_ref?: string | null;
   runtime_id: string;
   execution_target?: BotExecutionTarget;

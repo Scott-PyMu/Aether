@@ -728,21 +728,21 @@ describe("BotsPage", () => {
     const preview = within(screen.getByTestId("bot-avatar-preview")).getByTestId(
       "bot-avatar",
     );
-    expect(screen.getAllByTestId(/^bot-avatar-style-/).length).toBeGreaterThanOrEqual(22);
-    fireEvent.click(screen.getByTestId("bot-avatar-style-cat"));
-    expect(preview.getAttribute("data-style")).toBe("cat");
-    fireEvent.click(screen.getByTestId("bot-avatar-style-triangle"));
+    expect(screen.getAllByTestId(/^bot-avatar-style-/).length).toBe(12);
+    fireEvent.click(screen.getByTestId("bot-avatar-style-zeus"));
+    expect(preview.getAttribute("data-style")).toBe("zeus");
+    fireEvent.click(screen.getByTestId("bot-avatar-style-hera"));
     const swatch = container.querySelector(
       '[data-testid="bot-avatar-color-preset"][data-color="#2563eb"]',
     ) as HTMLElement | null;
     expect(swatch).toBeTruthy();
     fireEvent.click(swatch!);
-    expect(preview.getAttribute("data-style")).toBe("triangle");
+    expect(preview.getAttribute("data-style")).toBe("hera");
     expect(preview.getAttribute("data-color")).toBe("#2563eb");
     fireEvent.click(screen.getByTestId("bot-save"));
     await screen.findByTestId("bots-notice");
     expect(saveBot).toHaveBeenCalledWith(
-      expect.objectContaining({ avatar_ref: "icon://robot/triangle/2563eb" }),
+      expect.objectContaining({ avatar_ref: "icon://robot/hera/2563eb" }),
     );
   });
 
@@ -761,7 +761,7 @@ describe("BotsPage", () => {
     const avatars = screen.getAllByTestId("bot-avatar");
     expect(avatars.length).toBeGreaterThan(0);
     expect(avatars[0]?.getAttribute("data-icon")).toBe("code");
-    expect(avatars[0]?.getAttribute("data-style")).toBe("hexagon");
+    expect(avatars[0]?.getAttribute("data-style")).toBe("hephaestus");
     expect(avatars.every((node) => node.getAttribute("data-animated") === "false")).toBe(
       true,
     );

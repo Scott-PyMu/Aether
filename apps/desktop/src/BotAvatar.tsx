@@ -1,39 +1,30 @@
 /**
- * Bot 头像（ADR-047 T4-1/T4-2/T4-3，Aether 星灵）：
+ * Bot 头像（ADR-047 T4-1/T4-2/T4-3，2D 侧面 Q 版希腊众神）：
  *
- * - 设置页、@ 菜单、Bot 侧栏与主界面统一使用原创拟人小精灵头像，不读取头像文件；
- * - 22 种原创轮廓（14 个默认 + 8 个扩展），搭配 20 个原创预设颜色；
- * - `avatar_ref` 保存 `icon://robot/<shape>/<rrggbb>` 自定义形状与颜色；
- * - 等待批准 / 暂停时切换表情与角标；Bot 界面按状态播放 CSS 动效（仅 transform/opacity）；
+ * - 设置页、@ 菜单、Bot 侧栏与主界面统一使用原创 2D 侧面立绘，不读取头像文件；
+ * - 12 位奥林匹斯主神：宙斯、赫拉、波塞冬、得墨忒耳、雅典娜、阿波罗、
+ *   阿尔忒弥斯、阿瑞斯、阿佛洛狄忒、赫淮斯托斯、赫尔墨斯、狄俄尼索斯；
+ * - `avatar_ref` 保存 `icon://robot/<god>/<rrggbb>` 自定义神明与服饰主题色；
+ * - 状态动作：空闲站立 / 工作奔跑挥砍 / 等待玩耍 / 暂停睡觉休息 / 启动冲刺 / 离线垂首；
  * - prefers-reduced-motion 下停止循环，保留静态状态色与环。
  */
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export type BotIconKind = "assistant" | "code" | "review" | "plan" | "research";
 
 export type BotAvatarShape =
-  | "squircle"
-  | "circle"
-  | "hexagon"
-  | "diamond"
-  | "triangle"
-  | "pentagon"
-  | "octagon"
-  | "shield"
-  | "burst"
-  | "star"
-  | "leaf"
-  | "drop"
-  | "puff"
-  | "cat"
-  | "bunny"
-  | "bear"
-  | "pear"
-  | "mushroom"
-  | "gem"
-  | "kite"
-  | "candy"
-  | "bean";
+  | "zeus"
+  | "hera"
+  | "poseidon"
+  | "demeter"
+  | "athena"
+  | "apollo"
+  | "artemis"
+  | "ares"
+  | "aphrodite"
+  | "hephaestus"
+  | "hermes"
+  | "dionysus";
 
 export type BotAvatarState =
   | "working"
@@ -72,41 +63,22 @@ export interface BotAvatarProps {
 }
 
 export const BOT_AVATAR_REF_PREFIX = "icon://robot/";
-export const DEFAULT_BOT_AVATAR_SHAPE: BotAvatarShape = "squircle";
+export const DEFAULT_BOT_AVATAR_SHAPE: BotAvatarShape = "zeus";
 
-/** 默认选择器中的 14 种星灵轮廓。 */
-export const BOT_AVATAR_PICKER_SHAPES: readonly BotAvatarShape[] = [
-  "squircle",
-  "circle",
-  "hexagon",
-  "diamond",
-  "triangle",
-  "pentagon",
-  "octagon",
-  "shield",
-  "burst",
-  "star",
-  "leaf",
-  "drop",
-  "puff",
-  "cat",
-];
-
-/** “更多形状”中的 8 种扩展轮廓。 */
-export const BOT_AVATAR_EXTRA_SHAPES: readonly BotAvatarShape[] = [
-  "bunny",
-  "bear",
-  "pear",
-  "mushroom",
-  "gem",
-  "kite",
-  "candy",
-  "bean",
-];
-
+/** 12 位奥林匹斯主神。 */
 export const BOT_AVATAR_SHAPES: readonly BotAvatarShape[] = [
-  ...BOT_AVATAR_PICKER_SHAPES,
-  ...BOT_AVATAR_EXTRA_SHAPES,
+  "zeus",
+  "hera",
+  "poseidon",
+  "demeter",
+  "athena",
+  "apollo",
+  "artemis",
+  "ares",
+  "aphrodite",
+  "hephaestus",
+  "hermes",
+  "dionysus",
 ];
 
 /** 默认选择器中的 12 个 Aether 预设颜色。 */
@@ -144,29 +116,51 @@ export const BOT_AVATAR_COLORS: readonly BotAvatarColorOption[] = [
 
 /** 兼容旧版已保存的 `icon://robot/<style>/...` 形状名。 */
 const LEGACY_SHAPE_ALIASES: Record<string, BotAvatarShape> = {
-  classic: "squircle",
-  cloud: "puff",
-  clover: "candy",
-  pebble: "bean",
-  flower: "leaf",
-  pill: "squircle",
-  gear: "burst",
-  egg: "drop",
-  heart: "drop",
-  ghost: "puff",
-  blob: "squircle",
-  sparkle: "burst",
-  visor: "shield",
-  ring: "circle",
-  bolt: "puff",
-  arch: "mushroom",
-  cross: "star",
-  tiles: "squircle",
-  arrow: "puff",
-  comet: "candy",
-  wave: "bean",
-  sprout: "leaf",
-  bell: "mushroom",
+  squircle: "zeus",
+  circle: "apollo",
+  hexagon: "athena",
+  diamond: "artemis",
+  triangle: "ares",
+  pentagon: "hera",
+  octagon: "poseidon",
+  shield: "athena",
+  burst: "zeus",
+  star: "apollo",
+  leaf: "demeter",
+  drop: "poseidon",
+  puff: "hera",
+  cat: "artemis",
+  bunny: "artemis",
+  bear: "ares",
+  pear: "demeter",
+  mushroom: "dionysus",
+  gem: "aphrodite",
+  kite: "hermes",
+  candy: "dionysus",
+  bean: "demeter",
+  classic: "zeus",
+  cloud: "zeus",
+  clover: "demeter",
+  pebble: "demeter",
+  flower: "demeter",
+  pill: "hera",
+  gear: "hephaestus",
+  egg: "aphrodite",
+  heart: "aphrodite",
+  ghost: "hermes",
+  blob: "dionysus",
+  sparkle: "apollo",
+  visor: "athena",
+  ring: "hera",
+  bolt: "zeus",
+  arch: "poseidon",
+  cross: "ares",
+  tiles: "hephaestus",
+  arrow: "artemis",
+  comet: "hermes",
+  wave: "poseidon",
+  sprout: "demeter",
+  bell: "hera",
 };
 
 const BUILTIN_ICON_BY_ID: Record<string, BotIconKind> = {
@@ -192,18 +186,18 @@ const DEFAULT_COLOR_BY_KIND: Record<BotIconKind, string> = {
 };
 
 const DEFAULT_SHAPE_BY_KIND: Record<BotIconKind, BotAvatarShape> = {
-  assistant: "squircle",
-  code: "hexagon",
-  review: "shield",
-  plan: "diamond",
-  research: "leaf",
+  assistant: "zeus",
+  code: "hephaestus",
+  review: "athena",
+  plan: "apollo",
+  research: "hermes",
 };
 
 function matches(text: string, pattern: RegExp): boolean {
   return pattern.test(text);
 }
 
-/** 依据内置 Bot、名称与职责描述确定默认角色（也决定默认形状与颜色）。 */
+/** 依据内置 Bot、名称与职责描述确定默认角色（也决定默认神明与颜色）。 */
 export function botIconKind(bot: BotIdentity): BotIconKind {
   const id = bot.id ?? "";
   const builtin = BUILTIN_ICON_BY_ID[id];
@@ -253,7 +247,7 @@ export function normalizeBotAvatarColor(value: string | null | undefined): strin
   return null;
 }
 
-/** 表情墨色：高亮度底色用深色，其余用白色。 */
+/** 角标墨色：高亮度底色用深色，其余用白色。 */
 export function botAvatarInkColor(color: string): string {
   const normalized = normalizeBotAvatarColor(color) ?? "#1f2937";
   const red = Number.parseInt(normalized.slice(1, 3), 16);
@@ -272,7 +266,7 @@ function parseAvatarShape(value: string | undefined): BotAvatarShape | undefined
   return LEGACY_SHAPE_ALIASES[key];
 }
 
-/** 解析 `avatar_ref`：旧文件路径或空值回退默认形状，并由调用方套用角色默认形状/颜色。 */
+/** 解析 `avatar_ref`：旧文件路径或空值回退默认神明，并由调用方套用角色默认神明/颜色。 */
 export function parseBotAvatarConfig(avatarRef: string | null | undefined): BotAvatarConfig {
   const raw = (avatarRef ?? "").trim();
   if (!raw.toLowerCase().startsWith(BOT_AVATAR_REF_PREFIX)) {
@@ -303,7 +297,7 @@ export function encodeBotAvatarConfig(config: {
 }
 
 /* ------------------------------------------------------------------ */
-/* Aether 星灵轮廓：在 [-1, 1] 坐标系内定义 22 种原创几何路径           */
+/* 2D 侧面 Q 版希腊众神立绘：站姿骨架、侧面头雕与武器                    */
 /* ------------------------------------------------------------------ */
 
 function round(value: number): string {
@@ -311,189 +305,970 @@ function round(value: number): string {
   return Math.abs(rounded) < 1e-9 ? "0" : String(rounded);
 }
 
-function polygonPath(points: readonly (readonly [number, number])[]): string {
-  const body = points
-    .map(([x, y], index) => `${index === 0 ? "M" : "L"}${round(x)} ${round(y)}`)
-    .join(" ");
-  return `${body} Z`;
+function sideHeadPath(variant: number): string {
+  const nose = 0.42 + variant * 0.0015;
+  const jaw = -0.16 - (variant % 3) * 0.003;
+  return `M-0.2 -0.66 C-0.06 -0.84 0.2 -0.84 0.34 -0.68 C0.38 -0.62 0.4 -0.56 ${round(nose)} -0.5 C${round(nose + 0.04)} -0.44 ${round(nose + 0.04)} -0.4 0.4 -0.4 L0.34 -0.4 C0.34 -0.32 0.28 -0.22 0.18 ${round(jaw)} C0.06 -0.1 -0.1 -0.12 -0.2 -0.22 C-0.3 -0.32 -0.34 -0.52 -0.2 -0.66 Z`;
 }
 
-function regularPolygonPath(sides: number, radius: number, rotationDeg = -90): string {
-  const points = Array.from({ length: sides }, (_, index) => {
-    const angle = ((rotationDeg + (360 * index) / sides) * Math.PI) / 180;
-    return [Math.cos(angle) * radius, Math.sin(angle) * radius] as const;
-  });
-  return polygonPath(points);
-}
-
-function starPath(points: number, outer: number, inner: number, rotationDeg = -90): string {
-  const vertices: [number, number][] = [];
-  for (let index = 0; index < points * 2; index += 1) {
-    const radius = index % 2 === 0 ? outer : inner;
-    const angle = ((rotationDeg + (180 * index) / points) * Math.PI) / 180;
-    vertices.push([Math.cos(angle) * radius, Math.sin(angle) * radius]);
-  }
-  return polygonPath(vertices);
-}
-
-function circlePath(cx: number, cy: number, radius: number): string {
-  return `M${round(cx - radius)} ${round(cy)} A${round(radius)} ${round(radius)} 0 1 0 ${round(cx + radius)} ${round(cy)} A${round(radius)} ${round(radius)} 0 1 0 ${round(cx - radius)} ${round(cy)} Z`;
-}
-
-const SHAPE_PATHS: Record<BotAvatarShape, string> = {
-  squircle:
-    "M-0.62 -0.84 H0.62 Q0.84 -0.84 0.84 -0.62 V0.62 Q0.84 0.84 0.62 0.84 H-0.62 Q-0.84 0.84 -0.84 0.62 V-0.62 Q-0.84 -0.84 -0.62 -0.84 Z",
-  circle: circlePath(0, 0, 0.84),
-  hexagon: regularPolygonPath(6, 0.9, -90),
-  diamond: polygonPath([
-    [0, -0.92],
-    [0.82, 0],
-    [0, 0.92],
-    [-0.82, 0],
-  ]),
-  triangle: regularPolygonPath(3, 0.95, -90),
-  pentagon: regularPolygonPath(5, 0.92, -90),
-  octagon: regularPolygonPath(8, 0.9, -67.5),
-  shield:
-    "M0 -0.88 L0.74 -0.58 L0.74 0.04 C0.74 0.48 0.4 0.78 0 0.9 C-0.4 0.78 -0.74 0.48 -0.74 0.04 L-0.74 -0.58 Z",
-  burst: starPath(8, 0.94, 0.6, -90),
-  star: starPath(5, 0.95, 0.44, -90),
-  leaf: "M0 -0.88 C0.62 -0.58 0.84 -0.04 0 0.88 C-0.84 -0.04 -0.62 -0.58 0 -0.88 Z",
-  drop: "M0 -0.94 C0.36 -0.4 0.72 0 0.72 0.28 A0.72 0.72 0 0 1 -0.72 0.28 C-0.72 0 -0.36 -0.4 0 -0.94 Z",
-  puff: "M-0.6 0.5 C-0.92 0.5 -0.98 0.12 -0.7 0.04 C-0.78 -0.3 -0.4 -0.48 -0.14 -0.26 C0 -0.68 0.52 -0.68 0.56 -0.24 C0.88 -0.32 0.98 0.04 0.7 0.14 C0.92 0.42 0.6 0.62 0.38 0.46 C0.12 0.58 -0.34 0.58 -0.6 0.5 Z",
-  cat: "M-0.6 -0.88 L-0.16 -0.5 C-0.06 -0.52 0.06 -0.52 0.16 -0.5 L0.6 -0.88 L0.76 -0.32 C0.88 -0.1 0.9 0.12 0.86 0.28 C0.78 0.68 0.42 0.88 0 0.88 C-0.42 0.88 -0.78 0.68 -0.86 0.28 C-0.9 0.12 -0.88 -0.1 -0.76 -0.32 Z",
-  bunny:
-    "M-0.32 -0.16 C-0.58 -0.42 -0.66 -0.92 -0.4 -0.98 C-0.18 -1.02 -0.1 -0.6 -0.08 -0.3 C-0.04 -0.26 0.04 -0.26 0.08 -0.3 C0.1 -0.6 0.18 -1.02 0.4 -0.98 C0.66 -0.92 0.58 -0.42 0.32 -0.16 C0.64 0.02 0.8 0.32 0.76 0.52 C0.7 0.78 0.38 0.9 0 0.9 C-0.38 0.9 -0.7 0.78 -0.76 0.52 C-0.8 0.32 -0.64 0.02 -0.32 -0.16 Z",
-  bear: "M-0.7 -0.34 C-0.96 -0.42 -0.98 -0.82 -0.68 -0.9 C-0.48 -0.96 -0.28 -0.82 -0.18 -0.62 C-0.06 -0.64 0.06 -0.64 0.18 -0.62 C0.28 -0.82 0.48 -0.96 0.68 -0.9 C0.98 -0.82 0.96 -0.42 0.7 -0.34 C0.88 -0.1 0.9 0.32 0.74 0.54 C0.56 0.8 0.28 0.9 0 0.9 C-0.28 0.9 -0.56 0.8 -0.74 0.54 C-0.9 0.32 -0.88 -0.1 -0.7 -0.34 Z",
-  pear: "M0 -0.9 C0.3 -0.9 0.42 -0.58 0.42 -0.36 C0.76 -0.1 0.84 0.28 0.72 0.54 C0.6 0.8 0.3 0.9 0 0.9 C-0.3 0.9 -0.6 0.8 -0.72 0.54 C-0.84 0.28 -0.76 -0.1 -0.42 -0.36 C-0.42 -0.58 -0.3 -0.9 0 -0.9 Z",
-  mushroom:
-    "M-0.86 0.1 C-0.86 -0.54 -0.46 -0.9 0 -0.9 C0.46 -0.9 0.86 -0.54 0.86 0.1 C0.86 0.24 0.76 0.3 0.6 0.3 L0.32 0.3 L0.32 0.58 C0.32 0.76 0.2 0.88 0 0.88 C-0.2 0.88 -0.32 0.76 -0.32 0.58 L-0.32 0.3 L-0.6 0.3 C-0.76 0.3 -0.86 0.24 -0.86 0.1 Z",
-  gem: polygonPath([
-    [-0.42, -0.86],
-    [0.42, -0.86],
-    [0.86, -0.24],
-    [0, 0.9],
-    [-0.86, -0.24],
-  ]),
-  kite: polygonPath([
-    [0, -0.94],
-    [0.64, 0.1],
-    [0, 0.9],
-    [-0.64, 0.1],
-  ]),
-  candy:
-    "M-0.5 -0.52 C-0.72 -0.72 -0.94 -0.7 -0.94 -0.44 C-0.94 -0.22 -0.84 -0.06 -0.76 0 C-0.84 0.06 -0.94 0.22 -0.94 0.44 C-0.94 0.7 -0.72 0.72 -0.5 0.52 C-0.34 0.74 -0.1 0.8 0 0.8 C0.1 0.8 0.34 0.74 0.5 0.52 C0.72 0.72 0.94 0.7 0.94 0.44 C0.94 0.22 0.84 0.06 0.76 0 C0.84 -0.06 0.94 -0.22 0.94 -0.44 C0.94 -0.7 0.72 -0.72 0.5 -0.52 C0.34 -0.74 0.1 -0.8 0 -0.8 C-0.1 -0.8 -0.34 -0.74 -0.5 -0.52 Z",
-  bean: "M0 -0.78 C0.46 -0.9 0.86 -0.56 0.82 -0.14 C0.78 0.34 0.42 0.86 -0.08 0.84 C-0.52 0.82 -0.86 0.42 -0.8 -0.04 C-0.76 -0.38 -0.46 -0.68 0 -0.78 Z",
-};
-
-/** 每种轮廓的表情锚点 [x, y, scale]。 */
-const SHAPE_FACES: Record<BotAvatarShape, readonly [number, number, number]> = {
-  squircle: [0, 0.04, 0.92],
-  circle: [0, 0.04, 0.92],
-  hexagon: [0, 0.04, 0.9],
-  diamond: [0, 0.02, 0.8],
-  triangle: [0, 0.18, 0.78],
-  pentagon: [0, 0.08, 0.86],
-  octagon: [0, 0.04, 0.9],
-  shield: [0, 0.02, 0.88],
-  burst: [0, 0.04, 0.82],
-  star: [0, 0.04, 0.68],
-  leaf: [0, 0.03, 0.82],
-  drop: [0, 0.2, 0.82],
-  puff: [0, 0.08, 0.8],
-  cat: [0, 0.14, 0.84],
-  bunny: [0, 0.2, 0.82],
-  bear: [0, 0.1, 0.86],
-  pear: [0, 0.2, 0.8],
-  mushroom: [0, -0.14, 0.78],
-  gem: [0, 0.02, 0.82],
-  kite: [0, 0.08, 0.72],
-  candy: [0, 0.02, 0.72],
-  bean: [0, 0.04, 0.82],
+const HEAD_PATHS: Record<BotAvatarShape, string> = {
+  zeus: sideHeadPath(0),
+  hera: sideHeadPath(1),
+  poseidon: sideHeadPath(2),
+  demeter: sideHeadPath(3),
+  athena: sideHeadPath(4),
+  apollo: sideHeadPath(5),
+  artemis: sideHeadPath(6),
+  ares: sideHeadPath(7),
+  aphrodite: sideHeadPath(8),
+  hephaestus: sideHeadPath(9),
+  hermes: sideHeadPath(10),
+  dionysus: sideHeadPath(11),
 };
 
 const shapePathCache = new Map<BotAvatarShape, string>();
 
-/** 生成星灵轮廓的 SVG path（按需缓存）。 */
+/** 生成神明头部轮廓的 SVG path（按需缓存）。 */
 export function botShapePath(shape: BotAvatarShape): string {
   const key = parseAvatarShape(shape) ?? DEFAULT_BOT_AVATAR_SHAPE;
   const cached = shapePathCache.get(key);
   if (cached !== undefined) return cached;
-  const path = SHAPE_PATHS[key];
+  const path = HEAD_PATHS[key];
   shapePathCache.set(key, path);
   return path;
 }
 
+const C = {
+  skin: "#ffd9b3",
+  skinDark: "#c99366",
+  mouth: "#8a4b32",
+  brow: "#4a2f22",
+  dark: "#2b2530",
+  pants: "#43343a",
+  bootBack: "#7a4b2a",
+  bootFront: "#b07a3c",
+  gold: "#f6c445",
+  goldDark: "#d99a1e",
+  cream: "#fff4dc",
+  creamDark: "#d8c39a",
+  brown: "#8a5a3c",
+  brownDark: "#5f3b24",
+  seaFoam: "#e8fbf7",
+  seaDark: "#7fb8b1",
+  leaf: "#4ade80",
+  leafDark: "#16a34a",
+  silver: "#e2e8f0",
+  silverDark: "#94a3b8",
+  slate: "#cbd5e1",
+  slateDark: "#64748b",
+  bronze: "#c98a4b",
+  bronzeDark: "#8a5a2b",
+  teal: "#14b8a6",
+  tealDark: "#0f766e",
+  sky: "#38bdf8",
+  skyDark: "#0284c7",
+  red: "#ef4444",
+  redDark: "#b91c1c",
+  pink: "#fb7185",
+  pinkDark: "#e11d48",
+  rose: "#f9a8d4",
+  roseDark: "#db2777",
+  purple: "#a855f7",
+  purpleDark: "#7e22ce",
+  orange: "#fb923c",
+  white: "#ffffff",
+  ink: "#1f2937",
+} as const;
+
 type FaceMood = "normal" | "alert" | "paused";
 
-/** 拟人表情：圆眼、腮红与嘴；等待批准 / 暂停时切换表情。 */
-function AvatarFace({ shape, mood }: { shape: BotAvatarShape; mood: FaceMood }) {
-  const [ax, ay, scale] = SHAPE_FACES[shape];
-  const eyeX = 0.285;
-  const eyeY = -0.04;
+const TORSO_D =
+  "M-0.22 -0.16 C-0.28 0 -0.26 0.16 -0.22 0.3 L0.22 0.3 C0.3 0.16 0.32 0 0.24 -0.16 C0.1 -0.24 -0.1 -0.24 -0.22 -0.16 Z";
+const SKIRT_D =
+  "M-0.24 0.3 L-0.31 0.5 L-0.19 0.45 L-0.12 0.55 L0 0.46 L0.12 0.55 L0.19 0.45 L0.31 0.5 L0.24 0.3 Z";
+const CAPE_D =
+  "M-0.16 -0.16 C-0.44 -0.1 -0.62 0.2 -0.68 0.6 C-0.5 0.48 -0.36 0.44 -0.2 0.46 C-0.22 0.24 -0.18 0.04 -0.1 -0.1 Z";
+
+function SideLegs({ wingedSandals = false }: { wingedSandals?: boolean }) {
+  return (
+    <>
+      <g className="bot-char-leg bot-char-leg-back">
+        <path
+          d="M-0.08 0.22 L-0.16 0.54 L-0.22 0.84"
+          fill="none"
+          stroke={C.dark}
+          strokeWidth="0.19"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M-0.08 0.22 L-0.16 0.54 L-0.22 0.84"
+          fill="none"
+          stroke={C.pants}
+          strokeWidth="0.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M-0.32 0.82 L-0.08 0.82 L0 0.9 L-0.34 0.92 Z"
+          fill={C.bootBack}
+          stroke={C.dark}
+          strokeWidth="0.03"
+          strokeLinejoin="round"
+        />
+        <circle cx="-0.16" cy="0.54" r="0.045" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+        {wingedSandals ? (
+          <path
+            d="M-0.28 0.8 C-0.42 0.76 -0.46 0.68 -0.4 0.66 C-0.34 0.64 -0.28 0.72 -0.26 0.78 Z"
+            fill={C.white}
+            stroke={C.slate}
+            strokeWidth="0.02"
+          />
+        ) : null}
+      </g>
+      <g className="bot-char-leg bot-char-leg-front">
+        <path
+          d="M0.08 0.22 L0.16 0.54 L0.22 0.84"
+          fill="none"
+          stroke={C.dark}
+          strokeWidth="0.19"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M0.08 0.22 L0.16 0.54 L0.22 0.84"
+          fill="none"
+          stroke={C.pants}
+          strokeWidth="0.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M0.08 0.82 L0.32 0.82 L0.42 0.9 L0.06 0.92 Z"
+          fill={C.bootFront}
+          stroke={C.dark}
+          strokeWidth="0.03"
+          strokeLinejoin="round"
+        />
+        <circle cx="0.16" cy="0.54" r="0.045" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+        {wingedSandals ? (
+          <path
+            d="M0.32 0.8 C0.46 0.76 0.5 0.68 0.44 0.66 C0.38 0.64 0.32 0.72 0.3 0.78 Z"
+            fill={C.white}
+            stroke={C.slate}
+            strokeWidth="0.02"
+          />
+        ) : null}
+      </g>
+    </>
+  );
+}
+
+function SideBody({
+  wingedSandals = false,
+  shield,
+}: {
+  wingedSandals?: boolean;
+  shield?: ReactNode;
+}) {
+  return (
+    <>
+      <g className="bot-char-cape">
+        <path
+          d={CAPE_D}
+          fill="currentColor"
+          opacity="0.72"
+          stroke={C.dark}
+          strokeWidth="0.03"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M-0.6 0.48 C-0.46 0.4 -0.34 0.37 -0.22 0.38"
+          fill="none"
+          stroke={C.gold}
+          strokeWidth="0.028"
+          strokeLinecap="round"
+        />
+      </g>
+      <g className="bot-char-arm-back">
+        <path
+          d="M-0.14 -0.08 C-0.28 0.02 -0.34 0.14 -0.32 0.24"
+          fill="none"
+          stroke={C.dark}
+          strokeWidth="0.14"
+          strokeLinecap="round"
+        />
+        <path
+          d="M-0.14 -0.08 C-0.28 0.02 -0.34 0.14 -0.32 0.24"
+          fill="none"
+          stroke={C.skin}
+          strokeWidth="0.1"
+          strokeLinecap="round"
+        />
+        <circle cx="-0.32" cy="0.26" r="0.055" fill={C.skin} stroke={C.skinDark} strokeWidth="0.02" />
+      </g>
+      {shield}
+      <SideLegs wingedSandals={wingedSandals} />
+      <g className="bot-char-torso">
+        <path className="bot-god-tunic" d={TORSO_D} />
+        <path className="bot-god-tunic" d={SKIRT_D} />
+        <path
+          d="M-0.16 -0.1 Q0.04 0.02 0.24 -0.04"
+          fill="none"
+          stroke={C.gold}
+          strokeWidth="0.04"
+          strokeLinecap="round"
+        />
+        <path
+          d="M-0.24 0.29 L0.24 0.29"
+          fill="none"
+          stroke={C.gold}
+          strokeWidth="0.055"
+          strokeLinecap="round"
+        />
+        <path
+          d="M-0.3 0.5 L-0.19 0.45 M0.3 0.5 L0.19 0.45"
+          fill="none"
+          stroke={C.goldDark}
+          strokeWidth="0.025"
+          strokeLinecap="round"
+        />
+        <path
+          d="M0.02 -0.2 C0.16 -0.24 0.3 -0.16 0.32 -0.04 C0.2 -0.02 0.08 -0.08 0.02 -0.2 Z"
+          fill={C.gold}
+          stroke={C.goldDark}
+          strokeWidth="0.025"
+          strokeLinejoin="round"
+        />
+      </g>
+      <g className="bot-char-arm-front">
+        <path
+          d="M0.14 -0.1 L0.3 0.03 L0.42 0.1"
+          fill="none"
+          stroke={C.dark}
+          strokeWidth="0.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M0.14 -0.1 L0.3 0.03 L0.42 0.1"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="0.115"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M0.3 0.03 L0.42 0.1"
+          fill="none"
+          stroke={C.bronze}
+          strokeWidth="0.1"
+          strokeLinecap="round"
+        />
+        <circle cx="0.42" cy="0.12" r="0.062" fill={C.skin} stroke={C.skinDark} strokeWidth="0.02" />
+      </g>
+    </>
+  );
+}
+
+function SideFace({ mood, lashes = false }: { mood: FaceMood; lashes?: boolean }) {
   const alert = mood === "alert";
   const paused = mood === "paused";
-  const pupilDx = alert ? 0 : 0.015;
-  const pupilDy = alert ? -0.035 : 0.015;
   return (
-    <g
-      className="bot-avatar-face"
-      transform={`translate(${round(ax)} ${round(ay)}) scale(${round(scale)})`}
-    >
-      <ellipse className="bot-avatar-blush" cx="-0.46" cy="0.13" rx="0.12" ry="0.07" />
-      <ellipse className="bot-avatar-blush" cx="0.46" cy="0.13" rx="0.12" ry="0.07" />
+    <g className="bot-avatar-face">
       {paused ? (
         <g className="bot-avatar-lids">
           <path
             className="bot-avatar-lid"
-            d={`M${round(-eyeX - 0.09)} ${round(eyeY)} Q${round(-eyeX)} ${round(eyeY + 0.09)} ${round(-eyeX + 0.09)} ${round(eyeY)}`}
-            strokeWidth="0.055"
-          />
-          <path
-            className="bot-avatar-lid"
-            d={`M${round(eyeX - 0.09)} ${round(eyeY)} Q${round(eyeX)} ${round(eyeY + 0.09)} ${round(eyeX + 0.09)} ${round(eyeY)}`}
-            strokeWidth="0.055"
+            d="M0.11 -0.56 Q0.21 -0.49 0.31 -0.56"
+            strokeWidth="0.032"
           />
         </g>
       ) : (
         <g className="bot-avatar-eyes-blink">
-          {[-eyeX, eyeX].map((cx) => (
-            <g key={cx}>
-              <circle className="bot-avatar-eye" cx={round(cx)} cy={round(eyeY)} r="0.2" />
-              <circle
-                className="bot-avatar-pupil"
-                cx={round(cx + pupilDx)}
-                cy={round(eyeY + pupilDy)}
-                r="0.11"
-              />
-              <circle
-                className="bot-avatar-shine"
-                cx={round(cx + pupilDx - 0.04)}
-                cy={round(eyeY + pupilDy - 0.045)}
-                r="0.038"
-              />
-            </g>
-          ))}
+          <path
+            className="bot-avatar-eye"
+            d="M0.09 -0.57 Q0.2 -0.65 0.32 -0.56 Q0.21 -0.5 0.09 -0.57 Z"
+          />
+          <ellipse
+            className="bot-avatar-pupil"
+            cx={alert ? "0.23" : "0.22"}
+            cy={alert ? "-0.585" : "-0.57"}
+            rx="0.045"
+            ry="0.058"
+          />
+          <circle className="bot-avatar-shine" cx="0.205" cy="-0.588" r="0.014" />
+          {lashes ? (
+            <path
+              d="M0.09 -0.58 L0.03 -0.6"
+              fill="none"
+              stroke={C.brow}
+              strokeWidth="0.025"
+              strokeLinecap="round"
+            />
+          ) : null}
         </g>
       )}
+      <path
+        d={alert ? "M0.07 -0.7 L0.32 -0.68" : "M0.07 -0.67 L0.32 -0.63"}
+        fill="none"
+        stroke={C.brow}
+        strokeWidth="0.035"
+        strokeLinecap="round"
+      />
       {alert ? (
-        <ellipse className="bot-avatar-mouth-open" cx="0" cy="0.23" rx="0.07" ry="0.09" />
+        <ellipse className="bot-avatar-mouth-open" cx="0.27" cy="-0.29" rx="0.032" ry="0.04" />
       ) : (
         <path
           className="bot-avatar-mouth"
           d={
             paused
-              ? "M-0.08 0.22 Q0 0.25 0.08 0.22"
-              : "M-0.12 0.18 Q0 0.31 0.12 0.18"
+              ? "M0.22 -0.29 Q0.27 -0.27 0.31 -0.3"
+              : "M0.2 -0.3 L0.32 -0.32"
           }
-          strokeWidth="0.055"
+          strokeWidth="0.032"
         />
       )}
     </g>
   );
 }
 
-/** 设置页形状选择器里的小图标（轮廓 + 表情，无动画）。 */
+function SideHead({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
+  const neck = (
+    <rect
+      x="-0.02"
+      y="-0.24"
+      width="0.16"
+      height="0.18"
+      rx="0.05"
+      fill={C.skin}
+      stroke={C.skinDark}
+      strokeWidth="0.02"
+    />
+  );
+  const head = <path className="bot-avatar-shape" d={botShapePath(god)} fillRule="evenodd" />;
+  switch (god) {
+    case "zeus":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.26 -0.84 C0.06 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.54 -0.84 L-0.42 -0.64 L-0.58 -0.52 L-0.38 -0.44 L-0.48 -0.26 L-0.24 -0.34 C-0.28 -0.54 -0.14 -0.72 0.04 -0.8 Z"
+            fill={C.cream}
+            stroke={C.creamDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.44 -0.04 0.32 0.12 0.1 0.18 C-0.06 0.16 -0.22 0.08 -0.28 -0.08 C-0.1 -0.04 0.06 -0.14 0.18 -0.3 Z"
+            fill={C.cream}
+            stroke={C.creamDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M0.1 -0.82 C0.28 -0.86 0.4 -0.72 0.38 -0.58 C0.3 -0.68 0.18 -0.7 0.08 -0.66 Z"
+            fill={C.cream}
+            stroke={C.creamDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M-0.22 -0.68 Q0.06 -0.78 0.36 -0.66"
+            fill="none"
+            stroke={C.gold}
+            strokeWidth="0.055"
+            strokeLinecap="round"
+          />
+          <path
+            d="M-0.08 -0.75 L-0.02 -0.9 L0.04 -0.77 L0.12 -0.88 L0.14 -0.73 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.02"
+            strokeLinejoin="round"
+          />
+          <SideFace mood={mood} />
+        </g>
+      );
+    case "hera":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.16 -0.86 C-0.08 -0.94 -0.34 -0.82 -0.4 -0.56 C-0.46 -0.34 -0.42 -0.08 -0.5 0.14 C-0.34 0.06 -0.28 -0.08 -0.26 -0.24 C-0.24 -0.42 -0.2 -0.56 -0.06 -0.64 C0.02 -0.72 0.08 -0.78 0.16 -0.86 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M-0.14 -0.82 L-0.08 -0.98 L0.04 -0.88 L0.16 -1 L0.22 -0.82 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.025"
+            strokeLinejoin="round"
+          />
+          <circle cx="0" cy="-0.34" r="0.03" fill={C.gold} stroke={C.goldDark} strokeWidth="0.015" />
+          <SideFace mood={mood} lashes />
+        </g>
+      );
+    case "poseidon":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.26 -0.84 C0.06 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.54 -0.82 L-0.42 -0.64 L-0.58 -0.5 L-0.38 -0.42 L-0.46 -0.24 L-0.24 -0.34 C-0.28 -0.54 -0.14 -0.72 0.04 -0.8 Z"
+            fill={C.seaFoam}
+            stroke={C.seaDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.44 -0.04 0.36 0.12 0.14 0.2 C-0.04 0.2 -0.22 0.12 -0.28 -0.06 C-0.1 -0.04 0.06 -0.14 0.18 -0.3 Z"
+            fill={C.seaFoam}
+            stroke={C.seaDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M0.1 -0.82 C0.28 -0.86 0.4 -0.72 0.38 -0.58 C0.3 -0.68 0.18 -0.7 0.08 -0.66 Z"
+            fill={C.seaFoam}
+            stroke={C.seaDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M-0.24 -0.7 Q0.04 -0.8 0.34 -0.68"
+            fill="none"
+            stroke={C.gold}
+            strokeWidth="0.04"
+            strokeLinecap="round"
+          />
+          <SideFace mood={mood} />
+        </g>
+      );
+    case "demeter":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.14 -0.86 C-0.1 -0.94 -0.36 -0.82 -0.42 -0.54 C-0.48 -0.32 -0.46 -0.06 -0.56 0.16 C-0.4 0.06 -0.3 -0.08 -0.28 -0.26 C-0.26 -0.44 -0.2 -0.56 -0.06 -0.64 C0.02 -0.72 0.08 -0.78 0.14 -0.86 Z"
+            fill={C.bronze}
+            stroke={C.bronzeDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
+            fill={C.bronze}
+            stroke={C.bronzeDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M-0.2 -0.76 C-0.06 -0.92 0.16 -0.94 0.32 -0.82 C0.16 -0.82 0.04 -0.76 -0.04 -0.66 C-0.1 -0.72 -0.14 -0.76 -0.2 -0.76 Z"
+            fill={C.leaf}
+            stroke={C.leafDark}
+            strokeWidth="0.025"
+          />
+          <ellipse cx="-0.04" cy="-0.88" rx="0.045" ry="0.08" transform="rotate(-28 -0.04 -0.88)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="0.14" cy="-0.88" rx="0.045" ry="0.08" transform="rotate(28 0.14 -0.88)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <SideFace mood={mood} lashes />
+        </g>
+      );
+    case "athena":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M-0.24 -0.6 C-0.4 -0.48 -0.42 -0.26 -0.3 -0.14 C-0.24 -0.28 -0.2 -0.42 -0.16 -0.54 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          {head}
+          <g className="bot-god-crest">
+            <path
+              d="M0.02 -0.9 C-0.08 -1.06 -0.42 -1.04 -0.58 -0.84 C-0.4 -0.9 -0.22 -0.86 -0.12 -0.76 C-0.06 -0.84 -0.02 -0.88 0.02 -0.9 Z"
+              fill={C.sky}
+              stroke={C.skyDark}
+              strokeWidth="0.03"
+            />
+          </g>
+          <path
+            d="M-0.3 -0.5 C-0.32 -0.8 0 -0.96 0.26 -0.82 C0.36 -0.76 0.4 -0.66 0.38 -0.58 C0.24 -0.68 0.08 -0.68 -0.06 -0.6 L-0.08 -0.34 L-0.24 -0.36 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          <path d="M-0.06 -0.6 Q0.12 -0.7 0.36 -0.6" fill="none" stroke={C.goldDark} strokeWidth="0.028" strokeLinecap="round" />
+          <SideFace mood={mood} />
+        </g>
+      );
+    case "apollo":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.26 -0.84 C0.08 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.52 -0.84 L-0.42 -0.64 L-0.56 -0.54 L-0.36 -0.46 L-0.44 -0.3 L-0.24 -0.38 C-0.28 -0.56 -0.14 -0.72 0.04 -0.8 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.1 -0.82 C0.28 -0.86 0.4 -0.72 0.38 -0.58 C0.3 -0.68 0.18 -0.7 0.08 -0.66 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.03"
+          />
+          <path d="M0.02 -0.94 L0.06 -0.86 M-0.12 -0.9 L-0.08 -0.82 M0.18 -0.9 L0.14 -0.82" fill="none" stroke={C.gold} strokeWidth="0.04" strokeLinecap="round" />
+          <ellipse cx="-0.28" cy="-0.64" rx="0.075" ry="0.035" transform="rotate(-40 -0.28 -0.64)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
+          <ellipse cx="-0.14" cy="-0.74" rx="0.075" ry="0.035" transform="rotate(-20 -0.14 -0.74)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
+          <ellipse cx="0.02" cy="-0.8" rx="0.075" ry="0.035" transform="rotate(-5 0.02 -0.8)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
+          <SideFace mood={mood} />
+        </g>
+      );
+    case "artemis":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.12 -0.86 C-0.1 -0.94 -0.36 -0.82 -0.42 -0.58 C-0.46 -0.4 -0.5 -0.2 -0.62 0 C-0.44 -0.06 -0.34 -0.18 -0.28 -0.34 C-0.24 -0.5 -0.16 -0.62 -0.02 -0.7 Z"
+            fill={C.slate}
+            stroke={C.slateDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
+            fill={C.slate}
+            stroke={C.slateDark}
+            strokeWidth="0.03"
+          />
+          <g transform="translate(0.02 -0.84) rotate(-20)">
+            <path
+              d="M0.08 -0.16 A0.2 0.2 0 1 0 0.08 0.16 A0.14 0.14 0 1 1 0.08 -0.16 Z"
+              fill={C.silver}
+              stroke={C.silverDark}
+              strokeWidth="0.025"
+            />
+          </g>
+          <SideFace mood={mood} lashes />
+        </g>
+      );
+    case "ares":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M-0.24 -0.6 C-0.4 -0.48 -0.42 -0.26 -0.3 -0.14 C-0.24 -0.28 -0.2 -0.42 -0.16 -0.54 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          {head}
+          <g className="bot-god-crest">
+            <path
+              d="M0.02 -0.9 C-0.08 -1.06 -0.42 -1.04 -0.58 -0.84 C-0.4 -0.9 -0.22 -0.86 -0.12 -0.76 C-0.06 -0.84 -0.02 -0.88 0.02 -0.9 Z"
+              fill={C.red}
+              stroke={C.redDark}
+              strokeWidth="0.03"
+            />
+          </g>
+          <path
+            d="M-0.3 -0.5 C-0.32 -0.8 0 -0.96 0.26 -0.82 C0.36 -0.76 0.4 -0.66 0.38 -0.58 C0.24 -0.68 0.08 -0.68 -0.06 -0.6 L-0.08 -0.34 L-0.24 -0.36 Z"
+            fill={C.bronze}
+            stroke={C.bronzeDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          <path d="M-0.06 -0.6 Q0.12 -0.7 0.36 -0.6" fill="none" stroke={C.gold} strokeWidth="0.028" strokeLinecap="round" />
+          <SideFace mood={mood} />
+        </g>
+      );
+    case "aphrodite":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.14 -0.86 C-0.1 -0.94 -0.38 -0.82 -0.44 -0.54 C-0.5 -0.32 -0.44 -0.08 -0.54 0.16 C-0.38 0.06 -0.3 -0.08 -0.28 -0.26 C-0.26 -0.44 -0.2 -0.56 -0.04 -0.64 C0.02 -0.72 0.08 -0.78 0.14 -0.86 Z"
+            fill={C.rose}
+            stroke={C.roseDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
+            fill={C.rose}
+            stroke={C.roseDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M-0.12 -0.82 Q0.08 -0.9 0.3 -0.78"
+            fill="none"
+            stroke={C.gold}
+            strokeWidth="0.05"
+            strokeLinecap="round"
+          />
+          <path
+            d="M0.06 -0.88 C0.01 -0.95 -0.07 -0.91 -0.03 -0.85 L0.06 -0.78 L0.15 -0.85 C0.19 -0.91 0.11 -0.95 0.06 -0.88 Z"
+            fill={C.pink}
+            stroke={C.pinkDark}
+            strokeWidth="0.018"
+          />
+          <circle cx="0" cy="-0.34" r="0.03" fill={C.gold} stroke={C.goldDark} strokeWidth="0.015" />
+          <SideFace mood={mood} lashes />
+        </g>
+      );
+    case "hephaestus":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.26 -0.84 C0.06 -0.98 -0.2 -0.94 -0.36 -0.78 L-0.52 -0.82 L-0.4 -0.64 L-0.54 -0.52 L-0.36 -0.44 L-0.44 -0.28 L-0.24 -0.36 C-0.28 -0.54 -0.14 -0.72 0.04 -0.8 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.18 -0.3 C0.28 -0.22 0.38 -0.2 0.46 -0.24 C0.44 -0.04 0.32 0.12 0.1 0.18 C-0.06 0.16 -0.22 0.08 -0.28 -0.08 C-0.1 -0.04 0.06 -0.14 0.18 -0.3 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M0.1 -0.82 C0.28 -0.86 0.4 -0.72 0.38 -0.58 C0.3 -0.68 0.18 -0.7 0.08 -0.66 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M-0.26 -0.66 Q0.04 -0.76 0.34 -0.64"
+            fill="none"
+            stroke={C.bronze}
+            strokeWidth="0.055"
+            strokeLinecap="round"
+          />
+          <SideFace mood={mood} />
+        </g>
+      );
+    case "hermes":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M-0.2 -0.58 C-0.38 -0.46 -0.4 -0.24 -0.28 -0.12 C-0.22 -0.26 -0.18 -0.4 -0.14 -0.52 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          {head}
+          <path
+            d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          <path
+            d="M-0.26 -0.62 C-0.24 -0.84 0 -0.94 0.24 -0.84 C0.32 -0.8 0.36 -0.72 0.34 -0.66 C0.2 -0.74 0.02 -0.74 -0.12 -0.64 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          <g className="bot-god-crest">
+            <path
+              d="M-0.16 -0.74 C-0.36 -0.84 -0.54 -0.78 -0.62 -0.64 C-0.46 -0.66 -0.34 -0.62 -0.26 -0.54 C-0.22 -0.64 -0.2 -0.7 -0.16 -0.74 Z"
+              fill={C.white}
+              stroke={C.slate}
+              strokeWidth="0.025"
+            />
+          </g>
+          <SideFace mood={mood} />
+        </g>
+      );
+    case "dionysus":
+      return (
+        <g className="bot-char-head">
+          {neck}
+          <path
+            d="M0.14 -0.86 C-0.1 -0.94 -0.36 -0.82 -0.42 -0.56 C-0.48 -0.34 -0.44 -0.1 -0.52 0.12 C-0.36 0.04 -0.28 -0.08 -0.26 -0.26 C-0.24 -0.44 -0.18 -0.56 -0.04 -0.64 C0.02 -0.72 0.08 -0.78 0.14 -0.86 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          {head}
+          <path
+            d="M0.04 -0.82 C0.24 -0.84 0.38 -0.72 0.36 -0.58 C0.28 -0.68 0.16 -0.7 0.04 -0.66 Z"
+            fill={C.brown}
+            stroke={C.brownDark}
+            strokeWidth="0.03"
+          />
+          <ellipse cx="-0.26" cy="-0.66" rx="0.11" ry="0.055" transform="rotate(-35 -0.26 -0.66)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.025" />
+          <ellipse cx="0.2" cy="-0.8" rx="0.1" ry="0.05" transform="rotate(25 0.2 -0.8)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.025" />
+          <circle cx="0" cy="-0.82" r="0.06" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.025" />
+          <circle cx="-0.09" cy="-0.72" r="0.055" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.025" />
+          <circle cx="0.09" cy="-0.72" r="0.055" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.025" />
+          <circle cx="0" cy="-0.64" r="0.05" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.025" />
+          <SideFace mood={mood} />
+        </g>
+      );
+  }
+}
+
+function WeaponArt({ god }: { god: BotAvatarShape }) {
+  switch (god) {
+    case "zeus":
+      return (
+        <>
+          <rect x="-0.035" y="-0.06" width="0.07" height="0.22" rx="0.03" fill={C.brownDark} stroke={C.dark} strokeWidth="0.02" />
+          <path
+            d="M0.02 -0.74 L-0.16 -0.28 L0 -0.28 L-0.1 0.04 L0.22 -0.38 L0.05 -0.38 L0.18 -0.74 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.035"
+            strokeLinejoin="round"
+          />
+          <path d="M0.08 -0.5 L-0.04 -0.34" fill="none" stroke={C.white} strokeWidth="0.025" strokeLinecap="round" />
+        </>
+      );
+    case "hera":
+      return (
+        <>
+          <path d="M0 0.44 L0 -0.5" fill="none" stroke={C.gold} strokeWidth="0.055" strokeLinecap="round" />
+          <circle cx="0" cy="-0.62" r="0.11" fill={C.teal} stroke={C.tealDark} strokeWidth="0.03" />
+          <circle cx="0" cy="-0.62" r="0.055" fill={C.gold} />
+          <circle cx="0" cy="-0.62" r="0.025" fill={C.ink} />
+          <path d="M-0.1 -0.74 L-0.06 -0.86 L0 -0.78 L0.06 -0.86 L0.1 -0.74" fill="none" stroke={C.gold} strokeWidth="0.03" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M0.02 -0.5 C0.12 -0.42 0.14 -0.3 0.06 -0.2" fill="none" stroke={C.teal} strokeWidth="0.035" strokeLinecap="round" />
+        </>
+      );
+    case "poseidon":
+      return (
+        <>
+          <path d="M0 0.5 L0 -0.55" fill="none" stroke={C.gold} strokeWidth="0.05" strokeLinecap="round" />
+          <path
+            d="M-0.2 -0.42 L-0.2 -0.72 L0 -0.56 L0.2 -0.72 L0.2 -0.42 M0 -0.55 L0 -0.8"
+            fill="none"
+            stroke={C.gold}
+            strokeWidth="0.045"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d="M-0.03 0.06 L0.03 0.18" fill="none" stroke={C.teal} strokeWidth="0.04" strokeLinecap="round" />
+        </>
+      );
+    case "demeter":
+      return (
+        <>
+          <path d="M0 0.48 L0 -0.42" fill="none" stroke={C.bronzeDark} strokeWidth="0.05" strokeLinecap="round" />
+          <path
+            d="M0 -0.42 C0.28 -0.5 0.42 -0.72 0.34 -0.88 C0.2 -0.72 0.1 -0.6 -0.02 -0.56 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          <ellipse cx="-0.08" cy="0.2" rx="0.045" ry="0.08" transform="rotate(-28 -0.08 0.2)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <ellipse cx="0.08" cy="0.06" rx="0.045" ry="0.08" transform="rotate(28 0.08 0.06)" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+        </>
+      );
+    case "athena":
+      return (
+        <>
+          <path d="M0 0.52 L0 -0.62" fill="none" stroke={C.bronzeDark} strokeWidth="0.05" strokeLinecap="round" />
+          <path
+            d="M0 -0.88 L0.14 -0.58 L0 -0.66 L-0.14 -0.58 Z"
+            fill={C.silver}
+            stroke={C.silverDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          <circle cx="0" cy="-0.56" r="0.035" fill={C.gold} />
+          <path d="M0 -0.54 C-0.14 -0.46 -0.14 -0.34 -0.04 -0.26" fill="none" stroke={C.sky} strokeWidth="0.045" strokeLinecap="round" />
+        </>
+      );
+    case "apollo":
+      return (
+        <>
+          <rect x="-0.035" y="-0.06" width="0.07" height="0.22" rx="0.03" fill={C.brownDark} stroke={C.dark} strokeWidth="0.02" />
+          <path
+            d="M0 -0.84 L0.12 -0.22 L0 -0.06 L-0.12 -0.22 Z"
+            fill={C.gold}
+            stroke={C.goldDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          <path d="M0 -0.72 L0 -0.2" fill="none" stroke={C.white} strokeWidth="0.025" strokeLinecap="round" />
+          <circle cx="0" cy="-0.04" r="0.11" fill={C.gold} stroke={C.goldDark} strokeWidth="0.025" />
+          <path d="M0 -0.19 L0 -0.24 M0.11 -0.13 L0.16 -0.17 M-0.11 -0.13 L-0.16 -0.17" fill="none" stroke={C.gold} strokeWidth="0.035" strokeLinecap="round" />
+        </>
+      );
+    case "artemis":
+      return (
+        <>
+          <path
+            d="M-0.06 -0.64 C0.26 -0.44 0.26 0.16 -0.06 0.42"
+            fill="none"
+            stroke={C.silver}
+            strokeWidth="0.06"
+            strokeLinecap="round"
+          />
+          <path d="M-0.06 -0.64 L-0.06 0.42" fill="none" stroke={C.white} strokeWidth="0.022" />
+          <path d="M-0.06 -0.02 L0.32 -0.02" fill="none" stroke={C.gold} strokeWidth="0.035" strokeLinecap="round" />
+          <path d="M0.38 -0.02 L0.26 -0.07 L0.26 0.03 Z" fill={C.gold} stroke={C.goldDark} strokeWidth="0.015" />
+          <circle cx="-0.06" cy="-0.1" r="0.055" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+        </>
+      );
+    case "ares":
+      return (
+        <>
+          <path d="M0 0.56 L0 -0.66" fill="none" stroke={C.bronzeDark} strokeWidth="0.055" strokeLinecap="round" />
+          <path
+            d="M0 -0.9 L0.15 -0.58 L0 -0.66 L-0.15 -0.58 Z"
+            fill={C.silver}
+            stroke={C.silverDark}
+            strokeWidth="0.03"
+            strokeLinejoin="round"
+          />
+          <path d="M0 -0.54 C-0.14 -0.46 -0.14 -0.34 -0.04 -0.26" fill="none" stroke={C.red} strokeWidth="0.05" strokeLinecap="round" />
+        </>
+      );
+    case "aphrodite":
+      return (
+        <>
+          <rect x="-0.03" y="-0.06" width="0.06" height="0.2" rx="0.025" fill={C.gold} stroke={C.goldDark} strokeWidth="0.02" />
+          <path
+            d="M0 -0.86 L0.055 -0.14 L0 -0.04 L-0.055 -0.14 Z"
+            fill={C.silver}
+            stroke={C.silverDark}
+            strokeWidth="0.025"
+            strokeLinejoin="round"
+          />
+          <circle cx="0" cy="-0.02" r="0.1" fill={C.pink} stroke={C.pinkDark} strokeWidth="0.025" />
+          <circle cx="0" cy="-0.02" r="0.045" fill={C.gold} />
+          <path d="M-0.16 0.04 C-0.24 -0.06 -0.2 -0.14 -0.12 -0.1 M0.16 0.04 C0.24 -0.06 0.2 -0.14 0.12 -0.1" fill="none" stroke={C.gold} strokeWidth="0.03" strokeLinecap="round" />
+        </>
+      );
+    case "hephaestus":
+      return (
+        <>
+          <path d="M0 0.5 L0 -0.12" fill="none" stroke={C.brownDark} strokeWidth="0.07" strokeLinecap="round" />
+          <rect x="-0.26" y="-0.48" width="0.52" height="0.3" rx="0.07" fill={C.slateDark} stroke={C.dark} strokeWidth="0.035" />
+          <rect x="-0.26" y="-0.48" width="0.1" height="0.3" rx="0.04" fill={C.bronze} />
+          <rect x="0.16" y="-0.48" width="0.1" height="0.3" rx="0.04" fill={C.bronze} />
+          <path d="M-0.1 -0.4 L0.12 -0.4" fill="none" stroke={C.silver} strokeWidth="0.03" strokeLinecap="round" />
+          <circle cx="-0.3" cy="-0.54" r="0.045" fill={C.orange} />
+          <circle cx="0.3" cy="-0.56" r="0.035" fill={C.gold} />
+          <circle cx="0.24" cy="0.38" r="0.035" fill={C.orange} />
+        </>
+      );
+    case "hermes":
+      return (
+        <>
+          <path d="M0 0.5 L0 -0.55" fill="none" stroke={C.gold} strokeWidth="0.05" strokeLinecap="round" />
+          <path
+            d="M-0.1 -0.26 C0.14 -0.4 0.14 -0.1 -0.08 -0.02 C0.14 0.06 0.14 0.26 -0.06 0.24"
+            fill="none"
+            stroke={C.silver}
+            strokeWidth="0.04"
+            strokeLinecap="round"
+          />
+          <path
+            d="M0.1 -0.26 C-0.14 -0.4 -0.14 -0.1 0.08 -0.02 C-0.14 0.06 -0.14 0.26 0.06 0.24"
+            fill="none"
+            stroke={C.teal}
+            strokeWidth="0.04"
+            strokeLinecap="round"
+          />
+          <circle cx="0" cy="-0.58" r="0.065" fill={C.gold} />
+          <path d="M0 -0.58 C-0.18 -0.66 -0.3 -0.64 -0.36 -0.54 C-0.24 -0.56 -0.14 -0.52 -0.08 -0.46 Z" fill={C.white} stroke={C.slate} strokeWidth="0.02" />
+          <path d="M0 -0.58 C0.18 -0.66 0.3 -0.64 0.36 -0.54 C0.24 -0.56 0.14 -0.52 0.08 -0.46 Z" fill={C.white} stroke={C.slate} strokeWidth="0.02" />
+        </>
+      );
+    case "dionysus":
+      return (
+        <>
+          <path d="M0 0.5 L0 -0.45" fill="none" stroke={C.brownDark} strokeWidth="0.05" strokeLinecap="round" />
+          <ellipse cx="0" cy="-0.6" rx="0.11" ry="0.16" fill={C.purple} stroke={C.purpleDark} strokeWidth="0.03" />
+          <path d="M-0.07 -0.66 Q0 -0.6 0.07 -0.66 M-0.08 -0.58 Q0 -0.52 0.08 -0.58 M-0.06 -0.5 Q0 -0.45 0.06 -0.5" fill="none" stroke={C.gold} strokeWidth="0.025" strokeLinecap="round" />
+          <ellipse cx="-0.12" cy="-0.24" rx="0.1" ry="0.05" transform="rotate(-35 -0.12 -0.24)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
+          <ellipse cx="0.1" cy="-0.12" rx="0.1" ry="0.05" transform="rotate(25 0.1 -0.12)" fill={C.leaf} stroke={C.leafDark} strokeWidth="0.02" />
+        </>
+      );
+  }
+}
+
+function GodArt({ god, mood }: { god: BotAvatarShape; mood: FaceMood }) {
+  const wingedSandals = god === "hermes";
+  let shield: ReactNode = null;
+  if (god === "athena") {
+    shield = (
+      <g className="bot-char-shield" transform="translate(-0.36 0.22)">
+        <circle r="0.25" fill={C.bronze} stroke={C.gold} strokeWidth="0.05" />
+        <circle r="0.18" fill="currentColor" stroke={C.goldDark} strokeWidth="0.025" />
+        <circle cx="-0.06" cy="-0.02" r="0.045" fill={C.white} />
+        <circle cx="0.06" cy="-0.02" r="0.045" fill={C.white} />
+        <circle cx="-0.06" cy="-0.02" r="0.022" fill={C.ink} />
+        <circle cx="0.06" cy="-0.02" r="0.022" fill={C.ink} />
+        <path d="M-0.025 0.04 L0 0.08 L0.025 0.04 Z" fill={C.gold} />
+      </g>
+    );
+  } else if (god === "ares") {
+    shield = (
+      <g className="bot-char-shield" transform="translate(-0.36 0.22)">
+        <circle r="0.25" fill={C.bronze} stroke={C.goldDark} strokeWidth="0.05" />
+        <circle r="0.17" fill={C.red} stroke={C.redDark} strokeWidth="0.025" />
+        <path
+          d="M0 -0.12 L0.1 0.08 L0.03 0.06 L0 0.13 L-0.03 0.06 L-0.1 0.08 Z"
+          fill={C.gold}
+          stroke={C.goldDark}
+          strokeWidth="0.02"
+        />
+      </g>
+    );
+  }
+  return (
+    <>
+      <ellipse className="bot-char-shadow" cx="0.02" cy="0.94" rx="0.52" ry="0.09" />
+      <g className="bot-char-speed">
+        <path d="M-0.74 -0.2 L-0.44 -0.2" />
+        <path d="M-0.84 0.12 L-0.48 0.12" />
+        <path d="M-0.7 0.44 L-0.4 0.44" />
+      </g>
+      <g className="bot-char-pose">
+        <g className="bot-char">
+          <SideBody wingedSandals={wingedSandals} shield={shield} />
+          <SideHead god={god} mood={mood} />
+          <g transform="translate(0.42 0.12)">
+            <g className="bot-god-fx">
+              <WeaponArt god={god} />
+            </g>
+          </g>
+        </g>
+      </g>
+      <g className="bot-char-zzz">
+        <path d="M0.46 -0.74 h0.16 l-0.16 0.2 h0.16" />
+        <path d="M0.68 -0.96 h0.12 l-0.12 0.15 h0.12" />
+      </g>
+    </>
+  );
+}
+
+/** 设置页神明选择器里的小图标（完整 2D 侧面立绘，无动画）。 */
 export function BotShapeIcon({
   shape,
   className,
@@ -508,12 +1283,7 @@ export function BotShapeIcon({
       viewBox="-1.1 -1.1 2.2 2.2"
       aria-hidden="true"
     >
-      <path
-        className="bot-avatar-shape"
-        d={botShapePath(resolved)}
-        fillRule="evenodd"
-      />
-      <AvatarFace shape={resolved} mood="normal" />
+      <GodArt god={resolved} mood="normal" />
     </svg>
   );
 }
@@ -553,65 +1323,51 @@ export function BotAvatar({
       <span className="bot-avatar-halo" />
       <span className="bot-avatar-ring" />
       <svg className="bot-avatar-glyph" viewBox="-1.1 -1.1 2.2 2.2">
-        <path
-          className="bot-avatar-shape"
-          d={botShapePath(shape)}
-          fillRule="evenodd"
-        />
-        <AvatarFace shape={shape} mood={mood} />
-        {!alert && !paused ? (
-          <g transform="translate(0.82 -0.78)">
-            <path
-              className="bot-avatar-spark"
-              d="M0 -0.13 L0.035 -0.035 L0.13 0 L0.035 0.035 L0 0.13 L-0.035 0.035 L-0.13 0 L-0.035 -0.035 Z"
-              fill="currentColor"
-            />
-          </g>
-        ) : null}
+        <GodArt god={shape} mood={mood} />
         {alert ? (
-          <g transform="translate(0.7 -0.7)">
+          <g transform="translate(-0.78 -0.78)">
             <g className="bot-avatar-alert">
               <circle
-                r="0.3"
+                r="0.26"
                 fill="var(--bot-avatar-accent)"
                 stroke="var(--bot-avatar-ink)"
-                strokeWidth="0.06"
+                strokeWidth="0.055"
               />
               <rect
-                x="-0.05"
-                y="-0.16"
-                width="0.1"
-                height="0.2"
-                rx="0.05"
+                x="-0.045"
+                y="-0.14"
+                width="0.09"
+                height="0.18"
+                rx="0.045"
                 fill="var(--bot-avatar-ink)"
               />
-              <circle cy="0.12" r="0.055" fill="var(--bot-avatar-ink)" />
+              <circle cy="0.1" r="0.048" fill="var(--bot-avatar-ink)" />
             </g>
           </g>
         ) : null}
         {paused ? (
-          <g transform="translate(0.7 -0.7)">
+          <g transform="translate(-0.78 -0.78)">
             <g className="bot-avatar-pause">
               <circle
-                r="0.3"
+                r="0.26"
                 fill="var(--bot-avatar-accent)"
                 stroke="var(--bot-avatar-ink)"
-                strokeWidth="0.06"
+                strokeWidth="0.055"
               />
               <rect
-                x="-0.13"
-                y="-0.12"
-                width="0.08"
-                height="0.24"
-                rx="0.04"
+                x="-0.11"
+                y="-0.1"
+                width="0.07"
+                height="0.2"
+                rx="0.035"
                 fill="var(--bot-avatar-ink)"
               />
               <rect
-                x="0.05"
-                y="-0.12"
-                width="0.08"
-                height="0.24"
-                rx="0.04"
+                x="0.04"
+                y="-0.1"
+                width="0.07"
+                height="0.2"
+                rx="0.035"
                 fill="var(--bot-avatar-ink)"
               />
             </g>

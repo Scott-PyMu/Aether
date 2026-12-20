@@ -35,9 +35,8 @@ import {
 } from "./session";
 import {
   BOT_AVATAR_EXTRA_COLORS,
-  BOT_AVATAR_EXTRA_SHAPES,
   BOT_AVATAR_PICKER_COLORS,
-  BOT_AVATAR_PICKER_SHAPES,
+  BOT_AVATAR_SHAPES,
   BotAvatar,
   BotShapeIcon,
   botIconKind,
@@ -101,7 +100,7 @@ export const EMPTY_EDITOR: EditorState = {
   botId: null,
   name: "",
   description: "",
-  iconStyle: "circle",
+  iconStyle: "zeus",
   iconColor: "",
   executionTarget: "local",
   executionServerId: "",
@@ -499,7 +498,7 @@ export function BotEditorFields({
                   role="radiogroup"
                   aria-label={t("bots.avatar_style")}
                 >
-                  {BOT_AVATAR_PICKER_SHAPES.map((shape) => (
+                  {BOT_AVATAR_SHAPES.map((shape) => (
                     <AvatarShapeOption
                       key={shape}
                       shape={shape}
@@ -509,24 +508,6 @@ export function BotEditorFields({
                     />
                   ))}
                 </div>
-                <details className="bot-avatar-more">
-                  <summary>{t("bots.avatar_more_shapes")}</summary>
-                  <div
-                    className="bot-avatar-style-options"
-                    role="radiogroup"
-                    aria-label={t("bots.avatar_more_shapes")}
-                  >
-                    {BOT_AVATAR_EXTRA_SHAPES.map((shape) => (
-                      <AvatarShapeOption
-                        key={shape}
-                        shape={shape}
-                        selected={editor.iconStyle === shape}
-                        disabled={busy}
-                        onSelect={() => onChange({ ...editor, iconStyle: shape })}
-                      />
-                    ))}
-                  </div>
-                </details>
                 <div className="bot-avatar-color-row">
                   <span className="bot-avatar-editor-label">{t("bots.avatar_color")}</span>
                   <div
