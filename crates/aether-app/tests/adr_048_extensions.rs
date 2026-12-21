@@ -974,6 +974,22 @@ async fn remote_skill_verification_selects_bot_bound_trusted_skills() {
             expected_trust_epoch: 0,
         })
         .unwrap();
+    assert!(h
+        .service
+        .skill_enable(&SkillEnableRequest {
+            skill_id: skill_id.clone(),
+            bot_id: "not-a-ulid".to_owned(),
+            expected_trust_epoch: 1,
+        })
+        .is_err());
+    assert!(h
+        .service
+        .skill_enable(&SkillEnableRequest {
+            skill_id: skill_id.clone(),
+            bot_id: "01J00000000000000000000B99".to_owned(),
+            expected_trust_epoch: 1,
+        })
+        .is_err());
     h.service
         .skill_enable(&SkillEnableRequest {
             skill_id: skill_id.clone(),
@@ -1013,6 +1029,14 @@ async fn remote_skill_verification_selects_bot_bound_trusted_skills() {
     .unwrap();
     assert_eq!(other_runtime.len(), 1);
     assert_eq!(other_runtime[0].name, "remote-bot-skill");
+    assert!(aether_app::extensions::remote::verified_enabled_skills(
+        &h.reads,
+        &bot_allowed,
+        "unknown-runtime",
+    )
+    .await
+    .unwrap()
+    .is_empty());
 
     // 本地内容被篡改：拒绝投递。
     let installed = h.reads.extension_skill(&skill_id).await.unwrap().unwrap();
@@ -1022,6 +1046,14 @@ async fn remote_skill_verification_selects_bot_bound_trusted_skills() {
         "---\nname: remote-bot-skill\ndescription: x\n---\n\nhacked\n",
     )
     .unwrap();
+    assert!(aether_app::extensions::remote::verified_enabled_skills(
+        &h.reads,
+        &bot_allowed,
+        "claude-code",
+    )
+    .await
+    .is_err());
+    std::fs::remove_file(&skill_md).unwrap();
     assert!(aether_app::extensions::remote::verified_enabled_skills(
         &h.reads,
         &bot_allowed,

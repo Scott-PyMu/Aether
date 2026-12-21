@@ -445,6 +445,42 @@ mod tests {
             claude_link_path("/home/a b", "demo"),
             "/home/a b/.claude/skills/demo"
         );
+        assert_eq!(claude_link_path("/home/demo/", "demo"), "/home/demo/.claude/skills/demo");
         assert_eq!(shell_quote("/home/a b/x"), "'/home/a b/x'");
+    }
+
+    #[test]
+    fn remote_skills_root_validates_home_and_components() {
+        assert!(remote_skills_root("   ", "bot", "codex").is_err());
+        assert!(remote_skills_root("", "bot", "codex").is_err());
+        assert!(remote_skills_root("/home/demo/", "bot", "codex").unwrap().starts_with("/home/demo/.aether/"));
+        assert!(remote_skills_root("/home/demo", "", "codex").is_err());
+        assert!(remote_skills_root("/home/demo", "bot", "").is_err());
+        assert!(remote_skills_root("/home/demo", "bot", "a".repeat(129).as_str()).is_err());
+        assert!(remote_skills_root("/home/demo", ".", "codex").is_err());
+        assert!(remote_skills_root("/home/demo", "bot", "..").is_err());
+        assert!(remote_skills_root("/home/demo", "bad bot", "codex").is_err());
+        assert!(remote_skills_root("/home/demo", "bot", "bad/name").is_err());
+    }
+
+    #[test]
+    fn collect_skill_files_collects_sorted_nested_files_and_skips_git() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("skill");
+        std::fs::create_dir_all(root.join("nested")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(root.join("SKILL.md"), "body").unwrap();
+        std::fs::write(root.join("nested").join("b.txt"), "b").unwrap();
+        std::fs::write(root.join("nested").join("a.txt"), "a").unwrap();
+        std::fs::write(root.join(".git").join("HEAD"), "ref").unwrap();
+
+        let files = collect_skill_files(&root).unwrap();
+        let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, vec!["SKILL.md", "nested/a.txt", "nested/b.txt"]);
+        assert_eq!(files[0].1, b"body");
+
+        assert!(collect_skill_files(&dir.path().join("missing")).is_err());
+        std::fs::write(dir.path().join("plain-file"), "x").unwrap();
+        assert!(collect_skill_files(&dir.path().join("plain-file")).is_err());
     }
 }

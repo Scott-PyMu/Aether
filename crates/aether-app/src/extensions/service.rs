@@ -1514,8 +1514,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 true,
-                "synced",
-                None,
+                ("synced", None),
                 Some("next_session"),
             ));
         }
@@ -1565,8 +1564,7 @@ impl ExtensionsService {
                         bot_id,
                         runtime_id,
                         true,
-                        "conflict",
-                        Some("view_path_conflict"),
+                        ("conflict", Some("view_path_conflict")),
                         None,
                     ));
                 }
@@ -1607,8 +1605,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             true,
-            &status.0,
-            status.1.as_deref(),
+            (&status.0, status.1.as_deref()),
             Some("next_session"),
         ))
     }
@@ -1659,8 +1656,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 true,
-                "synced",
-                None,
+                ("synced", None),
                 Some("next_session"),
             ));
         }
@@ -1723,8 +1719,7 @@ impl ExtensionsService {
                         bot_id,
                         runtime_id,
                         true,
-                        "conflict",
-                        Some("link_conflict"),
+                        ("conflict", Some("link_conflict")),
                         None,
                     ));
                 }
@@ -1745,8 +1740,7 @@ impl ExtensionsService {
                     bot_id,
                     runtime_id,
                     true,
-                    "conflict",
-                    Some("view_path_conflict"),
+                    ("conflict", Some("view_path_conflict")),
                     None,
                 ));
             }
@@ -1787,8 +1781,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             true,
-            &status.0,
-            status.1.as_deref(),
+            (&status.0, status.1.as_deref()),
             Some("next_session"),
         ))
     }
@@ -1853,8 +1846,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             true,
-            "synced",
-            None,
+            ("synced", None),
             Some("next_session"),
         ))
     }
@@ -1889,8 +1881,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 false,
-                "synced",
-                None,
+                ("synced", None),
                 None,
             ));
         }
@@ -1961,8 +1952,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             false,
-            &status,
-            sync_error.as_deref(),
+            (&status, sync_error.as_deref()),
             None,
         ))
     }
@@ -2000,8 +1990,7 @@ impl ExtensionsService {
                 bot_id,
                 runtime_id,
                 false,
-                "synced",
-                None,
+                ("synced", None),
                 None,
             ));
         }
@@ -2072,8 +2061,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             false,
-            &status,
-            sync_error.as_deref(),
+            (&status, sync_error.as_deref()),
             None,
         ))
     }
@@ -2125,8 +2113,7 @@ impl ExtensionsService {
             bot_id,
             runtime_id,
             false,
-            "synced",
-            None,
+            ("synced", None),
             None,
         ))
     }
@@ -4714,27 +4701,6 @@ fn bot_snapshot_json(bot: &Bot) -> Value {
     })
 }
 
-#[cfg(test)]
-mod source_label_tests {
-    use super::normalized_source_label;
-
-    #[test]
-    fn source_labels_prefer_git_host_and_hide_internal_standalone() {
-        assert_eq!(
-            normalized_source_label(None, Some("https://github.com/example/skills.git#HEAD")),
-            "github"
-        );
-        assert_eq!(
-            normalized_source_label(Some("git"), Some("https://gitlab.com/a/b.git#main")),
-            "gitlab"
-        );
-        assert_eq!(normalized_source_label(Some("local"), Some("C:/skills/demo")), "local");
-        assert_eq!(normalized_source_label(Some("zip"), Some("C:/pkg.zip")), "zip");
-        assert_eq!(normalized_source_label(None, Some("C:/legacy/skill")), "local");
-        assert_eq!(normalized_source_label(None, None), "standalone");
-    }
-}
-
 pub(crate) fn check_runtime_support(
     runtime_id: &str,
     kind: ExtensionAssetKind,
@@ -4952,8 +4918,7 @@ fn binding_json(
     bot_id: &str,
     runtime_id: &str,
     enabled: bool,
-    sync_status: &str,
-    sync_error: Option<&str>,
+    (sync_status, sync_error): (&str, Option<&str>),
     effective_at: Option<&str>,
 ) -> Value {
     json!({
@@ -5685,5 +5650,234 @@ fn now_ms() -> i64 {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(duration) => i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
         Err(_) => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    fn plugin_record(source: &str, source_ref: Option<&str>) -> PluginRecord {
+        PluginRecord {
+            id: "01J00000000000000000000P01".to_owned(),
+            name: "demo".to_owned(),
+            version: "1.0.0".to_owned(),
+            source: source.to_owned(),
+            source_ref: source_ref.map(str::to_owned),
+            commit_hash: None,
+            manifest_json: "{}".to_owned(),
+            hash: "a".repeat(64),
+            install_path: "install".to_owned(),
+            trusted_at: None,
+            trust_hash: None,
+            trust_epoch: 0,
+            status: "active".to_owned(),
+            created_at: 1,
+            updated_at: 1,
+        }
+    }
+
+    fn write_skill_md(dir: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        std::fs::write(dir.join("SKILL.md"), "demo").map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn source_labels_prefer_git_host_and_hide_internal_standalone() {
+        assert_eq!(
+            normalized_source_label(None, Some("https://github.com/example/skills.git#HEAD")),
+            "github"
+        );
+        assert_eq!(
+            normalized_source_label(Some("git"), Some("https://gitlab.com/a/b.git#main")),
+            "gitlab"
+        );
+        assert_eq!(
+            normalized_source_label(None, Some("https://gitee.com/a/b.git")),
+            "gitee"
+        );
+        assert_eq!(
+            normalized_source_label(None, Some("https://bitbucket.org/a/b.git")),
+            "bitbucket"
+        );
+        assert_eq!(normalized_source_label(Some("local"), Some("C:/skills/demo")), "local");
+        assert_eq!(normalized_source_label(Some("zip"), Some("C:/pkg.zip")), "zip");
+        assert_eq!(normalized_source_label(Some("git"), Some("C:/repo")), "git");
+        assert_eq!(
+            normalized_source_label(Some("catalog"), Some("https://example.test/catalog")),
+            "catalog"
+        );
+        assert_eq!(normalized_source_label(Some("plugin"), None), "plugin");
+        assert_eq!(normalized_source_label(None, Some("C:/legacy/skill")), "local");
+        assert_eq!(normalized_source_label(Some("unknown"), None), "standalone");
+        assert_eq!(normalized_source_label(None, None), "standalone");
+    }
+
+    #[test]
+    fn skill_source_hints_cover_git_local_zip_and_invalid_inputs() {
+        assert_eq!(
+            skill_source_name_hint(
+                "git",
+                Some("https://github.com/example/My-Skill.git/"),
+                None
+            ),
+            Some("my-skill".to_owned())
+        );
+        assert_eq!(
+            skill_source_name_hint("local", None, Some("C:\\skills\\Local-Skill\\")),
+            Some("local-skill".to_owned())
+        );
+        assert_eq!(
+            skill_source_name_hint("zip", None, Some("C:/skills/My.Skill.zip")),
+            Some("my.skill".to_owned())
+        );
+        assert_eq!(skill_source_name_hint("catalog", None, None), None);
+        assert_eq!(skill_source_name_hint("git", None, None), None);
+        assert_eq!(skill_source_name_hint("local", None, Some("/")), None);
+
+        assert!(skill_hint_matches("demo", "demo"));
+        assert!(skill_hint_matches("demo", "demo-skill"));
+        assert!(skill_hint_matches("demo", "demo_skill"));
+        assert!(skill_hint_matches("demo", "demo-skills"));
+        assert!(skill_hint_matches("demo", "demo_skills"));
+        assert!(!skill_hint_matches("other", "demo-skill"));
+        assert!(!skill_hint_matches("demo", "demo-other"));
+    }
+
+    #[test]
+    fn find_skill_root_handles_single_skill_hint_matching_and_ambiguity() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = dir.path().join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(find_skill_root(&empty, None, None).is_err());
+
+        let single = dir.path().join("single").join("nested");
+        write_skill_md(&single).unwrap();
+        assert_eq!(
+            find_skill_root(&dir.path().join("single"), None, None).unwrap(),
+            single
+        );
+
+        let multiple = dir.path().join("multiple");
+        let demo = multiple.join("packages").join("demo");
+        let other = multiple.join("packages").join("other");
+        write_skill_md(&demo).unwrap();
+        write_skill_md(&other).unwrap();
+        assert!(find_skill_root(&multiple, None, None).is_err());
+        assert_eq!(
+            find_skill_root(&multiple, None, Some("demo-skill")).unwrap(),
+            demo
+        );
+        assert!(find_skill_root(&multiple, None, Some("missing")).is_err());
+
+        assert_eq!(
+            find_skill_root(&multiple, Some("packages/demo"), None).unwrap(),
+            demo
+        );
+        assert!(!find_skill_root(&multiple, Some("packages"), None).unwrap_err().is_empty());
+        assert!(!find_skill_root(&empty, Some("missing"), None).unwrap_err().is_empty());
+    }
+
+    #[test]
+    fn resolve_skill_root_handles_git_subdir_missing_and_multiple_nested() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("repo");
+        let skill = root.join("skills").join("demo");
+        write_skill_md(&skill).unwrap();
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        let nested = root.join("group");
+        write_skill_md(&nested.join("one")).unwrap();
+        write_skill_md(&nested.join("two")).unwrap();
+        std::fs::write(root.join("file.txt"), "x").unwrap();
+
+        assert_eq!(
+            resolve_skill_root(
+                &root,
+                "git",
+                Some("https://github.com/example/repo.git"),
+                Some("skills")
+            )
+            .unwrap(),
+            skill
+        );
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            Some("empty")
+        )
+        .is_err());
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            Some("group")
+        )
+        .is_err());
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            Some("file.txt")
+        )
+        .is_err());
+        assert_eq!(
+            resolve_skill_root(
+                &root,
+                "git",
+                Some("https://github.com/example/repo.git"),
+                Some("skills/demo")
+            )
+            .unwrap(),
+            skill
+        );
+        assert!(resolve_skill_root(
+            &root,
+            "git",
+            Some("https://github.com/example/repo.git"),
+            None
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn plugin_update_source_ref_resolves_local_git_catalog_and_unsupported() {
+        let data_dir = Path::new("C:/data");
+        match resolve_plugin_source_ref(&plugin_record("local", Some("C:/pkg")), data_dir) {
+            PluginUpdateSource::Local { path } => assert_eq!(path, "C:/pkg"),
+            _ => panic!("expected local source"),
+        }
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("zip", None), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
+        match resolve_plugin_source_ref(
+            &plugin_record("git", Some("https://example.test/repo.git#main")),
+            data_dir,
+        ) {
+            PluginUpdateSource::Git { url, branch } => {
+                assert_eq!(url, "https://example.test/repo.git");
+                assert_eq!(branch, "main");
+            }
+            _ => panic!("expected git source"),
+        }
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("git", Some("no-branch")), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
+        match resolve_plugin_source_ref(&plugin_record("catalog", Some("cat-1")), data_dir) {
+            PluginUpdateSource::Catalog { id } => assert_eq!(id, "cat-1"),
+            _ => panic!("expected catalog source"),
+        }
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("catalog", None), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
+        assert!(matches!(
+            resolve_plugin_source_ref(&plugin_record("weird", None), data_dir),
+            PluginUpdateSource::Unsupported(_)
+        ));
     }
 }
