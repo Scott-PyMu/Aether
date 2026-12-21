@@ -1,8 +1,7 @@
 //! Bot 命令后端（ADR-047 §5/§6；WBS T3-5）。
 //!
 //! 覆盖 Bot 生命周期、记忆编辑器、两阶段导入导出与运行时工具目录：
-//! - `bots_list` / `bot_save` / `bot_duplicate`；
-//! - `bot_archive` / `bot_restore` / `bot_delete`（内置保护 + 归档软删 + 名称确认）；
+//! - `bots_list` / `bot_save` / `bot_duplicate` / `bot_delete`（内置保护 + 名称确认）；
 //! - `bot.memory.get` / `bot.memory.update` / `bot.memory.undo`（8 KiB + 乐观锁）；
 //! - `bot.export` / `bot.import.preview` / `bot.import.confirm`；
 //! - `runtime.list_tools`（静态目录 + 隔离分级；离线缓存由调用方 UI 保留）。
@@ -246,14 +245,13 @@ impl BotControl {
         })?
     }
 
-    /// `bots_list`：Bot 清单（可选包含归档；含可用性/隔离等级）。
-    pub fn bots_list(&self, request: &BotsListRequest) -> Result<Value, IpcError> {
+    /// `bots_list`：Bot 清单。
+    pub fn bots_list(&self, _request: &BotsListRequest) -> Result<Value, IpcError> {
         let reads = self.reads.clone();
         let probe = Arc::clone(&self.probe);
-        let include_archived = request.include_archived.unwrap_or(false);
         self.call(async move {
             let bots = reads
-                .bots(include_archived)
+                .bots()
                 .await
                 .map_err(|error| IpcError::internal(format!("Bot 清单读取失败：{error}")))?;
             let items: Vec<Value> = bots
@@ -358,7 +356,6 @@ impl BotControl {
                 accepts_from: source.accepts_from,
                 can_delegate_to: Vec::new(),
                 memory_enabled: source.memory_enabled,
-                archived_at: None,
                 system_prompt: source.system_prompt,
                 is_builtin: false,
                 created_at: now,
@@ -381,71 +378,7 @@ impl BotControl {
         })
     }
 
-    /// `bot_archive`：归档软删（内置禁止；记忆与会话保留）。
-    pub fn bot_archive(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.set_archived(request, true)
-    }
-
-    /// `bot_restore`：恢复已归档 Bot。
-    pub fn bot_restore(&self, request: &BotIdRequest) -> Result<Value, IpcError> {
-        self.set_archived(request, false)
-    }
-
-    fn set_archived(&self, request: &BotIdRequest, archived: bool) -> Result<Value, IpcError> {
-        let reads = self.reads.clone();
-        let write = self.write.clone();
-        let probe = Arc::clone(&self.probe);
-        let bot_id = request.bot_id.clone();
-        self.call(async move {
-            let id = BotId::new(bot_id.clone())
-                .map_err(|error| IpcError::internal(format!("bot_id 非法：{error}")))?;
-            let bot = reads
-                .bot(&id)
-                .await
-                .map_err(|error| IpcError::internal(format!("Bot 读取失败：{error}")))?
-                .ok_or_else(|| IpcError::bot_not_found(&bot_id))?;
-            if bot.is_builtin {
-                return Err(IpcError::builtin_bot_protected(&bot_id));
-            }
-            let now = now_ms();
-            let outcome = write
-                .execute(StoreCommand::SetBotArchived {
-                    id: id.clone(),
-                    archived_at: if archived { Some(now) } else { None },
-                    updated_at: now,
-                })
-                .await
-                .map_err(|error| IpcError::internal(format!("Bot 归档状态更新失败：{error}")))?;
-            ensure_applied(
-                outcome,
-                if archived {
-                    "bot.archived"
-                } else {
-                    "bot.restored"
-                },
-            )?;
-            insert_bot_audit(
-                &write,
-                if archived {
-                    "bot.archived"
-                } else {
-                    "bot.restored"
-                },
-                id.as_str(),
-                if archived { "archived" } else { "restored" },
-                json!({"name": bot.name}),
-            )
-            .await?;
-            let updated = Bot {
-                archived_at: if archived { Some(now) } else { None },
-                updated_at: now,
-                ..bot
-            };
-            Ok(bot_json(&updated, probe.as_ref()))
-        })
-    }
-
-    /// `bot_delete`：物理删除已归档 Bot（名称确认 + 无活跃 Run）。
+    /// `bot_delete`：物理删除 Bot（名称确认 + 无活跃 Run/Run 占用）。
     pub fn bot_delete(&self, request: &BotDeleteRequest) -> Result<Value, IpcError> {
         let reads = self.reads.clone();
         let write = self.write.clone();
@@ -463,9 +396,6 @@ impl BotControl {
                 .ok_or_else(|| IpcError::bot_not_found(&bot_id))?;
             if bot.is_builtin {
                 return Err(IpcError::builtin_bot_protected(&bot_id));
-            }
-            if bot.archived_at.is_none() {
-                return Err(IpcError::invalid_value("仅已归档 Bot 可物理删除；请先归档"));
             }
             if bot.name != confirm_name {
                 return Err(IpcError::invalid_value(format!(
@@ -682,7 +612,6 @@ impl BotControl {
                 accepts_from: accepts_from_codes(&export.accepts_from)?,
                 can_delegate_to: Vec::new(),
                 memory_enabled: export.memory_enabled,
-                archived_at: None,
                 system_prompt: export.system_prompt,
                 is_builtin: false,
                 created_at: now,
@@ -830,7 +759,6 @@ fn bot_json(bot: &Bot, probe: &dyn BotRuntimeProbe) -> Value {
         "accepts_from": bot.accepts_from,
         "can_delegate_to": bot.can_delegate_to,
         "memory_enabled": bot.memory_enabled,
-        "archived_at": bot.archived_at,
         "is_builtin": bot.is_builtin,
         "created_at": bot.created_at,
         "updated_at": bot.updated_at,
@@ -1036,7 +964,6 @@ fn merge_bot(existing: Option<&Bot>, request: &BotSaveRequest, now: i64) -> Resu
             accepts_from,
             can_delegate_to: existing.can_delegate_to.clone(),
             memory_enabled: request.memory_enabled.unwrap_or(existing.memory_enabled),
-            archived_at: existing.archived_at,
             system_prompt: request
                 .system_prompt
                 .clone()
@@ -1080,7 +1007,6 @@ fn merge_bot(existing: Option<&Bot>, request: &BotSaveRequest, now: i64) -> Resu
             .unwrap_or_else(|| vec![BotCallSource::GeneralAssistant, BotCallSource::Workflow]),
         can_delegate_to: Vec::new(),
         memory_enabled: request.memory_enabled.unwrap_or(true),
-        archived_at: None,
         system_prompt: request.system_prompt.clone().unwrap_or_default(),
         is_builtin: false,
         created_at: now,
@@ -1138,14 +1064,10 @@ fn accepts_from_codes(values: &[String]) -> Result<Vec<BotCallSource>, IpcError>
 
 async fn bot_names(reads: ReadPool) -> Result<Vec<String>, IpcError> {
     let bots = reads
-        .bots(true)
+        .bots()
         .await
         .map_err(|error| IpcError::internal(format!("Bot 清单读取失败：{error}")))?;
-    Ok(bots
-        .into_iter()
-        .filter(|bot| bot.archived_at.is_none())
-        .map(|bot| bot.name)
-        .collect())
+    Ok(bots.into_iter().map(|bot| bot.name).collect())
 }
 
 /// 重名追加后缀（如 `代码审查 (导入 1)`；≤64 字符）。
@@ -1444,7 +1366,6 @@ mod tests {
             accepts_from: vec![BotCallSource::GeneralAssistant],
             can_delegate_to: Vec::new(),
             memory_enabled: true,
-            archived_at: None,
             system_prompt: "prompt".to_owned(),
             is_builtin: false,
             created_at: 1,

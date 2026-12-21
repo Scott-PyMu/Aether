@@ -1182,20 +1182,8 @@
       },
       "BotsListRequest": {
         "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "include_archived": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "maxProperties": 0
+        "maxProperties": 0,
+        "additionalProperties": false
       },
       "CatalogRefreshRequest": {
         "type": "object",
@@ -7716,7 +7704,16 @@
                 "const": "bots_list"
               },
               "params": {
-                "$ref": "#/components/schemas/BotsListRequest"
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "maxProperties": 0,
+                    "additionalProperties": false
+                  }
+                ]
               }
             }
           },
@@ -7777,66 +7774,6 @@
               },
               "params": {
                 "$ref": "#/components/schemas/BotDuplicateRequest"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "jsonrpc",
-              "id",
-              "method"
-            ],
-            "properties": {
-              "jsonrpc": {
-                "const": "2.0"
-              },
-              "id": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "string"
-                  }
-                ]
-              },
-              "method": {
-                "const": "bot_archive"
-              },
-              "params": {
-                "$ref": "#/components/schemas/BotIdRequest"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "jsonrpc",
-              "id",
-              "method"
-            ],
-            "properties": {
-              "jsonrpc": {
-                "const": "2.0"
-              },
-              "id": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "string"
-                  }
-                ]
-              },
-              "method": {
-                "const": "bot_restore"
-              },
-              "params": {
-                "$ref": "#/components/schemas/BotIdRequest"
               }
             }
           },
@@ -9984,7 +9921,7 @@
       "name": "bots_list",
       "timeout_ms": 30000,
       "route": "daemon",
-      "params_style": "strict",
+      "params_style": "no_params",
       "params_dto": "BotsListRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     },
@@ -10002,22 +9939,6 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "BotDuplicateRequest",
-      "request_schema": "#/components/schemas/RpcRequest"
-    },
-    {
-      "name": "bot_archive",
-      "timeout_ms": 30000,
-      "route": "daemon",
-      "params_style": "strict",
-      "params_dto": "BotIdRequest",
-      "request_schema": "#/components/schemas/RpcRequest"
-    },
-    {
-      "name": "bot_restore",
-      "timeout_ms": 30000,
-      "route": "daemon",
-      "params_style": "strict",
-      "params_dto": "BotIdRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     },
     {

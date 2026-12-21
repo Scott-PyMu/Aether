@@ -1,39 +1,41 @@
 /**
- * Bot 头像（ADR-047 T4-1/T4-2/T4-3，Grok Bot 风格）：
+ * Bot 头像（ADR-047 T4-1/T4-2/T4-3，希腊众神 2D 立绘）：
  *
- * - 设置页、@ 菜单、Bot 侧栏与主界面统一使用彩色变形团子 + 眼睛的图标，不读取头像文件；
- * - 形状由 SDF 采样生成（22 种圆润形状），颜色沿用 Grok Bot 调色板；
- * - `avatar_ref` 可保存 `icon://robot/<shape>/<rrggbb>` 自定义形状与颜色；
- * - 等待批准时切换为 “!” 形态；Bot 界面按状态播放 CSS 动效（仅 transform/opacity）；
+ * - 12 位奥林匹斯主神的立绘直接取自设计参考图，透明 PNG 资源，1:1 保留原画细节；
+ * - `avatar_ref` 保存 `icon://robot/<god>/<rrggbb>` 选择神明，颜色用于光环与状态角标；
+ * - 状态动效基于立绘实现：站立呼吸 / 奔跑挥砍 / 等待玩耍 / 睡觉休息 / 冲刺登场 / 离线垂首；
  * - prefers-reduced-motion 下停止循环，保留静态状态色与环。
  */
 import type { CSSProperties } from "react";
 
+import aphroditeSprite from "./assets/gods/aphrodite.png";
+import apolloSprite from "./assets/gods/apollo.png";
+import aresSprite from "./assets/gods/ares.png";
+import artemisSprite from "./assets/gods/artemis.png";
+import athenaSprite from "./assets/gods/athena.png";
+import demeterSprite from "./assets/gods/demeter.png";
+import dionysusSprite from "./assets/gods/dionysus.png";
+import hephaestusSprite from "./assets/gods/hephaestus.png";
+import heraSprite from "./assets/gods/hera.png";
+import hermesSprite from "./assets/gods/hermes.png";
+import poseidonSprite from "./assets/gods/poseidon.png";
+import zeusSprite from "./assets/gods/zeus.png";
+
 export type BotIconKind = "assistant" | "code" | "review" | "plan" | "research";
 
 export type BotAvatarShape =
-  | "circle"
-  | "cloud"
-  | "diamond"
-  | "sparkle"
-  | "clover"
-  | "pebble"
-  | "flower"
-  | "drop"
-  | "pill"
-  | "triangle"
-  | "pentagon"
-  | "gear"
-  | "hexagon"
-  | "egg"
-  | "squircle"
-  | "octagon"
-  | "star"
-  | "heart"
-  | "ghost"
-  | "blob"
-  | "shield"
-  | "leaf";
+  | "zeus"
+  | "hera"
+  | "poseidon"
+  | "demeter"
+  | "athena"
+  | "apollo"
+  | "artemis"
+  | "ares"
+  | "aphrodite"
+  | "hephaestus"
+  | "hermes"
+  | "dionysus";
 
 export type BotAvatarState =
   | "working"
@@ -72,69 +74,65 @@ export interface BotAvatarProps {
 }
 
 export const BOT_AVATAR_REF_PREFIX = "icon://robot/";
-export const DEFAULT_BOT_AVATAR_SHAPE: BotAvatarShape = "circle";
+export const DEFAULT_BOT_AVATAR_SHAPE: BotAvatarShape = "zeus";
 
-/** Grok Bot 新建 Bot 弹窗中的 13 种形状（默认选择器）。 */
-export const BOT_AVATAR_PICKER_SHAPES: readonly BotAvatarShape[] = [
-  "circle",
-  "cloud",
-  "diamond",
-  "sparkle",
-  "clover",
-  "pebble",
-  "flower",
-  "drop",
-  "pill",
-  "triangle",
-  "pentagon",
-  "gear",
-  "hexagon",
-];
-
-/** “更多形状”中的 9 种扩展形状。 */
-export const BOT_AVATAR_EXTRA_SHAPES: readonly BotAvatarShape[] = [
-  "egg",
-  "squircle",
-  "octagon",
-  "star",
-  "heart",
-  "ghost",
-  "blob",
-  "shield",
-  "leaf",
-];
-
+/** 12 位奥林匹斯主神。 */
 export const BOT_AVATAR_SHAPES: readonly BotAvatarShape[] = [
-  ...BOT_AVATAR_PICKER_SHAPES,
-  ...BOT_AVATAR_EXTRA_SHAPES,
+  "zeus",
+  "hera",
+  "poseidon",
+  "demeter",
+  "athena",
+  "apollo",
+  "artemis",
+  "ares",
+  "aphrodite",
+  "hephaestus",
+  "hermes",
+  "dionysus",
 ];
 
-/** Grok Bot 新建 Bot 弹窗中的 11 个颜色。 */
+const GOD_SPRITES: Record<BotAvatarShape, string> = {
+  zeus: zeusSprite,
+  hera: heraSprite,
+  poseidon: poseidonSprite,
+  demeter: demeterSprite,
+  athena: athenaSprite,
+  apollo: apolloSprite,
+  artemis: artemisSprite,
+  ares: aresSprite,
+  aphrodite: aphroditeSprite,
+  hephaestus: hephaestusSprite,
+  hermes: hermesSprite,
+  dionysus: dionysusSprite,
+};
+
+/** 默认选择器中的 12 个 Aether 预设颜色。 */
 export const BOT_AVATAR_PICKER_COLORS: readonly BotAvatarColorOption[] = [
-  { name: "black", value: "#111111" },
-  { name: "brown", value: "#8e5b34" },
-  { name: "red", value: "#ff263c" },
-  { name: "tangerine", value: "#ff6a00" },
-  { name: "orange", value: "#ff9800" },
-  { name: "green", value: "#00c972" },
-  { name: "teal", value: "#00b5a6" },
-  { name: "blue", value: "#1084fe" },
-  { name: "purple", value: "#9159fe" },
-  { name: "pink", value: "#ff2f9a" },
-  { name: "gray", value: "#7a7a7a" },
+  { name: "graphite", value: "#1f2937" },
+  { name: "cobalt", value: "#2563eb" },
+  { name: "indigo", value: "#4f46e5" },
+  { name: "violet", value: "#7c3aed" },
+  { name: "plum", value: "#9333ea" },
+  { name: "berry", value: "#be185d" },
+  { name: "rose", value: "#e11d48" },
+  { name: "ember", value: "#ea580c" },
+  { name: "amber", value: "#d97706" },
+  { name: "moss", value: "#4d7c0f" },
+  { name: "emerald", value: "#059669" },
+  { name: "teal", value: "#0d9488" },
 ];
 
-/** “更多颜色”中的 9 个扩展颜色。 */
+/** “更多颜色”中的 8 个扩展颜色。 */
 export const BOT_AVATAR_EXTRA_COLORS: readonly BotAvatarColorOption[] = [
-  { name: "yellow", value: "#ffc700" },
-  { name: "lime", value: "#7ed321" },
-  { name: "sky", value: "#2bb5f0" },
-  { name: "indigo", value: "#5e5ce6" },
-  { name: "coral", value: "#ff6b5e" },
-  { name: "mint", value: "#3ddcb0" },
-  { name: "lavender", value: "#b98cff" },
-  { name: "navy", value: "#1f3a93" },
-  { name: "white", value: "#f4f4f4" },
+  { name: "slate", value: "#64748b" },
+  { name: "azure", value: "#0284c7" },
+  { name: "cyan", value: "#0891b2" },
+  { name: "jade", value: "#10b981" },
+  { name: "olive", value: "#84cc16" },
+  { name: "gold", value: "#eab308" },
+  { name: "clay", value: "#c2410c" },
+  { name: "frost", value: "#94a3b8" },
 ];
 
 export const BOT_AVATAR_COLORS: readonly BotAvatarColorOption[] = [
@@ -142,13 +140,53 @@ export const BOT_AVATAR_COLORS: readonly BotAvatarColorOption[] = [
   ...BOT_AVATAR_EXTRA_COLORS,
 ];
 
-/** 兼容旧版已保存的 `icon://robot/<style>/...` 机器人样式名。 */
+/** 兼容旧版已保存的 `icon://robot/<style>/...` 形状名。 */
 const LEGACY_SHAPE_ALIASES: Record<string, BotAvatarShape> = {
-  classic: "circle",
-  visor: "hexagon",
-  bolt: "gear",
-  mini: "cloud",
-  burst: "gear",
+  squircle: "zeus",
+  circle: "apollo",
+  hexagon: "athena",
+  diamond: "artemis",
+  triangle: "ares",
+  pentagon: "hera",
+  octagon: "poseidon",
+  shield: "athena",
+  burst: "zeus",
+  star: "apollo",
+  leaf: "demeter",
+  drop: "poseidon",
+  puff: "hera",
+  cat: "artemis",
+  bunny: "artemis",
+  bear: "ares",
+  pear: "demeter",
+  mushroom: "dionysus",
+  gem: "aphrodite",
+  kite: "hermes",
+  candy: "dionysus",
+  bean: "demeter",
+  classic: "zeus",
+  cloud: "zeus",
+  clover: "demeter",
+  pebble: "demeter",
+  flower: "demeter",
+  pill: "hera",
+  gear: "hephaestus",
+  egg: "aphrodite",
+  heart: "aphrodite",
+  ghost: "hermes",
+  blob: "dionysus",
+  sparkle: "apollo",
+  visor: "athena",
+  ring: "hera",
+  bolt: "zeus",
+  arch: "poseidon",
+  cross: "ares",
+  tiles: "hephaestus",
+  arrow: "artemis",
+  comet: "hermes",
+  wave: "poseidon",
+  sprout: "demeter",
+  bell: "hera",
 };
 
 const BUILTIN_ICON_BY_ID: Record<string, BotIconKind> = {
@@ -166,26 +204,42 @@ const FALLBACK_ICONS: readonly BotIconKind[] = [
 ];
 
 const DEFAULT_COLOR_BY_KIND: Record<BotIconKind, string> = {
-  assistant: "#ff263c",
-  code: "#1084fe",
-  review: "#00c972",
-  plan: "#ff9800",
-  research: "#9159fe",
+  assistant: "#4f46e5",
+  code: "#2563eb",
+  review: "#059669",
+  plan: "#d97706",
+  research: "#7c3aed",
+};
+
+/** 参考原始形象为每位神明设置默认光环/角标主题色。 */
+const DEFAULT_COLOR_BY_SHAPE: Record<BotAvatarShape, string> = {
+  zeus: "#d97706",
+  hera: "#9333ea",
+  poseidon: "#0d9488",
+  demeter: "#4d7c0f",
+  athena: "#d97706",
+  apollo: "#eab308",
+  artemis: "#059669",
+  ares: "#e11d48",
+  aphrodite: "#be185d",
+  hephaestus: "#8a5a3c",
+  hermes: "#d97706",
+  dionysus: "#7c3aed",
 };
 
 const DEFAULT_SHAPE_BY_KIND: Record<BotIconKind, BotAvatarShape> = {
-  assistant: "circle",
-  code: "hexagon",
-  review: "sparkle",
-  plan: "diamond",
-  research: "drop",
+  assistant: "zeus",
+  code: "hephaestus",
+  review: "athena",
+  plan: "apollo",
+  research: "hermes",
 };
 
 function matches(text: string, pattern: RegExp): boolean {
   return pattern.test(text);
 }
 
-/** 依据内置 Bot、名称与职责描述确定默认角色（也决定默认形状与颜色）。 */
+/** 依据内置 Bot、名称与职责描述确定默认角色（也决定默认神明与颜色）。 */
 export function botIconKind(bot: BotIdentity): BotIconKind {
   const id = bot.id ?? "";
   const builtin = BUILTIN_ICON_BY_ID[id];
@@ -214,6 +268,11 @@ export function defaultBotAvatarColor(kind: BotIconKind): string {
   return DEFAULT_COLOR_BY_KIND[kind];
 }
 
+export function defaultBotAvatarColorForShape(shape: BotAvatarShape): string {
+  const key = parseAvatarShape(shape) ?? DEFAULT_BOT_AVATAR_SHAPE;
+  return DEFAULT_COLOR_BY_SHAPE[key];
+}
+
 export function defaultBotAvatarShape(kind: BotIconKind): BotAvatarShape {
   return DEFAULT_SHAPE_BY_KIND[kind];
 }
@@ -235,14 +294,14 @@ export function normalizeBotAvatarColor(value: string | null | undefined): strin
   return null;
 }
 
-/** Grok Bot 眼睛配色：高亮度底色用深色眼睛，其余用白色眼睛。 */
-export function botAvatarEyeColor(color: string): string {
-  const normalized = normalizeBotAvatarColor(color) ?? "#111111";
+/** 角标墨色：高亮度底色用深色，其余用白色。 */
+export function botAvatarInkColor(color: string): string {
+  const normalized = normalizeBotAvatarColor(color) ?? "#1f2937";
   const red = Number.parseInt(normalized.slice(1, 3), 16);
   const green = Number.parseInt(normalized.slice(3, 5), 16);
   const blue = Number.parseInt(normalized.slice(5, 7), 16);
   const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
-  return luminance > 0.82 ? "#1a1a1a" : "#ffffff";
+  return luminance > 0.58 ? "#1f2937" : "#ffffff";
 }
 
 function parseAvatarShape(value: string | undefined): BotAvatarShape | undefined {
@@ -254,7 +313,7 @@ function parseAvatarShape(value: string | undefined): BotAvatarShape | undefined
   return LEGACY_SHAPE_ALIASES[key];
 }
 
-/** 解析 `avatar_ref`：旧文件路径或空值回退默认圆形，并由调用方套用角色默认形状/颜色。 */
+/** 解析 `avatar_ref`：旧文件路径或空值回退默认神明，并由调用方套用角色默认神明/颜色。 */
 export function parseBotAvatarConfig(avatarRef: string | null | undefined): BotAvatarConfig {
   const raw = (avatarRef ?? "").trim();
   if (!raw.toLowerCase().startsWith(BOT_AVATAR_REF_PREFIX)) {
@@ -284,343 +343,7 @@ export function encodeBotAvatarConfig(config: {
   return `${BOT_AVATAR_REF_PREFIX}${shape}${color ? `/${color.slice(1)}` : ""}`;
 }
 
-/* ------------------------------------------------------------------ */
-/* Grok Bot 形状 SDF（采样为归一化轮廓点，再转 Catmull-Rom 贝塞尔路径）   */
-/* ------------------------------------------------------------------ */
-
-type Sdf = (x: number, y: number) => number;
-
-interface BotAvatarShapeDef {
-  sdf: Sdf;
-  /** 眼睛在形状中的锚点 [x, y, scale]。 */
-  eye?: readonly [number, number, number];
-}
-
-const POINT_COUNT = 48;
-const TAU = Math.PI * 2;
-const DEG = Math.PI / 180;
-
-function clamp(value: number, min: number, max: number): number {
-  return value < min ? min : value > max ? max : value;
-}
-
-function length(x: number, y: number): number {
-  return Math.sqrt(x * x + y * y);
-}
-
-function smoothMin(a: number, b: number, k: number): number {
-  const h = Math.max(k - Math.abs(a - b), 0) / k;
-  return Math.min(a, b) - h * h * k * 0.25;
-}
-
-const circleSdf =
-  (cx: number, cy: number, r: number): Sdf =>
-  (x, y) =>
-    length(x - cx, y - cy) - r;
-
-const rotateSdf = (f: Sdf, angle: number): Sdf => {
-  const c = Math.cos(-angle * DEG);
-  const s = Math.sin(-angle * DEG);
-  return (x, y) => f(x * c - y * s, x * s + y * c);
-};
-
-const roundSdf =
-  (f: Sdf, r: number): Sdf =>
-  (x, y) =>
-    f(x, y) - r;
-
-const unionSdf =
-  (k: number, ...fs: Sdf[]): Sdf =>
-  (x, y) => {
-    let d = fs[0]!(x, y);
-    for (let i = 1; i < fs.length; i++) {
-      d = smoothMin(d, fs[i]!(x, y), k);
-    }
-    return d;
-  };
-
-function polygonSdf(v: readonly (readonly [number, number])[]): Sdf {
-  const n = v.length;
-  return (px, py) => {
-    let d = (px - v[0]![0]) ** 2 + (py - v[0]![1]) ** 2;
-    let s = 1;
-    for (let i = 0, j = n - 1; i < n; j = i, i++) {
-      const ex = v[j]![0] - v[i]![0];
-      const ey = v[j]![1] - v[i]![1];
-      const wx = px - v[i]![0];
-      const wy = py - v[i]![1];
-      const t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey), 0, 1);
-      const bx = wx - ex * t;
-      const by = wy - ey * t;
-      d = Math.min(d, bx * bx + by * by);
-      const c1 = py >= v[i]![1];
-      const c2 = py < v[j]![1];
-      const c3 = ex * wy > ey * wx;
-      if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s;
-    }
-    return s * Math.sqrt(d);
-  };
-}
-
-function ngonSdf(n: number, rot: number, rounding: number, inner?: number): Sdf {
-  const pts: [number, number][] = [];
-  const steps = inner ? n * 2 : n;
-  for (let i = 0; i < steps; i++) {
-    const a = (rot - 90) * DEG + (TAU * i) / steps;
-    const r = inner && i % 2 ? inner : 1;
-    pts.push([Math.cos(a) * (r - rounding), Math.sin(a) * (r - rounding)]);
-  }
-  return roundSdf(polygonSdf(pts), rounding);
-}
-
-function segmentSdf(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  r: number,
-): Sdf {
-  return (x, y) => {
-    const pax = x - ax;
-    const pay = y - ay;
-    const bax = bx - ax;
-    const bay = by - ay;
-    const h = clamp((pax * bax + pay * bay) / (bax * bax + bay * bay), 0, 1);
-    return length(pax - bax * h, pay - bay * h) - r;
-  };
-}
-
-/** 两个不同半径圆的凸包（卵石形）。 */
-function unevenCapsuleSdf(r1: number, r2: number, h: number): Sdf {
-  return (xIn, yIn) => {
-    const x = Math.abs(xIn);
-    const y = -yIn;
-    const b = (r1 - r2) / h;
-    const a = Math.sqrt(1 - b * b);
-    const k = -b * x + a * y;
-    if (k < 0) return length(x, y) - r1;
-    if (k > a * h) return length(x, y - h) - r2;
-    return a * x + b * y - r1;
-  };
-}
-
-function heartRawSdf(x: number, yIn: number): number {
-  const xAbs = Math.abs(x);
-  if (yIn + xAbs > 1) {
-    return length(xAbs - 0.25, yIn - 0.75) - Math.SQRT2 / 4;
-  }
-  const m = 0.5 * Math.max(xAbs + yIn, 0);
-  return (
-    Math.sqrt(
-      Math.min(
-        xAbs * xAbs + (yIn - 1) ** 2,
-        (xAbs - m) ** 2 + (yIn - m) ** 2,
-      ),
-    ) * Math.sign(xAbs - yIn)
-  );
-}
-
-function heartSdf(): Sdf {
-  return roundSdf(
-    (x, y) => heartRawSdf(x * 0.95, 0.42 - y * 0.95),
-    0.06,
-  );
-}
-
-const SHAPE_DEFS: Record<BotAvatarShape, BotAvatarShapeDef> = {
-  circle: { sdf: circleSdf(0, 0, 1) },
-  cloud: {
-    sdf: unionSdf(
-      0.08,
-      circleSdf(-0.5, 0.12, 0.42),
-      circleSdf(-0.08, -0.26, 0.5),
-      circleSdf(0.44, -0.1, 0.45),
-      circleSdf(0.36, 0.36, 0.4),
-      circleSdf(-0.12, 0.36, 0.42),
-      circleSdf(0, 0, 0.5),
-    ),
-  },
-  diamond: { sdf: rotateSdf(ngonSdf(4, 45, 0.32), 14) },
-  sparkle: { sdf: ngonSdf(4, 0, 0.22, 0.52), eye: [0, -0.02, 0.75] },
-  clover: {
-    sdf: unionSdf(
-      0.18,
-      circleSdf(0, -0.5, 0.48),
-      circleSdf(0.5, 0, 0.48),
-      circleSdf(0, 0.5, 0.48),
-      circleSdf(-0.5, 0, 0.48),
-      circleSdf(0, 0, 0.5),
-    ),
-  },
-  pebble: {
-    sdf: rotateSdf(unevenCapsuleSdf(0.66, 0.36, 0.5), -112),
-    eye: [0.18, -0.08, 1],
-  },
-  flower: {
-    sdf: unionSdf(
-      0.05,
-      circleSdf(0, 0, 0.62),
-      ...Array.from({ length: 8 }, (_, i) =>
-        circleSdf(
-          Math.cos((i * TAU) / 8 + 0.2) * 0.64,
-          Math.sin((i * TAU) / 8 + 0.2) * 0.64,
-          0.33,
-        ),
-      ),
-    ),
-  },
-  drop: {
-    sdf: unionSdf(0.75, circleSdf(0.12, 0.14, 0.72), circleSdf(-0.56, -0.62, 0.12)),
-    eye: [0.18, -0.02, 1],
-  },
-  pill: {
-    sdf: rotateSdf(segmentSdf(-0.48, 0, 0.48, 0, 0.5), -16),
-    eye: [0.18, -0.12, 0.95],
-  },
-  triangle: {
-    sdf: rotateSdf(ngonSdf(3, 90, 0.3), -8),
-    eye: [0.02, -0.08, 0.85],
-  },
-  pentagon: { sdf: rotateSdf(ngonSdf(5, 0, 0.26), -10) },
-  gear: { sdf: ngonSdf(8, 0, 0.14, 0.74), eye: [0.08, -0.12, 0.9] },
-  hexagon: { sdf: rotateSdf(ngonSdf(6, 0, 0.26), 8) },
-  egg: {
-    sdf: unionSdf(0.6, circleSdf(0, 0.14, 0.8), circleSdf(0, -0.3, 0.56)),
-    eye: [0.14, -0.22, 1],
-  },
-  squircle: { sdf: ngonSdf(4, 45, 0.42) },
-  octagon: { sdf: ngonSdf(8, 22.5, 0.2) },
-  star: { sdf: ngonSdf(5, 0, 0.16, 0.55), eye: [0, 0.02, 0.78] },
-  heart: { sdf: heartSdf(), eye: [0.04, -0.06, 0.9] },
-  ghost: {
-    sdf: unionSdf(
-      0.12,
-      segmentSdf(0, -0.2, 0, 0.35, 0.72),
-      circleSdf(-0.5, 0.72, 0.24),
-      circleSdf(0, 0.74, 0.24),
-      circleSdf(0.5, 0.72, 0.24),
-    ),
-    eye: [0.1, -0.3, 1],
-  },
-  blob: {
-    sdf: unionSdf(
-      0.5,
-      circleSdf(-0.3, 0.15, 0.65),
-      circleSdf(0.3, -0.1, 0.62),
-      circleSdf(0.15, 0.35, 0.5),
-    ),
-  },
-  shield: {
-    sdf: roundSdf(
-      polygonSdf([
-        [-0.7, -0.68],
-        [0.7, -0.68],
-        [0.7, 0.1],
-        [0, 0.72],
-        [-0.7, 0.1],
-      ]),
-      0.26,
-    ),
-    eye: [0.1, -0.18, 1],
-  },
-  leaf: {
-    sdf: rotateSdf(
-      (x, y) => Math.max(length(x - 0.55, y) - 1.05, length(x + 0.55, y) - 1.05),
-      35,
-    ),
-  },
-};
-
-function sampleSdf(f: Sdf): number[] {
-  const pts = new Array<number>(POINT_COUNT * 2).fill(0);
-  for (let i = 0; i < POINT_COUNT; i++) {
-    const a = -Math.PI / 2 + (TAU * i) / POINT_COUNT;
-    const dx = Math.cos(a);
-    const dy = Math.sin(a);
-    let t = 0;
-    while (t < 3 && f(dx * t, dy * t) < 0) t += 0.02;
-    let lo = Math.max(0, t - 0.02);
-    let hi = t;
-    for (let k = 0; k < 14; k++) {
-      const m = (lo + hi) / 2;
-      if (f(dx * m, dy * m) < 0) lo = m;
-      else hi = m;
-    }
-    pts[i * 2] = dx * hi;
-    pts[i * 2 + 1] = dy * hi;
-  }
-  return pts;
-}
-
-function normalizePoints(pts: number[]): number[] {
-  let x0 = Number.POSITIVE_INFINITY;
-  let x1 = Number.NEGATIVE_INFINITY;
-  let y0 = Number.POSITIVE_INFINITY;
-  let y1 = Number.NEGATIVE_INFINITY;
-  for (let i = 0; i < POINT_COUNT; i++) {
-    const x = pts[i * 2]!;
-    const y = pts[i * 2 + 1]!;
-    x0 = Math.min(x0, x);
-    x1 = Math.max(x1, x);
-    y0 = Math.min(y0, y);
-    y1 = Math.max(y1, y);
-  }
-  const cx = (x0 + x1) / 2;
-  const cy = (y0 + y1) / 2;
-  const scale = 1 / Math.max((x1 - x0) / 2, (y1 - y0) / 2);
-  const out = new Array<number>(POINT_COUNT * 2);
-  for (let i = 0; i < POINT_COUNT; i++) {
-    out[i * 2] = (pts[i * 2]! - cx) * scale;
-    out[i * 2 + 1] = (pts[i * 2 + 1]! - cy) * scale;
-  }
-  return out;
-}
-
-function pathFromPoints(p: number[]): string {
-  const x = (i: number) => p[((i + POINT_COUNT) % POINT_COUNT) * 2]!;
-  const y = (i: number) => p[((i + POINT_COUNT) % POINT_COUNT) * 2 + 1]!;
-  let d = `M${x(0).toFixed(3)} ${y(0).toFixed(3)}`;
-  for (let i = 0; i < POINT_COUNT; i++) {
-    const c1x = x(i) + (x(i + 1) - x(i - 1)) / 6;
-    const c1y = y(i) + (y(i + 1) - y(i - 1)) / 6;
-    const c2x = x(i + 1) - (x(i + 2) - x(i)) / 6;
-    const c2y = y(i + 1) - (y(i + 2) - y(i)) / 6;
-    d += `C${c1x.toFixed(3)} ${c1y.toFixed(3)} ${c2x.toFixed(3)} ${c2y.toFixed(3)} ${x(i + 1).toFixed(3)} ${y(i + 1).toFixed(3)}`;
-  }
-  return d + "Z";
-}
-
-const shapePathCache = new Map<BotAvatarShape, string>();
-
-/** 生成形状的 SVG path（按需采样并缓存）。 */
-export function botShapePath(shape: BotAvatarShape): string {
-  const key = parseAvatarShape(shape) ?? DEFAULT_BOT_AVATAR_SHAPE;
-  const cached = shapePathCache.get(key);
-  if (cached !== undefined) return cached;
-  const path = pathFromPoints(normalizePoints(sampleSdf(SHAPE_DEFS[key].sdf)));
-  shapePathCache.set(key, path);
-  return path;
-}
-
-function shapeEye(shape: BotAvatarShape): readonly [number, number, number] {
-  return SHAPE_DEFS[shape].eye ?? [0.12, -0.16, 1];
-}
-
-function eyeGeometry(eye: readonly [number, number, number]) {
-  const [anchorX, anchorY, eyeScale] = eye;
-  const width = 0.15 * eyeScale;
-  const height = 0.4 * eyeScale;
-  const gap = 0.36 * eyeScale;
-  return {
-    width,
-    height,
-    gap,
-    cx: anchorX + 0.35 * 0.34 * eyeScale,
-    cy: anchorY - 0.35 * 0.34 * eyeScale,
-  };
-}
-
-/** 设置页形状选择器里的小图标（轮廓 + 眼睛，无动画）。 */
+/** 设置页神明选择器里的小图标（使用同一份 1:1 立绘资源，无动画）。 */
 export function BotShapeIcon({
   shape,
   className,
@@ -629,35 +352,20 @@ export function BotShapeIcon({
   className?: string;
 }) {
   const resolved = parseAvatarShape(shape) ?? DEFAULT_BOT_AVATAR_SHAPE;
-  const eye = eyeGeometry(shapeEye(resolved));
   return (
     <svg
       className={className ? `bot-shape-icon ${className}` : "bot-shape-icon"}
-      viewBox="-1.12 -1.12 2.24 2.24"
+      viewBox="-1.1 -1.1 2.2 2.2"
       aria-hidden="true"
     >
-      <path d={botShapePath(resolved)} />
-      <g
-        className="bot-shape-icon-eyes"
-        transform={`translate(${eye.cx.toFixed(3)} ${eye.cy.toFixed(3)}) rotate(-18)`}
-      >
-        <rect
-          className="bot-shape-icon-eye"
-          x={(-eye.gap / 2 - eye.width / 2).toFixed(3)}
-          y={(-eye.height / 2).toFixed(3)}
-          width={eye.width.toFixed(3)}
-          height={eye.height.toFixed(3)}
-          rx={(eye.width / 2).toFixed(3)}
-        />
-        <rect
-          className="bot-shape-icon-eye"
-          x={(eye.gap / 2 - eye.width / 2).toFixed(3)}
-          y={(-eye.height / 2).toFixed(3)}
-          width={eye.width.toFixed(3)}
-          height={eye.height.toFixed(3)}
-          rx={(eye.width / 2).toFixed(3)}
-        />
-      </g>
+      <image
+        href={GOD_SPRITES[resolved]}
+        x="-1.06"
+        y="-1.06"
+        width="2.12"
+        height="2.12"
+        preserveAspectRatio="xMidYMid meet"
+      />
     </svg>
   );
 }
@@ -672,14 +380,14 @@ export function BotAvatar({
   const kind = botIconKind(bot);
   const config = parseBotAvatarConfig(bot.avatar_ref);
   const shape = config.custom ? config.style : defaultBotAvatarShape(kind);
-  const color = config.color ?? defaultBotAvatarColor(kind);
-  const eyeColor = botAvatarEyeColor(color);
+  const color = config.color ?? defaultBotAvatarColorForShape(shape);
+  const inkColor = botAvatarInkColor(color);
   const style = {
     "--bot-avatar-accent": color,
-    "--bot-avatar-eye": eyeColor,
+    "--bot-avatar-ink": inkColor,
   } as CSSProperties;
-  const eye = eyeGeometry(shapeEye(shape));
   const alert = state === "waiting_permission";
+  const paused = state === "paused";
   return (
     <span
       className={className ? `bot-avatar ${className}` : "bot-avatar"}
@@ -695,47 +403,81 @@ export function BotAvatar({
     >
       <span className="bot-avatar-halo" />
       <span className="bot-avatar-ring" />
-      <svg className="bot-avatar-glyph" viewBox="-1.12 -1.12 2.24 2.24">
-        {alert ? (
-          <g className="bot-avatar-exclamation">
-            <line
-              x1="0.14"
-              y1="-0.95"
-              x2="0"
-              y2="0.22"
-              stroke="currentColor"
-              strokeWidth="0.38"
-              strokeLinecap="round"
-            />
-            <circle cx="-0.03" cy="0.62" r="0.19" fill="currentColor" />
-          </g>
-        ) : (
-          <>
-            <path className="bot-avatar-shape" d={botShapePath(shape)} />
-            <g
-              className="bot-avatar-eyes"
-              transform={`translate(${eye.cx.toFixed(3)} ${eye.cy.toFixed(3)}) rotate(-18)`}
-              fill="var(--bot-avatar-eye)"
-            >
-              <rect
-                className="bot-eye"
-                x={(-eye.gap / 2 - eye.width / 2).toFixed(3)}
-                y={(-eye.height / 2).toFixed(3)}
-                width={eye.width.toFixed(3)}
-                height={eye.height.toFixed(3)}
-                rx={(eye.width / 2).toFixed(3)}
-              />
-              <rect
-                className="bot-eye"
-                x={(eye.gap / 2 - eye.width / 2).toFixed(3)}
-                y={(-eye.height / 2).toFixed(3)}
-                width={eye.width.toFixed(3)}
-                height={eye.height.toFixed(3)}
-                rx={(eye.width / 2).toFixed(3)}
+      <svg className="bot-avatar-glyph" viewBox="-1.1 -1.1 2.2 2.2">
+        <ellipse className="bot-char-shadow" cx="0.02" cy="0.98" rx="0.5" ry="0.08" />
+        <g className="bot-char-speed">
+          <path d="M-0.82 -0.2 L-0.5 -0.2" />
+          <path d="M-0.92 0.12 L-0.54 0.12" />
+          <path d="M-0.78 0.44 L-0.46 0.44" />
+        </g>
+        <g className="bot-char-pose">
+          <g className="bot-char">
+            <g className="bot-god-fx">
+              <image
+                className="bot-char-sprite"
+                href={GOD_SPRITES[shape]}
+                x="-1.06"
+                y="-1.06"
+                width="2.12"
+                height="2.12"
+                preserveAspectRatio="xMidYMid meet"
               />
             </g>
-          </>
-        )}
+          </g>
+        </g>
+        <g className="bot-char-zzz">
+          <path d="M0.46 -0.74 h0.16 l-0.16 0.2 h0.16" />
+          <path d="M0.68 -0.96 h0.12 l-0.12 0.15 h0.12" />
+        </g>
+        {alert ? (
+          <g transform="translate(-0.78 -0.78)">
+            <g className="bot-avatar-alert">
+              <circle
+                r="0.26"
+                fill="var(--bot-avatar-accent)"
+                stroke="var(--bot-avatar-ink)"
+                strokeWidth="0.055"
+              />
+              <rect
+                x="-0.045"
+                y="-0.14"
+                width="0.09"
+                height="0.18"
+                rx="0.045"
+                fill="var(--bot-avatar-ink)"
+              />
+              <circle cy="0.1" r="0.048" fill="var(--bot-avatar-ink)" />
+            </g>
+          </g>
+        ) : null}
+        {paused ? (
+          <g transform="translate(-0.78 -0.78)">
+            <g className="bot-avatar-pause">
+              <circle
+                r="0.26"
+                fill="var(--bot-avatar-accent)"
+                stroke="var(--bot-avatar-ink)"
+                strokeWidth="0.055"
+              />
+              <rect
+                x="-0.11"
+                y="-0.1"
+                width="0.07"
+                height="0.2"
+                rx="0.035"
+                fill="var(--bot-avatar-ink)"
+              />
+              <rect
+                x="0.04"
+                y="-0.1"
+                width="0.07"
+                height="0.2"
+                rx="0.035"
+                fill="var(--bot-avatar-ink)"
+              />
+            </g>
+          </g>
+        ) : null}
       </svg>
     </span>
   );

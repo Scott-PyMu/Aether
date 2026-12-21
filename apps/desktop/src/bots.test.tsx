@@ -95,7 +95,6 @@ function bot(overrides: Partial<BotEntry> = {}): BotEntry {
     accepts_from: ["general_assistant", "workflow"],
     can_delegate_to: [],
     memory_enabled: true,
-    archived_at: null,
     is_builtin: false,
     created_at: 1,
     updated_at: 1,
@@ -147,8 +146,6 @@ function fakeIpc(overrides: Partial<BotsIpc> = {}): BotsIpc {
     listModelOptions: vi.fn(async (runtimeId: string) => modelOptionsFor(runtimeId)),
     saveBot,
     duplicateBot: vi.fn(async () => bot({ id: "01J00000000000000000000B03", name: "代码审查 (克隆)" })),
-    archiveBot: vi.fn(async () => bot({ archived_at: 2 })),
-    restoreBot: vi.fn(async () => bot()),
     deleteBot: vi.fn(async () => ({ bot_id: "b1", deleted: true })),
     exportBot: vi.fn(async () => ({ file_path: "C:/exports/a.bot.json", schema_version: 1 })),
     previewImport: vi.fn(async () => preview()),
@@ -243,6 +240,27 @@ describe("BotsPage", () => {
     const modelSelect = screen.getByTestId("bot-edit-model") as HTMLSelectElement;
     expect(modelSelect.value).toBe("claude-sonnet");
     expect((screen.getByTestId("bot-edit-depth") as HTMLSelectElement).value).toBe("3");
+  });
+
+  it("supports direct create / edit entry from the main Bots view", async () => {
+    const ipc = fakeIpc({
+      listBots: vi.fn(async () => [
+        bot({ id: "01J00000000000000000000B01", name: "代码审查" }),
+        bot({ id: "01J00000000000000000000B02", name: "代码专家" }),
+      ]),
+    });
+
+    const creating = render(<BotsPage ipc={ipc} initialCreateOpen />);
+    const dialog = await screen.findByTestId("bot-create-dialog");
+    expect(within(dialog).getByTestId("bot-edit-name")).toBeTruthy();
+    expect((within(dialog).getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("");
+    creating.unmount();
+
+    render(<BotsPage ipc={ipc} initialSelectedId="01J00000000000000000000B02" />);
+    await waitFor(() => {
+      expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("代码专家");
+    });
+    expect(screen.queryByTestId("bot-create-dialog")).toBeNull();
   });
 
   it("opens the create dialog from New Bot and closes it on cancel", async () => {
@@ -379,7 +397,7 @@ describe("BotsPage", () => {
     fireEvent.click(screen.getByTestId("bot-create"));
     await screen.findByTestId("bot-create-dialog");
     fireEvent.change(screen.getByTestId("bot-edit-name"), {
-      target: { value: "Grok Bot" },
+      target: { value: "构建助手" },
     });
     const runtimeSelect = screen.getByTestId("bot-edit-runtime") as HTMLSelectElement;
     await waitFor(() => expect(runtimeSelect.disabled).toBe(false));
@@ -710,21 +728,21 @@ describe("BotsPage", () => {
     const preview = within(screen.getByTestId("bot-avatar-preview")).getByTestId(
       "bot-avatar",
     );
-    expect(screen.getAllByTestId(/^bot-avatar-style-/).length).toBeGreaterThanOrEqual(22);
-    fireEvent.click(screen.getByTestId("bot-avatar-style-heart"));
-    expect(preview.getAttribute("data-style")).toBe("heart");
-    fireEvent.click(screen.getByTestId("bot-avatar-style-triangle"));
+    expect(screen.getAllByTestId(/^bot-avatar-style-/).length).toBe(12);
+    fireEvent.click(screen.getByTestId("bot-avatar-style-zeus"));
+    expect(preview.getAttribute("data-style")).toBe("zeus");
+    fireEvent.click(screen.getByTestId("bot-avatar-style-hera"));
     const swatch = container.querySelector(
-      '[data-testid="bot-avatar-color-preset"][data-color="#1084fe"]',
+      '[data-testid="bot-avatar-color-preset"][data-color="#2563eb"]',
     ) as HTMLElement | null;
     expect(swatch).toBeTruthy();
     fireEvent.click(swatch!);
-    expect(preview.getAttribute("data-style")).toBe("triangle");
-    expect(preview.getAttribute("data-color")).toBe("#1084fe");
+    expect(preview.getAttribute("data-style")).toBe("hera");
+    expect(preview.getAttribute("data-color")).toBe("#2563eb");
     fireEvent.click(screen.getByTestId("bot-save"));
     await screen.findByTestId("bots-notice");
     expect(saveBot).toHaveBeenCalledWith(
-      expect.objectContaining({ avatar_ref: "icon://robot/triangle/1084fe" }),
+      expect.objectContaining({ avatar_ref: "icon://robot/hera/2563eb" }),
     );
   });
 
@@ -743,18 +761,16 @@ describe("BotsPage", () => {
     const avatars = screen.getAllByTestId("bot-avatar");
     expect(avatars.length).toBeGreaterThan(0);
     expect(avatars[0]?.getAttribute("data-icon")).toBe("code");
-    expect(avatars[0]?.getAttribute("data-style")).toBe("hexagon");
+    expect(avatars[0]?.getAttribute("data-style")).toBe("hephaestus");
     expect(avatars.every((node) => node.getAttribute("data-animated") === "false")).toBe(
       true,
     );
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("duplicates, exports, archives and restores non-builtin bots", async () => {
+  it("duplicates and exports non-builtin bots and no longer exposes archive controls", async () => {
     const id = "01J00000000000000000000B10";
-    const editable = bot({ id, name: "可编辑 Bot", is_builtin: false, archived_at: null });
-    const archived = bot({ id, name: "可编辑 Bot", is_builtin: false, archived_at: 5 });
-    let isArchived = false;
+    const editable = bot({ id, name: "可编辑 Bot", is_builtin: false });
     const duplicateBot = vi.fn(async () =>
       bot({ id: "01J00000000000000000000B11", name: "可编辑 Bot (克隆)" }),
     );
@@ -762,18 +778,16 @@ describe("BotsPage", () => {
       file_path: "C:/exports/editable.bot.json",
       schema_version: 1,
     }));
-    const archiveBot = vi.fn(async () => {
-      isArchived = true;
-      return archived;
+    const ipc = fakeIpc({
+      listBots: vi.fn(async () => [editable]),
+      duplicateBot,
+      exportBot,
     });
-    const restoreBot = vi.fn(async () => {
-      isArchived = false;
-      return editable;
-    });
-    const listBots = vi.fn(async () => [isArchived ? archived : editable]);
-    const ipc = fakeIpc({ listBots, duplicateBot, exportBot, archiveBot, restoreBot });
     render(<BotsPage ipc={ipc} />);
     await screen.findByTestId("bot-item");
+
+    expect(screen.queryByTestId("bot-archive")).toBeNull();
+    expect(screen.queryByTestId("bots-include-archived")).toBeNull();
 
     fireEvent.click(screen.getByTestId("bot-duplicate"));
     await waitFor(() => expect(duplicateBot).toHaveBeenCalledWith(id));
@@ -784,22 +798,14 @@ describe("BotsPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("bots-notice").textContent).toContain("editable.bot.json"),
     );
-
-    fireEvent.click(screen.getByTestId("bot-archive"));
-    await waitFor(() => expect(archiveBot).toHaveBeenCalledWith(id));
-    await waitFor(() => expect(screen.getByTestId("bot-archive").textContent).not.toBe(""));
-    expect(listBots.mock.calls.length).toBeGreaterThanOrEqual(3);
-
-    fireEvent.click(screen.getByTestId("bot-archive"));
-    await waitFor(() => expect(restoreBot).toHaveBeenCalledWith(id));
   });
 
-  it("requires name confirmation before deleting an archived non-builtin bot", async () => {
+  it("requires name confirmation before deleting a non-builtin bot directly", async () => {
     const id = "01J00000000000000000000B12";
-    const archived = bot({ id, name: "待删除 Bot", is_builtin: false, archived_at: 5 });
+    const editable = bot({ id, name: "待删除 Bot", is_builtin: false });
     const deleteBot = vi.fn(async () => ({ bot_id: id, deleted: true }));
     const ipc = fakeIpc({
-      listBots: vi.fn(async () => [archived]),
+      listBots: vi.fn(async () => [editable]),
       deleteBot,
     });
     render(<BotsPage ipc={ipc} />);

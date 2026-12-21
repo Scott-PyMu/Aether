@@ -36,9 +36,8 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     let daemon_commands = daemon_commands();
     assert_eq!(
         daemon_commands.len(),
-137,
-        "daemon 路由必须 137 条（M9 59 + M10-01 11 + M10-02 5 + M10-04 4 + M10-05 3 + M10-07 1 + ADR-045 5 + ADR-046 2 + ADR-047 Bot 19 + ADR-048 扩展中心 27）"
-
+        135,
+        "daemon 路由必须 135 条（ADR-047 移除 bot_archive / bot_restore 后）"
     );
     let mut id = 100;
     for method in &daemon_commands {
@@ -55,7 +54,7 @@ fn all_commands_are_routed_at_the_rpc_layer() {
                 "confirm_name": "x",
                 "__m9_04_unknown_member": true
             }),
-            "bot_duplicate" | "bot_archive" | "bot_restore" | "bot_export" | "bot_memory_get"
+            "bot_duplicate" | "bot_export" | "bot_memory_get"
             | "bot_memory_undo" | "bot_memory_update" => json!({
                 "bot_id": ULID,
                 "content": "x",

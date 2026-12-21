@@ -46,8 +46,8 @@ const MIGRATIONS_DIR = "migrations";
 
 // M10-01/ADR-031：命令面增量登记 11 条（workflow_*）；M10-02 子 Agent +5；
 // M10-04/ADR-034：导入 +4；M10-05/ADR-035：附件 +3；M10-07/ADR-037：队列 +1；
-// ADR-046/ADR-047/ADR-048 增量后基线重录为 141/137/4。
-export const EXPECTED_COMMANDS = 141;
+// ADR-046/ADR-047/ADR-048 增量后基线重录为 139/135/4。
+export const EXPECTED_COMMANDS = 139;
 const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 const SHELL_COMMANDS = ["app_exit", "app_restart", "ref_pick", "startup_pick_target"];
 
@@ -796,7 +796,7 @@ function record() {
   const contract = collectContract();
   if (contract.commands.length !== EXPECTED_COMMANDS) {
     throw new Error(
-      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（141 = 137 daemon + 4 shell）`,
+      `[m9-01-baseline] 命令数 ${contract.commands.length} ≠ ${EXPECTED_COMMANDS}（139 = 135 daemon + 4 shell）`,
     );
   }
   const shell = contract.commands.filter((command) => command.route === "shell").length;

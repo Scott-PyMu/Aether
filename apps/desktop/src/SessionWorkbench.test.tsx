@@ -199,7 +199,7 @@ describe("SessionWorkbench（M3-02）", () => {
     expect(options[0]?.getAttribute("data-selected")).toBe("true");
   });
 
-  it("打开设置时携带当前会话工作区，供 Bot 设置按工作区探测运行时", async () => {
+  it("底部用户菜单打开设置时携带当前会话工作区；顶部不再渲染「更多」入口", async () => {
     const workspaceId = "01J0000000000000000000WSSH";
     const listRuntimes = vi.fn(async () => [
       runtime({ id: "grok-build", name: "Grok Build", status: "ready" }),
@@ -219,6 +219,7 @@ describe("SessionWorkbench（M3-02）", () => {
       />,
     );
     await waitFor(() => expect(listRuntimes).toHaveBeenCalledWith(workspaceId));
+    expect(screen.queryByTestId("side-more")).toBeNull();
     fireEvent.click(screen.getByTestId("user-menu-toggle"));
     fireEvent.click(screen.getByTestId("settings-open"));
     expect(onOpenSettings).toHaveBeenCalledWith(workspaceId);
@@ -243,7 +244,6 @@ describe("SessionWorkbench（M3-02）", () => {
       accepts_from: ["general_assistant"],
       can_delegate_to: [],
       memory_enabled: true,
-      archived_at: null,
       is_builtin: false,
       created_at: 1,
       updated_at: 1,
@@ -273,6 +273,101 @@ describe("SessionWorkbench（M3-02）", () => {
     expect(screen.getByTestId("bot-status-missing").textContent).toContain(
       "运行时不可用: claude-code",
     );
+  });
+
+  it("Bots 主界面：新建/编辑/导入以抽屉打开，关闭后仍停留在状态看板", async () => {
+    const botEntry: BotEntry = {
+      id: "01J00000000000000000000B01",
+      name: "代码审查",
+      description: "对抗式审查",
+      avatar_ref: null,
+      runtime_id: "claude-code",
+      execution_target: "local",
+      execution_server_id: null,
+      model_id: null,
+      thinking_depth: null,
+      model_fallback: [],
+      system_prompt: "",
+      permission: { full_access: false, rules: {} },
+      tool_allowlist: [],
+      delegate_limit: 5,
+      accepts_from: ["general_assistant"],
+      can_delegate_to: [],
+      memory_enabled: true,
+      is_builtin: false,
+      created_at: 1,
+      updated_at: 1,
+      availability: { available: true, missing_dependencies: [], isolation_level: "prompt_only" },
+    };
+    const botsIpc = {
+      listBots: vi.fn(async () => [botEntry]),
+      listRuntimes: vi.fn(async () => [
+        runtime({ id: "claude-code", name: "Claude Code", status: "ready" }),
+      ]),
+      listProviders: vi.fn(async () => []),
+      getMemory: vi.fn(async () => ({ content: "", archive: "", bytes: 0, hash: "h1" })),
+    } as unknown as BotsIpc;
+    const sshServersIpc = {
+      list: vi.fn(async () => ({ servers: [] })),
+    } as unknown as SshServerIpc;
+    const ipc = fakeIpc({
+      listSessions: async () => [
+        sessionSummary("idle", { bot_id: botEntry.id, title: "代码审查会话" }),
+      ],
+    });
+    render(
+      <SessionWorkbench
+        store={newStore()}
+        ipc={ipc}
+        botsIpc={botsIpc}
+        sshServersIpc={sshServersIpc}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId("mode-bot"));
+    expect(await screen.findByTestId("bot-side-create")).toBeTruthy();
+    expect(screen.getByTestId("bot-side-import")).toBeTruthy();
+    expect(screen.queryByTestId("bot-toggle-archived")).toBeNull();
+    expect(screen.queryByTestId("bot-dialog")).toBeNull();
+
+    // 状态列「+」→ 直接打开新建抽屉；点击遮罩不关闭。
+    fireEvent.click(screen.getByTestId("bot-side-create"));
+    const createDialog = await screen.findByTestId("bot-dialog");
+    expect(createDialog.getAttribute("data-mode")).toBe("create");
+    expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("");
+    fireEvent.mouseDown(screen.getByTestId("bot-dialog-overlay"));
+    expect(screen.getByTestId("bot-dialog")).toBeTruthy();
+
+    // 关闭抽屉后回到 Bots 状态看板（不再停留在“职责单元”管理页）。
+    fireEvent.click(screen.getByTestId("bot-dialog-close"));
+    expect(screen.queryByTestId("bot-dialog")).toBeNull();
+    expect(screen.getByTestId("bot-board-layout")).toBeTruthy();
+    expect(screen.queryByTestId("bot-manager")).toBeNull();
+
+    // 过程面板「编辑 Bot」→ 抽屉内定位当前 Bot，并提供配置/记忆/更多操作。
+    fireEvent.click(await screen.findByTestId("bot-process-edit"));
+    const editDialog = await screen.findByTestId("bot-dialog");
+    expect(editDialog.getAttribute("data-mode")).toBe("edit");
+    expect((screen.getByTestId("bot-edit-name") as HTMLInputElement).value).toBe("代码审查");
+    expect(screen.getByTestId("bot-dialog-tab-config")).toBeTruthy();
+    expect(screen.getByTestId("bot-dialog-tab-memory")).toBeTruthy();
+    expect(screen.getByTestId("bot-dialog-tab-more")).toBeTruthy();
+    expect(screen.getByTestId("bot-dialog-tab-extensions")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("bot-dialog-tab-more"));
+    expect(screen.getByTestId("bot-more-duplicate")).toBeTruthy();
+    expect(screen.getByTestId("bot-more-export")).toBeTruthy();
+    expect(screen.queryByTestId("bot-more-archive")).toBeNull();
+    expect(screen.getByTestId("bot-more-delete")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("bot-dialog-close"));
+    expect(screen.queryByTestId("bot-dialog")).toBeNull();
+    expect(screen.getByTestId("bot-board-layout")).toBeTruthy();
+
+    // 状态列导入入口 → 导入抽屉。
+    fireEvent.click(screen.getByTestId("bot-side-import"));
+    const importDialog = await screen.findByTestId("bot-dialog");
+    expect(importDialog.getAttribute("data-mode")).toBe("import");
+    expect(screen.getByTestId("bot-import")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("bot-dialog-close"));
+    expect(screen.queryByTestId("bot-dialog")).toBeNull();
   });
 
   it("选择固定服务器 Bot 时自动切换新建会话草稿工作区并按该服务器工作区创建", async () => {
@@ -311,7 +406,6 @@ describe("SessionWorkbench（M3-02）", () => {
       accepts_from: ["general_assistant"],
       can_delegate_to: [],
       memory_enabled: true,
-      archived_at: null,
       is_builtin: false,
       created_at: 1,
       updated_at: 1,

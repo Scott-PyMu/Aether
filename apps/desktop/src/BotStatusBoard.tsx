@@ -1,11 +1,11 @@
 /**
  * ADR-047 T4-2：Bot 工作台。
  *
- * - 左侧 `BotSidebarList`：占用原工作区位置，从上往下列出各 Bot 的状态；
- * - 右侧 `BotProcessPanel`：展示选中 Bot 的各执行模块（会话/子任务）的过程与进展，
+ * - 右区独立列 `BotSidebarList`：列出各个 Bot 的工作状态（左侧栏仍展示工作区/会话）；
+ * - 右区主面板 `BotProcessPanel`：展示选中 Bot 的各执行模块（会话/子任务）的过程与进展，
  *   进程步骤来自 EventStore 实时投影与 `messages_page` 历史消息。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import { BotAvatar } from "./BotAvatar";
 import type { BotEntry } from "./bots";
@@ -113,14 +113,20 @@ export interface BotSidebarListProps {
   sessions: SessionSummary[];
   selectedBotId: string | null;
   onSelectBot: (botId: string) => void;
+  /** 主界面 Bots 视图：打开新建 Bot（抽屉）。 */
+  onCreateBot?: () => void;
+  /** 主界面 Bots 视图：打开导入 .bot.json（抽屉）。 */
+  onImportBot?: () => void;
 }
 
-/** 左侧栏：原工作区位置，从上往下展示各个 Bot 的工作状态。 */
+/** 右区独立列：从上往下展示各个 Bot 的工作状态。 */
 export function BotSidebarList({
   bots,
   sessions,
   selectedBotId,
   onSelectBot,
+  onCreateBot,
+  onImportBot,
 }: BotSidebarListProps) {
   const rows = useMemo(() => computeBotRows(bots, sessions), [bots, sessions]);
 
@@ -128,9 +134,40 @@ export function BotSidebarList({
     <div className="bot-side" data-testid="bot-sidebar">
       <div className="bot-side-head">
         <span className="bot-side-title">{t("bot_board.sidebar_title")}</span>
-        <span className="bot-board-count" data-testid="bot-status-count">
-          {rows.length}
-        </span>
+        <div className="bot-side-head-actions">
+          <span className="bot-board-count" data-testid="bot-status-count">
+            {rows.length}
+          </span>
+          {onImportBot ? (
+            <button
+              type="button"
+              className="bot-side-add"
+              data-testid="bot-side-import"
+              aria-label={t("bots.import_title")}
+              title={t("bots.import_title")}
+              onClick={onImportBot}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+                <path d="M3 12h11M10 8l4 4-4 4" />
+              </svg>
+            </button>
+          ) : null}
+          {onCreateBot ? (
+            <button
+              type="button"
+              className="bot-side-add"
+              data-testid="bot-side-create"
+              aria-label={t("bots.create")}
+              title={t("bots.create")}
+              onClick={onCreateBot}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
       </div>
       {rows.length === 0 ? (
         <p className="bot-side-empty" data-testid="bot-status-empty">
@@ -257,6 +294,8 @@ function BotModuleCard({
 }: BotModuleCardProps) {
   const eventsState = useSessionEvents(store, session.id);
   const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -485,59 +524,83 @@ function BotModuleCard({
           {t("bot_board.module_progress", { p0: String(progressPercent) })}
         </span>
       </div>
-      {steps.length === 0 ? (
-        <p className="bot-module-empty" data-testid="bot-module-empty">
-          {t("bot_board.module_empty_steps")}
-        </p>
-      ) : (
-        <ol className="bot-module-steps">
-          {steps.map((step) => (
-            <li
-              key={step.key}
-              className={`bot-module-step tone-${step.tone}`}
-              data-testid="bot-module-step"
-              data-tone={step.tone}
+      <div className="bot-module-foot">
+        <button
+          type="button"
+          className="bot-module-toggle"
+          data-testid="bot-module-toggle"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsId}
+          onClick={() => setDetailsOpen((open) => !open)}
+        >
+          <span>
+            {t(detailsOpen ? "bot_board.collapse_details" : "bot_board.expand_details")}
+          </span>
+          <span className="bot-module-step-count">
+            {t("bot_board.step_count", { p0: String(steps.length) })}
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        <div className="bot-module-foot-actions">
+          <span className="bot-module-time">{formatTime(session.updated_at)}</span>
+          {onOpenSession ? (
+            <button
+              type="button"
+              className="bot-module-open"
+              data-testid="bot-module-open-session"
+              onClick={() => onOpenSession(session.id)}
             >
-              <span className="bot-step-dot" aria-hidden="true" />
-              <div className="bot-step-body">
-                <span className="bot-step-label">
-                  {step.label}
-                  {step.statusText ? (
-                    <span className="bot-step-status">{step.statusText}</span>
-                  ) : null}
-                </span>
-                <span className="bot-step-title">{step.title}</span>
-                {step.detail ? (
-                  <span className="bot-step-detail">{step.detail}</span>
-                ) : null}
-              </div>
-              {step.openSessionId && onOpenSession ? (
-                <button
-                  type="button"
-                  className="bot-step-open"
-                  data-testid="bot-step-open"
-                  onClick={() => onOpenSession(step.openSessionId as string)}
+              {t("bot_board.open_session")}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {detailsOpen ? (
+        <div className="bot-module-details" id={detailsId} data-testid="bot-module-details">
+          {steps.length === 0 ? (
+            <p className="bot-module-empty" data-testid="bot-module-empty">
+              {t("bot_board.module_empty_steps")}
+            </p>
+          ) : (
+            <ol className="bot-module-steps">
+              {steps.map((step) => (
+                <li
+                  key={step.key}
+                  className={`bot-module-step tone-${step.tone}`}
+                  data-testid="bot-module-step"
+                  data-tone={step.tone}
                 >
-                  {t("bot_board.open_session")}
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      )}
-      <footer className="bot-module-foot">
-        <span className="bot-module-time">{formatTime(session.updated_at)}</span>
-        {onOpenSession ? (
-          <button
-            type="button"
-            className="bot-module-open"
-            data-testid="bot-module-open-session"
-            onClick={() => onOpenSession(session.id)}
-          >
-            {t("bot_board.open_session")}
-          </button>
-        ) : null}
-      </footer>
+                  <span className="bot-step-dot" aria-hidden="true" />
+                  <div className="bot-step-body">
+                    <span className="bot-step-label">
+                      {step.label}
+                      {step.statusText ? (
+                        <span className="bot-step-status">{step.statusText}</span>
+                      ) : null}
+                    </span>
+                    <span className="bot-step-title">{step.title}</span>
+                    {step.detail ? (
+                      <span className="bot-step-detail">{step.detail}</span>
+                    ) : null}
+                  </div>
+                  {step.openSessionId && onOpenSession ? (
+                    <button
+                      type="button"
+                      className="bot-step-open"
+                      data-testid="bot-step-open"
+                      onClick={() => onOpenSession(step.openSessionId as string)}
+                    >
+                      {t("bot_board.open_session")}
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -549,11 +612,13 @@ export interface BotProcessPanelProps {
   store: EventStore;
   ipc?: Pick<SessionIpc, "messagesPage">;
   onOpenSession?: (sessionId: string) => void;
+  /** 主界面 Bots 视图：打开该 Bot 的编辑/管理界面。 */
+  onEditBot?: (botId: string) => void;
 }
 
 const MAX_VISIBLE_MODULES = 12;
 
-/** 右侧主区域：展示选中 Bot 的各执行模块及其过程、进展。 */
+/** 主面板：展示选中 Bot 的各执行模块及其过程、进展。 */
 export function BotProcessPanel({
   bot,
   bots,
@@ -561,6 +626,7 @@ export function BotProcessPanel({
   store,
   ipc = sessionIpc,
   onOpenSession,
+  onEditBot,
 }: BotProcessPanelProps) {
   const modules = useMemo(() => {
     if (!bot) return [];
@@ -578,7 +644,6 @@ export function BotProcessPanel({
   const rows = useMemo(() => computeBotRows(bots, sessions), [bots, sessions]);
   const row = bot ? rows.find((candidate) => candidate.bot.id === bot.id) ?? null : null;
   const activeCount = modules.filter((session) => isActive(session.status)).length;
-  const current = row?.current ?? modules[0] ?? null;
   const state: BotWorkState = row?.state ?? "unavailable";
 
   if (!bot) {
@@ -608,12 +673,28 @@ export function BotProcessPanel({
             </div>
             <p>{bot.description || t("bot_board.process_subtitle")}</p>
           </div>
-          <span
-            className={`bot-status-badge state-${state}`}
-            data-testid="bot-process-state"
-          >
-            {stateLabel(state)}
-          </span>
+          <div className="bot-process-head-actions">
+            <span
+              className={`bot-status-badge state-${state}`}
+              data-testid="bot-process-state"
+            >
+              {stateLabel(state)}
+            </span>
+            {onEditBot ? (
+              <button
+                type="button"
+                className="bot-process-edit"
+                data-testid="bot-process-edit"
+                onClick={() => onEditBot(bot.id)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
+                  <path d="M13.5 6.5l4 4" />
+                </svg>
+                <span>{t("bots.edit")}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="bot-process-meta">
           <span>{t("bot_board.runtime", { p0: bot.runtime_id || "—" })}</span>
@@ -641,16 +722,6 @@ export function BotProcessPanel({
             {" · "}
             {t("bot_board.active_count", { p0: String(activeCount) })}
           </span>
-          {current && onOpenSession ? (
-            <button
-              type="button"
-              className="bot-process-open"
-              data-testid="bot-process-open-session"
-              onClick={() => onOpenSession(current.id)}
-            >
-              {t("bot_board.open_session")}
-            </button>
-          ) : null}
         </div>
       </header>
 

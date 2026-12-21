@@ -43,6 +43,7 @@ import { fetchHealth, STORAGE_L2_THRESHOLD } from "./health";
 import { publishHealthState, useStorageHealth } from "./healthBus";
 import { HistoryOverflowNotice } from "./HistoryOverflowNotice";
 import { BotAvatar } from "./BotAvatar";
+import { BotDialog, type BotDialogState } from "./BotDialog";
 import { MemoryWriteConfirm } from "./MemoryWriteConfirm";
 import {
   BotProcessPanel,
@@ -237,6 +238,57 @@ function runtimeAbbrOf(runtime: RuntimeInfo | null | undefined): string {
   return (letters.slice(0, 2) || runtime.name.slice(0, 2)).toUpperCase();
 }
 
+type UserMenuIconName = "settings" | "backup" | "diagnostics" | "audit" | "about";
+
+/** 用户菜单线性图标（与主导航图标同一笔画规格，不使用 emoji 字符）。 */
+function UserMenuIcon({ name }: { name: UserMenuIconName }) {
+  const common = {
+    className: "user-menu-icon",
+    viewBox: "0 0 24 24",
+    "aria-hidden": true,
+    focusable: false,
+  };
+  switch (name) {
+    case "settings":
+      return (
+        <svg {...common}>
+          <path d="M4 7h9M18 7h2M4 17h2M11 17h9" />
+          <circle cx="15.5" cy="7" r="2.2" />
+          <circle cx="8.5" cy="17" r="2.2" />
+        </svg>
+      );
+    case "backup":
+      return (
+        <svg {...common}>
+          <ellipse cx="12" cy="5.5" rx="7" ry="2.8" />
+          <path d="M5 5.5v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6" />
+          <path d="M5 11.5v6c0 1.5 3.1 2.8 7 2.8 1.4 0 2.7-.2 3.8-.5" />
+        </svg>
+      );
+    case "diagnostics":
+      return (
+        <svg {...common}>
+          <path d="M3 12h4l2.2-5 4.2 10 2.4-5H21" />
+        </svg>
+      );
+    case "audit":
+      return (
+        <svg {...common}>
+          <rect x="4.5" y="4" width="15" height="16" rx="2.5" />
+          <path d="M8.5 9h7M8.5 13h7M8.5 17h4" />
+        </svg>
+      );
+    case "about":
+    default:
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 11v5M12 7.8h.01" />
+        </svg>
+      );
+  }
+}
+
 /** 从响应 `warnings` 提取思考深度非阻断提示（无则 `null`）。 */
 function thinkingWarningOf(warnings?: SessionWarning[]): string | null {
   const warning = warnings?.find(
@@ -335,16 +387,22 @@ export interface SessionWorkbenchProps {
    * 测试注入替身以覆盖创建/改名/删除/改派与错误路径）。
    */
   workspacesIpc?: WorkspacesIpc;
-  /**
-   * UI 版式（对齐 P0 原型）：侧栏用户菜单入口与版本信息。
-   * 均为可选——嵌入/测试场景缺省不渲染入口，不影响既有锚点。
-   */
+  /** 用户菜单入口与版本信息（底部用户区；缺省不渲染）。 */
   onOpenSettings?: (workspaceId?: string | null) => void;
   onOpenBackup?: () => void;
   onOpenAudit?: () => void;
+  /** 侧栏主导航：工作流 / 扩展入口（App 注入；缺省不渲染入口）。 */
   onOpenWorkflows?: () => void;
   onOpenExtensions?: () => void;
   onOpenAbout?: () => void;
+  /** 任务列表入口（App 注入；缺省不渲染导航入口）。 */
+  onOpenTasks?: () => void;
+  /** 任务列表激活态：中栏 + 右栏由 `taskBoardSlot` 替代，左侧主导航保持可用。 */
+  tasksOpen?: boolean;
+  /** 返回工作台（点击发起新对话 / 已有会话时由 App 关闭任务视图）。 */
+  onCloseTasks?: () => void;
+  /** 任务列表视图内容（App 注入）。 */
+  taskBoardSlot?: ReactNode;
   appVersion?: string;
   protocolVersion?: { major: number; minor: number };
   dataDir?: string;
@@ -424,6 +482,10 @@ export function SessionWorkbench({
   onOpenWorkflows,
   onOpenExtensions,
   onOpenAbout,
+  onOpenTasks,
+  tasksOpen = false,
+  onCloseTasks,
+  taskBoardSlot,
   appVersion,
   protocolVersion,
   dataDir,
@@ -558,6 +620,8 @@ export function SessionWorkbench({
   /** ADR-047 T4-2：Bot 工作台包含子会话（派遣子任务），与普通会话列表分开。 */
   const [botBoardSessions, setBotBoardSessions] = useState<SessionSummary[]>([]);
   const [botBoardSelectedId, setBotBoardSelectedId] = useState<string | null>(null);
+  /** 主界面 Bots 视图：新建/编辑/导入抽屉（null = 未打开，仍停留在状态看板）。 */
+  const [botDialog, setBotDialog] = useState<BotDialogState | null>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [draft, setDraft] = useState("");
@@ -612,9 +676,21 @@ export function SessionWorkbench({
   const [mode, setMode] = useState<"agent" | "bot">("agent");
   /** 原型版式：左栏折叠 / 新建会话展开 / 用户菜单。 */
   const [sideCollapsed, setSideCollapsed] = useState(false);
-  /** 原型版式：左栏宽度可拖拽调整（默认 280px，仅内存状态）。 */
+  /** 原型版式：左栏宽度可拖拽调整（默认 200px，仅内存状态）。 */
   const sidebarResize = useSidebarResize();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!userMenuOpen) {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setUserMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [userMenuOpen]);
   /** 右栏分区：文件（原型默认）/ 改动（P1 占位）。 */
   const [rightTab, setRightTab] = useState<"files" | "changes">("files");
   /** 输入区 Agent 运行时选择器（原型 agent picker）。 */
@@ -947,7 +1023,7 @@ export function SessionWorkbench({
   useEffect(() => {
     let active = true;
     void botsIpcProp
-      .listBots(false)
+      .listBots()
       .then((list) => {
         if (active) {
           setBots(list);
@@ -1289,7 +1365,7 @@ export function SessionWorkbench({
     if (mode !== "bot") return;
     let active = true;
     void botsIpcProp
-      .listBots(false)
+      .listBots()
       .then((list) => {
         if (active) setBots(list);
       })
@@ -1313,6 +1389,46 @@ export function SessionWorkbench({
       : botBoardRows[0]?.bot.id ?? null;
   const activeBoardBot =
     effectiveBots.find((bot) => bot.id === activeBotBoardId) ?? null;
+
+  // 离开 Bots 模式时关闭 Bot 配置抽屉（再次进入回到状态看板）。
+  useEffect(() => {
+    if (mode !== "bot") {
+      setBotDialog(null);
+    }
+  }, [mode]);
+
+  /** 刷新主界面 Bot 状态列与 Bot 会话（可选定位到指定 Bot）。 */
+  const refreshMainBots = useCallback(
+    async (preferId?: string) => {
+      try {
+        const list = await botsIpcProp.listBots();
+        setBots(list);
+        if (preferId) {
+          setBotBoardSelectedId(preferId);
+        }
+      } catch {
+        /* 保留既有列表；下次进入 Bots 模式再刷新 */
+      }
+      await refreshBotBoardSessions();
+    },
+    [botsIpcProp, refreshBotBoardSessions],
+  );
+
+  /** 抽屉内完成创建/保存/复制/导入/删除后：关闭抽屉并回到状态看板。 */
+  const handleBotDialogDone = useCallback(
+    (preferId?: string) => {
+      setBotDialog(null);
+      if (preferId) {
+        setBotBoardSelectedId(preferId);
+      }
+      void refreshMainBots(preferId);
+    },
+    [refreshMainBots],
+  );
+
+  const handleBotDialogClose = useCallback(() => {
+    setBotDialog(null);
+  }, []);
 
   // M7-07/ADR-025 §2.1-2：搜索防抖（250ms）；空查询回到常规分组列表。
   useEffect(() => {
@@ -1505,10 +1621,12 @@ export function SessionWorkbench({
   /** M7-04：打开/切换标签（左栏会话项点击与新建会话复用；不存在则追加标签）。 */
   const openSessionView = useCallback(
     (sessionId: string) => {
+      onCloseTasks?.();
+      setMode("agent");
       exitNewSessionDraft();
       applyLayout(openTab(layout, sessionId));
     },
-    [applyLayout, exitNewSessionDraft, layout],
+    [applyLayout, exitNewSessionDraft, layout, onCloseTasks],
   );
 
   /** M7-04：标签点击（聚焦；分屏窗格会话被聚焦时两窗格对调）。 */
@@ -1824,6 +1942,8 @@ export function SessionWorkbench({
 
   const openCreateSessionPanel = useCallback(
     (workspaceId?: string) => {
+      onCloseTasks?.();
+      setMode("agent");
       const target =
         workspaceId === undefined
           ? activeSession?.workspace_id ?? null
@@ -1834,10 +1954,16 @@ export function SessionWorkbench({
       setHeroWorkspaceMenuOpen(false);
       clearError();
     },
-    [activeSession, clearError],
+    [activeSession, clearError, onCloseTasks],
   );
 
   const toggleCreateSessionPanel = useCallback(() => {
+    setUserMenuOpen(false);
+    if (mode !== "agent" || tasksOpen) {
+      onCloseTasks?.();
+      openCreateSessionPanel(activeSession?.workspace_id ?? undefined);
+      return;
+    }
     if (newSessionDraft !== null) {
       setNewSessionDraft(null);
       setCreateOpen(false);
@@ -1845,7 +1971,7 @@ export function SessionWorkbench({
       return;
     }
     openCreateSessionPanel(activeSession?.workspace_id ?? undefined);
-  }, [activeSession, newSessionDraft, openCreateSessionPanel]);
+  }, [activeSession, mode, newSessionDraft, openCreateSessionPanel, onCloseTasks, tasksOpen]);
 
   const onCreateSession = useCallback(
     async (options?: {
@@ -2408,7 +2534,7 @@ export function SessionWorkbench({
     setMentionIndex(0);
     // 首次加载可能早于核心就绪；打开菜单时补刷一次，避免只看到文件项。
     void botsIpcProp
-      .listBots(false)
+      .listBots()
       .then((list) => setBots(list))
       .catch(() => {
         /* 保留既有 Bot 列表 */
@@ -2730,6 +2856,7 @@ export function SessionWorkbench({
       style={{ "--side-width": `${sidebarResize.width}px` } as CSSProperties}
       data-testid="workbench"
       data-mode={mode}
+      data-view={tasksOpen ? "tasks" : "workbench"}
       data-new-session={String(isNewSessionHero)}
     >
       {/* T1 埋点锚点（M4-04 读取；`data-ms` 为空表示尚未创建会话）。 */}
@@ -2747,89 +2874,121 @@ export function SessionWorkbench({
       >
         <div className="side-inner">
           <div className="side-top">
-            <div className="mode-row">
-              <div className="mode" role="tablist" aria-label={t("session.work_mode")}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === "agent"}
-                  className={mode === "agent" ? "on" : ""}
-                  data-testid="mode-agent"
-                  onClick={() => setMode("agent")}
-                >
-                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M8 2.2l1.7 4.1 4.1 1.7-4.1 1.7L8 13.8 6.3 9.7 2.2 8l4.1-1.7L8 2.2z" />
-                  </svg>
-                  <span>{t("session.mode.agent")}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === "bot"}
-                  className={mode === "bot" ? "on" : ""}
-                  data-testid="mode-bot"
-                  onClick={() => setMode("bot")}
-                >
-                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                    <rect x="2.6" y="4.6" width="10.8" height="8.2" rx="2.2" />
-                    <path d="M8 2.6v2M5.6 8.4h.01M10.4 8.4h.01M5.5 11h5" />
-                  </svg>
-                  <span>{t("session.mode.bot")}</span>
-                </button>
-              </div>
+            <button
+              type="button"
+              className="side-collapse side-collapse-float"
+              title={t("session.collapse_sidebar")}
+              aria-label={t("session.collapse_sidebar")}
+              data-testid="side-collapse"
+              onClick={() => setSideCollapsed(true)}
+            >
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+
+            <nav className="side-nav" aria-label={t("session.nav_primary")}>
               <button
                 type="button"
-                className="side-collapse"
-                title={t("session.collapse_sidebar")}
-                aria-label={t("session.collapse_sidebar")}
-                data-testid="side-collapse"
-                onClick={() => setSideCollapsed(true)}
-              >
-                <svg viewBox="0 0 24 24">
-                  <rect x="3" y="4" width="18" height="16" rx="2" />
-                  <path d="M9 4v16" />
-                </svg>
-              </button>
-            </div>
-            {mode === "agent" ? (
-              <button
-                type="button"
-                className={newSessionDraft !== null ? "newbtn active" : "newbtn"}
+                className={`side-nav-item side-nav-primary${
+                  mode === "agent" &&
+                  !tasksOpen &&
+                  (newSessionDraft !== null || isNewSessionHero)
+                    ? " is-active"
+                    : ""
+                }`}
                 data-testid="new-session-open"
-                aria-expanded={newSessionDraft !== null}
+                aria-expanded={mode === "agent" && newSessionDraft !== null && !tasksOpen}
                 title={t("session.new_session_hint")}
                 onClick={toggleCreateSessionPanel}
               >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M8 3v10M3 8h10" />
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12.4 4.5H6.8a2.3 2.3 0 0 0-2.3 2.3v10.4a2.3 2.3 0 0 0 2.3 2.3h10.4a2.3 2.3 0 0 0 2.3-2.3v-5.6" />
+                  <path d="M17 3.6a2.1 2.1 0 0 1 3 3l-8.3 8.3-3.8.9.9-3.8L17 3.6z" />
                 </svg>
-                <span>{t("session.new_session")}</span>
+                <span>{t("session.nav_new_chat")}</span>
               </button>
-            ) : null}
-            {onOpenExtensions ? (
+              {onOpenTasks ? (
+                <button
+                  type="button"
+                  className={`side-nav-item${tasksOpen ? " is-active" : ""}`}
+                  data-testid="tasks-open"
+                  aria-current={tasksOpen ? "page" : undefined}
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    onOpenTasks();
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M9.2 6.2h10.6M9.2 12h10.6M9.2 17.8h10.6" />
+                    <path d="M3.6 6.2l1.2 1.2 2.1-2.3M3.6 12l1.2 1.2 2.1-2.3M3.6 17.8l1.2 1.2 2.1-2.3" />
+                  </svg>
+                  <span>{t("session.nav_tasks")}</span>
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="newbtn extensions-entry"
-                data-testid="extensions-open"
-                title={t("extensions.title")}
+                className={`side-nav-item${mode === "bot" && !tasksOpen ? " is-active" : ""}`}
+                data-testid="mode-bot"
+                aria-current={mode === "bot" && !tasksOpen ? "page" : undefined}
+                title={t("session.nav_bots")}
                 onClick={() => {
-                  onOpenExtensions();
+                  setUserMenuOpen(false);
+                  setBotDialog(null);
+                  onCloseTasks?.();
+                  setMode("bot");
                 }}
               >
-                {t("extensions.nav_label")}
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="7" width="16" height="12" rx="4" />
+                  <path d="M12 3v4M9 13h.01M15 13h.01M9.5 16h5" />
+                </svg>
+                <span>{t("session.nav_bots")}</span>
               </button>
-            ) : null}
+              {onOpenWorkflows ? (
+                <button
+                  type="button"
+                  className="side-nav-item"
+                  data-testid="workflow-open"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    onOpenWorkflows();
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="6" cy="6" r="2.3" />
+                    <circle cx="18" cy="6" r="2.3" />
+                    <circle cx="18" cy="18" r="2.3" />
+                    <path d="M8.3 6h7.4M18 8.3v7.4M8.4 7.6l7.4 8.8" />
+                  </svg>
+                  <span>{t("session.nav_workflows")}</span>
+                </button>
+              ) : null}
+              {onOpenExtensions ? (
+                <button
+                  type="button"
+                  className="side-nav-item"
+                  data-testid="extensions-open"
+                  title={t("extensions.title")}
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    onOpenExtensions();
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3.8" y="3.8" width="6.6" height="6.6" rx="2" />
+                    <rect x="13.6" y="3.8" width="6.6" height="6.6" rx="2" />
+                    <rect x="3.8" y="13.6" width="6.6" height="6.6" rx="2" />
+                    <rect x="13.6" y="13.6" width="6.6" height="6.6" rx="2" />
+                  </svg>
+                  <span>{t("session.nav_extensions")}</span>
+                </button>
+              ) : null}
+            </nav>
           </div>
 
           <div className="ws-list">
-            {mode === "bot" ? (
-              <BotSidebarList
-                bots={effectiveBots}
-                sessions={botBoardSessions}
-                selectedBotId={activeBotBoardId}
-                onSelectBot={(botId) => setBotBoardSelectedId(botId)}
-              />
-            ) : (
             <div className="workbench-sidebar side-sessions">
           {/* M7-08/ADR-026 §2.1：工作区树（分组/计数/折叠 + 创建/改名/删除/改派；
               锚点 `workspace-tree` / `workspace-item` / `workspace-create`）。 */}
@@ -3239,7 +3398,7 @@ export function SessionWorkbench({
             >
               <option value="">{t("bots.no_bot")}</option>
               {effectiveBots
-                .filter((bot) => bot.archived_at === null && bot.availability.available)
+                .filter((bot) => bot.availability.available)
                 .map((bot) => (
                   <option key={bot.id} value={bot.id}>
                     {bot.is_builtin ? t("session.built_in", { p0: bot.name }) : bot.name}
@@ -3261,7 +3420,6 @@ export function SessionWorkbench({
             </button>
           </div>
             </div>
-            )}
           </div>
 
           {statusSlot ? <div className="side-status">{statusSlot}</div> : null}
@@ -3276,9 +3434,14 @@ export function SessionWorkbench({
             >
               <span className="avatar">{t("session.use")}</span>
               <span className="nm">{t("session.user")}</span>
-              <span className="ge">⚙</span>
+              <svg className="ge" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.45" />
+                <circle cx="12" cy="12" r="1.45" />
+                <circle cx="19" cy="12" r="1.45" />
+              </svg>
             </button>
             <div
+              id="aether-user-menu"
               className={userMenuOpen ? "user-menu show" : "user-menu"}
               data-testid="user-menu"
             >
@@ -3291,7 +3454,8 @@ export function SessionWorkbench({
                     onOpenSettings(heroWorkspaceId);
                   }}
                 >
-                  {t("session.settings")}
+                  <UserMenuIcon name="settings" />
+                  <span>{t("session.settings")}</span>
                 </button>
               ) : null}
               {onOpenBackup ? (
@@ -3303,7 +3467,8 @@ export function SessionWorkbench({
                     onOpenBackup();
                   }}
                 >
-                  {t("session.backup_restore")}
+                  <UserMenuIcon name="backup" />
+                  <span>{t("session.backup_restore")}</span>
                 </button>
               ) : null}
               {onOpenDiagnostics ? (
@@ -3315,7 +3480,8 @@ export function SessionWorkbench({
                     onOpenDiagnostics();
                   }}
                 >
-                  {t("session.diagnostics")}
+                  <UserMenuIcon name="diagnostics" />
+                  <span>{t("session.diagnostics")}</span>
                 </button>
               ) : null}
               {onOpenAudit ? (
@@ -3327,19 +3493,8 @@ export function SessionWorkbench({
                     onOpenAudit();
                   }}
                 >
-                  {t("session.audit")}
-                </button>
-              ) : null}
-              {onOpenWorkflows ? (
-                <button
-                  type="button"
-                  data-testid="workflow-open"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    onOpenWorkflows();
-                  }}
-                >
-                  {t("session.workflows")}
+                  <UserMenuIcon name="audit" />
+                  <span>{t("session.audit")}</span>
                 </button>
               ) : null}
               {onOpenAbout ? (
@@ -3351,7 +3506,8 @@ export function SessionWorkbench({
                     onOpenAbout();
                   }}
                 >
-                  {t("session.about")}
+                  <UserMenuIcon name="about" />
+                  <span>{t("session.about")}</span>
                 </button>
               ) : null}
               {appVersion || protocolVersion || dataDir ? (
@@ -3417,6 +3573,12 @@ export function SessionWorkbench({
         </button>
       ) : null}
 
+      {tasksOpen && taskBoardSlot ? (
+        <div className="task-board-host" data-testid="task-board-host">
+          {taskBoardSlot}
+        </div>
+      ) : (
+        <>
       {/* ===== 中栏（原型 .center：会话头 / 标签 / 消息流 / 输入区） ===== */}
       <div className="center">
         <TopBar
@@ -3454,16 +3616,49 @@ export function SessionWorkbench({
         />
 
         {mode === "bot" ? (
-          <BotProcessPanel
-            bot={activeBoardBot}
-            bots={effectiveBots}
-            sessions={botBoardSessions}
-            store={store}
-            ipc={ipc}
-            onOpenSession={(sessionId) => {
-              setMode("agent");
-              openSessionView(sessionId);
-            }}
+          <div className="bot-board-layout" data-testid="bot-board-layout">
+            <aside
+              className="bot-board-column"
+              data-testid="bot-board-column"
+              aria-label={t("bot_board.sidebar_title")}
+            >
+              <BotSidebarList
+                bots={effectiveBots}
+                sessions={botBoardSessions}
+                selectedBotId={activeBotBoardId}
+                onSelectBot={(botId) => setBotBoardSelectedId(botId)}
+                onCreateBot={() => setBotDialog({ mode: "create" })}
+                onImportBot={() => setBotDialog({ mode: "import" })}
+              />
+            </aside>
+            <BotProcessPanel
+              bot={activeBoardBot}
+              bots={effectiveBots}
+              sessions={botBoardSessions}
+              store={store}
+              ipc={ipc}
+              onOpenSession={(sessionId) => {
+                setMode("agent");
+                openSessionView(sessionId);
+              }}
+              onEditBot={(botId) => setBotDialog({ mode: "edit", botId })}
+            />
+          </div>
+        ) : null}
+
+        {botDialog ? (
+          <BotDialog
+            key={botDialog.mode === "edit" ? `edit-${botDialog.botId}` : botDialog.mode}
+            state={botDialog}
+            bot={
+              botDialog.mode === "edit"
+                ? effectiveBots.find((candidate) => candidate.id === botDialog.botId) ?? null
+                : null
+            }
+            ipc={botsIpcProp}
+            sshServersIpc={sshServersIpcProp}
+            onClose={handleBotDialogClose}
+            onDone={handleBotDialogDone}
           />
         ) : null}
 
@@ -4780,6 +4975,8 @@ export function SessionWorkbench({
           <path d="M15 4v16" />
         </svg>
       </button>
+        </>
+      )}
     </section>
   );
 }

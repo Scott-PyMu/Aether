@@ -494,13 +494,7 @@ pub enum StoreCommand {
     InsertBot { bot: Bot },
     /// 整体更新 Bot（ADR-047 `bot.save` 更新路径；内置可编辑）。
     UpdateBot { bot: Bot },
-    /// 归档/恢复 Bot（`archived_at = Some(now)` / `None`）。
-    SetBotArchived {
-        id: BotId,
-        archived_at: Option<i64>,
-        updated_at: i64,
-    },
-    /// 物理删除已归档 Bot（调用方先行校验内置/归档/活跃 Run）。
+    /// 物理删除 Bot（调用方先行校验内置/活跃 Run）。
     DeleteBot { id: BotId },
     /// 更新会话内 Bot 派遣计数（`sessions.bot_delegation_counts_json`）。
     UpdateSessionBotDelegation {
@@ -1562,9 +1556,9 @@ pub(crate) fn apply_command(
                     "INSERT INTO bots (id, name, description, avatar_ref, runtime_id, model_id, \
                      thinking_depth, model_fallback_json, permission_json, tool_allowlist_json, \
                      delegate_limit, accepts_from_json, can_delegate_to_json, memory_enabled, \
-                     archived_at, system_prompt, is_builtin, created_at, updated_at, \
+                     system_prompt, is_builtin, created_at, updated_at, \
                      execution_location, execution_server_id) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
                     params![
                         bot.id.as_str(),
                         bot.name,
@@ -1580,7 +1574,6 @@ pub(crate) fn apply_command(
                         accepts,
                         delegates,
                         i64::from(bot.memory_enabled),
-                        bot.archived_at,
                         bot.system_prompt,
                         i64::from(bot.is_builtin),
                         bot.created_at,
@@ -1611,8 +1604,8 @@ pub(crate) fn apply_command(
                      runtime_id = ?5, model_id = ?6, thinking_depth = ?7, \
                      model_fallback_json = ?8, permission_json = ?9, tool_allowlist_json = ?10, \
                      delegate_limit = ?11, accepts_from_json = ?12, can_delegate_to_json = ?13, \
-                     memory_enabled = ?14, archived_at = ?15, system_prompt = ?16, \
-                     updated_at = ?17, execution_location = ?18, execution_server_id = ?19 \
+                     memory_enabled = ?14, system_prompt = ?15, \
+                     updated_at = ?16, execution_location = ?17, execution_server_id = ?18 \
                      WHERE id = ?1",
                     params![
                         bot.id.as_str(),
@@ -1629,27 +1622,11 @@ pub(crate) fn apply_command(
                         accepts,
                         delegates,
                         i64::from(bot.memory_enabled),
-                        bot.archived_at,
                         bot.system_prompt,
                         bot.updated_at,
                         bot.execution_target.as_str(),
                         bot.execution_server_id.as_deref(),
                     ],
-                )
-                .map_err(txn_failed)?;
-            transaction.commit().map_err(txn_failed)?;
-            Ok(StoreOutcome::Applied { affected })
-        }
-        StoreCommand::SetBotArchived {
-            id,
-            archived_at,
-            updated_at,
-        } => {
-            let transaction = connection.transaction().map_err(txn_failed)?;
-            let affected = transaction
-                .execute(
-                    "UPDATE bots SET archived_at = ?2, updated_at = ?3 WHERE id = ?1",
-                    params![id.as_str(), archived_at, updated_at],
                 )
                 .map_err(txn_failed)?;
             transaction.commit().map_err(txn_failed)?;
@@ -3255,27 +3232,16 @@ impl ReadPool {
     }
 
     /// Bot 清单（ADR-047 `bots_list`；内置在前、创建时间升序、`rowid` 兜底）。
-    ///
-    /// `include_archived = false` 时过滤软删记录（归档隐藏于 `@bot` 列表与派遣名册）。
-    pub async fn bots(&self, include_archived: bool) -> Result<Vec<Bot>, StoreError> {
+    pub async fn bots(&self) -> Result<Vec<Bot>, StoreError> {
         self.with_connection(move |connection| {
-            let sql = if include_archived {
+            let mut statement = connection.prepare(
                 "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
                         model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
-                        accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
+                        accepts_from_json, can_delegate_to_json, memory_enabled, \
                         system_prompt, is_builtin, created_at, updated_at, \
                         execution_location, execution_server_id \
-                   FROM bots ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
-            } else {
-                "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
-                        model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
-                        accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
-                        system_prompt, is_builtin, created_at, updated_at, \
-                        execution_location, execution_server_id \
-                   FROM bots WHERE archived_at IS NULL \
-                  ORDER BY is_builtin DESC, created_at ASC, rowid ASC"
-            };
-            let mut statement = connection.prepare(sql)?;
+                   FROM bots ORDER BY is_builtin DESC, created_at ASC, rowid ASC",
+            )?;
             let rows = statement.query_map([], read_bot_row)?;
             let mut bots = Vec::new();
             for row in rows {
@@ -3286,7 +3252,7 @@ impl ReadPool {
         .await
     }
 
-    /// 按 id 读取 Bot（不存在为 `None`；含归档行，供恢复/物理删除判定）。
+    /// 按 id 读取 Bot（不存在为 `None`）。
     pub async fn bot(&self, bot_id: &BotId) -> Result<Option<Bot>, StoreError> {
         let id = bot_id.as_str().to_owned();
         self.with_connection(move |connection| {
@@ -3294,7 +3260,7 @@ impl ReadPool {
                 .query_row(
                     "SELECT id, name, description, avatar_ref, runtime_id, model_id, thinking_depth, \
                             model_fallback_json, permission_json, tool_allowlist_json, delegate_limit, \
-                            accepts_from_json, can_delegate_to_json, memory_enabled, archived_at, \
+                            accepts_from_json, can_delegate_to_json, memory_enabled, \
                             system_prompt, is_builtin, created_at, updated_at, \
                             execution_location, execution_server_id \
                        FROM bots WHERE id = ?1",
@@ -3454,17 +3420,16 @@ fn read_bot_row(row: &Row<'_>) -> rusqlite::Result<Bot> {
         accepts_from: parse_json_column(row.get(11)?, 11, "accepts_from_json")?,
         can_delegate_to: parse_json_column(row.get(12)?, 12, "can_delegate_to_json")?,
         memory_enabled: row.get::<_, i64>(13)? != 0,
-        archived_at: row.get(14)?,
-        system_prompt: row.get(15)?,
-        is_builtin: row.get::<_, i64>(16)? != 0,
-        created_at: row.get(17)?,
-        updated_at: row.get(18)?,
+        system_prompt: row.get(14)?,
+        is_builtin: row.get::<_, i64>(15)? != 0,
+        created_at: row.get(16)?,
+        updated_at: row.get(17)?,
         execution_target: {
-            let raw: String = row.get(19)?;
+            let raw: String = row.get(18)?;
             BotExecutionTarget::from_code(&raw)
-                .ok_or_else(|| parse_column_error(19, "execution_location"))?
+                .ok_or_else(|| parse_column_error(18, "execution_location"))?
         },
-        execution_server_id: row.get(20)?,
+        execution_server_id: row.get(19)?,
     })
 }
 

@@ -136,7 +136,7 @@ fn http_api_auth_meta_rpc_limits_and_rotation() {
     let (status, meta) = get_json(&client, &format!("{base}/v1/meta"), Some(&discovery.token));
     assert_eq!(status, 200, "meta：{meta}");
     let commands = meta["commands"].as_array().expect("commands");
-    assert_eq!(commands.len(), 137, "meta 必须只列 137 daemon 命令");
+    assert_eq!(commands.len(), 135, "meta 必须只列 135 daemon 命令");
 
     assert!(meta["commands"]
         .as_array()

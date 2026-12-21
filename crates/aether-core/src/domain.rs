@@ -706,8 +706,6 @@ pub struct Bot {
     pub can_delegate_to: Vec<BotId>,
     #[serde(default = "default_memory_enabled")]
     pub memory_enabled: bool,
-    #[serde(default)]
-    pub archived_at: Option<i64>,
     pub system_prompt: String,
     #[serde(default)]
     pub is_builtin: bool,
@@ -744,11 +742,6 @@ impl Bot {
             self.id.as_str(),
             memory
         )
-    }
-
-    /// 是否已归档（软删）。
-    pub fn is_archived(&self) -> bool {
-        self.archived_at.is_some()
     }
 
     /// 是否接受指定来源调用（默认拒绝）。

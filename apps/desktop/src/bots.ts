@@ -46,7 +46,6 @@ export interface BotEntry {
   accepts_from: BotCallSource[];
   can_delegate_to: string[];
   memory_enabled: boolean;
-  archived_at: number | null;
   is_builtin: boolean;
   created_at: number;
   updated_at: number;
@@ -188,7 +187,7 @@ export interface BotSaveInput {
   bot_id?: string;
   name: string;
   description?: string;
-  /** `icon://robot/<shape>/<rrggbb>` Grok Bot 风格团子形状与颜色；不读取头像文件。 */
+  /** `icon://robot/<god>/<rrggbb>` Q 版希腊众神立绘与主题色；不读取头像文件。 */
   avatar_ref?: string | null;
   runtime_id: string;
   execution_target?: BotExecutionTarget;
@@ -272,7 +271,7 @@ export interface BotModelOption {
 }
 
 export interface BotsIpc {
-  listBots(includeArchived?: boolean): Promise<BotEntry[]>;
+  listBots(): Promise<BotEntry[]>;
   /** `runtimes_list`：本机快照或按 SSH 服务器探测远端可用 Agent。 */
   listRuntimes(serverId?: string | null): Promise<RuntimeInfo[]>;
   /** `providers_list`：全部供应商与模型（Bot 编辑器按供应商选择模型，不跟随运行时）。 */
@@ -284,8 +283,6 @@ export interface BotsIpc {
   ): Promise<BotModelOption[]>;
   saveBot(input: BotSaveInput): Promise<BotEntry>;
   duplicateBot(botId: string, newName?: string): Promise<BotEntry>;
-  archiveBot(botId: string): Promise<BotEntry>;
-  restoreBot(botId: string): Promise<BotEntry>;
   deleteBot(botId: string, confirmName: string): Promise<{ bot_id: string; deleted: boolean }>;
   exportBot(botId: string): Promise<{ file_path: string; schema_version: number }>;
   previewImport(filePath: string): Promise<BotImportPreview>;
@@ -302,10 +299,8 @@ export interface BotsIpc {
 }
 
 export const botsIpc: BotsIpc = {
-  async listBots(includeArchived = false) {
-    const result = await client.botsList<{ bots: BotEntry[] }>({
-      include_archived: includeArchived,
-    });
+  async listBots() {
+    const result = await client.botsList<{ bots: BotEntry[] }>();
     return result.bots;
   },
   async listRuntimes(serverId) {
@@ -337,12 +332,6 @@ export const botsIpc: BotsIpc = {
       bot_id: botId,
       ...(newName ? { new_name: newName } : {}),
     });
-  },
-  async archiveBot(botId) {
-    return client.botArchive<BotEntry>({ bot_id: botId });
-  },
-  async restoreBot(botId) {
-    return client.botRestore<BotEntry>({ bot_id: botId });
   },
   async deleteBot(botId, confirmName) {
     return client.botDelete<{ bot_id: string; deleted: boolean }>({

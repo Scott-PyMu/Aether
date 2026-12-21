@@ -17,11 +17,13 @@ import { useStorageHealth } from "./healthBus";
 import { SessionWorkbench } from "./SessionWorkbench";
 import { SettingsPage } from "./SettingsPage";
 import { fetchStartup, type StartupSnapshot } from "./startup";
+import { TaskBoard } from "./TaskBoard";
 import { WorkflowsPage } from "./WorkflowsPage";
 
-/** 单窗口覆盖层视图（M3-04/M3-05；M10-01 工作流；UI-UX §1.1：不使用 URL 路由）。 */
+/** 单窗口覆盖层视图（M3-04/M3-05；M10-01 工作流；任务列表；UI-UX §1.1：不使用 URL 路由）。 */
 type AppView =
   | "workbench"
+  | "tasks"
   | "backup"
   | "diagnostics"
   | "settings"
@@ -127,6 +129,10 @@ export function App() {
           onOpenWorkflows={() => setView("workflows")}
           onOpenExtensions={() => setView("extensions")}
           onOpenAbout={() => setView("about")}
+          onOpenTasks={() => setView("tasks")}
+          tasksOpen={view === "tasks"}
+          onCloseTasks={() => setView("workbench")}
+          taskBoardSlot={<TaskBoard />}
           workspaceRefreshSignal={workspaceRefreshSignal}
           appVersion={APP_VERSION}
           protocolVersion={PROTOCOL_VERSION}

@@ -259,8 +259,6 @@ const ADR_047_COMMANDS = new Set([
   "bots_list",
   "bot_save",
   "bot_duplicate",
-  "bot_archive",
-  "bot_restore",
   "bot_delete",
   "bot_export",
   "bot_import_preview",

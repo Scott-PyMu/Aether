@@ -2353,13 +2353,10 @@ impl CommandRequest for PresetDeleteRequest {
 
 // ===== ADR-047：Bot 模式命令面 =====
 
-/// `bots_list`（ADR-047 §6）：Bot 清单（可选包含已归档）。
+/// `bots_list`（ADR-047 §6）：Bot 清单。
 #[derive(Clone, Debug, Default, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
-pub struct BotsListRequest {
-    #[serde(default)]
-    pub include_archived: Option<bool>,
-}
+pub struct BotsListRequest {}
 
 impl CommandRequest for BotsListRequest {}
 
