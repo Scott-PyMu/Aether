@@ -16,7 +16,13 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary"],
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/main.tsx", "src/vite-env.d.ts", "src/**/*.test.{ts,tsx}"],
+      // botPreview.tsx 仅用于本地视觉预览页，不参与生产构建，不纳入产品覆盖率基线。
+      exclude: [
+        "src/main.tsx",
+        "src/vite-env.d.ts",
+        "src/botPreview.tsx",
+        "src/**/*.test.{ts,tsx}",
+      ],
       thresholds: {
         lines: linesThreshold,
       },
