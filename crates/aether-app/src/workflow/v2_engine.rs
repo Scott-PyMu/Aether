@@ -21,7 +21,7 @@ use serde_json::{json, Map, Value};
 
 use super::agent::{AgentError, AgentExecutor, AgentRequest};
 use super::v2_graph::{
-    evaluate_condition_group, parse_graph, V2ConditionGroup, V2Edge, V2Graph, V2Node,
+    evaluate_condition_group, parse_graph, V2Edge, V2Graph, V2Node,
 };
 use super::worktree;
 
@@ -120,7 +120,9 @@ impl WorkflowV2Engine {
     async fn save_run(&self, run: &WorkflowRunV2Record) -> Result<(), String> {
         self.write
             .execute(StoreCommand::WorkflowV2 {
-                command: WorkflowV2Command::SaveRun { run: run.clone() },
+                command: WorkflowV2Command::SaveRun {
+                    run: Box::new(run.clone()),
+                },
             })
             .await
             .map_err(|error| format!("保存运行状态失败：{error}"))?;
@@ -751,7 +753,7 @@ impl WorkflowV2Engine {
             )));
         }
         let bot_id = node.bot_id.clone().unwrap_or_default();
-        let max_retries = node.retry.max_retries.max(0).min(10) as u32;
+        let max_retries = node.retry.max_retries.clamp(0, 10) as u32;
         let interval = node.retry.interval_ms.max(10) as u64;
         let timeout_ms = node.overrides.timeout_ms.unwrap_or(1_800_000).max(1_000);
         let model_override = node.overrides.model.trim();
@@ -980,10 +982,7 @@ impl WorkflowV2Engine {
         };
         let max_iterations = node.max_iterations.unwrap_or(1).clamp(1, 50);
         let field_map = build_field_map(&body.nodes);
-        let exit_condition = node
-            .exit_condition
-            .clone()
-            .unwrap_or_else(V2ConditionGroup::default);
+        let exit_condition = node.exit_condition.clone().unwrap_or_default();
         let mut last_outputs = Value::Null;
         let mut final_round = 0i64;
         let mut exit_reason = "limit".to_owned();
@@ -991,8 +990,10 @@ impl WorkflowV2Engine {
             if self.is_cancel_requested(run) {
                 return Err(SliceOutcome::Cancelled);
             }
-            let mut local = Checkpoint::default();
-            local.fields = checkpoint.fields.clone();
+            let mut local = Checkpoint {
+                fields: checkpoint.fields.clone(),
+                ..Checkpoint::default()
+            };
             let outcome = Box::pin(self.run_graph_slice(
                 run,
                 &mut local,

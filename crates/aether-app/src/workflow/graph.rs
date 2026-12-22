@@ -583,7 +583,7 @@ fn validate_node(
             if let Some(retry) = object.get("retry") {
                 if let Some(retry_object) = retry.as_object() {
                     if let Some(value) = retry_object.get("max_retries").and_then(Value::as_i64) {
-                        if value < 0 || value > 10 {
+                        if !(0..=10).contains(&value) {
                             validator.push(
                                 format!("{path}/retry/max_retries"),
                                 "out_of_range",

@@ -95,7 +95,9 @@ impl WorkflowV2Runtime {
     async fn save_run(&self, run: &WorkflowRunV2Record) -> Result<(), String> {
         self.write
             .execute(StoreCommand::WorkflowV2 {
-                command: WorkflowV2Command::SaveRun { run: run.clone() },
+                command: WorkflowV2Command::SaveRun {
+                    run: Box::new(run.clone()),
+                },
             })
             .await
             .map_err(|error| format!("保存运行失败：{error}"))?;
@@ -759,7 +761,7 @@ impl WorkflowV2Runtime {
             .write
             .execute(StoreCommand::WorkflowV2 {
                 command: WorkflowV2Command::EnqueueRun {
-                    run,
+                    run: Box::new(run),
                     trigger_log: Some(log),
                     task_id: task_id.map(str::to_owned),
                     expected_task_version,
@@ -1773,7 +1775,7 @@ impl WorkflowV2Runtime {
             .write
             .execute(StoreCommand::WorkflowV2 {
                 command: WorkflowV2Command::EnqueueRun {
-                    run,
+                    run: Box::new(run),
                     trigger_log: None,
                     task_id: None,
                     expected_task_version: None,
@@ -1968,7 +1970,7 @@ impl WorkflowV2Runtime {
                 .map_err(|error| format!("更新工作流失败：{error}"))?
             {
                 StoreOutcome::WorkflowVersionConflict => continue,
-                StoreOutcome::Applied { affected: count } if count == 0 => continue,
+                StoreOutcome::Applied { affected: 0 } => continue,
                 _ => {}
             }
             self.sync_triggers(&updated.id, &definition, now).await?;

@@ -157,13 +157,14 @@ pub enum WorkflowV2Command {
         log: WorkflowTriggerLogRecord,
     },
     EnqueueRun {
-        run: WorkflowRunV2Record,
+        /// 盒装以缩小 `WorkflowV2Command`/`StoreCommand` 尺寸（clippy::large_enum_variant）。
+        run: Box<WorkflowRunV2Record>,
         trigger_log: Option<WorkflowTriggerLogRecord>,
         task_id: Option<String>,
         expected_task_version: Option<i64>,
     },
     SaveRun {
-        run: WorkflowRunV2Record,
+        run: Box<WorkflowRunV2Record>,
     },
     UpsertNodeExec {
         record: WorkflowNodeExecRecord,
@@ -365,7 +366,7 @@ pub(crate) fn apply_command(
                     |row| row.get(0),
                 )
                 .map_err(txn_failed)?;
-            let mut inserted = run.clone();
+            let mut inserted = (**run).clone();
             inserted.queue_seq = queue_seq;
             inserted.task_enqueue_seq = next_seq;
             tx.execute(

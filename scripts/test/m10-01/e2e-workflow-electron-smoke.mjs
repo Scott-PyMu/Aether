@@ -22,8 +22,10 @@
  * 环境变量：
  *   AETHER_OPENCODE_KEY / AETHER_OPENCODE_KEY_FILE
  *   AETHER_WORKFLOW_SMOKE_MODEL  （默认 deepseek-v4.1-flash）
+ *   AETHER_WORKFLOW_SMOKE_REAL_VIEWER=1 （不替换 shell.openPath，真实弹出系统默认 PDF 查看器）
  *   AETHER_WORKFLOW_SMOKE_KEEP=1 （保留工作目录供排查；默认成功/失败后清理）
  */
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import {
@@ -57,6 +59,7 @@ const { _electron } = requireFromDesktop("playwright-core");
 const APP_URL = "aether://app/index.html";
 const model = process.env.AETHER_WORKFLOW_SMOKE_MODEL?.trim() || "deepseek-v4.1-flash";
 const keepWorkspace = process.env.AETHER_WORKFLOW_SMOKE_KEEP === "1";
+const realViewer = process.env.AETHER_WORKFLOW_SMOKE_REAL_VIEWER === "1";
 const PDF_NAME = "周报.pdf";
 const EXPECTED_WORKFLOW_NAME = "真实模型规划周报";
 
@@ -240,14 +243,24 @@ async function closeApp(app) {
   await sleep(800);
 }
 
-async function patchDialogs(app, { savePath = null, openPath = null } = {}) {
+async function patchDialogs(app, { savePath = null, openPath = null, useRealViewer = false } = {}) {
   await app.evaluate(
     ({ dialog, shell }, payload) => {
       globalThis.__artifactOpenCalls = [];
-      shell.openPath = async (target) => {
-        globalThis.__artifactOpenCalls.push(target);
-        return "";
-      };
+      if (payload.useRealViewer) {
+        // 真实调用系统默认查看器；仍捕获路径与 shell.openPath 返回值。
+        const originalOpenPath = shell.openPath.bind(shell);
+        shell.openPath = async (target) => {
+          const error = await originalOpenPath(target);
+          globalThis.__artifactOpenCalls.push({ target, error, real: true });
+          return error;
+        };
+      } else {
+        shell.openPath = async (target) => {
+          globalThis.__artifactOpenCalls.push({ target, error: "", real: false });
+          return "";
+        };
+      }
       dialog.showSaveDialog = async () => ({
         canceled: payload.savePath === null,
         filePath: payload.savePath ?? "",
@@ -257,8 +270,38 @@ async function patchDialogs(app, { savePath = null, openPath = null } = {}) {
         filePaths: payload.openPath === null ? [] : [payload.openPath],
       });
     },
-    { savePath, openPath },
+    { savePath, openPath, useRealViewer },
   );
+}
+
+function viewerWindowTitles(fileName) {
+  if (process.platform !== "win32") return [];
+  const script = [
+    "$name = $env:AETHER_VIEWER_WINDOW_NAME",
+    "Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Contains($name) } | ForEach-Object { $_.MainWindowTitle }",
+  ].join("; ");
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-Command", script], {
+    encoding: "utf8",
+    env: { ...process.env, AETHER_VIEWER_WINDOW_NAME: fileName },
+    timeout: 15_000,
+  });
+  return (result.stdout ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function closeViewerWindows(fileName) {
+  if (process.platform !== "win32") return;
+  const script = [
+    "$name = $env:AETHER_VIEWER_WINDOW_NAME",
+    "Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Contains($name) } | ForEach-Object { $_.CloseMainWindow() | Out-Null }",
+  ].join("; ");
+  spawnSync("powershell.exe", ["-NoProfile", "-Command", script], {
+    encoding: "utf8",
+    env: { ...process.env, AETHER_VIEWER_WINDOW_NAME: fileName },
+    timeout: 15_000,
+  });
 }
 
 function workflowGraph() {
@@ -472,7 +515,7 @@ async function main() {
   const electronPath = resolveElectronExecutable({ repoRoot: root });
   const ws = makeWorkspace();
   console.log(`[workflow-smoke] Electron=${electronPath}`);
-  console.log(`[workflow-smoke] aetherd=${daemonPath} model=${model} key=${keyInfo.source}`);
+  console.log(`[workflow-smoke] aetherd=${daemonPath} model=${model} key=${keyInfo.source} viewer=${realViewer ? "real" : "mock"}`);
   console.log(`[workflow-smoke] workspace=${ws.root}`);
 
   let app = null;
@@ -513,7 +556,7 @@ async function main() {
     record("真实 daemon：workflow_run_get 返回播种 PDF 产物", true);
 
     const savePath = path.join(ws.out, "另存-周报.pdf");
-    await patchDialogs(app, { savePath, openPath: ws.out });
+    await patchDialogs(app, { savePath, openPath: ws.out, useRealViewer: realViewer });
     await openWorkflowsAndRun(page, seeded.workflowId);
 
     const pdfPreview = page.locator(`[data-testid='wf-artifact-preview-${PDF_NAME}']`);
@@ -523,10 +566,12 @@ async function main() {
         const calls = await app.evaluate(() => globalThis.__artifactOpenCalls ?? []);
         return calls.length > 0 ? calls : null;
       },
-      15_000,
+      20_000,
       "Electron shell.openPath 被调用",
     );
-    const openedPath = openCalls[0];
+    const opened = openCalls[0];
+    const openedPath = opened.target;
+    assert("shell.openPath 无错误返回", opened.error === "", String(opened.error));
     assert("打开临时文件存在", existsSync(openedPath), openedPath);
     assert(
       "打开的是真实导出的 PDF 字节",
@@ -539,9 +584,28 @@ async function main() {
         !path.resolve(openedPath).startsWith(path.resolve(ws.dataDir)),
       openedPath,
     );
+    if (realViewer) {
+      const titles = await waitFor(
+        async () => {
+          const found = viewerWindowTitles(path.basename(openedPath));
+          return found.length > 0 ? found : null;
+        },
+        25_000,
+        "系统默认 PDF 查看器窗口弹出",
+      );
+      record(
+        "真实系统默认 PDF 查看器窗口已弹出",
+        true,
+        `${titles[0]}（${path.basename(openedPath)}）`,
+      );
+      closeViewerWindows(path.basename(openedPath));
+      await sleep(800);
+    }
     const previewDir = path.dirname(openedPath);
     record(
-      "桌面“打开 PDF”：自定义协议 → 导出临时文件 → shell.openPath",
+      realViewer
+        ? "桌面“打开 PDF”：自定义协议 → 导出临时文件 → 真实系统默认查看器"
+        : "桌面“打开 PDF”：自定义协议 → 导出临时文件 → shell.openPath",
       true,
       openedPath,
     );

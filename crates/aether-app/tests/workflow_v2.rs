@@ -2079,7 +2079,9 @@ async fn daemon_restart_keeps_waiting_approval_and_fails_inflight_runs() {
     harness
         .write
         .execute(StoreCommand::WorkflowV2 {
-            command: WorkflowV2Command::SaveRun { run: inflight },
+            command: WorkflowV2Command::SaveRun {
+                run: Box::new(inflight),
+            },
         })
         .await
         .unwrap();
@@ -2229,7 +2231,7 @@ async fn serial_fifo_queue_runs_in_order_and_blocks_while_waiting_approval() {
 
     harness.runtime.tick().await.unwrap();
     for _ in 0..200 {
-        if started.lock().unwrap().len() >= 1 {
+        if !started.lock().unwrap().is_empty() {
             break;
         }
         harness.runtime.tick().await.unwrap();
@@ -3090,7 +3092,7 @@ async fn acceptance_ac3_join_waits_five_branches_and_failure_terminates() {
         .unwrap();
     let harness = Harness::new(Arc::new(|request: &AgentRequest, _attempt: u32| {
         match request.node_id.as_str() {
-            node if node == "b5" => Ok(json!({"content": "第五分支"})),
+            "b5" => Ok(json!({"content": "第五分支"})),
             "fail_branch" => Err(AgentError::new("provider_unreachable", "模型离线", true)),
             "after" => Ok(json!({"content": "下游执行"})),
             _ => Ok(json!({"content": format!("分支 {}", request.node_id)})),
@@ -3702,17 +3704,15 @@ async fn acceptance_ac5_approval_center_lists_business_todos_and_infinite_wait_s
     }
     assert!(succeeded, "最终决定生效后运行应成功");
     let approvals = harness.reads.approvals_v2(&run_id).await.unwrap();
-    assert_eq!(
-        approvals.iter().filter(|item| item.status == "approved").count() >= 1,
-        true
-    );
-    assert_eq!(
-        approvals
-            .iter()
-            .filter(|item| item.id == approval_id)
-            .all(|item| item.status == "approved" || item.status == "reworked"),
-        true
-    );
+    assert!(approvals
+        .iter()
+        .filter(|item| item.status == "approved")
+        .count()
+        >= 1);
+    assert!(approvals
+        .iter()
+        .filter(|item| item.id == approval_id)
+        .all(|item| item.status == "approved" || item.status == "reworked"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -3871,7 +3871,7 @@ async fn acceptance_ac6_serial_fifo_cancel_middle_and_timezone_change_recomputes
     }
     for _ in 0..200 {
         harness.runtime.tick().await.unwrap();
-        if started.lock().unwrap().len() >= 1 {
+        if !started.lock().unwrap().is_empty() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;

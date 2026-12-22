@@ -527,10 +527,12 @@ fn local_to_epoch_with(
     let mut cursor = start;
     while cursor <= end {
         let offset = offset_at(cursor);
-        if local_parts_with_offset(cursor, offset) == parts {
-            if candidates.last().is_none_or(|(previous, _)| *previous != cursor) {
-                candidates.push((cursor, offset));
-            }
+        if local_parts_with_offset(cursor, offset) == parts
+            && candidates
+                .last()
+                .is_none_or(|(previous, _)| *previous != cursor)
+        {
+            candidates.push((cursor, offset));
         }
         cursor = cursor.saturating_add(60_000);
     }

@@ -492,10 +492,8 @@ pub fn enable_issues(value: &Value) -> Vec<String> {
                     issues.push(format!("「{label}」的确认超时动作不合法"));
                 }
             }
-            "output" => {
-                if graph.incoming(&node.id).is_empty() {
-                    issues.push(format!("产出节点「{label}」还没有接入交付物"));
-                }
+            "output" if graph.incoming(&node.id).is_empty() => {
+                issues.push(format!("产出节点「{label}」还没有接入交付物"));
             }
             _ => {}
         }
@@ -527,11 +525,7 @@ fn has_directed_cycle(node_ids: Vec<&str>, edges: &[V2Edge]) -> bool {
         for edge in edges.iter().filter(|edge| edge.from_node == id) {
             match colors.get(&edge.to_node).copied().unwrap_or(0) {
                 1 => return true,
-                0 => {
-                    if visit(&edge.to_node, edges, colors) {
-                        return true;
-                    }
-                }
+                0 if visit(&edge.to_node, edges, colors) => return true,
                 _ => {}
             }
         }

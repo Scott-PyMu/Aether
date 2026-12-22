@@ -773,7 +773,7 @@ impl IpcBackend for WorkflowControlBackend {
                     v2_run_summary_json(run),
                 ));
             }
-            items.sort_by(|left, right| right.0.cmp(&left.0));
+            items.sort_by_key(|item| std::cmp::Reverse(item.0));
             let total = items.len();
             let skip = usize::try_from(offset).unwrap_or(usize::MAX);
             let take = usize::try_from(limit).unwrap_or(usize::MAX);
@@ -1066,7 +1066,7 @@ impl IpcBackend for WorkflowControlBackend {
                 }
                 updated.version = existing.version.saturating_add(1);
                 updated.updated_at = now;
-                match write
+                if write
                     .execute(StoreCommand::WorkflowV2 {
                         command: WorkflowV2Command::UpdateBoardTask {
                             task: updated.clone(),
@@ -1075,12 +1075,10 @@ impl IpcBackend for WorkflowControlBackend {
                     })
                     .await
                     .map_err(|error| IpcError::internal(format!("更新看板任务失败：{error}")))?
+                    == StoreOutcome::WorkflowVersionConflict
                 {
-                    StoreOutcome::WorkflowVersionConflict => {
-                        return Err(IpcError::invalid_value("看板任务版本冲突，请刷新后重试")
-                            .with_business_code(BusinessCode::WorkflowVersionConflict));
-                    }
-                    _ => {}
+                    return Err(IpcError::invalid_value("看板任务版本冲突，请刷新后重试")
+                        .with_business_code(BusinessCode::WorkflowVersionConflict));
                 }
                 if should_enqueue {
                     let runtime = runtime.ok_or_else(|| {
@@ -1222,7 +1220,7 @@ impl IpcBackend for WorkflowControlBackend {
             if matches!(target.as_str(), "done" | "failed") {
                 updated.current_run_id = None;
             }
-            match write
+            if write
                 .execute(StoreCommand::WorkflowV2 {
                     command: WorkflowV2Command::UpdateBoardTask {
                         task: updated.clone(),
@@ -1231,12 +1229,10 @@ impl IpcBackend for WorkflowControlBackend {
                 })
                 .await
                 .map_err(|error| IpcError::internal(format!("更新看板任务失败：{error}")))?
+                == StoreOutcome::WorkflowVersionConflict
             {
-                StoreOutcome::WorkflowVersionConflict => {
-                    return Err(IpcError::invalid_value("看板任务版本冲突，请刷新后重试")
-                        .with_business_code(BusinessCode::WorkflowVersionConflict));
-                }
-                _ => {}
+                return Err(IpcError::invalid_value("看板任务版本冲突，请刷新后重试")
+                    .with_business_code(BusinessCode::WorkflowVersionConflict));
             }
             if let Some(runtime) = runtime {
                 runtime

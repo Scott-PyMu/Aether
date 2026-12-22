@@ -493,6 +493,7 @@ fn session_create_persists_model_and_send_interrupt_dispose_are_wired() {
             status: None,
             limit: None,
             include_children: None,
+            include_workflow: None,
         })
         .expect("session_list");
     let list = list.as_array().expect("列表数组");
