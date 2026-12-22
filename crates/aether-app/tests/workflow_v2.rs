@@ -2919,7 +2919,7 @@ async fn real_file_artifact_is_published_and_previewed() {
     let detail = harness
         .control
         .workflow_run_get(&WorkflowRunGetRequest {
-            workflow_run_id: run_id,
+            workflow_run_id: run_id.clone(),
             include_nodes: Some(true),
         })
         .unwrap();
@@ -2934,6 +2934,19 @@ async fn real_file_artifact_is_published_and_previewed() {
     assert!(harness.data_dir.join(relative_path).is_file());
     let preview = artifacts[0]["preview"].as_str().unwrap();
     assert!(preview.contains("AETHER_FILE_ARTIFACT_PREVIEW_OK"));
+    let artifact_id = artifacts[0]["id"].as_str().expect("artifact id").to_owned();
+    let export_dir = tempfile::tempdir().unwrap();
+    let target = export_dir.path().join("另存报告.md");
+    let exported = harness
+        .control
+        .workflow_artifact_export(&WorkflowArtifactExportRequest {
+            workflow_run_id: run_id.clone(),
+            artifact_id,
+            target_path: target.to_string_lossy().to_string(),
+        })
+        .unwrap();
+    assert_eq!(exported["saved"], json!(true));
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), content);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

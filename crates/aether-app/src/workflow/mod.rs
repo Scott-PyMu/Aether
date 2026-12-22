@@ -5,6 +5,7 @@ pub mod agent;
 pub mod control;
 pub mod graph;
 pub mod local_time;
+pub(crate) mod planner;
 pub mod session_executor;
 pub(crate) mod session_target;
 pub mod v2_engine;

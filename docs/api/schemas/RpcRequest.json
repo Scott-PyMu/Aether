@@ -4466,6 +4466,66 @@
           "$ref": "#/components/schemas/WorkflowRunDeleteRequest"
         }
       }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "method": {
+          "const": "workflow_artifact_export"
+        },
+        "params": {
+          "$ref": "#/components/schemas/WorkflowArtifactExportRequest"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "method": {
+          "const": "workflow_plan"
+        },
+        "params": {
+          "$ref": "#/components/schemas/WorkflowPlanRequest"
+        }
+      }
     }
   ]
 }

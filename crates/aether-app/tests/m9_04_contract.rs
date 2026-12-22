@@ -224,8 +224,8 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
     files.sort();
     assert_eq!(
         files.len(),
-        149,
-        "命令共 149 条（ADR-047 移除 bot_archive / bot_restore 后）"
+        151,
+        "命令共 151 条（设计 v1.1 续作追加产物导出与真实模型规划）"
     );
     let mut seen = Vec::new();
     let mut rejects = 0usize;
@@ -263,7 +263,7 @@ fn m9_04_baseline_reject_matrix_covers_all_63_commands() {
             semantic += 1;
         }
     }
-    assert_eq!(seen.len(), 149);
+    assert_eq!(seen.len(), 151);
     for command in COMMANDS {
         assert!(
             seen.iter().any(|name| name == command),

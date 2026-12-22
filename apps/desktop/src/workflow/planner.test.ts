@@ -15,6 +15,7 @@ import {
   MAX_PLANNER_REPAIRS,
   MAX_PLANNER_ROUNDS,
   beginPlannerIntent,
+  createModelPlanner,
   generateGraphFromPlan,
   submitPlannerTurn,
   type PlannerBot,
@@ -269,5 +270,122 @@ describe("一句话编排状态机", () => {
     if (output?.type === "output") {
       expect(output.deliverables[0]?.name).toContain("PDF");
     }
+  });
+
+  it("真实模型规划器把受限上下文发送到 workflow_plan 并规范化规划 JSON", async () => {
+    const calls: unknown[] = [];
+    const planner = createModelPlanner(async ({ input }) => {
+      calls.push(input);
+      const trigger = createTriggerNode({ x: 0, y: 0 }, { kind: "schedule", expression: "0 9 * * *" });
+      const output = createOutputNode({ x: 320, y: 0 });
+      return {
+        proposal: {
+          operations: [
+            { kind: "add_node", node: trigger },
+            { kind: "add_node", node: output },
+            {
+              kind: "connect",
+              edge: createEdge({ from_node: trigger.id, to_node: output.id, artifact: "结果" }),
+            },
+          ],
+          assumptions: "模型假设",
+          summary: "生成每日定时流程",
+        },
+      };
+    });
+    const result = await generateGraphFromPlan({
+      goal: "每天九点生成结果",
+      graph: createEmptyGraph("new"),
+      archive: {
+        messages: [],
+        round: 1,
+        assumptions: [],
+        status: "collecting",
+        active_goal: "每天九点生成结果",
+      },
+      bots: BOTS,
+      planner,
+      round: 1,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.graph?.nodes).toHaveLength(2);
+    expect(result.assumptions).toContain("模型假设");
+    expect(result.summary).toEqual(["生成每日定时流程"]);
+    expect(calls).toHaveLength(1);
+    const sent = calls[0] as Record<string, unknown>;
+    expect(sent.goal).toBe("每天九点生成结果");
+    expect(sent.current_graph).toBeDefined();
+    expect(sent.permissions).toContain("no_tools");
+    expect(sent.bot_catalog).toHaveLength(BOTS.length);
+  });
+
+  it("真实模型规划器报错或返回非法形状时不修改原图", async () => {
+    const base = simpleGraph();
+    const offline = createModelPlanner(async () => {
+      throw new Error("模型离线");
+    });
+    const failed = await generateGraphFromPlan({
+      goal: "加确认",
+      graph: base,
+      archive: { messages: [], round: 1, assumptions: [], status: "collecting" },
+      bots: BOTS,
+      planner: offline,
+    });
+    expect(failed.ok).toBe(false);
+    expect(failed.error).toContain("模型离线");
+    expect(failed.graph).toBeUndefined();
+
+    const malformed = createModelPlanner(async () => ({ proposal: { operations: "bad" } }));
+    const invalid = await generateGraphFromPlan({
+      goal: "加确认",
+      graph: base,
+      archive: { messages: [], round: 1, assumptions: [], status: "collecting" },
+      bots: BOTS,
+      planner: malformed,
+    });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.error).toContain("操作列表格式无效");
+  });
+
+  it("真实模型规划器不能通过 update_meta 启用工作流或改动工作区", async () => {
+    const base = { ...simpleGraph(), enabled: false, workspace_id: "ws-original" };
+    const forbidden = createModelPlanner(async () => ({
+      proposal: {
+        operations: [
+          {
+            kind: "update_meta",
+            meta: { name: "被篡改", enabled: true, workspace_id: "ws-evil" },
+          },
+        ],
+      },
+    }));
+    const rejected = await generateGraphFromPlan({
+      goal: "改名",
+      graph: base,
+      archive: { messages: [], round: 1, assumptions: [], status: "collecting" },
+      bots: BOTS,
+      planner: forbidden,
+    });
+    expect(rejected.ok).toBe(false);
+    expect(rejected.graph).toBeUndefined();
+    expect(rejected.error).toContain("操作列表格式无效");
+
+    const allowed = createModelPlanner(async () => ({
+      proposal: {
+        operations: [{ kind: "update_meta", meta: { name: "周报流程", concurrency: "parallel" } }],
+      },
+    }));
+    const generated = await generateGraphFromPlan({
+      goal: "改名为周报流程",
+      graph: base,
+      archive: { messages: [], round: 1, assumptions: [], status: "collecting" },
+      bots: BOTS,
+      planner: allowed,
+    });
+    expect(generated.ok).toBe(true);
+    expect(generated.graph?.name).toBe("周报流程");
+    expect(generated.graph?.concurrency).toBe("parallel");
+    expect(generated.graph?.enabled).toBe(false);
+    expect(generated.graph?.workspace_id).toBe("ws-original");
   });
 });

@@ -28,6 +28,7 @@ import {
   type ChatMessage,
   type ConditionGroup,
   type ConditionLeaf,
+  type GraphEdge,
   type GraphIssue,
   type GraphNode,
   type GraphOperation,
@@ -38,6 +39,7 @@ import {
   type TriggerConfig,
   type TriggerNode,
   type WorkflowGraph,
+  normalizeGraph,
   validateGraph,
   visibleUpstreamFields,
 } from "./graph";
@@ -84,6 +86,222 @@ export type PlannerResult =
   | { ok: false; error: string };
 
 export type PlannerFn = (context: PlannerContext) => PlannerResult | Promise<PlannerResult>;
+
+/** 真实模型规划调用（生产 = `workflowIpc.plan`；测试注入替身）。 */
+export type PlannerModelCall = (input: { input: unknown }) => Promise<{ proposal?: unknown }>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizePlannerNode(raw: unknown): GraphNode | null {
+  if (!isRecord(raw) || typeof raw.type !== "string") {
+    return null;
+  }
+  const normalized = normalizeGraph({
+    schema_version: 2,
+    name: "planner",
+    description: "",
+    workspace_id: null,
+    concurrency: "serial",
+    enabled: false,
+    nodes: [raw],
+    edges: [],
+    layout: { version: 1 },
+  });
+  return normalized?.nodes[0] ?? null;
+}
+
+function normalizePlannerEdge(raw: unknown): GraphEdge | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const normalized = normalizeGraph({
+    schema_version: 2,
+    name: "planner",
+    description: "",
+    workspace_id: null,
+    concurrency: "serial",
+    enabled: false,
+    nodes: [],
+    edges: [raw],
+    layout: { version: 1 },
+  });
+  return normalized?.edges[0] ?? null;
+}
+
+function coercePlannerOperations(raw: unknown): GraphOperation[] | null {
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const operations: GraphOperation[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.kind !== "string") {
+      return null;
+    }
+    switch (item.kind) {
+      case "add_node":
+      case "update_node": {
+        const node = normalizePlannerNode(item.node);
+        if (!node) {
+          return null;
+        }
+        operations.push({
+          kind: item.kind,
+          node,
+          ...(item.kind === "add_node" &&
+          typeof item.loop_id === "string" &&
+          item.loop_id.length > 0
+            ? { loop_id: item.loop_id }
+            : {}),
+        });
+        break;
+      }
+      case "remove_node":
+        if (typeof item.node_id !== "string" || item.node_id.length === 0) {
+          return null;
+        }
+        operations.push({ kind: "remove_node", node_id: item.node_id });
+        break;
+      case "move_nodes": {
+        if (!Array.isArray(item.moves) || item.moves.length === 0) {
+          return null;
+        }
+        const moves: Array<{ node_id: string; position: { x: number; y: number } }> = [];
+        for (const move of item.moves) {
+          if (
+            !isRecord(move) ||
+            typeof move.node_id !== "string" ||
+            move.node_id.length === 0 ||
+            !isRecord(move.position) ||
+            typeof move.position.x !== "number" ||
+            typeof move.position.y !== "number" ||
+            !Number.isFinite(move.position.x) ||
+            !Number.isFinite(move.position.y)
+          ) {
+            return null;
+          }
+          moves.push({
+            node_id: move.node_id,
+            position: { x: move.position.x, y: move.position.y },
+          });
+        }
+        operations.push({ kind: "move_nodes", moves });
+        break;
+      }
+      case "connect":
+      case "update_edge": {
+        const edge = normalizePlannerEdge(item.edge);
+        if (!edge) {
+          return null;
+        }
+        operations.push({ kind: item.kind, edge });
+        break;
+      }
+      case "disconnect":
+        if (typeof item.edge_id !== "string" || item.edge_id.length === 0) {
+          return null;
+        }
+        operations.push({ kind: "disconnect", edge_id: item.edge_id });
+        break;
+      case "update_meta": {
+        if (!isRecord(item.meta)) {
+          return null;
+        }
+        // 规划器不得通过 meta 启用工作流、绑定/变更工作区或写入编排存档；
+        // 只允许用户可见的名称、描述与并发模式。
+        const meta: { name?: string; description?: string; concurrency?: "serial" | "parallel" } =
+          {};
+        for (const [key, value] of Object.entries(item.meta)) {
+          if (key === "name" || key === "description") {
+            if (typeof value !== "string") {
+              return null;
+            }
+            meta[key] = value;
+          } else if (key === "concurrency") {
+            if (value !== "serial" && value !== "parallel") {
+              return null;
+            }
+            meta.concurrency = value;
+          } else {
+            return null;
+          }
+        }
+        if (Object.keys(meta).length === 0) {
+          return null;
+        }
+        operations.push({ kind: "update_meta", meta });
+        break;
+      }
+      default:
+        return null;
+    }
+  }
+  return operations;
+}
+
+function stringList(raw: unknown): string[] | undefined {
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    return [raw.trim()];
+  }
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const values = raw.filter(
+    (item): item is string => typeof item === "string" && item.trim().length > 0,
+  );
+  return values.length > 0 ? values : undefined;
+}
+
+/**
+ * 真实模型规划器：把受限上下文送到 `workflow_plan`，将模型返回的规划 JSON
+ * 规范化为 `PlannerProposal`。校验/修复仍由 `generateGraphFromPlan` 统一处理。
+ */
+export function createModelPlanner(call: PlannerModelCall): PlannerFn {
+  return async (context: PlannerContext): Promise<PlannerResult> => {
+    const input = {
+      ...buildPlannerInput(
+        context.goal,
+        context.graph,
+        context.bots,
+        context.conversation,
+      ),
+      answers: context.answers,
+      assumptions: context.assumptions,
+      round: context.round,
+      attempt: context.attempt,
+      issues: context.issues ?? [],
+    };
+    try {
+      const response = await call({ input });
+      const proposalValue = response?.proposal;
+      if (!isRecord(proposalValue)) {
+        return { ok: false, error: "规划模型返回格式无效（缺少 proposal 对象）" };
+      }
+      const operations = coercePlannerOperations(proposalValue.operations);
+      if (operations === null) {
+        return { ok: false, error: "规划模型返回的操作列表格式无效" };
+      }
+      return {
+        ok: true,
+        proposal: {
+          operations,
+          assumptions: stringList(proposalValue.assumptions),
+          summary:
+            stringList(proposalValue.summary) ??
+            (operations.length > 0
+              ? [`应用 ${operations.length} 条规划操作`]
+              : ["未产生画布变更"]),
+        },
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "规划模型不可用",
+      };
+    }
+  };
+}
 
 export interface PlannerSessionResult {
   ok: boolean;

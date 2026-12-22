@@ -122,11 +122,44 @@ describe("shell local commands", () => {
       [{ kind: "bogus" }, "invalid_enum"],
       [{ kind: 1 }, "invalid_type"],
       [{ kind: "file", extra: true }, "unknown_field"],
+      [{ kind: "file", default_name: "a.txt" }, "invalid_value"],
     ] as const) {
       await expect(
         handleShellLocalCommand("ref_pick", params, dependencies),
       ).rejects.toMatchObject({ aetherCode: code });
     }
+  });
+
+  it("ref_pick(save)：原生另存为返回目标路径（父目录必须存在；目标可不存在）", async () => {
+    const target = path.join(root, "saved-report.md");
+    const dependencies = deps(target);
+    const outcome = await handleShellLocalCommand(
+      "ref_pick",
+      { kind: "save", default_name: "最终报告.md" },
+      dependencies,
+    );
+    expect(dependencies.pick).toHaveBeenCalledWith("save", {
+      defaultName: "最终报告.md",
+    });
+    expect(outcome.result).toEqual({
+      path: path.join(realpathSync.native(root), "saved-report.md"),
+    });
+    const cancel = await handleShellLocalCommand(
+      "ref_pick",
+      { kind: "save", default_name: "x.csv" },
+      deps(null),
+    );
+    expect(cancel.result).toEqual({ path: null });
+    await expect(
+      handleShellLocalCommand(
+        "ref_pick",
+        { kind: "save", default_name: "a/b.txt" },
+        dependencies,
+      ),
+    ).rejects.toMatchObject({ aetherCode: "invalid_value" });
+    await expect(
+      handleShellLocalCommand("ref_pick", { kind: "save" }, deps(path.join(root, "missing", "x.txt"))),
+    ).rejects.toMatchObject({ aetherCode: "path_rejected" });
   });
 
   it("ref_pick：kind=file 选到目录/不存在路径 → path_rejected", async () => {

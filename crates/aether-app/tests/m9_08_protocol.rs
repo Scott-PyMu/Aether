@@ -192,6 +192,8 @@ fn register_all(types: &mut Types) {
         WorkflowApprovalResolveRequest,
         WorkflowRunChangesRequest,
         WorkflowRunWorktreeRequest,
+        WorkflowArtifactExportRequest,
+        WorkflowPlanRequest,
         BoardTaskListRequest,
         BoardTaskBindingInput,
         BoardTaskSaveRequest,

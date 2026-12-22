@@ -79,7 +79,7 @@ check("迁移计数 22", migrations.length === 22, `实际 ${migrations.length}`
 // ---------- 2) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 149", total === 149, `实际 ${total}`);
+check("命令 151", total === 151, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",

@@ -17914,12 +17914,20 @@ select.form-input {
   border: 1px solid var(--bd);
 }
 
-.wf-artifact-pdf {
+.wf-artifact-pdf-open {
   width: 100%;
-  min-height: 180px;
-  border: 1px solid var(--bd);
+  padding: 10px 12px;
+  border: 1px dashed var(--bd);
   border-radius: 6px;
-  background: #fff;
+  background: var(--color-startup-bg);
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wf-artifact-pdf-open:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .wf-artifact-text {

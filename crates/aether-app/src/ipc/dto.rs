@@ -240,6 +240,9 @@ pub struct SessionListRequest {
     /// M10-02/ADR-032：包含子会话（默认 `false`，避免子会话污染主列表）。
     #[serde(default)]
     pub include_children: Option<bool>,
+    /// 设计 v1.1：包含工作流锚点/节点子会话（默认 `false`，普通会话列表排除两类工作流会话）。
+    #[serde(default)]
+    pub include_workflow: Option<bool>,
 }
 
 impl CommandRequest for SessionListRequest {
@@ -647,20 +650,42 @@ impl CommandRequest for MessagesPageRequest {
 pub enum RefPickKind {
     File,
     Directory,
+    Save,
 }
 
-/// `ref_pick`：`{ kind }` 严格解析（未知 kind → `invalid_enum`；未知成员拒绝）。
+/// `ref_pick`：`{ kind, default_name? }` 严格解析（未知 kind → `invalid_enum`；未知成员拒绝）。
 ///
 /// Rust 侧系统选择器（复用 `DirectoryPicker` 抽象并扩展文件选择；E2E 注入替身），
 /// **不新增 WebView capability 权限面**（与 `startup_pick_target` 先例一致）；
-/// 路径原样返回，不做 canonicalize（校验在 `artifact_add`，ADR-010 决策 1）。
+/// `save` 仅由 Electron 壳用原生“另存为”对话框处理（`default_name` 仅作建议文件名）。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct RefPickRequest {
     pub kind: RefPickKind,
+    #[serde(default)]
+    pub default_name: Option<String>,
 }
 
-impl CommandRequest for RefPickRequest {}
+impl CommandRequest for RefPickRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(name) = &self.default_name {
+            if self.kind != RefPickKind::Save {
+                return Err(IpcError::invalid_value(
+                    "default_name 仅可用于 kind=save",
+                ));
+            }
+            ensure_not_empty(name, "default_name")?;
+            ensure_max_chars(name, "default_name", 255)?;
+            reject_control_chars(name, "default_name", false)?;
+            if name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+                return Err(IpcError::invalid_value(
+                    "default_name 必须是不含路径分隔符的文件名",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
 
 /// `artifacts_list`（ADR-010）：会话引用清单（按 `created_at` 升序）。
 #[derive(Debug, Deserialize, specta::Type)]
@@ -4066,6 +4091,72 @@ impl CommandRequest for WorkflowRunWorktreeRequest {
         if let Some(note) = &self.note {
             ensure_max_chars(note, "note", 2_048)?;
             reject_control_chars(note, "note", true)?;
+        }
+        Ok(())
+    }
+}
+
+/// `workflow_artifact_export`：将受管产物导出到用户另存位置（或桌面预览临时路径）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowArtifactExportRequest {
+    pub workflow_run_id: String,
+    pub artifact_id: String,
+    /// 最终目标路径（文件目标 = 文件路径；目录产物 = 目标目录路径）；父目录必须存在。
+    pub target_path: String,
+}
+
+impl CommandRequest for WorkflowArtifactExportRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.workflow_run_id) {
+            return Err(IpcError::invalid_format(
+                "workflow_run_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+        if !is_ulid(&self.artifact_id) {
+            return Err(IpcError::invalid_format(
+                "artifact_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+        ensure_not_empty(&self.target_path, "target_path")?;
+        ensure_max_chars(&self.target_path, "target_path", MAX_PATH_CHARS)?;
+        reject_control_chars(&self.target_path, "target_path", false)?;
+        Ok(())
+    }
+}
+
+/// `workflow_plan`：一句话编排的真实模型规划调用（只返回规划 JSON，不执行工具/不落库）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowPlanRequest {
+    #[specta(type = crate::json_payload::JsonPayload)]
+    pub input: Value,
+}
+
+impl CommandRequest for WorkflowPlanRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        let Some(object) = self.input.as_object() else {
+            return Err(IpcError::invalid_type("input 必须是 JSON 对象"));
+        };
+        if !object.get("goal").is_some_and(Value::is_string) {
+            return Err(IpcError::invalid_value("input.goal 必须是字符串"));
+        }
+        if !object.get("current_graph").is_some_and(Value::is_object) {
+            return Err(IpcError::invalid_value("input.current_graph 必须是对象"));
+        }
+        let bytes = serde_json::to_vec(&self.input)
+            .map_err(|error| IpcError::invalid_value(format!("input 无法序列化：{error}")))?;
+        if bytes.len() > WORKFLOW_DEFINITION_MAX_BYTES {
+            return Err(IpcError::too_large(
+                "input",
+                format!(
+                    "规划输入 {} 字节超过上限 {} 字节",
+                    bytes.len(),
+                    WORKFLOW_DEFINITION_MAX_BYTES
+                ),
+            ));
         }
         Ok(())
     }

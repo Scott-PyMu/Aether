@@ -305,6 +305,8 @@ export interface SessionListFilter {
   limit?: number;
   /** M10-02/ADR-032：包含子会话（默认 `false`）。 */
   include_children?: boolean;
+  /** 设计 v1.1：包含工作流锚点/节点子会话（默认 `false`，普通列表排除）。 */
+  include_workflow?: boolean;
 }
 
 /** M7-07/ADR-025 §2.1-2：会话搜索入参（query ≤256；limit ≤100 缺省 20）。 */

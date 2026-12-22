@@ -13,13 +13,15 @@
       "runtime_id",
       "status",
       "limit",
-      "include_children"
+      "include_children",
+      "include_workflow"
     ],
     "field_types": {
       "runtime_id": "Option<String>",
       "status": "Option<SessionStatus>",
       "limit": "Option<u32>",
-      "include_children": "Option<bool>"
+      "include_children": "Option<bool>",
+      "include_workflow": "Option<bool>"
     }
   },
   "accepted_shape": {},

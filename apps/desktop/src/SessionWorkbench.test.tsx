@@ -1182,4 +1182,51 @@ describe("SessionWorkbench（M3-02）", () => {
     );
   });
 
+  it("工作流会话可由运行页入口打开，但普通会话列表保持隔离", async () => {
+    const WORKFLOW_SESSION = "01J8ZQ5R0N7W9Y8X6V4T2S0K1W";
+    const normal = sessionSummary("idle", { title: "普通会话" });
+    const workflow = sessionSummary("completed", {
+      id: WORKFLOW_SESSION,
+      title: "工作流运行 · 周报",
+    });
+    const listSessions = vi.fn(
+      async (query?: { include_children?: boolean; include_workflow?: boolean }) =>
+        query?.include_workflow ? [normal, workflow] : [normal],
+    );
+    const messagesPage = vi.fn(async () => emptyPage());
+    const ipc = fakeIpc({
+      listRuntimes: async () => [runtime({ status: "ready" })],
+      listSessions,
+      messagesPage,
+    });
+    const store = newStore();
+    const view = render(
+      <SessionWorkbench store={store} ipc={ipc} openSessionRequest={null} />,
+    );
+    await screen.findByTestId("session-item");
+    view.rerender(
+      <SessionWorkbench
+        store={store}
+        ipc={ipc}
+        openSessionRequest={{ sessionId: WORKFLOW_SESSION, nonce: 1 }}
+      />,
+    );
+    await waitFor(() =>
+      expect(listSessions).toHaveBeenCalledWith({
+        include_children: true,
+        include_workflow: true,
+        limit: 500,
+      }),
+    );
+    await waitFor(() =>
+      expect(messagesPage).toHaveBeenCalledWith(
+        expect.objectContaining({ session_id: WORKFLOW_SESSION }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByTestId("session-item")).toHaveLength(1),
+    );
+    expect(screen.getByTestId("session-item").textContent).toContain("普通会话");
+    expect(document.querySelector(`[data-session-id="${WORKFLOW_SESSION}"]`)).not.toBeNull();
+  });
 });

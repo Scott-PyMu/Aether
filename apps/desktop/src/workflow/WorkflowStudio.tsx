@@ -21,6 +21,7 @@ import type { BotEntry, BotSaveInput, BotsIpc } from "../bots";
 import { describeIpcError, ipcErrorCode } from "../startup";
 import { t } from "../i18n";
 import type { WorkflowDetail, WorkflowIpc } from "../workflows";
+import { artifactOpenUrl } from "../workflows";
 import type { WorkspaceSummary, WorkspacesIpc } from "../workspace";
 import { FlowCanvas, type CanvasDropPayload } from "./FlowCanvas";
 import {
@@ -65,6 +66,7 @@ export interface WorkflowStudioProps {
   sessionId?: string;
   planner?: PlannerFn;
   onSaved?: (detail: WorkflowDetail) => void;
+  onOpenSession?: (sessionId: string) => void;
   onExit: () => void;
 }
 
@@ -176,6 +178,7 @@ export function WorkflowStudio({
   sessionId,
   planner,
   onSaved,
+  onOpenSession,
   onExit,
 }: WorkflowStudioProps) {
   const [initialGraph] = useState<WorkflowGraph>(() => {
@@ -305,55 +308,69 @@ export function WorkflowStudio({
     [bots],
   );
 
-  const artifactHref = useCallback((artifact: RunArtifactView): string | null => {
-    if (!artifact.preview) {
-      return null;
-    }
-    if (artifact.preview.startsWith("data:")) {
-      return artifact.preview;
-    }
-    if (artifact.kind === "markdown") {
-      return `data:text/markdown;charset=utf-8,${encodeURIComponent(artifact.preview)}`;
-    }
-    if (artifact.kind === "text" || artifact.kind === "directory") {
-      return `data:text/plain;charset=utf-8,${encodeURIComponent(artifact.preview)}`;
-    }
-    return null;
-  }, []);
-
   const artifactFileName = useCallback((artifact: RunArtifactView): string => {
     const raw = artifact.name.split(/[\\/]/).filter(Boolean).pop() ?? "artifact";
-    return raw.replace(/[<>:"|?*]/g, "_");
+    return raw.replace(/[<>:"|?*]/g, "_") || "artifact";
   }, []);
 
   const openArtifact = useCallback(
     (artifact: RunArtifactView) => {
-      const href = artifactHref(artifact);
-      if (!href) {
+      if (!currentRun || !artifact.id) {
         setNotice(t("wf.notice.artifact_unavailable"));
         return;
       }
-      window.open(href, "_blank", "noopener,noreferrer");
+      // Electron main 拦截该自定义 URL：向 daemon 导出到临时目录后交系统默认查看器，
+      // 避免被 CSP frame-src 'none' / 导航白名单拦截。
+      window.open(
+        artifactOpenUrl(currentRun.workflow_run_id, artifact.id),
+        "_blank",
+        "noopener,noreferrer",
+      );
     },
-    [artifactHref],
+    [currentRun],
   );
 
   const saveArtifact = useCallback(
-    (artifact: RunArtifactView) => {
-      const href = artifactHref(artifact);
-      if (!href) {
+    async (artifact: RunArtifactView) => {
+      if (
+        !currentRun ||
+        !artifact.id ||
+        !ipc.artifactExport ||
+        !ipc.pickSavePath ||
+        !ipc.pickDirectoryPath
+      ) {
         setNotice(t("wf.notice.artifact_unavailable"));
         return;
       }
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = artifactFileName(artifact);
-      link.rel = "noopener";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      setRunBusy(true);
+      try {
+        let targetPath: string | null;
+        if (artifact.kind === "directory") {
+          const directory = await ipc.pickDirectoryPath();
+          if (!directory) {
+            return;
+          }
+          const separator = directory.includes("\\") ? "\\" : "/";
+          targetPath = `${directory.replace(/[\\/]+$/, "")}${separator}${artifactFileName(artifact)}`;
+        } else {
+          targetPath = await ipc.pickSavePath(artifactFileName(artifact));
+          if (!targetPath) {
+            return;
+          }
+        }
+        const result = await ipc.artifactExport({
+          workflow_run_id: currentRun.workflow_run_id,
+          artifact_id: artifact.id,
+          target_path: targetPath,
+        });
+        setNotice(t("wf.notice.artifact_saved", { p0: result.path }));
+      } catch (failure) {
+        setNotice(describeIpcError(failure));
+      } finally {
+        setRunBusy(false);
+      }
     },
-    [artifactFileName, artifactHref],
+    [artifactFileName, currentRun, ipc],
   );
 
   const botContext = useMemo(() => botsContextOf(bots), [bots]);
@@ -1510,8 +1527,9 @@ export function WorkflowStudio({
               : undefined
           }
           onRetry={() => void openLatestRun()}
+          onOpenSession={onOpenSession}
           onOpenArtifact={openArtifact}
-          onSaveArtifact={saveArtifact}
+          onSaveArtifact={(artifact) => void saveArtifact(artifact)}
           onResolveApproval={async (approval, decision, note, reworkTarget) => {
             if (!ipc.approvalResolve) {
               setNotice(t("wf.notice.approval_unavailable"));

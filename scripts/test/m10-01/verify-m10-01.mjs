@@ -91,6 +91,8 @@ for (const command of [
   "workflow_run_changes",
   "workflow_run_worktree",
   "workflow_run_delete",
+  "workflow_artifact_export",
+  "workflow_plan",
   "board_task_list",
   "board_task_save",
   "board_task_move",

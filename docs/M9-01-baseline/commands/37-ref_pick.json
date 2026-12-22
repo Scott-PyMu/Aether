@@ -11,9 +11,12 @@
     "required": [
       "kind"
     ],
-    "optional": [],
+    "optional": [
+      "default_name"
+    ],
     "field_types": {
-      "kind": "RefPickKind"
+      "kind": "RefPickKind",
+      "default_name": "Option<String>"
     }
   },
   "accepted_shape": {

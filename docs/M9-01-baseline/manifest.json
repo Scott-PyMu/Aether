@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-22T16:10:55+08:00",
-  "head_commit": "ce2ef29aa0eb6146dcf0087320cde601abe779a7",
+  "recorded_at": "2026-12-22T18:44:58+08:00",
+  "head_commit": "afb0ff00e5c13ca8c5464df6727026c3b3e715ee",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -16,10 +16,10 @@
     "migrations": "migrations"
   },
   "counts": {
-    "commands": 149,
-    "reachable": 147,
+    "commands": 151,
+    "reachable": 149,
     "reserved": 2,
-    "daemon": 145,
+    "daemon": 147,
     "shell": 4,
     "ipc_error_codes": 32,
     "business_codes": 50,
@@ -179,7 +179,9 @@
     "board_task_move",
     "board_task_delete",
     "board_task_migrate",
-    "workflow_run_delete"
+    "workflow_run_delete",
+    "workflow_artifact_export",
+    "workflow_plan"
   ],
   "entries": [
     {
@@ -190,7 +192,7 @@
     {
       "path": "docs/M9-01-baseline/commands/02-session_list.json",
       "command": "session_list",
-      "sha256": "50ffb93a8e4d2a4e84d69d2d79504135e9aadc489f606071c7d2963c8803295b"
+      "sha256": "26fc3ea22b96d01a7f567189cfa66833377e65c540337ad0b5ee3435653051b6"
     },
     {
       "path": "docs/M9-01-baseline/commands/03-session_create.json",
@@ -365,7 +367,7 @@
     {
       "path": "docs/M9-01-baseline/commands/37-ref_pick.json",
       "command": "ref_pick",
-      "sha256": "accd20530d28a1c90d548d1a072374651b4d54d0255f3c932df306f0d950104a"
+      "sha256": "e47a477af1c51feb393d4235165f3e387f1ff9ec3c8f4418d184967fd0b9419e"
     },
     {
       "path": "docs/M9-01-baseline/commands/38-artifacts_list.json",
@@ -926,6 +928,16 @@
       "path": "docs/M9-01-baseline/commands/149-workflow_run_delete.json",
       "command": "workflow_run_delete",
       "sha256": "4b0ec7f24efae887f936e1b6d8a38de53ff00330604c47cf2867d02c0a5c0a77"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/150-workflow_artifact_export.json",
+      "command": "workflow_artifact_export",
+      "sha256": "988b5d418d2fd82a4e511e26b9231040ccd7e17829c09890a5ebfd64733999c1"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/151-workflow_plan.json",
+      "command": "workflow_plan",
+      "sha256": "0873f5feeb4ce450c7de69a27cdb292f7e567e8685be444b41b1a8a330e52079"
     }
   ],
   "artifacts": [
@@ -955,7 +967,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/responses.json",
-      "sha256": "8b098c0bf751a2019b7ae11fee6dddd868ac0ef869edb43b6fa554bdc4ebfcdf"
+      "sha256": "0a2366d8b27009bbde795f094c47af78ff9e49dfb5a9931f6c6f8293b3b9173d"
     },
     {
       "path": "docs/M9-01-baseline/contract/event_payloads.json",
@@ -963,7 +975,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/stats.json",
-      "sha256": "032e07711371d97e3bad4bc6ce78299ef21e045513d75b44f4348d2d380a6c8e"
+      "sha256": "30930918b2a47f13d86636c550e468b659c8c8975896eb4493a87dd77bc0f3ff"
     },
     {
       "path": "docs/M9-01-baseline/contract/risks.json",
@@ -986,7 +998,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "a7b0702fecba3b93d4469bb0793f59a1e9d0c93f58f944c58b854e4b377275f6",
+  "contract_digest": "de90c0e1a9c372f317aab4cd78ee698f25b683b1399aa37e3e6d3350af319847",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

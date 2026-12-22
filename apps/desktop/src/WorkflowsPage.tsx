@@ -19,6 +19,7 @@ import {
 } from "./workflow/graph";
 import { downloadGraphFile } from "./workflow/io";
 import type { PlannerFn } from "./workflow/planner";
+import { createModelPlanner, localPlanner } from "./workflow/planner";
 import { WfIcon } from "./workflow/icons";
 import {
   workflowIpc as productionWorkflowIpc,
@@ -43,6 +44,8 @@ export interface WorkflowsPageProps {
   onBack: () => void;
   /** 测试运行可选的当前会话（缺省时尝试从会话列表取一个）。 */
   sessionId?: string;
+  /** 从运行视图打开完整工作流会话（App 切回工作台并打开对应标签）。 */
+  onOpenSession?: (sessionId: string) => void;
 }
 
 function uniqueWorkflowName(existing: WorkflowSummary[]): string {
@@ -85,6 +88,7 @@ export function WorkflowsPage({
   planner,
   onBack,
   sessionId,
+  onOpenSession,
 }: WorkflowsPageProps) {
   const [items, setItems] = useState<WorkflowSummary[]>([]);
   const [runs, setRuns] = useState<WorkflowRunSummary[]>([]);
@@ -94,6 +98,11 @@ export function WorkflowsPage({
   const [selected, setSelected] = useState<WorkflowDetail | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkflowSummary | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  /** 生产默认接入真实模型规划器（`workflowIpc.plan`）；测试/离线替身无 plan 时退回本地规划器。 */
+  const effectivePlanner = useMemo<PlannerFn>(
+    () => planner ?? (ipc.plan ? createModelPlanner(ipc.plan) : localPlanner),
+    [ipc, planner],
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -242,8 +251,9 @@ export function WorkflowsPage({
           botsIpc={botsIpc}
           workspacesIpc={workspacesIpc}
           detail={selected}
-          planner={planner}
+          planner={effectivePlanner}
           sessionId={sessionId}
+          onOpenSession={onOpenSession}
           onSaved={() => {
             void refresh();
           }}

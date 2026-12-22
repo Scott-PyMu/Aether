@@ -2627,7 +2627,8 @@
         "type": "string",
         "enum": [
           "file",
-          "directory"
+          "directory",
+          "save"
         ]
       },
       "RefPickRequest": {
@@ -2636,6 +2637,16 @@
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/RefPickKind"
+          },
+          "default_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3225,6 +3236,16 @@
             "maximum": 500
           },
           "include_children": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "include_workflow": {
             "anyOf": [
               {
                 "type": "boolean"
@@ -4616,6 +4637,28 @@
           "decision"
         ]
       },
+      "WorkflowArtifactExportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workflow_run_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "artifact_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "target_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "artifact_id",
+          "target_path"
+        ]
+      },
       "WorkflowCreateRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -4775,6 +4818,16 @@
         "required": [
           "workflow_run_id",
           "node_id"
+        ]
+      },
+      "WorkflowPlanRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "input": {}
+        },
+        "required": [
+          "input"
         ]
       },
       "WorkflowRunCancelRequest": {
@@ -9728,6 +9781,66 @@
                 "$ref": "#/components/schemas/WorkflowRunDeleteRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workflow_artifact_export"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkflowArtifactExportRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workflow_plan"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkflowPlanRequest"
+              }
+            }
           }
         ]
       },
@@ -11047,6 +11160,22 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "WorkflowRunDeleteRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workflow_artifact_export",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkflowArtifactExportRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workflow_plan",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkflowPlanRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

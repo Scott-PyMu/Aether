@@ -205,16 +205,51 @@ describe("RunView 人工确认", () => {
         onSaveArtifact={onSaveArtifact}
       />,
     );
-    expect(screen.getByTestId("wf-artifact-preview-周报.pdf").tagName).toBe("IFRAME");
+    const pdfPreview = screen.getByTestId("wf-artifact-preview-周报.pdf");
+    expect(pdfPreview.tagName).toBe("BUTTON");
     expect(screen.getByTestId("wf-artifact-preview-材料目录").textContent).toContain("nested/");
     const markdown = screen.getByTestId("wf-artifact-preview-复盘.md");
     expect(markdown.querySelector("h1")?.textContent).toContain("复盘标题");
     expect(markdown.textContent).toContain("第一项");
+    fireEvent.click(pdfPreview);
     fireEvent.click(screen.getByTestId("wf-artifact-open-周报.pdf"));
     fireEvent.click(screen.getByTestId("wf-artifact-save-材料目录"));
     fireEvent.click(screen.getByTestId("wf-artifact-list-save-周报.pdf"));
-    expect(onOpenArtifact).toHaveBeenCalledTimes(1);
+    expect(onOpenArtifact).toHaveBeenCalledTimes(2);
     expect(onSaveArtifact).toHaveBeenCalledTimes(2);
+  });
+
+  it("运行页提供运行会话与节点子会话入口", () => {
+    const { graph, approvalId } = buildGraph();
+    const onOpenSession = vi.fn();
+    const run = makeRun(approvalId);
+    run.nodes = [
+      {
+        node_run_id: "nr-child",
+        node_id: "writer",
+        type: "bot",
+        status: "succeeded",
+        attempt: 1,
+        started_at: 10,
+        finished_at: 12,
+        session_id: "01J8ZQ5R0N7W9Y8X6V4T2S0K9C",
+        error: null,
+        result_summary: "初稿完成",
+      },
+    ];
+    render(
+      <RunView
+        run={run}
+        graph={graph}
+        onBack={() => {}}
+        onCancel={() => {}}
+        onOpenSession={onOpenSession}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("wf-run-open-session"));
+    fireEvent.click(screen.getByTestId("wf-node-session-nr-child"));
+    expect(onOpenSession).toHaveBeenNthCalledWith(1, "01J00000000000000000000S01");
+    expect(onOpenSession).toHaveBeenNthCalledWith(2, "01J8ZQ5R0N7W9Y8X6V4T2S0K9C");
   });
 
   it("终态运行提供删除入口，活动运行只显示取消", () => {

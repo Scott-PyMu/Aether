@@ -36,6 +36,7 @@ use super::dto::{
     WorkflowRunDeleteRequest,
     WorkflowRunChangesRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
     WorkflowRunWorktreeRequest, WorkflowTestRunRequest, WorkflowUpdateRequest,
+    WorkflowArtifactExportRequest, WorkflowPlanRequest,
     WorkspaceCreateRequest, BoardTaskDeleteRequest, BoardTaskListRequest, BoardTaskMigrateRequest,
     BoardTaskMoveRequest, BoardTaskSaveRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
     WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
@@ -645,6 +646,17 @@ pub trait IpcBackend: Send + Sync + 'static {
         _request: &WorkflowRunWorktreeRequest,
     ) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("workflow_run_worktree"))
+    }
+
+    fn workflow_artifact_export(
+        &self,
+        _request: &WorkflowArtifactExportRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_artifact_export"))
+    }
+
+    fn workflow_plan(&self, _request: &WorkflowPlanRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_plan"))
     }
 
     fn board_task_list(&self, _request: &BoardTaskListRequest) -> Result<Value, IpcError> {

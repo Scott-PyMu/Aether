@@ -50,7 +50,7 @@ function run(command, args, label) {
 function contracts() {
   const manifest = JSON.parse(read("packages/protocol/src/command-manifest.json"));
   const codes = JSON.parse(read("packages/protocol/src/error_codes.json"));
-  check(manifest.counts.total === 149, `命令面必须 149（实际 ${manifest.counts.total}）`);
+  check(manifest.counts.total === 151, `命令面必须 151（实际 ${manifest.counts.total}）`);
   check(codes.ipc.length === 32, `IPC 错误码必须 32（实际 ${codes.ipc.length}）`);
   check(codes.business.length === 50, `业务码必须 50（实际 ${codes.business.length}）`);
   for (const version of [1, 14, 15, 16]) {

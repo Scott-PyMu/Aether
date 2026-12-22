@@ -284,6 +284,7 @@ async function openStudio(
     workflow?: ReturnType<typeof makeWorkflowIpc>;
     runs?: WorkflowRunSummary[];
     workspace?: { is_git?: boolean; name?: string; root_path?: string };
+    onOpenSession?: (sessionId: string) => void;
   } = {},
 ) {
   const workflow = options.workflow ?? makeWorkflowIpc({ detail: detailFor(graph) });
@@ -295,6 +296,7 @@ async function openStudio(
       botsIpc={bots.ipc}
       workspacesIpc={workspaces}
       sessionId={SESSION}
+      onOpenSession={options.onOpenSession}
       onBack={() => {}}
     />,
   );
@@ -529,6 +531,34 @@ describe("工作流编辑器", () => {
     expect(savedGraph.nodes.some((node) => node.type === "approval")).toBe(true);
     expect(savedGraph.nodes.some((node) => node.type === "loop")).toBe(true);
     expect(savedGraph.nodes.some((node) => node.type === "output")).toBe(true);
+  });
+
+  it("一句话编排生产默认调用真实模型规划命令 workflow_plan", async () => {
+    const graph = validGraph("model-plan");
+    const workflow = makeWorkflowIpc({ detail: detailFor(graph) });
+    const plan = vi.fn(async () => ({
+      proposal: {
+        operations: [{ kind: "update_meta", meta: { name: "模型生成流程" } }],
+        assumptions: ["由模型生成的假设"],
+        summary: ["模型重命名流程"],
+      },
+    }));
+    Object.assign(workflow.ipc, { plan });
+    await openStudio(graph, { workflow });
+    const chatInput = screen.getByLabelText("输入工作流目标或修改") as HTMLTextAreaElement;
+    fireEvent.change(chatInput, { target: { value: "把工作流改名为模型生成流程" } });
+    fireEvent.click(screen.getByTestId("wf-chat-send"));
+    await screen.findByTestId("wf-chat-questions");
+    fireEvent.click(screen.getByText("直接生成"));
+    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    const sent = (plan.mock.calls[0] as unknown as [{ input: Record<string, unknown> }])[0];
+    expect(sent.input.goal).toBe("把工作流改名为模型生成流程");
+    expect(sent.input.current_graph).toBeDefined();
+    expect(sent.input.permissions).toContain("no_tools");
+    await waitFor(() =>
+      expect(screen.getByTestId("wf-plan-result").textContent).toContain("模型重命名流程"),
+    );
+    expect(screen.getByTestId("wf-plan-result").textContent).toContain("由模型生成的假设");
   });
 
   it("启用门槛：未绑定工作区/待配置触发器拦截启用，并给出可定位原因", async () => {
@@ -887,6 +917,7 @@ describe("工作流编辑器", () => {
       ],
       artifacts: [
         {
+          id: "01J8ZQ5R0N7W9Y8X6V4T2S0KA1",
           name: "最终报告.md",
           kind: "text",
           size: 1024,
@@ -912,24 +943,44 @@ describe("工作流编辑器", () => {
       runDetail,
     });
     const approvalResolve = vi.fn(async () => ({ approval_id: approvalId, status: "approved" }));
-    (workflow.ipc as unknown as { approvalResolve: typeof approvalResolve }).approvalResolve =
-      approvalResolve;
-    await openStudio(graph, { workflow });
+    const pickSavePath = vi.fn(async () => "C:\\temp\\最终报告.md");
+    const pickDirectoryPath = vi.fn(async () => null);
+    const artifactExport = vi.fn(async (input: { target_path: string }) => ({
+      saved: true,
+      path: input.target_path,
+      name: "最终报告.md",
+      kind: "text",
+      size: 1024,
+    }));
+    Object.assign(workflow.ipc, {
+      approvalResolve,
+      pickSavePath,
+      pickDirectoryPath,
+      artifactExport,
+    });
+    const onOpenSession = vi.fn();
+    await openStudio(graph, { workflow, onOpenSession });
     fireEvent.click(screen.getByTestId("wf-open-runs"));
     await screen.findByTestId("workflow-run-view");
+    fireEvent.click(screen.getByTestId("wf-run-open-session"));
+    expect(onOpenSession).toHaveBeenCalledWith(SESSION);
 
     const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => {});
     fireEvent.click(screen.getByTestId("wf-artifact-open-最终报告.md"));
     expect(openSpy).toHaveBeenCalledWith(
-      expect.stringContaining("data:text/plain"),
+      `aether-artifact-open://preview/${RUN}/01J8ZQ5R0N7W9Y8X6V4T2S0KA1`,
       "_blank",
       "noopener,noreferrer",
     );
     fireEvent.click(screen.getByTestId("wf-artifact-save-最终报告.md"));
-    expect(clickSpy).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(artifactExport).toHaveBeenCalledWith({
+        workflow_run_id: RUN,
+        artifact_id: "01J8ZQ5R0N7W9Y8X6V4T2S0KA1",
+        target_path: "C:\\temp\\最终报告.md",
+      }),
+    );
+    expect(pickSavePath).toHaveBeenCalledWith("最终报告.md");
     expect(screen.getByTestId("wf-artifact-preview-最终报告.md").textContent).toContain(
       "REPORT_PREVIEW",
     );

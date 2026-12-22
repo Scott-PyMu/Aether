@@ -771,17 +771,18 @@ export type QueueListRequest = {
 };
 
 /**  `ref_pick`（ADR-010 决策 1）：引用选择器 kind（文件 / 目录）。 */
-export type RefPickKind = "file" | "directory";
+export type RefPickKind = "file" | "directory" | "save";
 
 /**
- *  `ref_pick`：`{ kind }` 严格解析（未知 kind → `invalid_enum`；未知成员拒绝）。
+ *  `ref_pick`：`{ kind, default_name? }` 严格解析（未知 kind → `invalid_enum`；未知成员拒绝）。
  * 
  *  Rust 侧系统选择器（复用 `DirectoryPicker` 抽象并扩展文件选择；E2E 注入替身），
  *  **不新增 WebView capability 权限面**（与 `startup_pick_target` 先例一致）；
- *  路径原样返回，不做 canonicalize（校验在 `artifact_add`，ADR-010 决策 1）。
+ *  `save` 仅由 Electron 壳用原生“另存为”对话框处理（`default_name` 仅作建议文件名）。
  */
 export type RefPickRequest = {
 	kind: RefPickKind,
+	default_name?: string | null,
 };
 
 /**  引用条目（D6 `session.send.references` 载荷形态；ADR-024 附录 A-3）。 */
@@ -960,6 +961,8 @@ export type SessionListRequest = {
 	limit?: number | null,
 	/**  M10-02/ADR-032：包含子会话（默认 `false`，避免子会话污染主列表）。 */
 	include_children?: boolean | null,
+	/**  设计 v1.1：包含工作流锚点/节点子会话（默认 `false`，普通会话列表排除两类工作流会话）。 */
+	include_workflow?: boolean | null,
 };
 
 /**  M6-01/ADR-014 决策 3：会话级权限模式设置（`session_permission_mode_set`）。 */
@@ -1369,6 +1372,14 @@ export type WorkflowApprovalResolveRequest = {
 	rework_target?: string | null,
 };
 
+/**  `workflow_artifact_export`：将受管产物导出到用户另存位置（或桌面预览临时路径）。 */
+export type WorkflowArtifactExportRequest = {
+	workflow_run_id: string,
+	artifact_id: string,
+	/**  最终目标路径（文件目标 = 文件路径；目录产物 = 目标目录路径）；父目录必须存在。 */
+	target_path: string,
+};
+
 export type WorkflowCreateRequest = {
 	name: string,
 	description?: string | null,
@@ -1400,6 +1411,11 @@ export type WorkflowNodeRetryRequest = {
 	workflow_run_id: string,
 	node_id: string,
 	reset_downstream?: boolean | null,
+};
+
+/**  `workflow_plan`：一句话编排的真实模型规划调用（只返回规划 JSON，不执行工具/不落库）。 */
+export type WorkflowPlanRequest = {
+	input: unknown,
 };
 
 export type WorkflowRunCancelRequest = {

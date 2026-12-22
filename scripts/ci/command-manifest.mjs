@@ -26,10 +26,10 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 149;
-const EXPECTED_DAEMON = 145;
+const EXPECTED_TOTAL = 151;
+const EXPECTED_DAEMON = 147;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 147;
+const EXPECTED_UI = 149;
 export const WORKFLOW_V2_COMMANDS = [
   "workflow_test_run",
   "workflow_approval_resolve",
@@ -41,6 +41,8 @@ export const WORKFLOW_V2_COMMANDS = [
   "board_task_delete",
   "board_task_migrate",
   "workflow_run_delete",
+  "workflow_artifact_export",
+  "workflow_plan",
 ];
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */

@@ -51,7 +51,7 @@ use aether_control::{
 };
 use aether_core::{RunId, RunStatus, SessionId, SessionStatus};
 use aether_security::PolicyEngine;
-use aether_store::{ReadPool, WriteQueue};
+use aether_store::{ReadPool, StoreCommand, WriteQueue};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -762,6 +762,87 @@ fn workflow_node_agent_permission_round_trip_through_approval_center() {
         assert!(h.pending().is_empty());
         assert!(h.approvals.contexts().is_empty(), "节点结束后必须注销审批上下文");
         assert!(h.approvals.paused_runs().is_empty());
+        // 节点子会话应标记工作流归属，并从普通会话列表隔离。
+        let child_id = outcome.session_id.clone().expect("child session");
+        let child_session = h
+            .reads
+            .session(&SessionId::new(child_id.clone()).expect("child id"))
+            .await
+            .unwrap()
+            .expect("child session row");
+        assert_eq!(
+            child_session.config["aether"]["workflow"]["workflow_run_id"],
+            json!(WORKFLOW_RUN)
+        );
+        assert_eq!(
+            child_session.config["aether"]["workflow"]["node_id"],
+            json!("write")
+        );
+        let ordinary = h.call("session_list", json!({ "include_children": true }));
+        assert!(!ordinary
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == json!(child_id)));
+        let workflow = h.call(
+            "session_list",
+            json!({ "include_children": true, "include_workflow": true }),
+        );
+        assert!(workflow
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == json!(child_id)));
+    });
+    h.shutdown();
+}
+
+/// 工作流锚点会话标记后从普通 `session_list` 排除，仅 include_workflow 可见。
+#[test]
+fn workflow_anchor_sessions_are_hidden_from_ordinary_session_list() {
+    let Some(binary) = mock_binary() else {
+        return;
+    };
+    let _serial = serial_guard();
+    let h = harness(&binary, false);
+    h.runtime.block_on(async {
+        let ordinary = h.create_session("mock", "普通会话");
+        let workflow = h.create_session("mock", "工作流运行 · 隔离检查");
+        let workflow_id = SessionId::new(workflow.clone()).expect("workflow session id");
+        let session = h.reads.session(&workflow_id).await.unwrap().unwrap();
+        let mut config = session.config.clone();
+        config["aether"]["workflow"] = json!({
+            "workflow_id": "wf-1",
+            "workflow_run_id": "run-1",
+            "node_id": null
+        });
+        h.write
+            .execute(StoreCommand::UpdateSessionConfig {
+                session_id: workflow_id,
+                config,
+                updated_at: 999,
+            })
+            .await
+            .unwrap();
+
+        let ordinary_list = h.call("session_list", json!({}));
+        let ordinary_ids = ordinary_list
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .collect::<Vec<_>>();
+        assert!(ordinary_ids.contains(&ordinary.as_str()));
+        assert!(!ordinary_ids.contains(&workflow.as_str()));
+
+        let with_workflow = h.call("session_list", json!({ "include_workflow": true }));
+        let all_ids = with_workflow
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .collect::<Vec<_>>();
+        assert!(all_ids.contains(&workflow.as_str()));
     });
     h.shutdown();
 }

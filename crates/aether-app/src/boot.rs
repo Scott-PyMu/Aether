@@ -902,6 +902,7 @@ pub fn build_backend(
                 if let Some(approvals) = &approvals {
                     control = control.with_approvals(std::sync::Arc::clone(approvals));
                 }
+                control = control.with_provider_env(std::sync::Arc::clone(&provider_env_hook));
                 control = control.with_v2_engine(agent, data_dir.clone());
                 if let Some(runtime) = control.v2_runtime() {
                     handle.spawn(std::sync::Arc::clone(&runtime).run_loop());

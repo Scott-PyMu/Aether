@@ -11,6 +11,7 @@
  * 复核（双端校验，daemon 为最终权威）。
  */
 import { realpathSync, statSync } from "node:fs";
+import path from "node:path";
 
 import { RPC_CODE } from "./daemonClient";
 
@@ -24,8 +25,13 @@ export const SHELL_COMMANDS = [
 
 export type ShellCommand = (typeof SHELL_COMMANDS)[number];
 
-/** `ref_pick` 选择类型（与 Rust `RefPickKind` 一致）。 */
-export type RefPickKind = "file" | "directory";
+/** `ref_pick` 选择类型（与 Rust `RefPickKind` 一致；`save` = 原生另存为对话框）。 */
+export type RefPickKind = "file" | "directory" | "save";
+
+export interface RefPickOptions {
+  /** 仅 `save` 使用：建议文件名（不含路径分隔符）。 */
+  defaultName?: string;
+}
 
 /** 壳层命令错误（形状与 daemon JSON-RPC error 对齐）。 */
 export class ShellLocalError extends Error {
@@ -70,8 +76,8 @@ export interface ShellLocalOutcome {
 
 /** 注入点（生产 = Electron dialog/app；测试替身）。 */
 export interface ShellLocalDeps {
-  /** 打开系统选择器；取消返回 `null`。 */
-  pick(kind: RefPickKind): Promise<string | null>;
+  /** 打开系统选择器/另存为对话框；取消返回 `null`。 */
+  pick(kind: RefPickKind, options?: RefPickOptions): Promise<string | null>;
   /** 请求退出（走关闭序列；M9-09 预算）。 */
   requestExit(code: number): void;
   /** 请求重启（关闭序列后 relaunch）。 */
@@ -110,10 +116,19 @@ export async function handleShellLocalCommand(
       };
     }
     case "ref_pick": {
-      const kind = parseRefPickKind(params);
-      const picked = await deps.pick(kind);
-      const path = picked === null ? null : validatePickedPath(picked, kind);
-      return { result: { path } };
+      const pick = parseRefPickKind(params);
+      const picked = await deps.pick(
+        pick.kind,
+        pick.defaultName !== undefined ? { defaultName: pick.defaultName } : undefined,
+      );
+      if (picked === null) {
+        return { result: { path: null } };
+      }
+      const pathValue =
+        pick.kind === "save"
+          ? validateSavePath(picked)
+          : validatePickedPath(picked, pick.kind);
+      return { result: { path: pathValue } };
     }
     case "startup_pick_target": {
       parseNoParams("startup_pick_target", params);
@@ -181,6 +196,66 @@ export function validatePickedPath(raw: string, kind: RefPickKind): string {
   return canonical;
 }
 
+/** 校验另存为目标：父目录必须存在且为目录；目标文件本身可不存在。 */
+export function validateSavePath(raw: string): string {
+  if (typeof raw !== "string" || raw.length === 0) {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "path_rejected",
+      "另存对话框返回空路径",
+      { field: "path" },
+    );
+  }
+  if (raw.length > 4096 || /[\u0000-\u001f\u007f]/.test(raw) || !path.isAbsolute(raw)) {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "path_rejected",
+      "另存路径必须是合法的绝对路径",
+      { field: "path" },
+    );
+  }
+  const name = path.basename(raw);
+  if (name.length === 0 || name === "." || name === ".." || name.includes("/") || name.includes("\\")) {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "path_rejected",
+      "另存路径缺少合法文件名",
+      { field: "path" },
+    );
+  }
+  let canonicalParent: string;
+  try {
+    canonicalParent = realpathSync.native(path.dirname(raw));
+  } catch (error) {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "path_rejected",
+      `另存父目录不可用：${error instanceof Error ? error.message : String(error)}`,
+      { field: "path" },
+    );
+  }
+  let parentStats;
+  try {
+    parentStats = statSync(canonicalParent);
+  } catch (error) {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "path_rejected",
+      `另存父目录不可用：${error instanceof Error ? error.message : String(error)}`,
+      { field: "path" },
+    );
+  }
+  if (!parentStats.isDirectory()) {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "path_rejected",
+      "另存父路径必须是目录",
+      { field: "path" },
+    );
+  }
+  return path.join(canonicalParent, name);
+}
+
 function parseConfirm(method: "app_exit" | "app_restart", params: unknown): void {
   const object = parseExactObject(method, params, ["confirm"]);
   if (!("confirm" in object)) {
@@ -209,8 +284,8 @@ function parseConfirm(method: "app_exit" | "app_restart", params: unknown): void
   }
 }
 
-function parseRefPickKind(params: unknown): RefPickKind {
-  const object = parseExactObject("ref_pick", params, ["kind"]);
+function parseRefPickKind(params: unknown): { kind: RefPickKind; defaultName?: string } {
+  const object = parseExactObject("ref_pick", params, ["kind", "default_name"]);
   if (!("kind" in object)) {
     throw new ShellLocalError(
       RPC_CODE.invalidParams,
@@ -227,15 +302,51 @@ function parseRefPickKind(params: unknown): RefPickKind {
       { field: "kind" },
     );
   }
-  if (object.kind !== "file" && object.kind !== "directory") {
+  if (object.kind !== "file" && object.kind !== "directory" && object.kind !== "save") {
     throw new ShellLocalError(
       RPC_CODE.invalidParams,
       "invalid_enum",
-      "kind 必须是 file 或 directory",
+      "kind 必须是 file、directory 或 save",
       { field: "kind" },
     );
   }
-  return object.kind;
+  if (!("default_name" in object)) {
+    return { kind: object.kind };
+  }
+  if (object.kind !== "save") {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "invalid_value",
+      "default_name 仅可用于 kind=save",
+      { field: "default_name" },
+    );
+  }
+  const defaultName = object.default_name;
+  if (typeof defaultName !== "string") {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "invalid_type",
+      "default_name 必须是字符串",
+      { field: "default_name" },
+    );
+  }
+  if (
+    defaultName.trim().length === 0 ||
+    defaultName.length > 255 ||
+    /[\u0000-\u001f\u007f]/.test(defaultName) ||
+    defaultName.includes("/") ||
+    defaultName.includes("\\") ||
+    defaultName === "." ||
+    defaultName === ".."
+  ) {
+    throw new ShellLocalError(
+      RPC_CODE.invalidParams,
+      "invalid_value",
+      "default_name 必须是不含路径分隔符的文件名",
+      { field: "default_name" },
+    );
+  }
+  return { kind: "save", defaultName };
 }
 
 function parseNoParams(method: string, params: unknown): void {

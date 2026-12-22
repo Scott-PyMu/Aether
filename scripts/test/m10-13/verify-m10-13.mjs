@@ -104,13 +104,13 @@ check("ADR-039 存在", exists("docs/adr/ADR-039-m10-event-sharding-and-startup-
 check("ADR-040 存在", exists("docs/adr/ADR-040-selective-shard-startup-check.md"));
 
 const baseline = json("docs/M9-01-baseline/manifest.json");
-check("M9-01 基线 commands=149", baseline.counts?.commands === 149, String(baseline.counts?.commands));
-check("M9-01 基线 daemon=145 / shell=4", baseline.counts?.daemon === 145 && baseline.counts?.shell === 4);
+check("M9-01 基线 commands=151", baseline.counts?.commands === 151, String(baseline.counts?.commands));
+check("M9-01 基线 daemon=147 / shell=4", baseline.counts?.daemon === 147 && baseline.counts?.shell === 4);
 check("M9-01 基线业务码=50", baseline.counts?.business_codes === 50);
 check("M9-01 基线设置键=14", baseline.counts?.settings_keys === 14);
 check("M9-01 基线迁移=22", baseline.counts?.migrations === 22);
 const manifest = json("packages/protocol/src/command-manifest.json");
-check("命令面 149", (manifest.commands ?? manifest).length === 149);
+check("命令面 151", (manifest.commands ?? manifest).length === 151);
 const errorCodes = json("packages/protocol/src/error_codes.json");
 check("IpcErrorCode 32", errorCodes.ipc?.length === 32);
 check("业务码 50", errorCodes.business?.length === 50);

@@ -108,6 +108,51 @@ pub fn validate_external_backup_set(raw: &str) -> Result<PathBuf, IpcError> {
     )))
 }
 
+/// 校验另存/导出目标最终路径：绝对路径、父目录存在且为目录、文件名合法。
+///
+/// 目标文件/目录本身可以不存在（另存为新文件/新目录）；既有目标的覆盖/冲突策略由
+/// 调用方按产物类型决定。Windows 特殊路径形态与 NUL/控制字符在这里统一拒绝。
+pub fn validate_save_target_path(raw: &str) -> Result<PathBuf, IpcError> {
+    if raw.is_empty() {
+        return Err(IpcError::path_rejected("路径为空"));
+    }
+    if raw.chars().count() > MAX_PATH_CHARS {
+        return Err(IpcError::path_rejected(format!(
+            "路径字符数超过上限 {MAX_PATH_CHARS}"
+        )));
+    }
+    if raw.contains('\0') {
+        return Err(IpcError::path_rejected("路径包含 NUL 字符"));
+    }
+    let candidate = PathBuf::from(raw);
+    if !candidate.is_absolute() {
+        return Err(IpcError::path_rejected("必须是绝对路径"));
+    }
+    reject_windows_special_forms(raw)?;
+    let Some(file_name) = candidate
+        .file_name()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty() && *value != "." && *value != "..")
+    else {
+        return Err(IpcError::path_rejected("目标路径缺少合法文件名"));
+    };
+    if file_name.chars().any(char::is_control) {
+        return Err(IpcError::path_rejected("目标文件名包含控制字符"));
+    }
+    let Some(parent) = candidate.parent() else {
+        return Err(IpcError::path_rejected("目标路径缺少父目录"));
+    };
+    let parent_text = parent
+        .to_str()
+        .ok_or_else(|| IpcError::path_rejected("目标父目录不是合法 UTF-8 路径"))?;
+    let canonical_parent = canonicalize_checked(parent_text)
+        .map_err(|error| IpcError::path_rejected(format!("目标父目录不可用：{}", error.message)))?;
+    if !canonical_parent.is_dir() {
+        return Err(IpcError::path_rejected("目标父路径必须是已存在的目录"));
+    }
+    Ok(canonical_parent.join(file_name))
+}
+
 /// 校验备份/导出外部目标目录（D13 `backup_create.target_dir`）：绝对路径、存在且为目录。
 ///
 /// 与迁移目标不同，备份产物可位于同步盘（备份到云端目录是合理用法）；本校验只做

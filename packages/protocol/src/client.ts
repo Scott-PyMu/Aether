@@ -126,12 +126,14 @@ import type {
   SubagentResultGetRequest,
   SubagentSpawnRequest,
   WorkflowApprovalResolveRequest,
+  WorkflowArtifactExportRequest,
   WorkflowCreateRequest,
   WorkflowDeleteRequest,
   WorkflowIdRequest,
   WorkflowImportRequest,
   WorkflowListRequest,
   WorkflowNodeRetryRequest,
+  WorkflowPlanRequest,
   WorkflowRunCancelRequest,
   WorkflowRunChangesRequest,
   WorkflowRunDeleteRequest,
@@ -305,6 +307,8 @@ export const COMMANDS = [
   "board_task_delete",
   "board_task_migrate",
   "workflow_run_delete",
+  "workflow_artifact_export",
+  "workflow_plan",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -455,6 +459,8 @@ export const DAEMON_COMMANDS = [
   "board_task_delete",
   "board_task_migrate",
   "workflow_run_delete",
+  "workflow_artifact_export",
+  "workflow_plan",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -1221,6 +1227,12 @@ export interface AetherClient {
 
   /** `workflow_run_delete`（严格参数）。 */
   workflowRunDelete<T = unknown>(params: WorkflowRunDeleteRequest): Promise<T>;
+
+  /** `workflow_artifact_export`（严格参数）。 */
+  workflowArtifactExport<T = unknown>(params: WorkflowArtifactExportRequest): Promise<T>;
+
+  /** `workflow_plan`（严格参数）。 */
+  workflowPlan<T = unknown>(params: WorkflowPlanRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -1718,6 +1730,12 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async workflowRunDelete<T = unknown>(params?: WorkflowRunDeleteRequest): Promise<T> {
       return call<T>("workflow_run_delete", params);
+    },
+    async workflowArtifactExport<T = unknown>(params?: WorkflowArtifactExportRequest): Promise<T> {
+      return call<T>("workflow_artifact_export", params);
+    },
+    async workflowPlan<T = unknown>(params?: WorkflowPlanRequest): Promise<T> {
+      return call<T>("workflow_plan", params);
     },
   };
 }

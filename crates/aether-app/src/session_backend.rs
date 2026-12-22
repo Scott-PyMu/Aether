@@ -1291,11 +1291,13 @@ impl IpcBackend for SessionBackend {
     /// 由 `sessions.workspace_id` → `workspaces.root_path` 解析；未绑定省略）。
     fn session_list(&self, request: &SessionListRequest) -> Result<Value, IpcError> {
         let reads = self.reads_required()?.clone();
+        let include_children = request.include_children.unwrap_or(false);
+        let include_workflow = request.include_workflow.unwrap_or(false);
         let query = SessionQuery {
             runtime_id: request.runtime_id.clone(),
             status: request.status.map(map_session_status),
             parent_session_id: None,
-            include_children: request.include_children.unwrap_or(false),
+            include_children,
             limit: request.limit,
         };
         self.call(async move {
@@ -1303,6 +1305,16 @@ impl IpcBackend for SessionBackend {
                 .sessions(query)
                 .await
                 .map_err(|error| IpcError::internal(format!("会话列表读取失败：{error}")))?;
+            let sessions: Vec<_> = if include_workflow {
+                sessions
+            } else {
+                sessions
+                    .into_iter()
+                    .filter(|session| {
+                        !crate::workflow::session_target::is_workflow_session(session)
+                    })
+                    .collect()
+            };
             // 工作区根解析：按 workspace_id 去重读取（会话数有界，含工作区行时一次读）。
             let mut roots: std::collections::HashMap<String, Option<String>> =
                 std::collections::HashMap::new();
@@ -1400,6 +1412,9 @@ impl IpcBackend for SessionBackend {
                 .map_err(|error| IpcError::internal(format!("供应商模型读取失败：{error}")))?;
             let mut items = Vec::with_capacity(hits.len());
             for hit in hits {
+                if crate::workflow::session_target::is_workflow_session(&hit.session) {
+                    continue;
+                }
                 let summary = SessionSummary::from_session(&hit.session, None)?
                     .with_provider_selection(&providers, &provider_models);
                 let mut value = serde_json::to_value(summary)

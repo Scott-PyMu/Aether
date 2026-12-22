@@ -37,6 +37,7 @@ use super::dto::{
     WorkflowUpdateRequest, WorkflowTestRunRequest, WorkflowApprovalResolveRequest,
     WorkflowRunChangesRequest, WorkflowRunWorktreeRequest, BoardTaskListRequest,
     BoardTaskSaveRequest, BoardTaskMoveRequest, BoardTaskDeleteRequest, BoardTaskMigrateRequest,
+    WorkflowArtifactExportRequest, WorkflowPlanRequest,
     WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
     WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
@@ -569,6 +570,11 @@ pub(crate) fn ref_pick(state: &IpcState, payload: Value) -> Result<JsonPayload, 
     let picked = match kind {
         RefPickKind::File => picker.pick_file(),
         RefPickKind::Directory => picker.pick_directory(),
+        RefPickKind::Save => {
+            return Err(IpcError::not_implemented(
+                "ref_pick(save) 由桌面壳原生另存为对话框处理",
+            ));
+        }
     }
     .map_err(|error| IpcError::internal(format!("引用选择器错误：{error}")))?;
     let path = picked.map(|path| path.to_string_lossy().to_string());
@@ -1141,6 +1147,25 @@ pub(crate) fn workflow_run_worktree(
     state
         .backend_ready()?
         .workflow_run_worktree(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_artifact_export(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowArtifactExportRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_artifact_export(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_plan(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowPlanRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_plan(&request)
         .map(JsonPayload)
 }
 

@@ -62,6 +62,8 @@ pub struct WorkflowControlBackend {
     approvals: Option<Arc<crate::approval_center::ApprovalCenter>>,
     /// 设计 v1.1：新版显式图运行引擎与调度运行时（启动时由组合根注入）。
     v2: Option<Arc<WorkflowV2Runtime>>,
+    /// 设计 v1.1：一句话编排真实模型凭据入口（与通用助手同源；未接线时规划不可用）。
+    provider_env: Option<Arc<crate::provider_env::ProviderEnvHook>>,
 }
 
 impl WorkflowControlBackend {
@@ -80,6 +82,7 @@ impl WorkflowControlBackend {
             handle,
             approvals: None,
             v2: None,
+            provider_env: None,
         }
     }
 
@@ -118,6 +121,16 @@ impl WorkflowControlBackend {
             .ok_or_else(|| IpcError::internal("新版工作流运行引擎未接线"))
     }
 
+    /// 设计 v1.1：注入通用模型凭据入口（一句话编排真实模型规划）。
+    #[must_use]
+    pub fn with_provider_env(
+        mut self,
+        provider_env: Arc<crate::provider_env::ProviderEnvHook>,
+    ) -> Self {
+        self.provider_env = Some(provider_env);
+        self
+    }
+
     /// ADR-047：注入审批中心（取消运行时清理挂起上下文）。
     #[must_use]
     pub fn with_approvals(
@@ -133,17 +146,23 @@ impl WorkflowControlBackend {
         T: Send + 'static,
         F: Future<Output = Result<T, IpcError>> + Send + 'static,
     {
+        self.call_with_timeout(WORKFLOW_COMMAND_TIMEOUT, future)
+    }
+
+    fn call_with_timeout<T, F>(&self, timeout: Duration, future: F) -> Result<T, IpcError>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, IpcError>> + Send + 'static,
+    {
         let (sender, receiver) = std::sync::mpsc::channel();
         self.handle.spawn(async move {
             let _ = sender.send(future.await);
         });
-        receiver
-            .recv_timeout(WORKFLOW_COMMAND_TIMEOUT)
-            .map_err(|_| {
-                IpcError::internal(format!(
-                    "编排命令超时（>{WORKFLOW_COMMAND_TIMEOUT:?}，核心未在预算内返回）"
-                ))
-            })?
+        receiver.recv_timeout(timeout).map_err(|_| {
+            IpcError::internal(format!(
+                "编排命令超时（>{timeout:?}，核心未在预算内返回）"
+            ))
+        })?
     }
 }
 
@@ -901,6 +920,55 @@ impl IpcBackend for WorkflowControlBackend {
                 .worktree_action(&run_id, "diff", None)
                 .await
                 .map_err(IpcError::invalid_value)
+        })
+    }
+
+    fn workflow_artifact_export(
+        &self,
+        request: &WorkflowArtifactExportRequest,
+    ) -> Result<Value, IpcError> {
+        let runtime = self.require_v2()?;
+        let reads = self.reads.clone();
+        let request = request.clone();
+        self.call(async move {
+            let artifacts = reads
+                .artifacts_v2(&request.workflow_run_id)
+                .await
+                .map_err(|error| IpcError::internal(format!("读取产物失败：{error}")))?;
+            let artifact = artifacts
+                .into_iter()
+                .find(|item| item.id == request.artifact_id)
+                .ok_or_else(|| IpcError::invalid_value("产物不存在或不属于该运行"))?;
+            let relative_path = artifact
+                .relative_path
+                .clone()
+                .ok_or_else(|| IpcError::invalid_value("产物没有受管文件路径"))?;
+            let data_dir = runtime.data_dir().to_path_buf();
+            let (saved, bytes) = super::artifact::export_managed_artifact(
+                &data_dir,
+                &request.workflow_run_id,
+                &relative_path,
+                &request.target_path,
+            )?;
+            Ok(json!({
+                "saved": true,
+                "path": saved.to_string_lossy(),
+                "name": artifact.name,
+                "kind": artifact.kind,
+                "size": bytes,
+            }))
+        })
+    }
+
+    fn workflow_plan(&self, request: &WorkflowPlanRequest) -> Result<Value, IpcError> {
+        let reads = self.reads.clone();
+        let provider_env = self
+            .provider_env
+            .clone()
+            .ok_or_else(|| IpcError::core_not_ready("规划模型未接线（凭据 broker 不可用）"))?;
+        let input = request.input.clone();
+        self.call_with_timeout(Duration::from_secs(75), async move {
+            super::planner::plan_workflow(&reads, provider_env, &input).await
         })
     }
 

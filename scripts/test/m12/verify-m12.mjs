@@ -156,7 +156,7 @@ function task06() {
 
 function task07() {
   const manifest = JSON.parse(read("packages/protocol/src/command-manifest.json"));
-  check(manifest.commands?.length === 149 || manifest.entries?.length === 149, "命令面必须 149");
+  check(manifest.commands?.length === 151 || manifest.entries?.length === 151, "命令面必须 151");
   const errors = JSON.parse(read("packages/protocol/src/error_codes.json"));
   check(errors.ipc?.length === 32 || errors.codes?.filter((item) => item.kind === "ipc").length === 32, "IPC 错误码必须 32");
   const business = errors.business ?? errors.business_codes ?? [];

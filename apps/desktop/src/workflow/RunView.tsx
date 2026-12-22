@@ -12,6 +12,7 @@ import type { WorkflowGraph } from "./graph";
 import { WfIcon } from "./icons";
 
 export interface RunArtifactView {
+  id?: string;
   name: string;
   kind: string;
   size?: number;
@@ -302,6 +303,7 @@ export function RunView({
             <button
               type="button"
               className="wf-ghost-btn"
+              data-testid="wf-run-open-session"
               onClick={() => onOpenSession(run.session_id!)}
             >
               <WfIcon name="chat" size={14} />
@@ -373,13 +375,16 @@ export function RunView({
                     data-testid={`wf-artifact-preview-${artifact.name}`}
                   />
                 ) : null}
-                {artifact.preview && artifact.kind === "pdf" ? (
-                  <iframe
-                    src={artifact.preview}
-                    title={artifact.name}
-                    className="wf-artifact-pdf"
+                {artifact.kind === "pdf" ? (
+                  <button
+                    type="button"
+                    className="wf-artifact-pdf-open"
                     data-testid={`wf-artifact-preview-${artifact.name}`}
-                  />
+                    disabled={!onOpenArtifact}
+                    onClick={() => onOpenArtifact?.(artifact)}
+                  >
+                    {t("wf.run.open_pdf_preview")}
+                  </button>
                 ) : null}
                 {artifact.preview && artifact.kind === "markdown" ? (
                   <div
@@ -461,6 +466,16 @@ export function RunView({
                   {node.error ? <p className="wf-error-text">{node.error}</p> : null}
                   {node.result_summary ? (
                     <p className="wf-attempt-result">{node.result_summary}</p>
+                  ) : null}
+                  {node.session_id && onOpenSession ? (
+                    <button
+                      type="button"
+                      className="wf-link-btn"
+                      data-testid={`wf-node-session-${node.node_run_id}`}
+                      onClick={() => onOpenSession(node.session_id!)}
+                    >
+                      {t("wf.run.open_session")}
+                    </button>
                   ) : null}
                 </li>
               ))}
@@ -647,13 +662,16 @@ export function RunView({
                       data-testid={`wf-artifact-list-preview-${artifact.name}`}
                     />
                   ) : null}
-                  {artifact.preview && artifact.kind === "pdf" ? (
-                    <iframe
-                      src={artifact.preview}
-                      title={artifact.name}
-                      className="wf-artifact-pdf"
+                  {artifact.kind === "pdf" ? (
+                    <button
+                      type="button"
+                      className="wf-artifact-pdf-open"
                       data-testid={`wf-artifact-list-preview-${artifact.name}`}
-                    />
+                      disabled={!onOpenArtifact}
+                      onClick={() => onOpenArtifact?.(artifact)}
+                    >
+                      {t("wf.run.open_pdf_preview")}
+                    </button>
                   ) : null}
                   {artifact.preview && artifact.kind === "markdown" ? (
                     <div

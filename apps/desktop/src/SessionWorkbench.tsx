@@ -371,6 +371,8 @@ export interface SessionWorkbenchProps {
   sshServersIpc?: SshServerIpc;
   /** 设置页服务器/工作区变更后递增，用于刷新工作区树与新会话工作区列表。 */
   workspaceRefreshSignal?: number;
+  /** App：从工作流运行视图请求打开完整工作流会话（已从普通列表隔离，需单独加载摘要）。 */
+  openSessionRequest?: { sessionId: string; nonce: number } | null;
   /**
    * M10-05/ADR-035：附件 IPC（`attachment_add/list/remove`；缺省 = 生产 typed client；
    * 测试注入替身以覆盖上传/失败/删除/能力门）。
@@ -471,6 +473,7 @@ export function SessionWorkbench({
   botsIpc: botsIpcProp = productionBotsIpc,
   sshServersIpc: sshServersIpcProp = productionSshServersIpc,
   workspaceRefreshSignal = 0,
+  openSessionRequest = null,
   attachmentIpc: attachmentIpcProp = productionAttachmentIpc,
   activePresetId = null,
   onActivePresetChange,
@@ -494,6 +497,8 @@ export function SessionWorkbench({
 }: SessionWorkbenchProps) {
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  /** 从工作流运行页单独打开的工作流会话（锚点/节点子会话；普通侧栏列表继续排除）。 */
+  const [pinnedWorkflowSessions, setPinnedWorkflowSessions] = useState<SessionSummary[]>([]);
   /** DSH 归档：默认从工作区树隐藏；仅本地 UI 状态，不删除核心会话/消息。 */
   const [archivedSessionIds, setArchivedSessionIds] = useState<string[]>(
     loadArchivedSessionIds,
@@ -563,6 +568,10 @@ export function SessionWorkbench({
   /** 消息基线请求守卫：会话切换后丢弃上一条会话的迟到响应。 */
   const activeSessionIdRef = useRef(activeSessionId);
   activeSessionIdRef.current = activeSessionId;
+  const pinnedWorkflowSessionsRef = useRef<SessionSummary[]>([]);
+  pinnedWorkflowSessionsRef.current = pinnedWorkflowSessions;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   // M10-05/ADR-035：加载当前会话附件索引（attachment_id → sha256），供历史消息缩略图。
   useEffect(() => {
     let cancelled = false;
@@ -790,9 +799,16 @@ export function SessionWorkbench({
     () => projectSession(eventsState.events, currentMessages),
     [eventsState.events, currentMessages],
   );
+  const allSessions = useMemo(() => {
+    const merged = new Map(sessions.map((session) => [session.id, session]));
+    for (const session of pinnedWorkflowSessions) {
+      merged.set(session.id, session);
+    }
+    return [...merged.values()];
+  }, [pinnedWorkflowSessions, sessions]);
   const activeSession = useMemo(
-    () => sessions.find((session) => session.id === activeSessionId) ?? null,
-    [sessions, activeSessionId],
+    () => allSessions.find((session) => session.id === activeSessionId) ?? null,
+    [allSessions, activeSessionId],
   );
   /**
    * DSH 新会话首屏：新建后尚未发送任何消息时展示居中 hero（品牌、工作区、
@@ -1275,7 +1291,10 @@ export function SessionWorkbench({
         // M7-04：会话删除/列表刷新 → 清掉悬空标签（active/split 随之归位）。
         const clamped = clampLayout(
           current,
-          list.map((session) => session.id),
+          [
+            ...list.map((session) => session.id),
+            ...pinnedWorkflowSessionsRef.current.map((session) => session.id),
+          ],
         );
         // 首次运行（无持久化布局且用户未操作）：延续 P0 行为自动打开首个会话。
         if (!layoutExplicit.current && clamped.tabs.length === 0) {
@@ -1645,6 +1664,56 @@ export function SessionWorkbench({
     },
     [applyLayout, layout],
   );
+
+  /** 工作流运行页请求打开完整会话：加载摘要到 pinned（不进入普通侧栏）并激活标签。 */
+  const handledOpenSessionNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (!openSessionRequest) {
+      return;
+    }
+    if (handledOpenSessionNonce.current === openSessionRequest.nonce) {
+      return;
+    }
+    handledOpenSessionNonce.current = openSessionRequest.nonce;
+    let cancelled = false;
+    const targetId = openSessionRequest.sessionId;
+    void (async () => {
+      try {
+        const list = await ipc.listSessions({
+          include_children: true,
+          include_workflow: true,
+          limit: 500,
+        });
+        if (cancelled) {
+          return;
+        }
+        const target = list.find((session) => session.id === targetId);
+        if (!target) {
+          reportError(new Error("会话不存在或已删除"));
+          return;
+        }
+        setPinnedWorkflowSessions((previous) =>
+          previous.some((session) => session.id === target.id)
+            ? previous
+            : [...previous, target],
+        );
+        onCloseTasks?.();
+        setMode("agent");
+        exitNewSessionDraft();
+        const next = openTab(layoutRef.current, target.id);
+        layoutExplicit.current = true;
+        setLayout(next);
+        void saveLayout(settingsIpcProp, next);
+      } catch (failure) {
+        if (!cancelled) {
+          reportError(failure);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ipc, onCloseTasks, openSessionRequest, reportError, settingsIpcProp]);
 
   /** M10-02/ADR-032：点击子会话节点 → 进入父树下的子会话（仅父会话入口）。 */
   const onOpenSubagentChild = useCallback(

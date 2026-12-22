@@ -500,9 +500,23 @@ impl WorkflowV2Runtime {
             .and_then(Value::as_str)
             .ok_or_else(|| "创建运行专属会话失败：响应缺少 id".to_owned())?
             .to_owned();
-        run.session_id = Some(session_id);
+        run.session_id = Some(session_id.clone());
         if run.status == "preparing" {
             // 保持 preparing，由引擎切换为 running。
+        }
+        if let Ok(session_id) = aether_core::SessionId::new(session_id.clone()) {
+            if let Err(error) = super::session_target::mark_workflow_session(
+                &self.reads,
+                &self.write,
+                &session_id,
+                &run.workflow_id,
+                &run.id,
+                None,
+            )
+            .await
+            {
+                tracing::warn!(run_id = %run.id, error = %error, "锚点会话工作流标记写入失败");
+            }
         }
         self.save_run(run).await?;
         Ok(())

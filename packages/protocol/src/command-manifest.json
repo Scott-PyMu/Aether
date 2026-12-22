@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 149,
-    "daemon": 145,
+    "total": 151,
+    "daemon": 147,
     "shell": 4,
-    "ui": 147,
+    "ui": 149,
     "reserved": 2,
     "groups": 19
   },
@@ -136,7 +136,7 @@
     },
     {
       "group": "workflow-v2",
-      "count": 10
+      "count": 12
     }
   ],
   "commands": [
@@ -1777,6 +1777,28 @@
       "params": {
         "style": "strict",
         "dto": "WorkflowRunDeleteRequest"
+      }
+    },
+    {
+      "index": 150,
+      "name": "workflow_artifact_export",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowArtifactExportRequest"
+      }
+    },
+    {
+      "index": 151,
+      "name": "workflow_plan",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowPlanRequest"
       }
     }
   ]

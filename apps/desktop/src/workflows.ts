@@ -46,8 +46,22 @@ export interface WorkflowNodeStatus {
   attempt: number;
   started_at: number | null;
   finished_at: number | null;
+  session_id?: string | null;
   error: string | null;
   result_summary: string | null;
+}
+
+export interface WorkflowArtifactExportResult {
+  saved: boolean;
+  path: string;
+  name: string;
+  kind: string;
+  size: number;
+}
+
+/** 产物桌面打开协议 URL（Electron main 拦截并导出到临时目录后交系统查看器）。 */
+export function artifactOpenUrl(workflowRunId: string, artifactId: string): string {
+  return `aether-artifact-open://preview/${encodeURIComponent(workflowRunId)}/${encodeURIComponent(artifactId)}`;
 }
 
 export interface WorkflowRunDetail extends WorkflowRunSummary {
@@ -124,6 +138,18 @@ export interface WorkflowIpc {
     action: "diff" | "merge" | "discard",
     note?: string,
   ): Promise<unknown>;
+  /** 原生“另存为”路径选择（`ref_pick(save)`；取消返回 null）。 */
+  pickSavePath?(defaultName?: string): Promise<string | null>;
+  /** 目录选择（`ref_pick(directory)`；取消返回 null）。 */
+  pickDirectoryPath?(): Promise<string | null>;
+  /** 将受管产物导出到另存目标（文件或目录）。 */
+  artifactExport?(input: {
+    workflow_run_id: string;
+    artifact_id: string;
+    target_path: string;
+  }): Promise<WorkflowArtifactExportResult>;
+  /** 一句话编排真实模型规划调用（只返回规划 JSON，不执行工具）。 */
+  plan?(input: { input: unknown }): Promise<{ proposal: unknown }>;
 }
 
 export const workflowIpc: WorkflowIpc = {
@@ -174,4 +200,20 @@ export const workflowIpc: WorkflowIpc = {
       action,
       ...(note ? { note } : {}),
     }),
+  pickSavePath: async (defaultName) => {
+    const result = await client.refPick<{ path: string | null }>({
+      kind: "save",
+      ...(defaultName ? { default_name: defaultName } : {}),
+    });
+    return result.path;
+  },
+  pickDirectoryPath: async () => {
+    const result = await client.refPick<{ path: string | null }>({
+      kind: "directory",
+    });
+    return result.path;
+  },
+  artifactExport: (input) =>
+    client.workflowArtifactExport<WorkflowArtifactExportResult>(input),
+  plan: (input) => client.workflowPlan<{ proposal: unknown }>(input),
 };

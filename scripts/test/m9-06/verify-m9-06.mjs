@@ -166,7 +166,7 @@ if (/^\s*"dialog\.pick",/m.test(dispatch)) {
   fail("[DoD-4] dialog.pick 不得进入 87 条命令清单");
 }
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-if (manifest.counts?.total !== 149 || manifest.counts?.daemon !== 145 || manifest.counts?.shell !== 4) {
+if (manifest.counts?.total !== 151 || manifest.counts?.daemon !== 147 || manifest.counts?.shell !== 4) {
   fail(
     `[DoD-4] 路由计数漂移：total=${manifest.counts?.total} daemon=${manifest.counts?.daemon} shell=${manifest.counts?.shell}`,
   );
