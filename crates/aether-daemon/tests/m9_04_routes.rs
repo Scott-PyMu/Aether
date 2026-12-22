@@ -127,6 +127,40 @@ fn all_commands_are_routed_at_the_rpc_layer() {
         );
     }
 
+    // 新工作流命令必须穿过子 Agent/导入装饰器到达 WorkflowControlBackend；
+    // 缺失透传会落到 trait 默认 not_implemented（真实 Electron 冒烟曾命中）。
+    for (method, params) in [
+        (
+            "workflow_artifact_export",
+            json!({
+                "workflow_run_id": ULID,
+                "artifact_id": ULID,
+                "target_path": "C:\\temp\\aether-smoke-out.pdf"
+            }),
+        ),
+        (
+            "workflow_plan",
+            json!({
+                "input": {
+                    "goal": "生成一个最小工作流",
+                    "current_graph": {"nodes": [], "edges": []}
+                }
+            }),
+        ),
+    ] {
+        let response = daemon.request(id, method, params);
+        id += 1;
+        assert!(
+            response["error"].is_object(),
+            "{method} 在空临时库应返回业务错误：{response}"
+        );
+        assert_ne!(
+            response["error"]["data"]["aether_code"],
+            json!("not_implemented"),
+            "{method} 不得被外层装饰器吞成 not_implemented：{response}"
+        );
+    }
+
     // 未知方法。
     let response = daemon.request(id, "__m9_04_unknown_method", Value::Null);
     assert_eq!(response["error"]["code"], json!(-32601));

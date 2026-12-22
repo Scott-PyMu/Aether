@@ -1748,6 +1748,8 @@ impl IpcBackend for SubagentControlBackend {
         workflow_approval_resolve: WorkflowApprovalResolveRequest,
         workflow_run_changes: WorkflowRunChangesRequest,
         workflow_run_worktree: WorkflowRunWorktreeRequest,
+        workflow_artifact_export: WorkflowArtifactExportRequest,
+        workflow_plan: WorkflowPlanRequest,
         board_task_list: BoardTaskListRequest,
         board_task_save: BoardTaskSaveRequest,
         board_task_move: BoardTaskMoveRequest,
