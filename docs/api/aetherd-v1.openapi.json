@@ -766,6 +766,251 @@
           }
         ]
       },
+      "BoardTaskBindingInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "entry_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ]
+      },
+      "BoardTaskDeleteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "BoardTaskListRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "include_terminal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "maxProperties": 0
+      },
+      "BoardTaskMigrateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardTaskMigrationItem"
+            }
+          }
+        },
+        "required": [
+          "tasks"
+        ]
+      },
+      "BoardTaskMigrationItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "content": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "binding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoardTaskBindingInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "updated_at": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "local_id",
+          "title",
+          "status"
+        ]
+      },
+      "BoardTaskMoveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "expected_version": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "expected_version",
+          "status"
+        ]
+      },
+      "BoardTaskSaveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "content": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "binding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoardTaskBindingInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
       "BotDelegationConfirmRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -4330,6 +4575,47 @@
           "purpose"
         ]
       },
+      "WorkflowApprovalResolveRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "approval_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "expected_version": {
+            "type": "number"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rework_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "approval_id",
+          "expected_version",
+          "decision"
+        ]
+      },
       "WorkflowCreateRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -4514,6 +4800,32 @@
           "workflow_run_id"
         ]
       },
+      "WorkflowRunChangesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workflow_run_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "workflow_run_id"
+        ]
+      },
+      "WorkflowRunDeleteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workflow_run_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          }
+        },
+        "required": [
+          "workflow_run_id"
+        ]
+      },
       "WorkflowRunGetRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -4635,6 +4947,86 @@
         "required": [
           "workflow_id",
           "session_id"
+        ]
+      },
+      "WorkflowRunWorktreeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workflow_run_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "action": {
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "action"
+        ]
+      },
+      "WorkflowTestRunRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "input": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "workflow_id"
         ]
       },
       "WorkflowUpdateRequest": {
@@ -9036,6 +9428,306 @@
                 "$ref": "#/components/schemas/CatalogRefreshRequest"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workflow_test_run"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkflowTestRunRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workflow_approval_resolve"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkflowApprovalResolveRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workflow_run_changes"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkflowRunChangesRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workflow_run_worktree"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkflowRunWorktreeRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "board_task_list"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BoardTaskListRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "board_task_save"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BoardTaskSaveRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "board_task_move"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BoardTaskMoveRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "board_task_delete"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BoardTaskDeleteRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "board_task_migrate"
+              },
+              "params": {
+                "$ref": "#/components/schemas/BoardTaskMigrateRequest"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jsonrpc",
+              "id",
+              "method"
+            ],
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "method": {
+                "const": "workflow_run_delete"
+              },
+              "params": {
+                "$ref": "#/components/schemas/WorkflowRunDeleteRequest"
+              }
+            }
           }
         ]
       },
@@ -10275,6 +10967,86 @@
       "route": "daemon",
       "params_style": "strict",
       "params_dto": "CatalogRefreshRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workflow_test_run",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkflowTestRunRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workflow_approval_resolve",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkflowApprovalResolveRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workflow_run_changes",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkflowRunChangesRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workflow_run_worktree",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkflowRunWorktreeRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "board_task_list",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BoardTaskListRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "board_task_save",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BoardTaskSaveRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "board_task_move",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BoardTaskMoveRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "board_task_delete",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BoardTaskDeleteRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "board_task_migrate",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "BoardTaskMigrateRequest",
+      "request_schema": "#/components/schemas/RpcRequest"
+    },
+    {
+      "name": "workflow_run_delete",
+      "timeout_ms": 30000,
+      "route": "daemon",
+      "params_style": "strict",
+      "params_dto": "WorkflowRunDeleteRequest",
       "request_schema": "#/components/schemas/RpcRequest"
     }
   ]

@@ -186,8 +186,8 @@ check(
 const migrationText = migrations.map((name) => read(`migrations/${name}`)).join("\n");
 check("迁移无 events_* 分库表", !/CREATE\s+TABLE\s+events_/i.test(migrationText));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("命令 139（0 新增）", manifest.counts?.total === 139, String(manifest.counts?.total));
-check("daemon 135 / shell 4", manifest.counts?.daemon === 135 && manifest.counts?.shell === 4);
+check("命令 149（0 新增）", manifest.counts?.total === 149, String(manifest.counts?.total));
+check("daemon 145 / shell 4", manifest.counts?.daemon === 145 && manifest.counts?.shell === 4);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check("业务码 50（0 新增）", errorCodes.business?.length === 50, String(errorCodes.business?.length));
 const dto = read("crates/aether-app/src/ipc/dto.rs");

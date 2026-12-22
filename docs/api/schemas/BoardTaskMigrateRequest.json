@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/components/schemas/BoardTaskMigrationItem"
+      }
+    }
+  },
+  "required": [
+    "tasks"
+  ]
+}

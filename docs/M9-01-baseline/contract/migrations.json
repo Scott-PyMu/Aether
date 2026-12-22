@@ -22,7 +22,8 @@
     "0018_bot_execution_target.sql",
     "0019_bot_execution_server.sql",
     "0020_extension_hub.sql",
-    "0021_bot_extension_bindings.sql"
+    "0021_bot_extension_bindings.sql",
+    "0022_workflow_v2.sql"
   ],
   "file_sha256": {
     "0001_init.sql": "6723fb567da489dc954f2608dd1cff99c920467696a624dc453bba203e2b5092",
@@ -45,7 +46,8 @@
     "0018_bot_execution_target.sql": "79a06491993974921a8abb9721fac1a5783c76bef330f5b66652ade29bd2e9d3",
     "0019_bot_execution_server.sql": "88ef66fdf473b5cc4424e8bdb06ca5614ccb35fa06792b0d3dbe25e193b61978",
     "0020_extension_hub.sql": "f4fa08985f649bbdee3ebe27607298a19ceafc62103f02fd4e7de88f44cfa425",
-    "0021_bot_extension_bindings.sql": "da5a76b45a8614066826574edebe15926983e86804ce21326bce00b2f3f18631"
+    "0021_bot_extension_bindings.sql": "da5a76b45a8614066826574edebe15926983e86804ce21326bce00b2f3f18631",
+    "0022_workflow_v2.sql": "8297dc55cce7eab568286fde167694080ba3a38a239b0e5d292c2c8ca67ca623"
   },
   "rule": "已发布迁移内容与名称不可修改、删除或复用；新约束追加顺序编号迁移并随生成器重录内容摘要（ADR-004）"
 }

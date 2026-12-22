@@ -191,6 +191,61 @@ export type BackupSource =
 	path: string,
 } }) & { internal?: never };
 
+export type BoardTaskBindingInput = {
+	kind: string,
+	id: string,
+	name: string,
+	entry_node_id?: string | null,
+};
+
+/**  `board_task_delete`：硬删除看板任务（不删除关联运行）。 */
+export type BoardTaskDeleteRequest = {
+	task_id: string,
+};
+
+/**  `board_task_list`：后端看板任务清单。 */
+export type BoardTaskListRequest = {
+	include_terminal?: boolean | null,
+};
+
+/**  `board_task_migrate`：把桌面本地看板记录批量迁移到后端（按本地来源+原标识去重）。 */
+export type BoardTaskMigrateRequest = {
+	tasks: BoardTaskMigrationItem[],
+};
+
+export type BoardTaskMigrationItem = {
+	local_id: string,
+	title: string,
+	content?: string,
+	project?: string,
+	start_at?: string | null,
+	end_at?: string | null,
+	binding?: BoardTaskBindingInput | null,
+	status: string,
+	created_at?: number,
+	updated_at?: number,
+};
+
+/**  `board_task_move`：拖动/推进任务状态；绑定工作流时由后端判定是否入队。 */
+export type BoardTaskMoveRequest = {
+	task_id: string,
+	expected_version: number,
+	status: string,
+};
+
+/**  `board_task_save`：新建或编辑看板任务（只绑定不自动启动）。 */
+export type BoardTaskSaveRequest = {
+	task_id?: string | null,
+	expected_version?: number | null,
+	title: string,
+	content?: string,
+	project?: string,
+	start_at?: string | null,
+	end_at?: string | null,
+	binding?: BoardTaskBindingInput | null,
+	status?: string | null,
+};
+
 /**  `bot_delegation_confirm`：允许/拒绝一次首次派遣；`remember` = 本会话不再询问。 */
 export type BotDelegationConfirmRequest = {
 	request_id: string,
@@ -1304,6 +1359,16 @@ export type SubagentSpawnRequest = {
 	timeout_ms?: number | null,
 };
 
+/**  `workflow_approval_resolve`：业务人工确认待办决定（与工具授权审批相互独立）。 */
+export type WorkflowApprovalResolveRequest = {
+	approval_id: string,
+	expected_version: number,
+	decision: string,
+	note?: string | null,
+	/**  打回时必须选定的图上上游 BOT 节点标识。 */
+	rework_target?: string | null,
+};
+
 export type WorkflowCreateRequest = {
 	name: string,
 	description?: string | null,
@@ -1342,6 +1407,16 @@ export type WorkflowRunCancelRequest = {
 	reason?: string | null,
 };
 
+/**  `workflow_run_changes`：读取新版运行的并行工作树差异预览。 */
+export type WorkflowRunChangesRequest = {
+	workflow_run_id: string,
+};
+
+/**  `workflow_run_delete`：删除终态单次运行及其受管资源，保留看板任务与结果文字。 */
+export type WorkflowRunDeleteRequest = {
+	workflow_run_id: string,
+};
+
 export type WorkflowRunGetRequest = {
 	workflow_run_id: string,
 	include_nodes?: boolean | null,
@@ -1360,6 +1435,22 @@ export type WorkflowRunRequest = {
 	session_id: string,
 	input?: unknown | null,
 	priority?: number | null,
+};
+
+/**  `workflow_run_worktree`：并行运行工作树操作（diff / merge / discard）。 */
+export type WorkflowRunWorktreeRequest = {
+	workflow_run_id: string,
+	action: string,
+	note?: string | null,
+};
+
+/**  `workflow_test_run`：从画布发起独立测试运行（不占正式触发记录、不受启用状态限制）。 */
+export type WorkflowTestRunRequest = {
+	workflow_id: string,
+	expected_version?: number | null,
+	entry_node_id?: string | null,
+	workspace_id?: string | null,
+	input?: unknown | null,
 };
 
 export type WorkflowUpdateRequest = {

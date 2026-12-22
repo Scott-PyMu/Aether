@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * `pnpm verify:m10-01` —— M10-01 编排引擎可复跑检查（ADR-031 D-031-1～D-031-7）。
+ * `pnpm verify:m10-01` —— 新版工作流编排可复跑检查（设计文档 v1.1）。
  *
  * 检查面：
- *  1. 迁移 0010 + 命令/事件/业务码/UI 锚点静态存在；
- *  2. 定义校验/引擎单测（含 10 并发、取消、重试、超时、reconcile、存储失败）；
+ *  1. 迁移 0022（旧 v1 表删除 + `_v2` 表/看板表）+ 命令/事件/业务码/UI 锚点静态存在；
+ *  2. 图定义校验/CRUD/旧入口拒绝（m10_01_workflow）与新版运行验收（workflow_v2）；
  *  3. 持久化 schema（m1_03_schema）与附录 C 一致性；
- *  4. 前端 UI 最小集（列表/编辑器/运行视图/节点重试）。
+ *  4. 前端 UI 最小集（列表/编排画板/运行视图/产物预览）。
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -49,22 +49,29 @@ const pnpm =
   process.env.AETHER_PNPM ?? (process.platform === "win32" ? "pnpm.cmd" : "pnpm");
 
 // ---------- 静态契约 ----------
-const migration = read("migrations/0010_workflow_orchestration.sql");
+const migration = read("migrations/0022_workflow_v2.sql");
 for (const needle of [
-  "workflows ADD COLUMN deleted_at",
-  "workflow_runs ADD COLUMN session_id",
-  "workflow_runs ADD COLUMN definition_version",
-  "workflow_runs ADD COLUMN definition_hash",
-  "workflow_runs ADD COLUMN error",
-  "workflow_runs ADD COLUMN cancel_requested_at",
-  "CREATE UNIQUE INDEX idx_node_runs_attempt",
-  "CREATE INDEX idx_node_runs_run_status",
-  "CREATE INDEX idx_tasks_workflow_node",
-  "CREATE INDEX idx_tasks_session_status",
+  "DELETE FROM tasks WHERE workflow_run_id IS NOT NULL",
+  "DROP TABLE IF EXISTS node_runs",
+  "DROP TABLE IF EXISTS workflow_runs",
+  "DROP TABLE IF EXISTS workflows",
+  "CREATE TABLE workflows (",
+  "CREATE TABLE IF NOT EXISTS workflow_triggers_v2",
+  "CREATE TABLE IF NOT EXISTS workflow_runs_v2",
+  "CREATE TABLE IF NOT EXISTS workflow_node_exec_v2",
+  "CREATE TABLE IF NOT EXISTS workflow_trigger_log_v2",
+  "CREATE TABLE IF NOT EXISTS workflow_approvals_v2",
+  "CREATE TABLE IF NOT EXISTS workflow_artifacts_v2",
+  "CREATE TABLE IF NOT EXISTS board_tasks",
+  "tz_key",
 ]) {
-  check(`迁移 0010 含 ${needle}`, migration.includes(needle));
+  check(`迁移 0022 含 ${needle}`, migration.includes(needle));
 }
-check("0001–0009 未修改（0010 为新增迁移）", !/[0-9]{4}_init/.test(migration));
+check(
+  "新版 workflows 表不含旧软删列 deleted_at",
+  !/CREATE TABLE workflows\s*\([\s\S]*?deleted_at/.test(migration),
+);
+check("0001–0009 未修改（0022 为后续迁移）", !/CREATE TABLE\s+sessions\s*\(/i.test(migration));
 
 const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
 for (const command of [
@@ -79,6 +86,16 @@ for (const command of [
   "workflow_run_list",
   "workflow_run_cancel",
   "workflow_node_retry",
+  "workflow_test_run",
+  "workflow_approval_resolve",
+  "workflow_run_changes",
+  "workflow_run_worktree",
+  "workflow_run_delete",
+  "board_task_list",
+  "board_task_save",
+  "board_task_move",
+  "board_task_delete",
+  "board_task_migrate",
 ]) {
   check(`命令面含 ${command}`, dispatch.includes(`"${command}"`));
 }
@@ -113,19 +130,34 @@ for (const code of [
   check(`业务码含 ${code}`, business.includes(code));
 }
 
-const ui = read("apps/desktop/src/WorkflowsPage.tsx");
+const ui = [
+  "apps/desktop/src/WorkflowsPage.tsx",
+  "apps/desktop/src/workflow/WorkflowStudio.tsx",
+  "apps/desktop/src/workflow/FlowCanvas.tsx",
+  "apps/desktop/src/workflow/NodeInspector.tsx",
+  "apps/desktop/src/workflow/OrchestrationPanel.tsx",
+  "apps/desktop/src/workflow/RunView.tsx",
+]
+  .map(read)
+  .join("\n");
 for (const testid of [
   "workflow-list",
   "workflow-item",
-  "workflow-editor",
-  "workflow-editor-validate",
-  "workflow-import",
+  "wf-studio",
+  "wf-canvas",
+  "wf-inspector",
   "workflow-run-view",
   "workflow-node-status",
-  "workflow-run-cancel",
-  "workflow-node-retry",
+  "wf-run-cancel",
+  "wf-run-delete",
+  "wf-import-input",
+  "wf-enable-toggle",
+  "wf-test-run",
 ]) {
-  check(`UI 锚点含 ${testid}`, ui.includes(`data-testid=\"${testid}\"`) || ui.includes(`data-testid="${testid}"`));
+  check(
+    `UI 锚点含 ${testid}`,
+    ui.includes(`data-testid=\"${testid}\"`) || ui.includes(`data-testid="${testid}"`),
+  );
 }
 
 const registryPath = "scripts/test/m10-00/contracts.json";
@@ -136,7 +168,7 @@ for (const entry of registry.events.filter((item) => item.task === "M10-01")) {
 
 // ---------- 可执行验证 ----------
 run(
-  "编排引擎单测/集成（定义/10 并发/取消/重试/超时/reconcile/存储失败）",
+  "图定义校验/CRUD/旧入口拒绝（m10_01_workflow）",
   cargo,
   [
     "test",
@@ -151,7 +183,12 @@ run(
   ],
 );
 run(
-  "持久化 schema（附录 C + 0010）",
+  "新版工作流运行验收（workflow_v2）",
+  cargo,
+  ["test", "-p", "aether-app", "--test", "workflow_v2", "-j", "1", "--", "--test-threads=1"],
+);
+run(
+  "持久化 schema（附录 C + 0022）",
   cargo,
   ["test", "-p", "aether-store", "--test", "m1_03_schema", "-j", "1", "--", "--test-threads=1"],
 );
@@ -160,7 +197,14 @@ run("错误码/业务码生成物", pnpm, ["verify:error-codes"]);
 run(
   "前端工作流 UI 最小集",
   pnpm,
-  ["--filter", "@aether/desktop", "test", "--", "src/m10_01_workflows.test.tsx"],
+  [
+    "--filter",
+    "@aether/desktop",
+    "test",
+    "--",
+    "src/m10_01_workflows.test.tsx",
+    "src/workflowRunView.test.tsx",
+  ],
 );
 run("桌面类型检查", pnpm, ["--filter", "@aether/desktop", "typecheck"]);
 
@@ -171,4 +215,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(` - ${failure}`);
   process.exit(1);
 }
-console.log("M10-01 编排引擎（定义/调度/持久化/取消/重试/reconcile/UI）：PASS");
+console.log("M10-01 新版工作流编排（定义/调度/持久化/运行/UI）：PASS");

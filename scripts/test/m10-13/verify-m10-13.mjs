@@ -104,18 +104,18 @@ check("ADR-039 存在", exists("docs/adr/ADR-039-m10-event-sharding-and-startup-
 check("ADR-040 存在", exists("docs/adr/ADR-040-selective-shard-startup-check.md"));
 
 const baseline = json("docs/M9-01-baseline/manifest.json");
-check("M9-01 基线 commands=139", baseline.counts?.commands === 139, String(baseline.counts?.commands));
-check("M9-01 基线 daemon=135 / shell=4", baseline.counts?.daemon === 135 && baseline.counts?.shell === 4);
+check("M9-01 基线 commands=149", baseline.counts?.commands === 149, String(baseline.counts?.commands));
+check("M9-01 基线 daemon=145 / shell=4", baseline.counts?.daemon === 145 && baseline.counts?.shell === 4);
 check("M9-01 基线业务码=50", baseline.counts?.business_codes === 50);
 check("M9-01 基线设置键=14", baseline.counts?.settings_keys === 14);
-check("M9-01 基线迁移=21", baseline.counts?.migrations === 21);
+check("M9-01 基线迁移=22", baseline.counts?.migrations === 22);
 const manifest = json("packages/protocol/src/command-manifest.json");
-check("命令面 139", (manifest.commands ?? manifest).length === 139);
+check("命令面 149", (manifest.commands ?? manifest).length === 149);
 const errorCodes = json("packages/protocol/src/error_codes.json");
 check("IpcErrorCode 32", errorCodes.ipc?.length === 32);
 check("业务码 50", errorCodes.business?.length === 50);
 const migrations = readdirSync(path.join(root, "migrations")).filter((name) => /^\d{4}_.*\.sql$/.test(name));
-check("迁移计数 21", migrations.length === 21, String(migrations.length));
+check("迁移计数 22", migrations.length === 22, String(migrations.length));
 check("0014 存在且 0015 不存在", migrations.includes("0014_session_shard.sql") && !migrations.includes("0015_session_shard.sql"));
 
 // ── 3. M10-03 发布门（DoD-5） ──────────────────────────────────────────────

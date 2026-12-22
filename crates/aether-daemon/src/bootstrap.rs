@@ -664,8 +664,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("临时目录");
         let context = sample_context(PlatformKind::Other, None);
         let bootstrap = bootstrap_with_gate(gate_at(dir.path(), context)).expect("预检应通过");
-        // ADR-048 扩展中心迁移 0020 + Bot 绑定迁移 0021 后 schema_version = 21。
-        assert_eq!(bootstrap.preflight.main.schema_version, 21);
+        // ADR-048 扩展中心迁移 0020 + Bot 绑定迁移 0021 + 新版工作流迁移 0022 后 schema_version = 22。
+        assert_eq!(bootstrap.preflight.main.schema_version, 22);
         assert_eq!(bootstrap.preflight.shards.len(), 8);
         assert!(bootstrap.lock_path().exists());
         // 同目录第二个核心必须被锁拒绝（data_dir_locked / 20）。

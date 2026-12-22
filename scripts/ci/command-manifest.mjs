@@ -26,10 +26,22 @@ const DISPATCH_SRC = "crates/aether-app/src/ipc/dispatch.rs";
 const HANDLERS_SRC = "crates/aether-app/src/ipc/handlers.rs";
 const ADR_SRC = "docs/adr/ADR-029-electron-shell-rust-daemon.md";
 const TARGET = "packages/protocol/src/command-manifest.json";
-const EXPECTED_TOTAL = 139;
-const EXPECTED_DAEMON = 135;
+const EXPECTED_TOTAL = 149;
+const EXPECTED_DAEMON = 145;
 const EXPECTED_SHELL = 4;
-const EXPECTED_UI = 137;
+const EXPECTED_UI = 147;
+export const WORKFLOW_V2_COMMANDS = [
+  "workflow_test_run",
+  "workflow_approval_resolve",
+  "workflow_run_changes",
+  "workflow_run_worktree",
+  "board_task_list",
+  "board_task_save",
+  "board_task_move",
+  "board_task_delete",
+  "board_task_migrate",
+  "workflow_run_delete",
+];
 export const RESERVED_COMMANDS = ["startup_get", "startup_migrate"];
 /** M10-01/ADR-031 新增命令（ADR-029 §16.1 只冻结 M9 的 63 条；本表登记增量分组）。 */
 export const M10_WORKFLOW_COMMANDS = [
@@ -341,6 +353,15 @@ export function buildCommandManifest() {
     }
     groupOf.set(command, "extensions");
   }
+  for (const command of WORKFLOW_V2_COMMANDS) {
+    if (!commands.includes(command)) {
+      throw new Error(`[command-manifest] workflow v2 command ${command} missing in COMMANDS`);
+    }
+    if (groupOf.has(command)) {
+      throw new Error(`[command-manifest] workflow v2 command ${command} duplicated`);
+    }
+    groupOf.set(command, "workflow-v2");
+  }
   for (const command of commands) {
     if (!groupOf.has(command)) {
       throw new Error(`[command-manifest] 命令 ${command} 未在分组表中登记`);
@@ -406,6 +427,7 @@ export function buildCommandManifest() {
       { group: "bot-memory-write", count: ADR047_MEMORY_WRITE_COMMANDS.length },
       { group: "ssh-server", count: ADR045_SSH_SERVER_COMMANDS.length },
       { group: "extensions", count: ADR048_EXTENSION_COMMANDS.length },
+      { group: "workflow-v2", count: WORKFLOW_V2_COMMANDS.length },
     ],
     commands: entries,
   };

@@ -19,6 +19,11 @@ import type {
   BackupCreateRequest,
   BackupListRequest,
   BackupRestoreRequest,
+  BoardTaskDeleteRequest,
+  BoardTaskListRequest,
+  BoardTaskMigrateRequest,
+  BoardTaskMoveRequest,
+  BoardTaskSaveRequest,
   BotDelegationConfirmRequest,
   BotDelegationPendingRequest,
   BotDeleteRequest,
@@ -120,6 +125,7 @@ import type {
   SubagentResolveRequest,
   SubagentResultGetRequest,
   SubagentSpawnRequest,
+  WorkflowApprovalResolveRequest,
   WorkflowCreateRequest,
   WorkflowDeleteRequest,
   WorkflowIdRequest,
@@ -127,9 +133,13 @@ import type {
   WorkflowListRequest,
   WorkflowNodeRetryRequest,
   WorkflowRunCancelRequest,
+  WorkflowRunChangesRequest,
+  WorkflowRunDeleteRequest,
   WorkflowRunGetRequest,
   WorkflowRunListRequest,
   WorkflowRunRequest,
+  WorkflowRunWorktreeRequest,
+  WorkflowTestRunRequest,
   WorkflowUpdateRequest,
   WorkspaceCreateRequest,
   WorkspaceDeleteRequest,
@@ -285,6 +295,16 @@ export const COMMANDS = [
   "mcp_disable",
   "mcp_remove",
   "catalog_refresh",
+  "workflow_test_run",
+  "workflow_approval_resolve",
+  "workflow_run_changes",
+  "workflow_run_worktree",
+  "board_task_list",
+  "board_task_save",
+  "board_task_move",
+  "board_task_delete",
+  "board_task_migrate",
+  "workflow_run_delete",
 ] as const;
 export type AetherCommand = (typeof COMMANDS)[number];
 
@@ -425,6 +445,16 @@ export const DAEMON_COMMANDS = [
   "mcp_disable",
   "mcp_remove",
   "catalog_refresh",
+  "workflow_test_run",
+  "workflow_approval_resolve",
+  "workflow_run_changes",
+  "workflow_run_worktree",
+  "board_task_list",
+  "board_task_save",
+  "board_task_move",
+  "board_task_delete",
+  "board_task_migrate",
+  "workflow_run_delete",
 ] as const;
 export type AetherDaemonCommand = (typeof DAEMON_COMMANDS)[number];
 
@@ -1161,6 +1191,36 @@ export interface AetherClient {
 
   /** `catalog_refresh`（严格参数）。 */
   catalogRefresh<T = unknown>(params: CatalogRefreshRequest): Promise<T>;
+
+  /** `workflow_test_run`（严格参数）。 */
+  workflowTestRun<T = unknown>(params: WorkflowTestRunRequest): Promise<T>;
+
+  /** `workflow_approval_resolve`（严格参数）。 */
+  workflowApprovalResolve<T = unknown>(params: WorkflowApprovalResolveRequest): Promise<T>;
+
+  /** `workflow_run_changes`（严格参数）。 */
+  workflowRunChanges<T = unknown>(params: WorkflowRunChangesRequest): Promise<T>;
+
+  /** `workflow_run_worktree`（严格参数）。 */
+  workflowRunWorktree<T = unknown>(params: WorkflowRunWorktreeRequest): Promise<T>;
+
+  /** `board_task_list`（严格参数）。 */
+  boardTaskList<T = unknown>(params: BoardTaskListRequest): Promise<T>;
+
+  /** `board_task_save`（严格参数）。 */
+  boardTaskSave<T = unknown>(params: BoardTaskSaveRequest): Promise<T>;
+
+  /** `board_task_move`（严格参数）。 */
+  boardTaskMove<T = unknown>(params: BoardTaskMoveRequest): Promise<T>;
+
+  /** `board_task_delete`（严格参数）。 */
+  boardTaskDelete<T = unknown>(params: BoardTaskDeleteRequest): Promise<T>;
+
+  /** `board_task_migrate`（严格参数）。 */
+  boardTaskMigrate<T = unknown>(params: BoardTaskMigrateRequest): Promise<T>;
+
+  /** `workflow_run_delete`（严格参数）。 */
+  workflowRunDelete<T = unknown>(params: WorkflowRunDeleteRequest): Promise<T>;
 }
 
 const COMMAND_SET: ReadonlySet<string> = new Set(COMMANDS);
@@ -1628,6 +1688,36 @@ export function createAetherClient(provider: AetherBridgeProvider): AetherClient
     },
     async catalogRefresh<T = unknown>(params?: CatalogRefreshRequest): Promise<T> {
       return call<T>("catalog_refresh", params);
+    },
+    async workflowTestRun<T = unknown>(params?: WorkflowTestRunRequest): Promise<T> {
+      return call<T>("workflow_test_run", params);
+    },
+    async workflowApprovalResolve<T = unknown>(params?: WorkflowApprovalResolveRequest): Promise<T> {
+      return call<T>("workflow_approval_resolve", params);
+    },
+    async workflowRunChanges<T = unknown>(params?: WorkflowRunChangesRequest): Promise<T> {
+      return call<T>("workflow_run_changes", params);
+    },
+    async workflowRunWorktree<T = unknown>(params?: WorkflowRunWorktreeRequest): Promise<T> {
+      return call<T>("workflow_run_worktree", params);
+    },
+    async boardTaskList<T = unknown>(params?: BoardTaskListRequest): Promise<T> {
+      return call<T>("board_task_list", params);
+    },
+    async boardTaskSave<T = unknown>(params?: BoardTaskSaveRequest): Promise<T> {
+      return call<T>("board_task_save", params);
+    },
+    async boardTaskMove<T = unknown>(params?: BoardTaskMoveRequest): Promise<T> {
+      return call<T>("board_task_move", params);
+    },
+    async boardTaskDelete<T = unknown>(params?: BoardTaskDeleteRequest): Promise<T> {
+      return call<T>("board_task_delete", params);
+    },
+    async boardTaskMigrate<T = unknown>(params?: BoardTaskMigrateRequest): Promise<T> {
+      return call<T>("board_task_migrate", params);
+    },
+    async workflowRunDelete<T = unknown>(params?: WorkflowRunDeleteRequest): Promise<T> {
+      return call<T>("workflow_run_delete", params);
     },
   };
 }

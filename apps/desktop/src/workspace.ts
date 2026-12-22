@@ -46,6 +46,8 @@ export interface WorkspaceSummary {
   memory_files: string[];
   /** ADR-045：传输方式（`local` / `ssh`）。 */
   transport?: "local" | "ssh";
+  /** 设计 v1.1：工作区是否为 Git 项目；false 时仅支持串行与直接写入测试。 */
+  is_git?: boolean;
   ssh_host?: string | null;
   ssh_port?: number | null;
   ssh_username?: string | null;

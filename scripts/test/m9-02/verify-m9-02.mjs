@@ -114,9 +114,9 @@ const commands = extractStringArray(dispatchSource, "COMMANDS");
 checked.commands = commands.length;
 const baseline = readJson(BASELINE_MANIFEST);
 const baselineCommands = baseline.commands ?? [];
-if (commands.length !== 139) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 139`);
-if (baseline.counts?.commands !== 139) {
-  fail(`[DoD-2] 基线计数 commands=${baseline.counts?.commands} ≠ 139`);
+if (commands.length !== 149) fail(`[DoD-2] COMMANDS 数量 ${commands.length} ≠ 149`);
+if (baseline.counts?.commands !== 149) {
+  fail(`[DoD-2] 基线计数 commands=${baseline.counts?.commands} ≠ 149`);
 }
 if (commands.length !== baselineCommands.length) {
   fail(`[DoD-2] COMMANDS 与基线长度不一致：${commands.length} vs ${baselineCommands.length}`);
@@ -133,9 +133,9 @@ const shellPresent = SHELL_COMMANDS.filter((name) => commands.includes(name));
 if (shellPresent.length !== SHELL_COMMANDS.length) {
   fail(`[DoD-2] 壳命令集合不齐备：${SHELL_COMMANDS.filter((name) => !commands.includes(name))}`);
 }
-if (baseline.counts?.daemon !== 135 || baseline.counts?.shell !== 4) {
+if (baseline.counts?.daemon !== 145 || baseline.counts?.shell !== 4) {
   fail(
-    `[DoD-2] 基线路由计数 daemon=${baseline.counts?.daemon} shell=${baseline.counts?.shell}（期望 135/4）`,
+    `[DoD-2] 基线路由计数 daemon=${baseline.counts?.daemon} shell=${baseline.counts?.shell}（期望 145/4）`,
   );
 }
 for (const reserved of RESERVED_COMMANDS) {
@@ -270,7 +270,7 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[m9-02] OK：命令 ${checked.commands}（135 daemon + 4 shell）· ` +
+  `[m9-02] OK：命令 ${checked.commands}（145 daemon + 4 shell）· ` +
     (tauriRetired ? "Tauri 已退役（G8，无回退包）" : `wrapper ${checked.wrappers}`) +
     ` · app 源文件 ${checked.sourceFiles}（无 tauri）· 基线一致 · 测试迁移齐备`,
 );

@@ -296,33 +296,13 @@ fn workflow_command(endpoint: &Endpoint, args: &[String], pretty: bool) -> Resul
         return Ok(0);
     }
     let Some(sub) = args.first() else {
-        return Err(CliFailure::usage(
-            "workflow 缺少子命令（run/status/cancel/retry-node）",
-        ));
+        return Err(CliFailure::usage("workflow 缺少子命令（status/cancel）"));
     };
     match sub.as_str() {
-        "run" => {
-            let (positional, values) = flags(
-                &args[1..],
-                &["session", "input", "priority"],
-                &["json", "pretty"],
-            )?;
-            let workflow_id = require_positional(&positional, 0, "workflow run <workflow_id>")?;
-            let session_id = values
-                .get("session")
-                .ok_or_else(|| CliFailure::usage("workflow run 缺少 --session"))?;
-            let mut params = Map::new();
-            params.insert("workflow_id".to_owned(), Value::String(workflow_id));
-            params.insert("session_id".to_owned(), Value::String(session_id.clone()));
-            if let Some(input) = values.get("input") {
-                let parsed: Value = serde_json::from_str(input).map_err(|error| {
-                    CliFailure::usage(format!("--input 不是合法 JSON：{error}"))
-                })?;
-                params.insert("input".to_owned(), parsed);
-            }
-            insert_i64(&mut params, "priority", values.get("priority"))?;
-            let result = call_rpc(endpoint, "workflow_run", Value::Object(params))?;
-            print_json(&result, pretty)?;
+        "run" | "retry-node" => {
+            return Err(CliFailure::usage(
+                "新版工作流已移除手动正式运行/节点重试入口，请使用定时、任务绑定或内部事件触发",
+            ));
         }
         "status" => {
             let (positional, _values) = flags(&args[1..], &[], &["json", "pretty"])?;
@@ -342,25 +322,6 @@ fn workflow_command(endpoint: &Endpoint, args: &[String], pretty: bool) -> Resul
                 params["reason"] = Value::String(reason.clone());
             }
             let result = call_rpc(endpoint, "workflow_run_cancel", params)?;
-            print_json(&result, pretty)?;
-        }
-        "retry-node" => {
-            let (positional, _) = flags(&args[1..], &[], &["json", "pretty"])?;
-            let run_id = require_positional(
-                &positional,
-                0,
-                "workflow retry-node <workflow_run_id> <node_id>",
-            )?;
-            let node_id = require_positional(
-                &positional,
-                1,
-                "workflow retry-node <workflow_run_id> <node_id>",
-            )?;
-            let result = call_rpc(
-                endpoint,
-                "workflow_node_retry",
-                json!({"workflow_run_id": run_id, "node_id": node_id}),
-            )?;
             print_json(&result, pretty)?;
         }
         other => return Err(CliFailure::usage(format!("未知 workflow 子命令：{other}"))),
@@ -1107,11 +1068,9 @@ fn print_group_help(group: &str) {
 退出码：0 成功；1 内部；2 用法；3 未找到；4 鉴权；5 未就绪；6 超时。",
         "workflow" => "\
 用法：
-  aetherd --cli workflow run <workflow_id> --session <session_id> [--input <json>] [--priority N]
   aetherd --cli workflow status <workflow_run_id>
   aetherd --cli workflow cancel <workflow_run_id> [--reason <text>]
-  aetherd --cli workflow retry-node <workflow_run_id> <node_id>
-说明：M10-01 实现前，daemon 对 workflow_* 返回 not_implemented（退出码 3）。",
+说明：新版工作流仅接收定时、任务绑定或内部事件触发；手动运行与节点重试入口已移除。",
         "subagent" => "\
 用法：
   aetherd --cli subagent tree <parent_session_id> [--include-completed]
@@ -1159,7 +1118,7 @@ aetherd --cli — Aether headless CLI（同一业务核心；ADR-033）
 命令：
   health
   session list|create|send|messages|interrupt
-  workflow run|status|cancel|retry-node
+  workflow status|cancel
   subagent tree|result|resolve
   import <file> [--archive] [--dry-run] [--watch] | --status <job_id> | --cancel <job_id>
   export <session_id> [--target-dir <dir>]

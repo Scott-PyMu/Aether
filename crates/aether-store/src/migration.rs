@@ -149,6 +149,12 @@ pub const EMBEDDED_MIGRATIONS: &[MigrationFile] = &[
         name: "0021_bot_extension_bindings.sql",
         bytes: include_bytes!("../../../migrations/0021_bot_extension_bindings.sql"),
     },
+    // 设计 v1.1：新版显式工作流图运行引擎、触发队列、任务看板与工作树管理。
+    MigrationFile {
+        version: 22,
+        name: "0022_workflow_v2.sql",
+        bytes: include_bytes!("../../../migrations/0022_workflow_v2.sql"),
+    },
 ];
 
 /// 迁移文件 sha256（小写十六进制）。

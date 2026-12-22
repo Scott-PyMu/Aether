@@ -1,4 +1,4 @@
-//! M10-01/ADR-031：agent 节点执行器（真实会话后端）。
+﻿//! M10-01/ADR-031：agent 节点执行器（真实会话后端）。
 //!
 //! 每个 agent 节点创建独立子会话（`sessions.parent_session_id` = 运行锚点会话），
 //! 只下发显式 prompt + 节点输入；不继承锚点会话消息全文/工具状态。结果取子会话
@@ -12,7 +12,7 @@ use aether_core::{MessageRole, RunStatus, SessionId, SessionStatus};
 use aether_store::StoreCommand;
 use serde_json::{json, Value};
 
-use super::engine::{AgentError, AgentExecutor, AgentOutcome, AgentRequest};
+use super::agent::{AgentError, AgentExecutor, AgentOutcome, AgentRequest};
 use crate::approval_center::{ApprovalCenter, ApprovalContext};
 use crate::ipc::dto::{ReferenceEntry, SessionCreateRequest, SessionSendRequest};
 use crate::ipc::IpcBackend;

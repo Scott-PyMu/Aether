@@ -38,7 +38,9 @@ import { BrowserHost, type BrowserBounds } from "./browserHost";
 import { BROWSER_PARTITION_PREFIX, isBrowserContents } from "./browserView";
 import {
   approvalNoticeFromList,
+  createApprovalNewDetector,
   createApprovalNotifier,
+  type ApprovalListLike,
 } from "./approvalNotify";
 import { DaemonClient, AetherRpcError, type DaemonNotification } from "./daemonClient";
 import { DaemonRestartPolicy } from "./daemonLifecycle";
@@ -326,19 +328,49 @@ const runtime: ShellRuntime = {
 
 /** 保留通知对象直到点击/关闭，避免 OS 通知被 GC 后丢失点击回调。 */
 const activeApprovalNotifications = new Set<Notification>();
+/** 后台轮询间隔：覆盖无 permission.pending 事件驱动的业务确认待办（设计与工具授权共用通知）。 */
+const APPROVAL_POLL_INTERVAL_MS = 3_000;
+const detectNewApproval = createApprovalNewDetector();
+let approvalPollTimer: ReturnType<typeof setInterval> | null = null;
+let approvalPollInFlight = false;
+
+function startApprovalPolling(): void {
+  if (approvalPollTimer !== null) {
+    return;
+  }
+  approvalPollTimer = setInterval(() => {
+    if (runtime.client === null) {
+      return;
+    }
+    void notifyWorkflowApprovals();
+  }, APPROVAL_POLL_INTERVAL_MS);
+}
+
+function stopApprovalPolling(): void {
+  if (approvalPollTimer !== null) {
+    clearInterval(approvalPollTimer);
+    approvalPollTimer = null;
+  }
+}
 
 /** 从全局审批中心取工作流名，生成聚合通知文案（失败时退回纯计数）。 */
 async function notifyWorkflowApprovals(): Promise<void> {
   const client = runtime.client;
-  if (client === null) {
+  if (client === null || approvalPollInFlight) {
     return;
   }
+  approvalPollInFlight = true;
   try {
     const result = (await client.request(
       "approval_list_pending",
       {},
       5_000,
-    )) as { count?: unknown; tickets?: unknown } | null;
+    )) as ApprovalListLike | null;
+    // 两类待办共用口径：工具授权（permission.pending 即时触发）与业务确认（3s 轮询补齐）。
+    // 只有新出现的待办才发系统通知，避免后台轮询重复打扰。
+    if (!detectNewApproval(result)) {
+      return;
+    }
     const notice = approvalNoticeFromList(result);
     if (notice !== null) {
       notifyApproval(notice);
@@ -347,6 +379,8 @@ async function notifyWorkflowApprovals(): Promise<void> {
     runtime.logger.log("debug", "approval.notify.fetch_failed", {
       error: error instanceof Error ? error.message : String(error),
     });
+  } finally {
+    approvalPollInFlight = false;
   }
 }
 
@@ -461,6 +495,7 @@ function installLifecycle(): void {
   });
 
   app.on("before-quit", (event) => {
+    stopApprovalPolling();
     if (runtime.quitting) {
       return;
     }
@@ -827,6 +862,7 @@ async function startDaemonForWindow(
       restartAttempt: runtime.restartPolicy.snapshot().attempt,
     });
     installEventBridge();
+    startApprovalPolling();
     if (options.loadRenderer) {
       await loadMainRenderer(win);
     }

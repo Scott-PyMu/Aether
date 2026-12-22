@@ -626,6 +626,10 @@ pub enum StoreCommand {
     Workflow {
         command: crate::workflow::WorkflowCommand,
     },
+    /// 新版显式工作流图：触发索引、队列、节点/审批/产物台账与任务看板。
+    WorkflowV2 {
+        command: crate::workflow_v2::WorkflowV2Command,
+    },
     /// M10-02/ADR-032：子 Agent 结果/注入写命令（单事务由
     /// [`crate::subagent::apply_command`] 执行）。
     Subagent {
@@ -696,10 +700,6 @@ pub enum StoreOutcome {
     WorkflowVersionConflict,
     /// [`WorkflowCommand::DeleteWorkflow`] 结果：仍有活动运行，**未删除**。
     WorkflowRunActive { runs: u64 },
-    /// [`WorkflowCommand::InsertNodeRun`] 结果：attempt 幂等（`inserted=false` = 既有行）。
-    WorkflowNodeRun { id: String, inserted: bool },
-    /// [`WorkflowCommand::ReconcileRunning`] 结果：收口的运行/节点计数。
-    WorkflowReconciled { runs: u64, nodes: u64 },
     /// [`SubagentCommand::InsertResult`] 结果：是否新建（`false` = 幂等命中）。
     SubagentResultRecorded { inserted: bool },
     /// [`SubagentCommand::InsertInjection`] 结果：新建或既有行（唯一批次）。
@@ -2015,6 +2015,7 @@ pub(crate) fn apply_command(
             Ok(StoreOutcome::Applied { affected: 0 })
         }
         StoreCommand::Workflow { command } => crate::workflow::apply_command(connection, command),
+        StoreCommand::WorkflowV2 { command } => crate::workflow_v2::apply_command(connection, command),
         StoreCommand::Subagent { command } => crate::subagent::apply_command(connection, command),
         StoreCommand::Extensions { command } => crate::extensions::apply_command(connection, command),
     }

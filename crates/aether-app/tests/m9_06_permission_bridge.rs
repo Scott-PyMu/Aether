@@ -24,6 +24,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -42,6 +43,8 @@ use aether_app::permission_notice::{
 use aether_app::runtime_control::{boot_supervisor, run_supervisor_startup};
 use aether_app::session_backend::SessionBackend;
 use aether_app::shutdown::StorageSlot;
+use aether_app::workflow::agent::{AgentExecutor, AgentRequest};
+use aether_app::workflow::SessionAgentExecutor;
 use aether_control::{
     EventPipeline, LifecycleConfig, ManualClock, PermissionConfig, PermissionService,
     SessionManager, SharedClock, SystemClock,
@@ -129,6 +132,7 @@ struct Harness {
     pipeline: EventPipeline,
     reads: ReadPool,
     write: WriteQueue,
+    session_backend: Arc<SessionBackend>,
     manager: SessionManager,
     executor: Arc<AdapterRunExecutor>,
     supervisor: Arc<Supervisor>,
@@ -215,8 +219,9 @@ fn harness(binary: &Path, with_pause_unsupported_runtime: bool) -> Harness {
     let notifier: Arc<dyn aether_control::PauseNotifier> = executor.clone();
     manager = manager.with_pause_notifier(notifier);
     let _ = manager.spawn_background(&handle);
+    service.set_pending_observer(Arc::new(manager.clone()));
     let approvals = Arc::new(ApprovalCenter::new(write.clone(), Arc::new(SystemClock)));
-    let backend: Arc<dyn aether_app::ipc::IpcBackend> = Arc::new(
+    let session_backend = Arc::new(
         SessionBackend::new(
             Arc::new(NotImplementedBackend),
             Some(manager.clone()),
@@ -229,6 +234,7 @@ fn harness(binary: &Path, with_pause_unsupported_runtime: bool) -> Harness {
         .with_approvals(Arc::clone(&approvals))
         .with_workspace_store(write.clone()),
     );
+    let backend: Arc<dyn aether_app::ipc::IpcBackend> = session_backend.clone();
     let state = IpcState::new(backend, vec![dir.path().to_path_buf()]);
     let sink = Arc::new(RecordingSink::default());
     // DoD-5：通知桥与轮询并存（同一 `permissions_pending` 事实源）。
@@ -244,6 +250,7 @@ fn harness(binary: &Path, with_pause_unsupported_runtime: bool) -> Harness {
         pipeline,
         reads,
         write,
+        session_backend,
         manager,
         executor,
         supervisor,
@@ -668,6 +675,93 @@ fn approval_center_lists_only_workflow_tickets_and_resolves_batch() {
             .event_types(&session)
             .await
             .contains(&"permission.resolved".to_owned()));
+    });
+    h.shutdown();
+}
+
+/// v2 工作流 agent 节点工具授权回环：执行器注册上下文 → 子会话进入 WaitingPermission →
+/// 审批中心列出并可决议 → 适配器继续 → 执行器收口并注销上下文。
+#[test]
+fn workflow_node_agent_permission_round_trip_through_approval_center() {
+    let Some(binary) = mock_binary() else {
+        return;
+    };
+    let _serial = serial_guard();
+    let h = harness(&binary, false);
+    let runtime = &h.runtime;
+    const WORKFLOW_RUN: &str = "01J8ZQ5R0N7W9Y8X6V4T2S0K95";
+    runtime.block_on(async {
+        let anchor = h.create_session("mock", "M9-06 workflow node anchor");
+        let (_outside, target) = target_outside("workflow-node.md");
+        let executor = Arc::new(
+            SessionAgentExecutor::new(Arc::clone(&h.session_backend))
+                .with_approvals(Arc::clone(&h.approvals)),
+        );
+        let request = AgentRequest {
+            workflow_run_id: WORKFLOW_RUN.to_owned(),
+            workflow_id: "01J8ZQ5R0N7W9Y8X6V4T2S0K96".to_owned(),
+            workflow_name: "发布检查".to_owned(),
+            session_id: anchor,
+            node_id: "write".to_owned(),
+            node_run_id: "01J8ZQ5R0N7W9Y8X6V4T2S0K97".to_owned(),
+            attempt: 1,
+            bot_id: None,
+            prompt: format!("permission-loop:{target}"),
+            context_refs: Vec::new(),
+            runtime_id: None,
+            provider_id: None,
+            model: None,
+            permission_mode: Some("workspace_write".to_owned()),
+            timeout_ms: 30_000,
+            priority: 0,
+            input: Value::Null,
+            cancel: Arc::new(AtomicBool::new(false)),
+        };
+        let mut task = tokio::spawn(async move { executor.execute(request).await });
+
+        let pending = tokio::select! {
+            pending = h.wait_pending(Duration::from_secs(30)) => pending,
+            outcome = &mut task => panic!("工作流 agent 节点在权限等待前结束：{outcome:?}"),
+        };
+        assert_eq!(pending.len(), 1);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            if h.approvals.paused_nodes(WORKFLOW_RUN) == vec!["write".to_owned()] {
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "工作流节点等待权限时审批中心未记录暂停上下文"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let listed = h.call("approval_list_pending", json!({}));
+        assert_eq!(listed["count"], json!(1));
+        assert_eq!(listed["tickets"][0]["workflow_name"], json!("发布检查"));
+        assert_eq!(listed["tickets"][0]["workflow_run_id"], json!(WORKFLOW_RUN));
+        assert_eq!(listed["tickets"][0]["node_id"], json!("write"));
+        assert_eq!(listed["paused_runs"][0]["workflow_run_id"], json!(WORKFLOW_RUN));
+        let ticket_id = listed["tickets"][0]["ticket_id"]
+            .as_str()
+            .expect("ticket id")
+            .to_owned();
+
+        let resolved = h.call(
+            "approval_resolve",
+            json!({ "ticket_ids": [ticket_id], "decision": "allow" }),
+        );
+        assert_eq!(resolved["resolved"], json!(1));
+        assert_eq!(resolved["missing"], json!([]));
+        let outcome = tokio::time::timeout(Duration::from_secs(30), task)
+            .await
+            .expect("工作流 agent 节点未在批准后结束")
+            .expect("join")
+            .expect("agent 节点执行成功");
+        assert!(outcome.session_id.is_some());
+        assert!(outcome.output["content"].is_string());
+        assert!(h.pending().is_empty());
+        assert!(h.approvals.contexts().is_empty(), "节点结束后必须注销审批上下文");
+        assert!(h.approvals.paused_runs().is_empty());
     });
     h.shutdown();
 }

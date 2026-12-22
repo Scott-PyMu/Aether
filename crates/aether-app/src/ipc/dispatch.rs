@@ -175,6 +175,17 @@ pub const COMMANDS: &[&str] = &[
     "mcp_disable",
     "mcp_remove",
     "catalog_refresh",
+    // 设计 v1.1：新版工作流运行引擎、任务看板与工作树管理（追加到末尾，避免冻结索引漂移）。
+    "workflow_test_run",
+    "workflow_approval_resolve",
+    "workflow_run_changes",
+    "workflow_run_worktree",
+    "board_task_list",
+    "board_task_save",
+    "board_task_move",
+    "board_task_delete",
+    "board_task_migrate",
+    "workflow_run_delete",
 ];
 
 /// 维护窗口允许的命令（M10-04/ADR-034 D-034-2/D-034-4）。
@@ -361,8 +372,18 @@ pub fn dispatch(state: &IpcState, method: &str, params: Value) -> Result<Value, 
         "workflow_run" => handlers::workflow_run(state, params),
         "workflow_run_get" => handlers::workflow_run_get(state, params),
         "workflow_run_list" => handlers::workflow_run_list(state, params),
+        "workflow_run_delete" => handlers::workflow_run_delete(state, params),
         "workflow_run_cancel" => handlers::workflow_run_cancel(state, params),
         "workflow_node_retry" => handlers::workflow_node_retry(state, params),
+        "workflow_test_run" => handlers::workflow_test_run(state, params),
+        "workflow_approval_resolve" => handlers::workflow_approval_resolve(state, params),
+        "workflow_run_changes" => handlers::workflow_run_changes(state, params),
+        "workflow_run_worktree" => handlers::workflow_run_worktree(state, params),
+        "board_task_list" => handlers::board_task_list(state, params),
+        "board_task_save" => handlers::board_task_save(state, params),
+        "board_task_move" => handlers::board_task_move(state, params),
+        "board_task_delete" => handlers::board_task_delete(state, params),
+        "board_task_migrate" => handlers::board_task_migrate(state, params),
         "subagent_spawn" => handlers::subagent_spawn(state, params),
         "subagent_list" => handlers::subagent_list(state, params),
         "subagent_cancel" => handlers::subagent_cancel(state, params),
@@ -443,9 +464,9 @@ mod tests {
     #[test]
     fn shell_and_daemon_routes_partition_the_frozen_command_surface() {
         assert_eq!(SHELL_COMMANDS.len(), 4, "壳本地命令 4 条");
-        assert_eq!(COMMANDS.len(), 139, "command surface: 135 daemon + 4 shell");
+        assert_eq!(COMMANDS.len(), 149, "command surface: 145 daemon + 4 shell");
         let daemon = daemon_commands();
-        assert_eq!(daemon.len(), 135, "daemon routes: 135");
+        assert_eq!(daemon.len(), 145, "daemon routes: 145");
         for method in SHELL_COMMANDS {
             assert!(COMMANDS.contains(method), "壳命令 {method} 必须在 63 内");
             assert!(is_shell_local(method));

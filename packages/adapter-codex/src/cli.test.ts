@@ -98,6 +98,21 @@ describe("M7-06 档位投影与供应商消费映射（ADR-024）", () => {
     expect(codexSandbox("unknown")).toBeUndefined();
   });
 
+  it("workspace-write 新会话经 --approve-for-me 非交互自动审查（不带 --sandbox）", () => {
+    const args = buildCodexArgs(
+      { ...config, sandbox: "workspace-write" },
+      { prompt: "hi", timeoutMs: 1000 },
+    );
+    expect(args).toContain("--approve-for-me");
+    expect(args).not.toContain("--sandbox");
+    const resume = buildCodexArgs(
+      { ...config, sandbox: "workspace-write" },
+      { threadId: "thr_1", prompt: "hi", timeoutMs: 1000 },
+    );
+    expect(resume.indexOf("--approve-for-me")).toBeLessThan(resume.indexOf("exec"));
+    expect(resume).toContain("sandbox_mode=workspace-write");
+  });
+
   it("投影值进入 --sandbox / resume -c sandbox_mode（逐档断言）", () => {
     for (const [mode, expected] of [
       ["read_only", "read-only"],
@@ -106,14 +121,24 @@ describe("M7-06 档位投影与供应商消费映射（ADR-024）", () => {
     ] as const) {
       const sandbox = codexSandbox(mode);
       const fresh = buildCodexArgs({ ...config, sandbox: sandbox ?? config.sandbox }, { prompt: "hi", timeoutMs: 1 });
-      const flag = fresh.indexOf("--sandbox");
-      expect(flag).toBeGreaterThanOrEqual(0);
-      expect(fresh[flag + 1]).toBe(expected);
+      if (mode === "workspace_write") {
+        expect(fresh).toContain("--approve-for-me");
+        expect(fresh).not.toContain("--sandbox");
+      } else {
+        const flag = fresh.indexOf("--sandbox");
+        expect(flag).toBeGreaterThanOrEqual(0);
+        expect(fresh[flag + 1]).toBe(expected);
+      }
       const resume = buildCodexArgs(
         { ...config, sandbox: sandbox ?? config.sandbox },
         { threadId: "thr_1", prompt: "hi", timeoutMs: 1 },
       );
       expect(resume).toContain(`sandbox_mode=${expected}`);
+      if (mode === "workspace_write") {
+        expect(resume).toContain("--approve-for-me");
+      } else {
+        expect(resume).not.toContain("--approve-for-me");
+      }
     }
   });
 
@@ -160,6 +185,24 @@ describe("normalizeCommand", () => {
       args: ["x.mjs"],
     });
     expect(normalizeCommand("codex", ["exec"], "linux").command).toBe("codex");
+  });
+
+  it("Windows 命令行预引用特殊字符与引号（verbatimArguments）", () => {
+    const normalized = normalizeCommand(
+      "codex",
+      [
+        "-c",
+        'developer_instructions="<!-- aether:preset:X -->\\nYou are terse & <ok>."',
+        "trailing\\",
+      ],
+      "win32",
+      "cmd.exe",
+    );
+    expect(normalized.windowsVerbatimArguments).toBe(true);
+    expect(normalized.args.slice(0, 3)).toEqual(["/d", "/s", "/c"]);
+    expect(normalized.args[3]).toBe(
+      '""codex" "-c" "developer_instructions=""<!-- aether:preset:X -->\\nYou are terse & <ok>.""" "trailing\\\\""',
+    );
   });
 });
 

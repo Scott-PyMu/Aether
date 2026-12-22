@@ -46,8 +46,9 @@ const D5_RUNTIME_STATES = ["cold", "starting", "ready", "degraded", "disabled"];
 // M6-01 落库 permission_rules 后 5 → 6；M6-03 审计三索引后 6 → 9；
 // M10-01 编排运行视图 + tasks 两索引后 9 → 12（attempt UNIQUE 由表级约束承载）；
 // M10-02 子 Agent 树/注入索引后 12 → 14；M10-07 调度器队列索引后 14 → 16；
-// M10-09/ADR-039 会话分片/删除 tombstone 两索引后 16 → 18。
-const EXPECTED_EXPLICIT_INDEXES = 18;
+// M10-09/ADR-039 会话分片/删除 tombstone 两索引后 16 → 18；
+// 后续 ADR-047/048 与设计 v1.1/0022（v2 工作流 + 看板，删除旧 v1 索引）累计后当前为 40。
+const EXPECTED_EXPLICIT_INDEXES = 40;
 
 // ===== SQL 解析工具 =====
 
@@ -214,14 +215,17 @@ function parseVirtualTable(name, body) {
 /** 解析 SQL 片段为 { tables, indexes }（容忍 ALTER/DROP，供迁移集有效 schema 使用）。 */
 function applyDdl(model, sql, source) {
   for (const statement of ddlStatements(sql)) {
-    let match = /^CREATE VIRTUAL TABLE\s+(\w+)\s+USING\s+\w+\s*\(([\s\S]*)\)$/i.exec(statement);
+    let match =
+      /^CREATE VIRTUAL TABLE\s+(?:IF NOT EXISTS\s+)?(\w+)\s+USING\s+\w+\s*\(([\s\S]*)\)$/i.exec(
+        statement,
+      );
     if (match) {
       model.tables.set(match[1], parseVirtualTable(match[1], match[2]));
       continue;
     }
     // ADR-025 附录 A-1：同步触发器及删除触发器不改变表/索引模型（行为由 store 测试断言）。
     if (/^(?:CREATE|DROP)\s+TRIGGER\b/i.test(statement)) continue;
-    match = /^CREATE TABLE\s+(\w+)\s*\(([\s\S]*)\)$/i.exec(statement);
+    match = /^CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(\w+)\s*\(([\s\S]*)\)$/i.exec(statement);
     if (match) {
       model.tables.set(match[1], parseTable(match[1], match[2]));
       continue;
@@ -304,16 +308,20 @@ function applyDdl(model, sql, source) {
       }
       continue;
     }
-    match = /^DROP INDEX\s+(\w+)$/i.exec(statement);
+    match = /^DROP INDEX\s+(?:IF EXISTS\s+)?(\w+)$/i.exec(statement);
     if (match) {
       const index = model.indexes.findIndex((item) => item.name === match[1]);
-      if (index < 0) throw new Error(`${source}: DROP INDEX 目标不存在「${match[1]}」`);
+      if (index < 0) {
+        if (/^DROP INDEX\s+IF EXISTS\b/i.test(statement)) continue;
+        throw new Error(`${source}: DROP INDEX 目标不存在「${match[1]}」`);
+      }
       model.indexes.splice(index, 1);
       continue;
     }
     match = /^DROP TABLE\s+(?:IF EXISTS\s+)?(\w+)$/i.exec(statement);
     if (match) {
       if (!model.tables.has(match[1])) {
+        if (/^DROP TABLE\s+IF EXISTS\b/i.test(statement)) continue;
         throw new Error(`${source}: DROP TABLE 目标不存在「${match[1]}」`);
       }
       model.tables.delete(match[1]);

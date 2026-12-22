@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { WORKFLOW_V2_COMMANDS } from "../../ci/command-manifest.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const failures = [];
@@ -120,9 +121,21 @@ check("Cargo rust-version = 1.89", /rust-version\s*=\s*"1\.89"/.test(cargoToml))
 
 // 以组件和 Electron 页面为准，测试文件中的字符串不能满足锚点检查。
 const ui = JSON.parse(read("docs/qa/ui-feature-manifest.json"));
-const components = readdirSync(path.join(root, "apps/desktop/src"))
-  .filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"))
-  .map((file) => `apps/desktop/src/${file}`);
+function listTsxSources(relDir) {
+  const absolute = path.join(root, relDir);
+  const entries = readdirSync(absolute, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const rel = `${relDir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      files.push(...listTsxSources(rel));
+    } else if (entry.name.endsWith(".tsx") && !entry.name.endsWith(".test.tsx")) {
+      files.push(rel);
+    }
+  }
+  return files;
+}
+const components = listTsxSources("apps/desktop/src");
 const pages = ["startup", "fatal", "keychain"].map((page) => `apps/desktop/electron/${page}/${page}.html`);
 const implementedIds = new Set();
 for (const file of [...components, ...pages]) {
@@ -274,12 +287,14 @@ const ADR_047_COMMANDS = new Set([
   "bot_memory_write_pending",
   "bot_memory_write_confirm",
 ]);
+const WORKFLOW_V2_COMMAND_SET = new Set(WORKFLOW_V2_COMMANDS);
 for (const command of generatedCommands.slice(63)) {
   if (
     ADR_045_COMMANDS.has(command) ||
     ADR_046_COMMANDS.has(command) ||
     ADR_047_COMMANDS.has(command) ||
-    ADR_048_EXTENSION_COMMANDS.has(command)
+    ADR_048_EXTENSION_COMMANDS.has(command) ||
+    WORKFLOW_V2_COMMAND_SET.has(command)
   ) {
     continue;
   }

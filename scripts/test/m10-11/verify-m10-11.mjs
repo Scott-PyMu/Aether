@@ -258,7 +258,7 @@ check(
 // ---------- 3) 契约计数 ----------
 const manifest = readJson("packages/protocol/src/command-manifest.json");
 const total = manifest.commands?.length ?? manifest.total ?? manifest.counts?.total;
-check("命令 139", total === 139, `实际 ${total}`);
+check("命令 149", total === 149, `实际 ${total}`);
 const errorCodes = readJson("packages/protocol/src/error_codes.json");
 check(
   "IpcErrorCode 32",
@@ -278,7 +278,7 @@ check("设置键 14", settingsCount === 14, `实际 ${settingsCount}`);
 const migrations = readdirSync(path.join(root, "migrations"))
   .filter((file) => /^\d{4}_.*\.sql$/.test(file))
   .sort();
-check("迁移计数 21", migrations.length === 21, `实际 ${migrations.length}`);
+check("迁移计数 22", migrations.length === 22, `实际 ${migrations.length}`);
 check(
   "0014 存在",
   migrations.includes("0014_session_shard.sql"),

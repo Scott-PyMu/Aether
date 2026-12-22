@@ -40,6 +40,58 @@ export interface ApprovalNoticeInput {
 export interface ApprovalListLike {
   count?: unknown;
   tickets?: unknown;
+  business_approvals?: unknown;
+  business_count?: unknown;
+}
+
+/** 计算当前待办集合的稳定键（工具票据 + 业务确认），用于后台新待办检测。 */
+export function approvalKeysFromList(result: ApprovalListLike | null): string[] {
+  const tickets = Array.isArray(result?.tickets) ? result.tickets : [];
+  const business = Array.isArray(result?.business_approvals)
+    ? result.business_approvals
+    : [];
+  const keys = new Set<string>();
+  tickets.forEach((ticket, index) => {
+    if (ticket === null || typeof ticket !== "object") {
+      return;
+    }
+    const record = ticket as Record<string, unknown>;
+    const id =
+      typeof record.ticket_id === "string"
+        ? record.ticket_id
+        : typeof record.request_id === "string"
+          ? record.request_id
+          : `#${index}`;
+    keys.add(`ticket:${id}`);
+  });
+  business.forEach((approval, index) => {
+    if (approval === null || typeof approval !== "object") {
+      return;
+    }
+    const record = approval as Record<string, unknown>;
+    const id =
+      typeof record.approval_id === "string"
+        ? record.approval_id
+        : typeof record.id === "string"
+          ? record.id
+          : `#${index}`;
+    keys.add(`business:${id}`);
+  });
+  return [...keys];
+}
+
+/**
+ * 新待办检测器：首次出现或较上次新增任一待办时返回 true。
+ * 两类待办（工具授权票据 / 人工确认业务待办）共用同一检测口径。
+ */
+export function createApprovalNewDetector(): (result: ApprovalListLike | null) => boolean {
+  let seen = new Set<string>();
+  return (result: ApprovalListLike | null): boolean => {
+    const keys = approvalKeysFromList(result);
+    const hasNew = keys.some((key) => !seen.has(key));
+    seen = new Set(keys);
+    return hasNew;
+  };
 }
 
 /** 把 `approval_list_pending` 响应映射为通知文案（无票据返回 null）。 */
@@ -47,14 +99,23 @@ export function approvalNoticeFromList(
   result: ApprovalListLike | null,
 ): ApprovalNoticeInput | null {
   const tickets = Array.isArray(result?.tickets) ? result.tickets : [];
+  const business = Array.isArray(result?.business_approvals)
+    ? result.business_approvals
+    : [];
+  const combined = [...tickets, ...business];
+  const fallbackCount =
+    tickets.length +
+    (typeof result?.business_count === "number"
+      ? result.business_count
+      : business.length);
   const count =
-    typeof result?.count === "number" ? result.count : tickets.length;
+    typeof result?.count === "number" ? result.count : fallbackCount;
   if (count <= 0) {
     return null;
   }
   const names = [
     ...new Set(
-      tickets.flatMap((ticket) => {
+      combined.flatMap((ticket) => {
         if (ticket === null || typeof ticket !== "object") {
           return [];
         }

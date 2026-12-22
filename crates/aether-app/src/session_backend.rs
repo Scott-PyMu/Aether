@@ -5234,9 +5234,23 @@ fn workspace_json(workspace: &Workspace, count: aether_store::WorkspaceSessionCo
         "ssh_host_key_fingerprint": ssh.and_then(|value| value.host_key_fingerprint.as_deref()),
         "active_sessions": count.active,
         "total_sessions": count.total,
+        "is_git": workspace_is_git(workspace),
         "created_at": workspace.created_at,
         "updated_at": workspace.updated_at,
     })
+}
+
+/// 设计 v1.1：本地工作区是否是 Git 项目（供桌面端并行模式与测试运行提示使用）。
+/// SSH 或目录不存在时返回 `None`，由调用方按未知处理，不猜测项目类型。
+fn workspace_is_git(workspace: &Workspace) -> Option<bool> {
+    if workspace.transport.as_str() != "local" {
+        return None;
+    }
+    let root = std::path::Path::new(&workspace.root_path);
+    if !root.is_dir() {
+        return None;
+    }
+    Some(root.join(".git").exists())
 }
 
 /// 工作区管理审计（`workspace.created` / `workspace.updated` / `workspace.deleted`；

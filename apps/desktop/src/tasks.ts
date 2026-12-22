@@ -11,7 +11,7 @@ export const TASK_BOARD_SCHEMA_VERSION = 1;
 export const TASK_BOARD_MAX_TASKS = 500;
 
 export const TASK_STATUSES = ["unscheduled", "queued", "in_progress", "done"] as const;
-export type TaskStatus = (typeof TASK_STATUSES)[number];
+export type TaskStatus = (typeof TASK_STATUSES)[number] | "failed";
 
 export type TaskBindingKind = "bot" | "workflow";
 
@@ -60,13 +60,17 @@ function defaultStorage(): StorageLike | null {
 }
 
 export function isTaskStatus(value: unknown): value is TaskStatus {
-  return typeof value === "string" && (TASK_STATUSES as readonly string[]).includes(value);
+  return value === "failed" || (typeof value === "string" && (TASK_STATUSES as readonly string[]).includes(value));
 }
 
-/** 下一阶段：未安排 → 待执行 → 进行中 → 已完成（已完成保持终态）。 */
+/** 下一阶段：未安排 → 待执行 → 进行中 → 已完成（已完成/已失败保持终态）。 */
 export function nextTaskStatus(status: TaskStatus): TaskStatus {
-  const index = TASK_STATUSES.indexOf(status);
-  return TASK_STATUSES[Math.min(index + 1, TASK_STATUSES.length - 1)] ?? "done";
+  if (status === "failed") {
+    return "failed";
+  }
+  const index = (TASK_STATUSES as readonly string[]).indexOf(status);
+  const next = TASK_STATUSES[Math.min(index + 1, TASK_STATUSES.length - 1)];
+  return next ?? "done";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
