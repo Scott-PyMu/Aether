@@ -206,7 +206,7 @@ export function RunView({
     for (const node of graph.nodes) {
       if (node.type === "output") {
         for (const deliverable of node.deliverables) {
-          names.add(deliverable.name || "交付物");
+          names.add(deliverable.name || t("wf.run_view.i18n.1"));
         }
       }
     }
@@ -271,7 +271,7 @@ export function RunView({
             {run.definition_version !== undefined ? (
               <div>
                 <dt>{t("wf.run.snapshot_version")}</dt>
-                <dd>v{run.definition_version}</dd>
+                <dd>{t("wf.run_view.i18n.2")}{run.definition_version}</dd>
               </div>
             ) : null}
           </dl>
@@ -515,8 +515,8 @@ export function RunView({
                   </p>
                   {approval.decision ? (
                     <p>
-                      {t("wf.run.approval_decision")}：{approval.decision}
-                      {approval.note ? `（${approval.note}）` : ""}
+                      {t("wf.run.approval_decision")}{t("wf.run_view.i18n.3")}{approval.decision}
+                      {approval.note ? t("wf.run_view.i18n.4", { p0: (approval.note) }) : ""}
                     </p>
                   ) : null}
                   {approval.status === "pending" && onResolveApproval ? (
@@ -768,7 +768,7 @@ export function RunView({
                   <li key={`${file.status}-${file.path}`}>
                     <span className="wf-change-badge">{file.status}</span>
                     <span className="wf-mono">{file.path}</span>
-                    {file.binary ? <span className="wf-muted">（{t("wf.run.binary_file")}）</span> : null}
+                    {file.binary ? <span className="wf-muted">{t("wf.run_view.i18n.5")}{t("wf.run.binary_file")}{t("wf.run_view.i18n.6")}</span> : null}
                   </li>
                 ))}
               </ul>

@@ -4,6 +4,7 @@
  * 与 Rust `bot_control.rs` 的 JSON 形状一一对应（snake_case）；命令名与
  * `packages/protocol/src/client.ts` 的生成方法保持一致。
  */
+import { t } from "./i18n";
 import { client } from "@aether/protocol";
 
 import type { ProviderEntry } from "./providers";
@@ -89,10 +90,10 @@ export function withRuntimeAvailability(
   }
   const reason =
     runtime.status === "disabled"
-      ? `运行时已禁用: ${bot.runtime_id}`
+      ? t("wf.ui.bots.i18n.1", { p0: (bot.runtime_id) })
       : runtime.status === "degraded"
-        ? `运行时不可用: ${bot.runtime_id}`
-        : `运行时未就绪: ${bot.runtime_id}`;
+        ? t("wf.ui.bots.i18n.2", { p0: (bot.runtime_id) })
+        : t("wf.ui.bots.i18n.3", { p0: (bot.runtime_id) });
   return {
     ...bot,
     availability: {

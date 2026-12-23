@@ -364,8 +364,48 @@ mod tests {
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0u8; 8192];
-            let _ = stream.read(&mut request);
+            // 读取完整请求（请求行 + 请求头 + Content-Length 请求体）后再响应；
+            // 否则客户端仍在写入时服务端关闭连接会触发 WSAECONNRESET（os error 10054）。
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let mut headers_end: Option<usize> = None;
+            let mut content_length = 0usize;
+            loop {
+                let complete = headers_end.is_some_and(|end| request.len() >= end + content_length);
+                if complete {
+                    break;
+                }
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(count) => {
+                        request.extend_from_slice(&chunk[..count]);
+                        if headers_end.is_none() {
+                            if let Some(offset) =
+                                request.windows(4).position(|window| window == b"\r\n\r\n")
+                            {
+                                let end = offset + 4;
+                                headers_end = Some(end);
+                                for line in String::from_utf8_lossy(&request[..offset]).lines() {
+                                    let lower = line.to_ascii_lowercase();
+                                    if let Some(value) = lower.strip_prefix("content-length:") {
+                                        content_length = value.trim().parse().unwrap_or(0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                        ) =>
+                    {
+                        break;
+                    }
+                    Err(_) => break,
+                }
+            }
             let body = r#"{"choices":[{"message":{"role":"assistant","content":"{\"operations\":[{\"kind\":\"update_meta\",\"meta\":{\"name\":\"周报\"}}],\"summary\":[\"已生成\"],\"assumptions\":[\"假设\"]}"}}]}"#;
             let response = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
@@ -373,6 +413,7 @@ mod tests {
                 body
             );
             stream.write_all(response.as_bytes()).unwrap();
+            let _ = stream.flush();
         });
 
         let dir = tempfile::tempdir().unwrap();

@@ -61,6 +61,7 @@ const model = process.env.AETHER_WORKFLOW_SMOKE_MODEL?.trim() || "deepseek-v4.1-
 const keepWorkspace = process.env.AETHER_WORKFLOW_SMOKE_KEEP === "1";
 const realViewer = process.env.AETHER_WORKFLOW_SMOKE_REAL_VIEWER === "1";
 const PDF_NAME = "周报.pdf";
+const MARKDOWN_NAME = "周报摘要.md";
 const EXPECTED_WORKFLOW_NAME = "真实模型规划周报";
 
 const results = [];
@@ -243,11 +244,23 @@ async function closeApp(app) {
   await sleep(800);
 }
 
-async function patchDialogs(app, { savePath = null, openPath = null, useRealViewer = false } = {}) {
+async function patchDialogs(
+  app,
+  { savePath = null, openPath = null, useRealViewer = false, openError = "" } = {},
+) {
   await app.evaluate(
     ({ dialog, shell }, payload) => {
       globalThis.__artifactOpenCalls = [];
-      if (payload.useRealViewer) {
+      if (typeof payload.openError === "string" && payload.openError.length > 0) {
+        shell.openPath = async (target) => {
+          globalThis.__artifactOpenCalls.push({
+            target,
+            error: payload.openError,
+            real: false,
+          });
+          return payload.openError;
+        };
+      } else if (payload.useRealViewer) {
         // 真实调用系统默认查看器；仍捕获路径与 shell.openPath 返回值。
         const originalOpenPath = shell.openPath.bind(shell);
         shell.openPath = async (target) => {
@@ -270,7 +283,7 @@ async function patchDialogs(app, { savePath = null, openPath = null, useRealView
         filePaths: payload.openPath === null ? [] : [payload.openPath],
       });
     },
-    { savePath, openPath, useRealViewer },
+    { savePath, openPath, useRealViewer, openError },
   );
 }
 
@@ -447,6 +460,13 @@ function seedArtifactRows(ws, workflowId, snapshot, pdfBytes) {
   const sourcePath = path.join(ws.dataDir, relativePath);
   mkdirSync(path.dirname(sourcePath), { recursive: true });
   writeFileSync(sourcePath, pdfBytes);
+  const summaryId = ulid();
+  const summaryText = "# 周报摘要\n\n真实桌面冒烟：非 PDF 受管产物打开路径。\n";
+  const summaryBytes = Buffer.from(summaryText, "utf8");
+  const summaryRelativePath = `workflow-artifacts/${runId}/node-1/md-1/summary.md`;
+  const summarySourcePath = path.join(ws.dataDir, summaryRelativePath);
+  mkdirSync(path.dirname(summarySourcePath), { recursive: true });
+  writeFileSync(summarySourcePath, summaryBytes);
   const now = Date.now();
   const db = new DatabaseSync(dbPath);
   try {
@@ -472,6 +492,20 @@ function seedArtifactRows(ws, workflowId, snapshot, pdfBytes) {
         is_final, meta_json, created_at
       ) VALUES (?, ?, NULL, ?, 'pdf', ?, ?, 1, ?, ?)`,
     ).run(artifactId, runId, PDF_NAME, relativePath, pdfBytes.length, JSON.stringify({}), now);
+    db.prepare(
+      `INSERT INTO workflow_artifacts_v2 (
+        id, run_id, node_exec_id, name, kind, relative_path, size_bytes,
+        is_final, meta_json, created_at
+      ) VALUES (?, ?, NULL, ?, 'markdown', ?, ?, 1, ?, ?)`,
+    ).run(
+      summaryId,
+      runId,
+      MARKDOWN_NAME,
+      summaryRelativePath,
+      summaryBytes.length,
+      JSON.stringify({ preview: summaryText }),
+      now + 1,
+    );
     db.exec("COMMIT");
   } finally {
     db.close();
@@ -479,7 +513,15 @@ function seedArtifactRows(ws, workflowId, snapshot, pdfBytes) {
   // 直接写库后移除干净关闭指纹，启动走全量一致性检查，不依赖旧指纹。
   const sidecar = path.join(generationDir, "clean_shutdown.json");
   if (existsSync(sidecar)) rmSync(sidecar, { force: true });
-  return { runId, artifactId, sourcePath };
+  return {
+    runId,
+    artifactId,
+    sourcePath,
+    summaryId,
+    summaryName: MARKDOWN_NAME,
+    summarySourcePath,
+    summaryBytes,
+  };
 }
 
 async function openWorkflowsAndRun(page, workflowId) {
@@ -550,14 +592,22 @@ async function main() {
     assert(
       "真实 daemon 可读播种运行与产物",
       Array.isArray(runGet.artifacts) &&
-        runGet.artifacts.some((entry) => entry.id === artifact.artifactId && entry.kind === "pdf"),
+        runGet.artifacts.some((entry) => entry.id === artifact.artifactId && entry.kind === "pdf") &&
+        runGet.artifacts.some(
+          (entry) => entry.id === artifact.summaryId && entry.kind === "markdown",
+        ),
       JSON.stringify(runGet.artifacts),
     );
-    record("真实 daemon：workflow_run_get 返回播种 PDF 产物", true);
+    record("真实 daemon：workflow_run_get 返回播种 PDF 与非 PDF（Markdown）产物", true);
 
     const savePath = path.join(ws.out, "另存-周报.pdf");
-    await patchDialogs(app, { savePath, openPath: ws.out, useRealViewer: realViewer });
+    await patchDialogs(app, {
+      savePath,
+      openPath: ws.out,
+      useRealViewer: realViewer,
+    });
     await openWorkflowsAndRun(page, seeded.workflowId);
+    const previewDirs = new Set();
 
     const pdfPreview = page.locator(`[data-testid='wf-artifact-preview-${PDF_NAME}']`);
     await pdfPreview.click();
@@ -602,6 +652,7 @@ async function main() {
       await sleep(800);
     }
     const previewDir = path.dirname(openedPath);
+    previewDirs.add(previewDir);
     record(
       realViewer
         ? "桌面“打开 PDF”：自定义协议 → 导出临时文件 → 真实系统默认查看器"
@@ -624,6 +675,79 @@ async function main() {
       true,
       savePath,
     );
+
+    // 非 PDF（Markdown）产物：走同一自定义协议导出与查看器打开路径。
+    await patchDialogs(app, {
+      savePath,
+      openPath: ws.out,
+      useRealViewer: realViewer,
+    });
+    await page.click(`[data-testid='wf-artifact-open-${artifact.summaryName}']`);
+    const markdownOpenCalls = await waitFor(
+      async () => {
+        const calls = await app.evaluate(() => globalThis.__artifactOpenCalls ?? []);
+        return calls.length > 0 ? calls : null;
+      },
+      20_000,
+      "非 PDF shell.openPath 被调用",
+    );
+    const markdownOpened = markdownOpenCalls[0];
+    assert("非 PDF shell.openPath 无错误返回", markdownOpened.error === "", String(markdownOpened.error));
+    assert("非 PDF 临时文件存在", existsSync(markdownOpened.target), markdownOpened.target);
+    assert(
+      "非 PDF 打开的是真实导出的 Markdown 字节",
+      readFileSync(markdownOpened.target).equals(artifact.summaryBytes),
+      `${markdownOpened.target} bytes=${statSync(markdownOpened.target).size}`,
+    );
+    assert(
+      "非 PDF 打开路径位于桌面预览临时目录",
+      markdownOpened.target.includes("aether-artifact-preview"),
+      markdownOpened.target,
+    );
+    previewDirs.add(path.dirname(markdownOpened.target));
+    record(
+      "桌面“打开非 PDF 产物”：自定义协议 → 导出 Markdown → shell.openPath",
+      true,
+      markdownOpened.target,
+    );
+
+    // 查看器失败分支：shell.openPath 返回错误时记录 artifact.open.failed 且不崩溃。
+    const viewerFailure = "Aether smoke viewer open failure";
+    await patchDialogs(app, {
+      savePath,
+      openPath: ws.out,
+      openError: viewerFailure,
+    });
+    await page.click(`[data-testid='wf-artifact-open-${PDF_NAME}']`);
+    const failureCalls = await waitFor(
+      async () => {
+        const calls = await app.evaluate(() => globalThis.__artifactOpenCalls ?? []);
+        return calls.length > 0 ? calls : null;
+      },
+      20_000,
+      "查看器失败分支调用记录",
+    );
+    assert(
+      "查看器失败分支返回约定错误",
+      failureCalls[0]?.error === viewerFailure,
+      JSON.stringify(failureCalls[0]),
+    );
+    const shellLogPath = path.join(ws.dataDir, "logs", "shell.log");
+    await waitFor(
+      async () => {
+        if (!existsSync(shellLogPath)) return false;
+        return readFileSync(shellLogPath, "utf8").includes("artifact.open.failed");
+      },
+      10_000,
+      "查看器失败写入 shell.log",
+    );
+    record(
+      "查看器失败分支：shell.openPath 返回错误 → 记录 artifact.open.failed 且应用保持可用",
+      true,
+      viewerFailure,
+    );
+    // 后续保存/规划仍需正常壳交互：恢复默认对话框替身。
+    await patchDialogs(app, { savePath, openPath: ws.out });
 
     // ---------- 阶段 4：真实模型供应商规划（RPC + UI） ----------
     await page.click("[data-testid='wf-run-back']");
@@ -717,16 +841,145 @@ async function main() {
       `name=${EXPECTED_WORKFLOW_NAME}`,
     );
 
+    // ---------- 阶段 4b：多供应商 / 多模型与错误路径 ----------
+    const catalogBefore = await rpcOk(page, "providers_list", {});
+    const providerListBefore = Array.isArray(catalogBefore)
+      ? catalogBefore
+      : (catalogBefore?.providers ?? []);
+    // 非法规划输入：参数校验失败路径（不触发模型调用）。
+    const invalidPlan = await rpcRaw(page, "workflow_plan", { input: {} });
+    assert(
+      "workflow_plan 非法输入返回结构化错误",
+      invalidPlan?.ok === false &&
+        typeof invalidPlan?.error?.message === "string" &&
+        (typeof invalidPlan?.error?.code === "string" ||
+          typeof invalidPlan?.error?.data?.aether_code === "string"),
+      JSON.stringify(invalidPlan),
+    );
+    record(
+      "真实 daemon 错误路径：workflow_plan 非法输入被校验拒绝",
+      true,
+      String(invalidPlan.error.data?.aether_code ?? invalidPlan.error.code),
+    );
+
+    // 多模型：在同一供应商下登记第二个模型并切换启用态。
+    const altModel = `${model}-alt`;
+    const altProviderList = await rpcOk(page, "providers_list", {});
+    const altProviders = Array.isArray(altProviderList)
+      ? altProviderList
+      : (altProviderList?.providers ?? []);
+    const opencodeProvider = altProviders.find(
+      (item) => item.id === seeded.providerId || item.type === "opencode",
+    );
+    assert("可定位 OpenCode Go 供应商", Boolean(opencodeProvider?.id), JSON.stringify(altProviders));
+    const altAdded = await rpcRaw(page, "provider_model_add", {
+      provider_id: opencodeProvider.id,
+      model_id: altModel,
+      display_name: altModel,
+    });
+    if (!altAdded.ok) {
+      const current = (
+        (await rpcOk(page, "providers_list", {})).providers ?? []
+      ).find((item) => item.id === opencodeProvider.id);
+      assert(
+        "第二个模型已存在或新增成功",
+        (current?.models ?? []).some((item) => item.model_id === altModel),
+        JSON.stringify(altAdded.error),
+      );
+    }
+    await rpcOk(page, "provider_model_toggle", {
+      provider_id: opencodeProvider.id,
+      model_id: altModel,
+      enabled: false,
+    });
+    const afterModels = (await rpcOk(page, "providers_list", {})).providers ?? [];
+    const opencodeAfter = afterModels.find((item) => item.id === opencodeProvider.id);
+    const modelsAfter = opencodeAfter?.models ?? [];
+    assert(
+      "多模型：同一供应商保留两个模型且启用态可切换",
+      modelsAfter.some((item) => item.model_id === model && item.enabled) &&
+        modelsAfter.some((item) => item.model_id === altModel && item.enabled === false),
+      JSON.stringify(modelsAfter),
+    );
+    record(
+      "多模型：provider_model_add/toggle 与 providers_list 回显",
+      true,
+      `${model}=enabled, ${altModel}=disabled`,
+    );
+
+    // 多供应商：创建第二个自定义供应商（默认停用），验证清单与 CRUD，再删除。
+    const createdProvider = await rpcOk(page, "provider_create", {
+      name: "Workflow Smoke Secondary Provider",
+      type: "custom",
+      base_url: "http://127.0.0.1:1",
+      api_key: "smoke-secondary-key",
+      enabled: false,
+    });
+    assert(
+      "多供应商：provider_create 返回新供应商",
+      typeof createdProvider?.id === "string",
+      JSON.stringify(createdProvider),
+    );
+    const multiList = (await rpcOk(page, "providers_list", {})).providers ?? [];
+    assert(
+      "多供应商：providers_list 同时返回内置与自定义供应商",
+      providerListBefore.some((item) => item.type === "opencode") &&
+        multiList.some((item) => item.id === createdProvider.id && item.enabled === false),
+      `count=${multiList.length}`,
+    );
+    await rpcOk(page, "provider_toggle", { id: createdProvider.id, enabled: true });
+    await rpcOk(page, "provider_toggle", { id: createdProvider.id, enabled: false });
+    await rpcOk(page, "provider_delete", { id: createdProvider.id });
+    const afterDelete = (await rpcOk(page, "providers_list", {})).providers ?? [];
+    assert(
+      "多供应商：自定义供应商可删除",
+      !afterDelete.some((item) => item.id === createdProvider.id),
+      JSON.stringify(afterDelete.map((item) => item.id)),
+    );
+    record(
+      "多供应商：provider_create/list/toggle/delete（不影响当前规划供应商）",
+      true,
+      `created=${createdProvider.id}`,
+    );
+
+    // 规划模型不可用错误路径：临时停用 OpenCode Go 后调用 workflow_plan。
+    await rpcOk(page, "provider_toggle", { id: opencodeProvider.id, enabled: false });
+    const unavailablePlan = await rpcRaw(page, "workflow_plan", {
+      input: {
+        goal: "改名",
+        current_graph: {
+          name: currentGraph.name,
+          description: currentGraph.description ?? "",
+          nodes: currentGraph.nodes,
+          edges: currentGraph.edges,
+        },
+        bot_catalog: [],
+        permissions: "read_only_planning_no_tools_no_bot_creation_no_enable",
+      },
+    });
+    await rpcOk(page, "provider_toggle", { id: opencodeProvider.id, enabled: true });
+    assert(
+      "停用规划供应商后 workflow_plan 返回不可用错误",
+      unavailablePlan?.ok === false &&
+        String(unavailablePlan?.error?.message ?? "").includes("规划模型不可用"),
+      JSON.stringify(unavailablePlan),
+    );
+    record(
+      "真实 daemon 错误路径：无可用供应商时 workflow_plan 明确报错",
+      true,
+      unavailablePlan.error.code,
+    );
+
     await closeApp(app);
     app = null;
 
     // ---------- 阶段 5：退出清理验证 ----------
     assert(
       "退出后桌面预览临时目录已清理",
-      !existsSync(previewDir),
-      previewDir,
+      [...previewDirs].every((dir) => !existsSync(dir)),
+      [...previewDirs].join(", "),
     );
-    record("应用退出清理桌面预览临时目录", true);
+    record("应用退出清理桌面预览临时目录", true, `${previewDirs.size} 个`);
   } finally {
     if (app !== null) await closeApp(app);
     if (!keepWorkspace) {

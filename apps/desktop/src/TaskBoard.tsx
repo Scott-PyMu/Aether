@@ -1211,7 +1211,7 @@ export function TaskBoard({
                   <p className="tb-failed-title">{t("task.failed_banner")}</p>
                   {selectedTask.failureReason ? (
                     <p className="tb-failed-reason" data-testid="task-failure-reason">
-                      {t("task.failure_reason")}：{selectedTask.failureReason}
+                      {t("task.failure_reason")}{t("wf.ui.task_board.i18n.1")}{selectedTask.failureReason}
                     </p>
                   ) : null}
                 </div>

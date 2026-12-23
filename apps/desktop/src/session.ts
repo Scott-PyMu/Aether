@@ -176,6 +176,19 @@ export interface SessionSummary {
   warnings?: SessionWarning[];
   /** M10-02/ADR-032：是否有子会话（父删除按钮置灰）。 */
   has_children?: boolean;
+  /** 设计 v1.1：工作流会话归属（锚点/节点子会话标记于 `config.aether.workflow`）。 */
+  config?: SessionConfig | null;
+}
+
+/** 会话私有配置中与 UI 分组相关的可选元数据。 */
+export interface SessionConfig {
+  aether?: {
+    workflow?: {
+      workflow_id?: string;
+      workflow_run_id?: string;
+      node_id?: string | null;
+    } | null;
+  } | null;
 }
 
 /** 运行时是否声明思考深度能力（存在即支持；ADR-010）。 */

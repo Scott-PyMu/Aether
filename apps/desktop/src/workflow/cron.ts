@@ -4,6 +4,7 @@
  * 只支持秒以下的标准五段：分 时 日 月 周（0/7 = 周日）。所有时间均以运行环境
  * 本地时区解释；预览与预设转换共用同一份匹配逻辑，避免界面说一套、后端算一套。
  */
+import { t } from "../i18n";
 
 export interface CronPreset {
   kind: "minutes" | "hours" | "daily" | "weekly";
@@ -26,34 +27,34 @@ export interface CronValidation {
 }
 
 const FIELD_RANGES: Array<{ name: string; min: number; max: number }> = [
-  { name: "分钟", min: 0, max: 59 },
-  { name: "小时", min: 0, max: 23 },
-  { name: "日期", min: 1, max: 31 },
-  { name: "月份", min: 1, max: 12 },
-  { name: "星期", min: 0, max: 7 },
+  { name: t("wf.cron.i18n.1"), min: 0, max: 59 },
+  { name: t("wf.cron.i18n.2"), min: 0, max: 23 },
+  { name: t("wf.cron.i18n.3"), min: 1, max: 31 },
+  { name: t("wf.cron.i18n.4"), min: 1, max: 12 },
+  { name: t("wf.cron.i18n.5"), min: 0, max: 7 },
 ];
 
 function parseField(raw: string, min: number, max: number): Set<number> | string {
   const values = new Set<number>();
   if (raw.length === 0) {
-    return "字段不能为空";
+    return t("wf.cron.i18n.6");
   }
   for (const part of raw.split(",")) {
     if (part.length === 0) {
-      return "列表中存在空项";
+      return t("wf.cron.i18n.7");
     }
     const [rangePart = "", stepPart, extra] = part.split("/");
     if (extra !== undefined) {
-      return "步长写法只能出现一个 /";
+      return t("wf.cron.i18n.8");
     }
     let step = 1;
     if (stepPart !== undefined) {
       if (!/^\d+$/.test(stepPart)) {
-        return `步长 ${stepPart} 不是正整数`;
+        return t("wf.cron.i18n.9", { p0: (stepPart) });
       }
       step = Number(stepPart);
       if (step < 1 || step > max - min + 1) {
-        return `步长 ${stepPart} 超出范围`;
+        return t("wf.cron.i18n.10", { p0: (stepPart) });
       }
     }
     let start = min;
@@ -62,22 +63,22 @@ function parseField(raw: string, min: number, max: number): Set<number> | string
       if (rangePart.includes("-")) {
         const [fromRaw, toRaw, more] = rangePart.split("-");
         if (more !== undefined || !/^\d+$/.test(fromRaw ?? "") || !/^\d+$/.test(toRaw ?? "")) {
-          return `范围 ${rangePart} 格式不正确`;
+          return t("wf.cron.i18n.11", { p0: (rangePart) });
         }
         start = Number(fromRaw ?? "");
         end = Number(toRaw ?? "");
         if (start > end) {
-          return `范围 ${rangePart} 起点大于终点`;
+          return t("wf.cron.i18n.12", { p0: (rangePart) });
         }
       } else {
         if (!/^\d+$/.test(rangePart)) {
-          return `取值 ${rangePart} 不是数字`;
+          return t("wf.cron.i18n.13", { p0: (rangePart) });
         }
         start = Number(rangePart);
         end = stepPart !== undefined ? max : start;
       }
       if (start < min || end > max) {
-        return `取值 ${rangePart} 超出 ${min}-${max}`;
+        return t("wf.cron.i18n.14", { p0: (rangePart), p1: (min), p2: (max) });
       }
     }
     for (let value = start; value <= end; value += step) {
@@ -90,18 +91,18 @@ function parseField(raw: string, min: number, max: number): Set<number> | string
 export function validateCron(expression: string): CronValidation {
   const trimmed = expression.trim();
   if (trimmed.length === 0) {
-    return { valid: false, error: "请输入五段定时规则，例如 0 9 * * 1" };
+    return { valid: false, error: t("wf.cron.i18n.15") };
   }
   const fields = trimmed.split(/\s+/);
   if (fields.length !== 5) {
-    return { valid: false, error: "定时规则需要五段：分 时 日 月 周" };
+    return { valid: false, error: t("wf.cron.i18n.16") };
   }
   const parsed: Array<Set<number>> = [];
   for (let index = 0; index < 5; index += 1) {
     const range = FIELD_RANGES[index]!;
     const result = parseField(fields[index]!, range.min, range.max);
     if (typeof result === "string") {
-      return { valid: false, error: `${range.name}：${result}` };
+      return { valid: false, error: t("wf.cron.i18n.17", { p0: (range.name), p1: (result) }) };
     }
     parsed.push(result);
   }
@@ -116,7 +117,7 @@ export function validateCron(expression: string): CronValidation {
   }
   const next = nextCronRuns(trimmed, nowMs(), 1);
   if (next.length === 0) {
-    return { valid: false, error: "当前时间之后的一年内没有可达的触发时间" };
+    return { valid: false, error: t("wf.cron.i18n.18") };
   }
   return { valid: true, fields: { minute, hour, dom, month, dow } };
 }
@@ -229,12 +230,12 @@ export function presetToCron(preset: CronPreset): PresetResult {
     case "minutes": {
       const interval = preset.interval ?? 15;
       if (!Number.isInteger(interval) || interval < 1 || interval > 59) {
-        return { ok: false, error: "间隔分钟需为 1-59 的整数" };
+        return { ok: false, error: t("wf.cron.i18n.19") };
       }
       if (60 % interval !== 0) {
         return {
           ok: false,
-          error: `五段定时无法精确表达每 ${interval} 分钟（间隔需整除 60），可改用高级规则或调整间隔`,
+          error: t("wf.cron.i18n.20", { p0: (interval) }),
         };
       }
       return { ok: true, expression: `*/${interval} * * * *` };
@@ -242,12 +243,12 @@ export function presetToCron(preset: CronPreset): PresetResult {
     case "hours": {
       const interval = preset.interval ?? 1;
       if (!Number.isInteger(interval) || interval < 1 || interval > 23) {
-        return { ok: false, error: "间隔小时需为 1-23 的整数" };
+        return { ok: false, error: t("wf.cron.i18n.21") };
       }
       if (24 % interval !== 0) {
         return {
           ok: false,
-          error: `五段定时无法精确表达每 ${interval} 小时（间隔需整除 24），可改用高级规则或调整间隔`,
+          error: t("wf.cron.i18n.22", { p0: (interval) }),
         };
       }
       return { ok: true, expression: `${minute} */${interval} * * *` };
@@ -259,7 +260,7 @@ export function presetToCron(preset: CronPreset): PresetResult {
         (day) => Number.isInteger(day) && day >= 0 && day <= 6,
       );
       if (weekdays.length === 0) {
-        return { ok: false, error: "请至少选择一天" };
+        return { ok: false, error: t("wf.cron.i18n.23") };
       }
       return {
         ok: true,
@@ -267,7 +268,7 @@ export function presetToCron(preset: CronPreset): PresetResult {
       };
     }
     default:
-      return { ok: false, error: "未知预设类型" };
+      return { ok: false, error: t("wf.cron.i18n.24") };
   }
 }
 
@@ -282,33 +283,33 @@ function clampInt(value: number, min: number, max: number): number {
 export function describeCron(expression: string): string {
   const fields = expression.trim().split(/\s+/);
   if (fields.length !== 5) {
-    return expression.trim() || "尚未配置";
+    return expression.trim() || t("wf.cron.i18n.25");
   }
   const [minute, hour, dom, month, dow] = fields as [string, string, string, string, string];
-  const weekNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  const weekNames = [t("wf.cron.i18n.26"), t("wf.cron.i18n.27"), t("wf.cron.i18n.28"), t("wf.cron.i18n.29"), t("wf.cron.i18n.30"), t("wf.cron.i18n.31"), t("wf.cron.i18n.32")];
   if (minute.startsWith("*/") && hour === "*" && dom === "*" && month === "*" && dow === "*") {
-    return `每 ${minute.slice(2)} 分钟`;
+    return t("wf.cron.i18n.33", { p0: (minute.slice(2)) });
   }
   if (minute === "0" && hour.startsWith("*/") && dom === "*" && month === "*" && dow === "*") {
-    return `每 ${hour.slice(2)} 小时`;
+    return t("wf.cron.i18n.34", { p0: (hour.slice(2)) });
   }
   const time =
     /^\d+$/.test(hour) && /^\d+$/.test(minute)
       ? `${pad(Number(hour))}:${pad(Number(minute))}`
       : null;
   if (time && dom === "*" && month === "*" && dow === "*") {
-    return `每天 ${time}`;
+    return t("wf.cron.i18n.35", { p0: (time) });
   }
   if (time && dom === "*" && month === "*" && /^[0-7](,[0-7])*$/.test(dow)) {
     const days = dow
       .split(",")
       .map((value) => weekNames[Number(value) === 7 ? 0 : Number(value)] ?? value)
-      .join("、");
-    return `每${days} ${time}`;
+      .join(t("wf.cron.i18n.36"));
+    return t("wf.cron.i18n.37", { p0: (days), p1: (time) });
   }
-  return `按规则 ${expression.trim()}`;
+  return t("wf.cron.i18n.38", { p0: (expression.trim()) });
 }
 
 export function describeWeekday(day: number): string {
-  return ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][day] ?? String(day);
+  return [t("wf.cron.i18n.26"), t("wf.cron.i18n.27"), t("wf.cron.i18n.28"), t("wf.cron.i18n.29"), t("wf.cron.i18n.30"), t("wf.cron.i18n.31"), t("wf.cron.i18n.32")][day] ?? String(day);
 }

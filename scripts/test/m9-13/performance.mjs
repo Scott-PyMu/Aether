@@ -19,6 +19,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import os from "node:os";
 import {
   existsSync,
   mkdirSync,
@@ -124,11 +125,11 @@ function latestInstaller() {
   return names[0] ?? null;
 }
 
-function latestSmokeEvidence() {
+function latestSmokeEvidence(variant = "test") {
   const dir = path.join(repoRoot, "dist-out");
   if (!existsSync(dir)) return null;
   const files = readdirSync(dir)
-    .filter((name) => name.startsWith("m9-11-smoke-test-") && name.endsWith(".json"))
+    .filter((name) => name.startsWith(`m9-11-smoke-${variant}-`) && name.endsWith(".json"))
     .sort();
   if (files.length === 0) return null;
   const file = path.join(dir, files[files.length - 1]);
@@ -143,7 +144,12 @@ function runSmokeInstaller() {
   if (process.argv.includes("--skip-smoke")) {
     const existing = latestSmokeEvidence();
     return existing
-      ? { skipped: false, reused: true, ...existing }
+      ? {
+          ...existing,
+          skipped: false,
+          reused: true,
+          passed: existing.value?.passed === true,
+        }
       : { skipped: true, reason: "--skip-smoke 且无既有 m9-11-smoke-test-*.json" };
   }
   const pnpm = pnpmCommand();
@@ -243,7 +249,9 @@ async function measureApp() {
     fail("缺少 renderer 构建产物（先 pnpm build:desktop）");
   }
 
-  const base = path.join(repoRoot, "dist-out", "m9-13-performance");
+  // 临时数据目录放在系统盘临时目录：产品默认数据目录位于用户目录（系统盘），
+  // 避免仓库所在盘（如慢速/同步/杀软扫描盘）影响 SQLite 首次建库的启动测量。
+  const base = path.join(os.tmpdir(), "aether-m9-13-performance");
   mkdirSync(base, { recursive: true });
   const root = mkdtempSync(path.join(base, "run-"));
   const dataDir = path.join(root, "data");
@@ -418,22 +426,34 @@ async function main() {
   const tenByFifty = run10x50();
   const smoke = runSmokeInstaller();
   const packaged = smoke.value?.metrics ?? null;
+  // 启动/idle RSS 硬阈值优先采用 release 安装产物证据；test MSI 含 Mock 适配器
+  // （比 release 多常驻一个 adapter-host 进程），只用于 10 会话保守上界。
+  const releaseSmoke = latestSmokeEvidence("release");
+  const releasePackaged =
+    releaseSmoke?.value?.passed === true ? (releaseSmoke.value?.metrics ?? null) : null;
   const checks = [];
   const record = (name, ok, detail) => {
     checks.push({ name, ok, detail });
     console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  ${detail}` : ""}`);
   };
 
-  // 启动/RSS 硬阈值优先使用**安装产物**（M9-11 test MSI 冒烟）的口径；
+  // 启动/RSS 硬阈值优先使用**安装产物**（M9-11 release/test MSI 冒烟）的口径；
   // 开发态 Playwright 采样（metrics）作为补充证据（debug 启动含调试器开销）。
-  const startup = packaged?.first_launch ?? metrics;
+  const startup =
+    releasePackaged?.first_launch ?? packaged?.first_launch ?? metrics;
+  const startupPackagedFirstLaunch =
+    releasePackaged?.first_launch ?? packaged?.first_launch ?? null;
   const windowMs = startup.window_visible_ms;
   const uiReadyMs = startup.ui_ready_ms;
   const idleRssBytes = startup.idle_rss_bytes;
   const idleRssMib = startup.idle_rss_mib;
   const tenSessionsBytes = packaged?.ten_sessions_upper_bound_bytes ?? metrics.ten_sessions_rss_bytes;
   const tenSessionsMib = packaged?.ten_sessions_upper_bound_mib ?? metrics.ten_sessions_rss_mib;
-  const startupSource = packaged?.first_launch ? "安装产物" : "开发态";
+  const startupSource = releasePackaged?.first_launch
+    ? "安装产物 release"
+    : packaged?.first_launch
+      ? "安装产物 test"
+      : "开发态";
 
   record(
     `窗口可见 ≤1.5s（${startupSource}）`,
@@ -521,12 +541,28 @@ async function main() {
       packaged: packaged
         ? {
             source: smoke.file ? path.relative(repoRoot, smoke.file).split(path.sep).join("/") : null,
-            first_launch: packaged.first_launch ?? null,
+            release_source: releaseSmoke?.file
+              ? path.relative(repoRoot, releaseSmoke.file).split(path.sep).join("/")
+              : null,
+            first_launch: startupPackagedFirstLaunch,
+            test_first_launch: packaged.first_launch ?? null,
             ten_sessions_upper_bound_bytes: packaged.ten_sessions_upper_bound_bytes ?? null,
             ten_sessions_upper_bound_mib: packaged.ten_sessions_upper_bound_mib ?? null,
             installer: packaged.installer ?? null,
           }
-        : null,
+        : releasePackaged
+          ? {
+              source: null,
+              release_source: releaseSmoke?.file
+                ? path.relative(repoRoot, releaseSmoke.file).split(path.sep).join("/")
+                : null,
+              first_launch: startupPackagedFirstLaunch,
+              test_first_launch: null,
+              ten_sessions_upper_bound_bytes: null,
+              ten_sessions_upper_bound_mib: null,
+              installer: releasePackaged.installer ?? null,
+            }
+          : null,
       wal_bytes_after_shutdown: walBytes,
       installer: installer
         ? {

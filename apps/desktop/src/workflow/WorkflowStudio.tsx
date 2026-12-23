@@ -183,7 +183,7 @@ export function WorkflowStudio({
 }: WorkflowStudioProps) {
   const [initialGraph] = useState<WorkflowGraph>(() => {
     const normalized = normalizeGraph(detail.definition, detail.name);
-    return normalized ?? createEmptyGraph(detail.name || "未命名工作流");
+    return normalized ?? createEmptyGraph(detail.name || t("wf.workflow_studio.i18n.1"));
   });
   const [legacy] = useState(() => normalizeGraph(detail.definition, detail.name) === null);
   const [graph, setGraph] = useState<WorkflowGraph>(initialGraph);
@@ -269,7 +269,7 @@ export function WorkflowStudio({
       } else {
         failures.push(describeIpcError(workspacesResult.reason));
       }
-      setCatalogError(failures.length > 0 ? failures.join("；") : null);
+      setCatalogError(failures.length > 0 ? failures.join(t("wf.workflow_studio.i18n.2")) : null);
     });
     return () => {
       active = false;
@@ -886,7 +886,7 @@ export function WorkflowStudio({
         return;
       }
       const suggested = node.suggested ?? {
-        name: node.title || "新 BOT",
+        name: node.title || t("wf.workflow_studio.i18n.3"),
         persona: "",
         model: "",
         tools: [],
@@ -957,7 +957,7 @@ export function WorkflowStudio({
           ...node,
           bot_id: saved.id,
           bot_name: saved.name,
-          title: node.title && node.title !== "新 BOT" ? node.title : saved.name,
+          title: node.title && node.title !== t("wf.workflow_studio.i18n.3") ? node.title : saved.name,
           placeholder: false,
           allow_workflow: true,
           suggested: undefined,
@@ -998,7 +998,7 @@ export function WorkflowStudio({
       } else {
         const node = createBotNode(
           { x: 16, y: 16 + loop.body.nodes.length * 112 },
-          { id: null, name: "新 BOT" },
+          { id: null, name: t("wf.workflow_studio.i18n.3") },
         );
         applyOps([{ kind: "add_node", node, loop_id: loopId }]);
         setSelectedNodeId(node.id);
@@ -1730,10 +1730,10 @@ export function WorkflowStudio({
                   <div>
                     <strong>{conflict.label}</strong>
                     <p className="wf-muted">
-                      {t("wf.conflict.local")}：{conflictValueLabel(conflict.local)}
+                      {t("wf.conflict.local")}{t("wf.workflow_studio.i18n.4")}{conflictValueLabel(conflict.local)}
                     </p>
                     <p className="wf-muted">
-                      {t("wf.conflict.remote")}：{conflictValueLabel(conflict.remote)}
+                      {t("wf.conflict.remote")}{t("wf.workflow_studio.i18n.4")}{conflictValueLabel(conflict.remote)}
                     </p>
                   </div>
                   <div className="wf-segment" role="group" aria-label={t("wf.conflict.choose", { p0: conflict.label })}>

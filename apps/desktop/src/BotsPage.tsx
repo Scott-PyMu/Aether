@@ -1617,7 +1617,7 @@ export function BotsPage({
                 </span>
               </div>
               <label className="bot-field">
-                <span className="bot-field-label">memory.md</span>
+                <span className="bot-field-label">{t("wf.ui.bots_page.i18n.1")}</span>
                 <textarea
                   data-testid="bot-memory-content"
                   rows={8}
@@ -1630,7 +1630,7 @@ export function BotsPage({
                 />
               </label>
               <label className="bot-field">
-                <span className="bot-field-label">archive.md</span>
+                <span className="bot-field-label">{t("wf.ui.bots_page.i18n.2")}</span>
                 <textarea
                   data-testid="bot-memory-archive"
                   rows={4}

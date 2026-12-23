@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-11T15:44:26.649Z",
+  "generatedAt": "2026-12-23T01:26:04.271Z",
   "browser": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "results": [
     {
@@ -14,21 +14,21 @@
       "overflowX": false,
       "longTextOverflow": false,
       "colors": {
-        "bg": "rgb(247, 248, 250)",
+        "bg": "rgb(251, 251, 250)",
         "surface": "rgb(255, 255, 255)",
-        "text": "rgb(26, 28, 30)",
-        "border": "rgb(238, 241, 245)",
+        "text": "rgb(24, 24, 23)",
+        "border": "rgb(239, 239, 236)",
         "accent": "rgb(255, 255, 255)",
         "danger": "rgb(180, 35, 24)",
         "warning": "rgb(138, 82, 0)",
         "success": "rgb(46, 125, 50)"
       },
       "tokens": {
-        "bg": "#f7f8fa",
+        "bg": "#fbfbfa",
         "surface": "#ffffff",
-        "text": "#1a1c1e",
-        "border": "#d8dce2",
-        "accentText": "#8f2f1f"
+        "text": "#181817",
+        "border": "#e8e7e3",
+        "accentText": "#1c1c1b"
       },
       "textLengths": {
         "long": [
@@ -36,11 +36,11 @@
           65
         ],
         "buttons": [
-          52,
-          52
+          54,
+          54
         ]
       },
-      "screenshotBytes": 53585
+      "screenshotBytes": 52653
     },
     {
       "name": "zh-CN-dark-1280x800",
@@ -76,11 +76,11 @@
           65
         ],
         "buttons": [
-          52,
-          52
+          54,
+          54
         ]
       },
-      "screenshotBytes": 46460
+      "screenshotBytes": 46742
     },
     {
       "name": "en-US-light-1280x800",
@@ -94,21 +94,21 @@
       "overflowX": false,
       "longTextOverflow": false,
       "colors": {
-        "bg": "rgb(247, 248, 250)",
+        "bg": "rgb(251, 251, 250)",
         "surface": "rgb(255, 255, 255)",
-        "text": "rgb(26, 28, 30)",
-        "border": "rgb(238, 241, 245)",
+        "text": "rgb(24, 24, 23)",
+        "border": "rgb(239, 239, 236)",
         "accent": "rgb(255, 255, 255)",
         "danger": "rgb(180, 35, 24)",
         "warning": "rgb(138, 82, 0)",
         "success": "rgb(46, 125, 50)"
       },
       "tokens": {
-        "bg": "#f7f8fa",
+        "bg": "#fbfbfa",
         "surface": "#ffffff",
-        "text": "#1a1c1e",
-        "border": "#d8dce2",
-        "accentText": "#8f2f1f"
+        "text": "#181817",
+        "border": "#e8e7e3",
+        "accentText": "#1c1c1b"
       },
       "textLengths": {
         "long": [
@@ -116,11 +116,11 @@
           199
         ],
         "buttons": [
-          57.21875,
-          67.25
+          56.9375,
+          66.90625
         ]
       },
-      "screenshotBytes": 53395
+      "screenshotBytes": 51168
     },
     {
       "name": "en-US-dark-1280x800",
@@ -156,11 +156,11 @@
           199
         ],
         "buttons": [
-          57.21875,
-          67.25
+          56.9375,
+          66.90625
         ]
       },
-      "screenshotBytes": 45454
+      "screenshotBytes": 45280
     },
     {
       "name": "en-US-light-960x640",
@@ -174,21 +174,21 @@
       "overflowX": false,
       "longTextOverflow": false,
       "colors": {
-        "bg": "rgb(247, 248, 250)",
+        "bg": "rgb(251, 251, 250)",
         "surface": "rgb(255, 255, 255)",
-        "text": "rgb(26, 28, 30)",
-        "border": "rgb(238, 241, 245)",
+        "text": "rgb(24, 24, 23)",
+        "border": "rgb(239, 239, 236)",
         "accent": "rgb(255, 255, 255)",
         "danger": "rgb(180, 35, 24)",
         "warning": "rgb(138, 82, 0)",
         "success": "rgb(46, 125, 50)"
       },
       "tokens": {
-        "bg": "#f7f8fa",
+        "bg": "#fbfbfa",
         "surface": "#ffffff",
-        "text": "#1a1c1e",
-        "border": "#d8dce2",
-        "accentText": "#8f2f1f"
+        "text": "#181817",
+        "border": "#e8e7e3",
+        "accentText": "#1c1c1b"
       },
       "textLengths": {
         "long": [
@@ -196,11 +196,11 @@
           199
         ],
         "buttons": [
-          57.21875,
-          67.25
+          56.9375,
+          66.90625
         ]
       },
-      "screenshotBytes": 51268
+      "screenshotBytes": 49150
     }
   ]
 }

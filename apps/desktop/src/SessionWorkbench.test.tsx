@@ -1229,4 +1229,76 @@ describe("SessionWorkbench（M3-02）", () => {
     expect(screen.getByTestId("session-item").textContent).toContain("普通会话");
     expect(document.querySelector(`[data-session-id="${WORKFLOW_SESSION}"]`)).not.toBeNull();
   });
+
+  it("工作流会话树按工作流折叠、按运行展开并可打开锚点/节点子会话", async () => {
+    const WORKFLOW_ANCHOR = "01J8ZQ5R0N7W9Y8X6V4T2S0K1X";
+    const WORKFLOW_CHILD = "01J8ZQ5R0N7W9Y8X6V4T2S0K1Y";
+    const normal = sessionSummary("idle", { title: "普通会话" });
+    const anchor = sessionSummary("completed", {
+      id: WORKFLOW_ANCHOR,
+      title: "工作流运行 · 周报",
+      config: {
+        aether: {
+          workflow: { workflow_id: "wf-weekly", workflow_run_id: "run-01", node_id: null },
+        },
+      },
+    });
+    const child = sessionSummary("completed", {
+      id: WORKFLOW_CHILD,
+      parent_session_id: WORKFLOW_ANCHOR,
+      title: "写作 BOT 子会话",
+      config: {
+        aether: {
+          workflow: { workflow_id: "wf-weekly", workflow_run_id: "run-01", node_id: "write" },
+        },
+      },
+    });
+    const listSessions = vi.fn(
+      async (query?: { include_children?: boolean; include_workflow?: boolean }) =>
+        query?.include_workflow ? [normal, anchor, child] : [normal],
+    );
+    const messagesPage = vi.fn(async () => emptyPage());
+    const ipc = fakeIpc({
+      listRuntimes: async () => [runtime({ status: "ready" })],
+      listSessions,
+      messagesPage,
+    });
+    render(<SessionWorkbench store={newStore()} ipc={ipc} />);
+    await screen.findByTestId("session-item");
+    expect(screen.queryByTestId("workflow-session-tree")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("workflow-session-toggle"));
+    await screen.findByTestId("workflow-session-tree");
+    expect(listSessions).toHaveBeenCalledWith({
+      include_children: true,
+      include_workflow: true,
+      limit: 500,
+    });
+    // 工作流默认折叠：运行分组不可见。
+    expect(screen.queryByTestId("workflow-run-group")).toBeNull();
+    fireEvent.click(screen.getByTestId("workflow-session-group-toggle"));
+    const runs = await screen.findAllByTestId("workflow-run-group");
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.getAttribute("data-run-id")).toBe("run-01");
+    const items = screen.getAllByTestId("workflow-session-item");
+    expect(items).toHaveLength(2);
+    expect(items[0]?.textContent).toContain("工作流运行 · 周报");
+
+    fireEvent.click(items[1]!);
+    await waitFor(() =>
+      expect(messagesPage).toHaveBeenCalledWith(
+        expect.objectContaining({ session_id: WORKFLOW_CHILD }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelector(
+          `[data-testid="session-tab"][data-session-id="${WORKFLOW_CHILD}"]`,
+        ),
+      ).not.toBeNull(),
+    );
+    // 普通会话列表仍隔离：只包含普通会话（工作流会话仅在独立树中）。
+    expect(screen.getAllByTestId("session-item")).toHaveLength(1);
+    expect(screen.getByTestId("session-item").textContent).toContain("普通会话");
+  });
 });

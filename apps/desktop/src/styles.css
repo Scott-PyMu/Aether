@@ -171,6 +171,32 @@
   --color-focus: rgba(184, 66, 46, 0.45);
   --color-scrim: rgba(0, 0, 0, 0.45);
   --color-surface-glass: rgba(255, 255, 255, 0.04);
+
+  /* 固定色值 token（跨主题保持一致的墨色、开关与 SVG 细节）。 */
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-avatar-ink: #ffffff;
+  --color-avatar-shadow: rgb(0 0 0 / 0.12);
+  --color-avatar-speed: #d99a1e;
+  --color-avatar-zzz: #475569;
+  --color-permission-text-fixed: #1a1206;
+
+  /* 卡片/浮层阴影 token（避免组件规则内直接出现色值字面量）。 */
+  --shadow-composer: 0 1px 2px rgba(20, 20, 18, 0.04), 0 10px 28px rgba(20, 20, 18, 0.05);
+  --shadow-composer-focus: 0 12px 30px rgba(20, 20, 18, 0.07);
+  --shadow-hero-meta: 0 4px 14px rgba(20, 20, 18, 0.07);
+  --shadow-composer-hero: 0 1px 2px rgba(20, 20, 18, 0.04), 0 18px 44px rgba(20, 20, 18, 0.08);
+  --shadow-button-soft: 0 1px 2px rgba(15, 15, 14, 0.12);
+  --shadow-card: 0 1px 2px rgba(20, 20, 18, 0.04), 0 1px 0 rgba(20, 20, 18, 0.02);
+  --shadow-card-selected: 0 6px 16px rgba(20, 20, 18, 0.06);
+  --shadow-card-hover: 0 8px 20px rgba(20, 20, 18, 0.08), 0 1px 2px rgba(20, 20, 18, 0.04);
+  --shadow-inspector: 0 1px 2px rgba(20, 20, 18, 0.03), 0 12px 32px rgba(20, 20, 18, 0.06);
+  --shadow-modal-warm: 0 28px 80px rgba(15, 15, 14, 0.24), 0 2px 6px rgba(15, 15, 14, 0.08);
+  --shadow-panel-floating: 0 1px 2px rgba(20, 20, 18, 0.04), 0 18px 48px rgba(20, 20, 18, 0.16);
+  --shadow-drawer: -24px 0 64px rgba(15, 15, 14, 0.22);
+  --shadow-switch: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-wf-switch: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-wf-node: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 :root[data-theme="light"] {
@@ -1300,6 +1326,10 @@ textarea::placeholder {
 }
 
 .side-sessions > .session-list {
+  order: 4;
+}
+
+.side-sessions > .workflow-session-section {
   order: 4;
 }
 
@@ -7872,7 +7902,7 @@ select.form-input {
 /* ADR-047：Bot 头像（参考图 1:1 立绘 + 状态动效） */
 .bot-avatar {
   --bot-avatar-accent: var(--ac);
-  --bot-avatar-ink: #ffffff;
+  --bot-avatar-ink: var(--color-avatar-ink);
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -7928,19 +7958,19 @@ select.form-input {
   overflow: visible;
 }
 .bot-char-shadow {
-  fill: rgb(0 0 0 / 0.12);
+  fill: var(--color-avatar-shadow);
 }
 .bot-char-speed {
   opacity: 0;
   fill: none;
-  stroke: #d99a1e;
+  stroke: var(--color-avatar-speed);
   stroke-width: 0.045;
   stroke-linecap: round;
 }
 .bot-char-zzz {
   opacity: 0;
   fill: none;
-  stroke: #475569;
+  stroke: var(--color-avatar-zzz);
   stroke-width: 0.05;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -12175,16 +12205,14 @@ select.form-input {
   border: 1px solid color-mix(in srgb, var(--bd2) 88%, transparent);
   border-radius: 20px;
   background: var(--card);
-  box-shadow:
-    0 1px 2px rgba(20, 20, 18, 0.04),
-    0 10px 28px rgba(20, 20, 18, 0.05);
+  box-shadow: var(--shadow-composer);
 }
 
 .composer:focus-within {
   border-color: color-mix(in srgb, var(--tx) 22%, var(--bd2));
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--ac) 7%, transparent),
-    0 12px 30px rgba(20, 20, 18, 0.07);
+    var(--shadow-composer-focus);
 }
 
 .composer textarea {
@@ -12304,7 +12332,7 @@ select.form-input {
   background: var(--card);
   border-color: var(--bd2);
   color: var(--tx);
-  box-shadow: 0 4px 14px rgba(20, 20, 18, 0.07);
+  box-shadow: var(--shadow-hero-meta);
 }
 
 .hero-meta-disabled {
@@ -12335,9 +12363,7 @@ select.form-input {
 
 .workbench-main[data-new-session="true"] .composer {
   border-radius: 22px;
-  box-shadow:
-    0 1px 2px rgba(20, 20, 18, 0.04),
-    0 18px 44px rgba(20, 20, 18, 0.08);
+  box-shadow: var(--shadow-composer-hero);
 }
 
 .workbench-main[data-new-session="true"] .composer textarea {
@@ -12491,7 +12517,7 @@ select.form-input {
   background: var(--ac);
   color: var(--color-on-accent);
   box-shadow:
-    0 1px 2px rgba(15, 15, 14, 0.12),
+    var(--shadow-button-soft),
     0 6px 16px color-mix(in srgb, var(--ac) 18%, transparent);
 }
 
@@ -12503,12 +12529,12 @@ select.form-input {
 .tb-btn-danger-solid {
   border-color: var(--er);
   background: var(--er);
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .tb-btn-danger-solid:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--er) 84%, #000000);
-  background: color-mix(in srgb, var(--er) 84%, #000000);
+  border-color: color-mix(in srgb, var(--er) 84%, var(--color-black));
+  background: color-mix(in srgb, var(--er) 84%, var(--color-black));
 }
 
 .tb-new-btn {
@@ -12811,9 +12837,7 @@ select.form-input {
   border: 1px solid color-mix(in srgb, var(--bd) 80%, transparent);
   border-radius: 14px;
   background: var(--card);
-  box-shadow:
-    0 1px 2px rgba(20, 20, 18, 0.04),
-    0 1px 0 rgba(20, 20, 18, 0.02);
+  box-shadow: var(--shadow-card);
   color: var(--tx);
   cursor: grab;
   user-select: none;
@@ -12860,7 +12884,7 @@ select.form-input {
   border-color: color-mix(in srgb, var(--ac) 46%, var(--bd2));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--ac) 20%, transparent),
-    0 6px 16px rgba(20, 20, 18, 0.06);
+    var(--shadow-card-selected);
 }
 
 .tb-card.is-dragging {
@@ -12874,9 +12898,7 @@ select.form-input {
   .tb-card:hover {
     transform: translateY(-1px);
     border-color: color-mix(in srgb, var(--bd2) 86%, transparent);
-    box-shadow:
-      0 8px 20px rgba(20, 20, 18, 0.08),
-      0 1px 2px rgba(20, 20, 18, 0.04);
+    box-shadow: var(--shadow-card-hover);
   }
 
   .tb-card:hover .tb-card-grip {
@@ -13184,9 +13206,7 @@ select.form-input {
   border: 1px solid var(--bd);
   border-radius: 18px;
   background: var(--card);
-  box-shadow:
-    0 1px 2px rgba(20, 20, 18, 0.03),
-    0 12px 32px rgba(20, 20, 18, 0.06);
+  box-shadow: var(--shadow-inspector);
   animation: tb-inspector-in 240ms var(--ease-out) both;
 }
 
@@ -13608,9 +13628,7 @@ select.form-input {
   border-radius: 22px;
   background: var(--card);
   color: var(--tx);
-  box-shadow:
-    0 28px 80px rgba(15, 15, 14, 0.24),
-    0 2px 6px rgba(15, 15, 14, 0.08);
+  box-shadow: var(--shadow-modal-warm);
   animation: tb-modal-in 240ms var(--ease-out) both;
 }
 
@@ -13927,9 +13945,7 @@ select.form-input {
     z-index: 25;
     width: min(332px, calc(100% - var(--tb-pad-x) * 2));
     flex-basis: auto;
-    box-shadow:
-      0 1px 2px rgba(20, 20, 18, 0.04),
-      0 18px 48px rgba(20, 20, 18, 0.16);
+    box-shadow: var(--shadow-panel-floating);
   }
 }
 
@@ -14113,9 +14129,7 @@ select.form-input {
   border: 1px solid color-mix(in srgb, var(--bd) 80%, transparent);
   border-radius: 14px;
   background: var(--card);
-  box-shadow:
-    0 1px 2px rgba(20, 20, 18, 0.04),
-    0 1px 0 rgba(20, 20, 18, 0.02);
+  box-shadow: var(--shadow-card);
   animation: rise-in 220ms var(--ease-out) both;
   transition:
     transform 150ms var(--ease-out),
@@ -14129,7 +14143,7 @@ select.form-input {
   background: var(--card);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--ac) 20%, transparent),
-    0 6px 16px rgba(20, 20, 18, 0.06);
+    var(--shadow-card-selected);
 }
 
 .bot-board-column .bot-side-item.state-unavailable {
@@ -14140,9 +14154,7 @@ select.form-input {
   .bot-board-column .bot-side-item:hover {
     border-color: color-mix(in srgb, var(--bd2) 86%, transparent);
     background: var(--card);
-    box-shadow:
-      0 8px 20px rgba(20, 20, 18, 0.08),
-      0 1px 2px rgba(20, 20, 18, 0.04);
+    box-shadow: var(--shadow-card-hover);
     transform: translateY(-1px);
   }
 }
@@ -14338,7 +14350,7 @@ select.form-input {
   background: var(--card);
   color: var(--tx);
   outline: none;
-  box-shadow: -24px 0 64px rgba(15, 15, 14, 0.22);
+  box-shadow: var(--shadow-drawer);
   animation: bot-dialog-in 260ms var(--ease-out) both;
 }
 
@@ -14572,7 +14584,7 @@ select.form-input {
   background: var(--ac);
   color: var(--color-on-accent);
   box-shadow:
-    0 1px 2px rgba(15, 15, 14, 0.12),
+    var(--shadow-button-soft),
     0 6px 16px color-mix(in srgb, var(--ac) 16%, transparent);
 }
 
@@ -15184,8 +15196,8 @@ select.form-input {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  background: var(--color-white);
+  box-shadow: var(--shadow-switch);
   transition: transform 160ms var(--ease-out);
 }
 
@@ -15981,8 +15993,8 @@ select.form-input {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: var(--color-white);
+  box-shadow: var(--shadow-wf-switch);
   transition: transform 160ms var(--ease-out);
 }
 
@@ -16466,7 +16478,7 @@ select.form-input {
   border-radius: 12px;
   background: var(--card);
   color: var(--tx);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-wf-node);
   cursor: grab;
   outline: none;
   animation: wf-node-in 180ms var(--ease-out) both;
@@ -16587,7 +16599,7 @@ select.form-input {
   border-radius: var(--radius-pill);
   font-size: 10px;
   font-weight: 700;
-  color: #fff;
+  color: var(--color-white);
 }
 
 .wf-node-badge.is-error {
@@ -16596,7 +16608,7 @@ select.form-input {
 
 .wf-node-badge.is-warning {
   background: var(--color-warning);
-  color: #1a1206;
+  color: var(--color-permission-text-fixed);
 }
 
 .wf-node-title {
@@ -18136,4 +18148,86 @@ select.form-input {
   .wf-list-card:hover {
     transform: none !important;
   }
+}
+
+/* 设计 v1.1 §7.1：工作流会话树（普通列表隔离；按工作流折叠，再按运行展开）。 */
+.workflow-session-section {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--bd) 70%, transparent);
+}
+.workflow-session-toggle,
+.workflow-session-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--tx2);
+  font-size: 12px;
+  text-align: left;
+  transition: var(--transition-surface);
+}
+.workflow-session-toggle:hover,
+.workflow-session-group-toggle:hover {
+  background: var(--hover);
+  color: var(--tx);
+}
+.workflow-session-toggle-icon,
+.workflow-session-count {
+  color: var(--tx3);
+  font-size: 10px;
+}
+.workflow-session-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0 4px 8px;
+}
+.workflow-session-muted,
+.workflow-session-error {
+  margin: 4px 0;
+  font-size: 11px;
+}
+.workflow-session-muted {
+  color: var(--tx3);
+}
+.workflow-session-error {
+  color: var(--er);
+}
+.workflow-session-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 4px 8px;
+}
+.workflow-run-label {
+  display: block;
+  padding: 2px 4px;
+  color: var(--tx3);
+  font-size: 10px;
+}
+.workflow-run-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.workflow-session-item {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--tx2);
+  font-size: 12px;
+  text-align: left;
+  transition: var(--transition-surface);
+}
+.workflow-session-item:hover,
+.workflow-session-item.active {
+  background: var(--card);
+  color: var(--tx);
 }

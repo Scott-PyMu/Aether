@@ -191,7 +191,7 @@ function ConditionGroupEditor({
                       key={`${option.node.id}::${option.field.id}`}
                       value={`${option.node.id}::${option.field.id}`}
                     >
-                      {option.node.title} · {option.field.name}（{humanFieldType(option.field.type)}）
+                      {option.node.title} · {option.field.name}{t("wf.node_inspector.i18n.1")}{humanFieldType(option.field.type)}{t("wf.node_inspector.i18n.2")}
                     </option>
                   ))}
                 </select>
@@ -229,8 +229,8 @@ function ConditionGroupEditor({
                       onChange={(event) => updateItem(leaf.id, { ...leaf, value: event.target.value })}
                     >
                       <option value="">{t("wf.condition.select_value")}</option>
-                      <option value="是">{t("wf.common.yes")}</option>
-                      <option value="否">{t("wf.common.no")}</option>
+                      <option value={t("wf.node_inspector.i18n.3")}>{t("wf.common.yes")}</option>
+                      <option value={t("wf.node_inspector.i18n.4")}>{t("wf.common.no")}</option>
                     </select>
                   ) : (
                     <input
@@ -349,7 +349,7 @@ function BotInspector({
               </div>
               <div>
                 <dt>{t("wf.inspector.suggested_tools")}</dt>
-                <dd>{node.suggested.tools.join("、") || t("wf.inspector.none")}</dd>
+                <dd>{node.suggested.tools.join(t("wf.node_inspector.i18n.5")) || t("wf.inspector.none")}</dd>
               </div>
             </dl>
           ) : null}
@@ -388,7 +388,7 @@ function BotInspector({
                 {bots.map((bot) => (
                   <option key={bot.id} value={bot.id}>
                     {bot.name}
-                    {bot.authorized ? "" : `（${t("wf.inspector.needs_auth_short")}）`}
+                    {bot.authorized ? "" : t("wf.node_inspector.i18n.6", { p0: (t("wf.inspector.needs_auth_short")) })}
                   </option>
                 ))}
               </select>

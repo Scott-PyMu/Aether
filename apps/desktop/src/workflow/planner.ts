@@ -8,6 +8,7 @@
  * - 失败时绝不修改画布，只返回错误与问题列表；成功时返回新图与变更摘要。
  * - 本地规划器不调用模型，离线可用；接入真实模型时替换 PlannerFn 即可复用同一状态机与校验回喂。
  */
+import { t } from "../i18n";
 import { describeCron, presetToCron, validateCron } from "./cron";
 import {
   applyOperations,
@@ -276,11 +277,11 @@ export function createModelPlanner(call: PlannerModelCall): PlannerFn {
       const response = await call({ input });
       const proposalValue = response?.proposal;
       if (!isRecord(proposalValue)) {
-        return { ok: false, error: "规划模型返回格式无效（缺少 proposal 对象）" };
+        return { ok: false, error: t("wf.planner.i18n.1") };
       }
       const operations = coercePlannerOperations(proposalValue.operations);
       if (operations === null) {
-        return { ok: false, error: "规划模型返回的操作列表格式无效" };
+        return { ok: false, error: t("wf.planner.i18n.2") };
       }
       return {
         ok: true,
@@ -290,14 +291,14 @@ export function createModelPlanner(call: PlannerModelCall): PlannerFn {
           summary:
             stringList(proposalValue.summary) ??
             (operations.length > 0
-              ? [`应用 ${operations.length} 条规划操作`]
-              : ["未产生画布变更"]),
+              ? [t("wf.planner.i18n.3", { p0: (operations.length) })]
+              : [t("wf.planner.i18n.4")]),
         },
       };
     } catch (error) {
       return {
         ok: false,
-        error: error instanceof Error ? error.message : "规划模型不可用",
+        error: error instanceof Error ? error.message : t("wf.planner.i18n.5"),
       };
     }
   };
@@ -339,17 +340,17 @@ export function buildPlannerInput(
         tool_summary: bot.tools.slice(0, 12),
       })),
     block_capabilities: [
-      "trigger: 定时 / 任务绑定 / 内部事件",
-      "condition: 全部满足 / 任一满足，字段与运算符条件树",
-      "join: 仅等待全部激活分支成功并交齐产物后放行（不支持提前放行）",
-      "loop: 有界循环，最大迭代次数 + 退出条件",
-      "approval: 人工确认，可带意见打回、终止、超时动作",
-      "output: 最终交付清单",
+      t("wf.planner.i18n.6"),
+      t("wf.planner.i18n.7"),
+      t("wf.planner.i18n.8"),
+      t("wf.planner.i18n.9"),
+      t("wf.planner.i18n.10"),
+      t("wf.planner.i18n.11"),
     ],
     artifact_conventions: [
-      "每条连线交接具名产物",
-      "BOT 节点声明结构化输出字段（文本/数字/是-否/列表）与文件产物",
-      "二进制文件只能判断存在与类型",
+      t("wf.planner.i18n.12"),
+      t("wf.planner.i18n.13"),
+      t("wf.planner.i18n.14"),
     ],
     validation_limits: {
       max_nodes: 64,
@@ -434,8 +435,8 @@ function questionCandidates(goal: string, round: number): QuestionCandidate[] {
       relevant: true,
       question: {
         id: "trigger",
-        prompt: "这条工作流什么时候开始运行？",
-        quick_options: ["每周一 09:00", "每天 09:00", "任务到期时", "内部事件", "暂不确定"],
+        prompt: t("wf.planner.i18n.15"),
+        quick_options: [t("wf.planner.i18n.16"), t("wf.planner.i18n.17"), t("wf.planner.i18n.18"), t("wf.planner.i18n.19"), t("wf.planner.i18n.20")],
       },
     },
     {
@@ -443,8 +444,8 @@ function questionCandidates(goal: string, round: number): QuestionCandidate[] {
       relevant: conditional,
       question: {
         id: "condition",
-        prompt: "「材料齐全」这类判断怎么确认？",
-        quick_options: ["由写作 BOT 输出「材料齐全」字段", "暂不确定，生成后再配置"],
+        prompt: t("wf.planner.i18n.21"),
+        quick_options: [t("wf.planner.i18n.22"), t("wf.planner.i18n.23")],
       },
     },
     {
@@ -452,8 +453,8 @@ function questionCandidates(goal: string, round: number): QuestionCandidate[] {
       relevant: hasLoopWording,
       question: {
         id: "loop",
-        prompt: "材料不全需要补充时，循环上限是多少？",
-        quick_options: ["最多补充 2 次", "最多补充 1 次", "暂不确定"],
+        prompt: t("wf.planner.i18n.24"),
+        quick_options: [t("wf.planner.i18n.25"), t("wf.planner.i18n.26"), t("wf.planner.i18n.20")],
       },
     },
     {
@@ -461,8 +462,8 @@ function questionCandidates(goal: string, round: number): QuestionCandidate[] {
       relevant: hasApprovalWording,
       question: {
         id: "approval",
-        prompt: "交付前需要人工确认吗？",
-        quick_options: ["需要，确认后再排版交付", "不需要，直接交付"],
+        prompt: t("wf.planner.i18n.27"),
+        quick_options: [t("wf.planner.i18n.28"), t("wf.planner.i18n.29")],
       },
     },
     {
@@ -470,8 +471,8 @@ function questionCandidates(goal: string, round: number): QuestionCandidate[] {
       relevant: true,
       question: {
         id: "output",
-        prompt: "最终希望交付什么？",
-        quick_options: ["周报 PDF", "周报文档", "按原话中的交付物"],
+        prompt: t("wf.planner.i18n.30"),
+        quick_options: [t("wf.planner.i18n.31"), t("wf.planner.i18n.32"), t("wf.planner.i18n.33")],
       },
     },
   ];
@@ -505,14 +506,14 @@ export function questionsFor(
 /* ------------------------------------------------------------------ */
 
 const ROLE_TOKENS: Array<{ token: string; words: string[]; persona: string }> = [
-  { token: "调研", words: ["调研", "研究", "资料"], persona: "负责资料调研与整理调研文档" },
-  { token: "数据", words: ["数据", "统计", "报表"], persona: "负责收集与整理数据表" },
-  { token: "写作", words: ["写作", "撰写", "初稿", "汇总", "编辑"], persona: "负责汇总材料并撰写初稿" },
-  { token: "补充", words: ["补充", "修订", "补全"], persona: "负责按缺项补充材料并更新稿件" },
-  { token: "排版", words: ["排版", "设计", "美化", "成稿"], persona: "负责把确认后的稿件排版为最终交付物" },
-  { token: "审核", words: ["审核", "复核", "校对"], persona: "负责审核稿件并给出修改意见" },
-  { token: "翻译", words: ["翻译", "译文"], persona: "负责多语言翻译" },
-  { token: "测试", words: ["测试", "验证"], persona: "负责运行测试并输出结果" },
+  { token: t("wf.planner.i18n.34"), words: [t("wf.planner.i18n.34"), t("wf.planner.i18n.35"), t("wf.planner.i18n.36")], persona: t("wf.planner.i18n.37") },
+  { token: t("wf.planner.i18n.38"), words: [t("wf.planner.i18n.38"), t("wf.planner.i18n.39"), t("wf.planner.i18n.40")], persona: t("wf.planner.i18n.41") },
+  { token: t("wf.planner.i18n.42"), words: [t("wf.planner.i18n.42"), t("wf.planner.i18n.43"), t("wf.planner.i18n.44"), t("wf.planner.i18n.45"), t("wf.planner.i18n.46")], persona: t("wf.planner.i18n.47") },
+  { token: t("wf.planner.i18n.48"), words: [t("wf.planner.i18n.48"), t("wf.planner.i18n.49"), t("wf.planner.i18n.50")], persona: t("wf.planner.i18n.51") },
+  { token: t("wf.planner.i18n.52"), words: [t("wf.planner.i18n.52"), t("wf.planner.i18n.53"), t("wf.planner.i18n.54"), t("wf.planner.i18n.55")], persona: t("wf.planner.i18n.56") },
+  { token: t("wf.planner.i18n.57"), words: [t("wf.planner.i18n.57"), t("wf.planner.i18n.58"), t("wf.planner.i18n.59")], persona: t("wf.planner.i18n.60") },
+  { token: t("wf.planner.i18n.61"), words: [t("wf.planner.i18n.61"), t("wf.planner.i18n.62")], persona: t("wf.planner.i18n.63") },
+  { token: t("wf.planner.i18n.64"), words: [t("wf.planner.i18n.64"), t("wf.planner.i18n.65")], persona: t("wf.planner.i18n.66") },
 ];
 
 function findRoleTokens(goal: string): Array<{ token: string; persona: string }> {
@@ -649,7 +650,7 @@ function resolveTriggerConfig(goal: string, answers: Record<string, string>, ass
     }
     return { kind: "schedule", expression: "0 9 * * 1" };
   }
-  assumptions.push("触发方式尚未确认，已放置「待配置触发器」，启用前需要补全");
+  assumptions.push(t("wf.planner.i18n.67"));
   return { kind: "pending" };
 }
 
@@ -684,7 +685,7 @@ function resolveRoleBot(
   });
   node.placeholder = true;
   node.allow_workflow = false;
-  assumptions.push(`缺少合适的「${role.token}」BOT，已放置「新建 BOT」占位（${suggestedName}）`);
+  assumptions.push(t("wf.planner.i18n.68", { p0: (role.token), p1: (suggestedName) }));
   return { node, role: role.token };
 }
 
@@ -739,36 +740,36 @@ function planWeeklyReport(
 
   const roles = findRoleTokens(goal);
   const tokens = new Set(roles.map((role) => role.token));
-  if (!tokens.has("调研")) {
-    roles.unshift({ token: "调研", persona: "负责资料调研与整理调研文档" });
+  if (!tokens.has(t("wf.planner.i18n.34"))) {
+    roles.unshift({ token: t("wf.planner.i18n.34"), persona: t("wf.planner.i18n.37") });
   }
-  if (!tokens.has("数据")) {
-    roles.splice(Math.min(1, roles.length), 0, { token: "数据", persona: "负责收集与整理数据表" });
+  if (!tokens.has(t("wf.planner.i18n.38"))) {
+    roles.splice(Math.min(1, roles.length), 0, { token: t("wf.planner.i18n.38"), persona: t("wf.planner.i18n.41") });
   }
-  if (!tokens.has("写作")) {
-    roles.push({ token: "写作", persona: "负责汇总材料并撰写初稿" });
+  if (!tokens.has(t("wf.planner.i18n.42"))) {
+    roles.push({ token: t("wf.planner.i18n.42"), persona: t("wf.planner.i18n.47") });
   }
   const roleOf = (token: string) =>
     roles.find((role) => role.token === token) ?? {
       token,
-      persona: ROLE_TOKENS.find((item) => item.token === token)?.persona ?? "负责相关工作",
+      persona: ROLE_TOKENS.find((item) => item.token === token)?.persona ?? t("wf.planner.i18n.69"),
     };
 
-  const research = resolveRoleBot(roleOf("调研"), { x: 330, y: 80 }, bots, goal, assumptions);
-  const data = resolveRoleBot(roleOf("数据"), { x: 330, y: 260 }, bots, goal, assumptions);
+  const research = resolveRoleBot(roleOf(t("wf.planner.i18n.34")), { x: 330, y: 80 }, bots, goal, assumptions);
+  const data = resolveRoleBot(roleOf(t("wf.planner.i18n.38")), { x: 330, y: 260 }, bots, goal, assumptions);
   add(research.node);
   add(data.node);
 
   const join = add(createJoinNode({ x: 620, y: 160 })) as JoinNode;
   join.mode = "all";
 
-  const writer = resolveRoleBot(roleOf("写作"), { x: 880, y: 160 }, bots, goal, assumptions);
+  const writer = resolveRoleBot(roleOf(t("wf.planner.i18n.42")), { x: 880, y: 160 }, bots, goal, assumptions);
   // 写作 BOT 声明「材料齐全」字段，供条件与循环退出使用。
-  const completeField = makeField("材料齐全", "boolean", "材料是否齐全（是 / 否）");
+  const completeField = makeField(t("wf.planner.i18n.70"), "boolean", t("wf.planner.i18n.71"));
   writer.node.fields = [completeField];
   add(writer.node);
 
-  const condition = add(createConditionNode({ x: 1160, y: 160 }, "材料齐全吗")) as ReturnType<
+  const condition = add(createConditionNode({ x: 1160, y: 160 }, t("wf.planner.i18n.72"))) as ReturnType<
     typeof createConditionNode
   >;
   const approvedLeaf = leaf(writer.node.id, completeField.id, "is_true", "");
@@ -776,7 +777,7 @@ function planWeeklyReport(
   condition.branches = [
     {
       id: branchId,
-      label: "齐全，交接初稿",
+      label: t("wf.planner.i18n.73"),
       condition: conditionGroupOf([approvedLeaf]),
     },
   ];
@@ -787,59 +788,59 @@ function planWeeklyReport(
     (answers.approval === undefined && /交给我|确认/.test(goal));
   const approval = needsApproval ? (add(createApprovalNode({ x: 1760, y: 160 })) as ReturnType<typeof createApprovalNode>) : null;
   if (needsApproval && approval) {
-    assumptions.push("假设人工确认默认无限等待，最多允许打回 2 次");
+    assumptions.push(t("wf.planner.i18n.74"));
   }
 
   const wantsLoop = /最多|补充|循环|缺|如果/.test(goal) || answers.loop !== undefined;
-  const loop = wantsLoop ? (add(createLoopNode({ x: 1430, y: 360 }, "补充循环")) as LoopNode) : null;
+  const loop = wantsLoop ? (add(createLoopNode({ x: 1430, y: 360 }, t("wf.planner.i18n.75"))) as LoopNode) : null;
   let supplement: CreatedBotRef | null = null;
   if (loop) {
     const maxIterations = parseLoopLimit(answers.loop ?? goal);
     loop.max_iterations = maxIterations;
-    supplement = resolveRoleBot(roleOf("补充"), { x: 24, y: 24 }, bots, goal, assumptions);
-    const supplementField = makeField("材料齐全", "boolean", "补充后材料是否齐全");
+    supplement = resolveRoleBot(roleOf(t("wf.planner.i18n.48")), { x: 24, y: 24 }, bots, goal, assumptions);
+    const supplementField = makeField(t("wf.planner.i18n.70"), "boolean", t("wf.planner.i18n.76"));
     supplement.node.fields = [supplementField];
     add(supplement.node, loop.id);
     loop.exit_condition = conditionGroupOf([
       leaf(supplement.node.id, supplementField.id, "is_true", ""),
     ]);
-    assumptions.push(`补充循环上限按 ${maxIterations} 轮处理，仍缺材料时把缺项一并交给确认人`);
+    assumptions.push(t("wf.planner.i18n.77", { p0: (maxIterations) }));
   }
 
-  const hasLayoutRole = tokens.has("排版") || /排版|PDF|pdf/.test(goal);
-  const layout = hasLayoutRole ? resolveRoleBot(roleOf("排版"), { x: 2040, y: 160 }, bots, goal, assumptions) : null;
+  const hasLayoutRole = tokens.has(t("wf.planner.i18n.52")) || /排版|PDF|pdf/.test(goal);
+  const layout = hasLayoutRole ? resolveRoleBot(roleOf(t("wf.planner.i18n.52")), { x: 2040, y: 160 }, bots, goal, assumptions) : null;
   if (layout) {
     add(layout.node);
   }
 
   const outputArtifact = /PDF|pdf/.test(goal)
-    ? "周报 PDF"
+    ? t("wf.planner.i18n.31")
     : /文档|word|Word/.test(goal)
-      ? "周报文档"
-      : "周报";
-  const output = add(createOutputNode({ x: layout ? 2320 : 2020, y: 160 }, "交付周报")) as ReturnType<
+      ? t("wf.planner.i18n.32")
+      : t("wf.planner.i18n.78");
+  const output = add(createOutputNode({ x: layout ? 2320 : 2020, y: 160 }, t("wf.planner.i18n.79"))) as ReturnType<
     typeof createOutputNode
   >;
 
-  connect(trigger, research.node, "触发信息");
-  connect(trigger, data.node, "触发信息");
-  connect(research.node, join, "调研文档");
-  connect(data.node, join, "数据表");
-  connect(join, writer.node, "两份材料");
-  connect(writer.node, condition, "初稿与完整性");
+  connect(trigger, research.node, t("wf.planner.i18n.80"));
+  connect(trigger, data.node, t("wf.planner.i18n.80"));
+  connect(research.node, join, t("wf.planner.i18n.81"));
+  connect(data.node, join, t("wf.planner.i18n.82"));
+  connect(join, writer.node, t("wf.planner.i18n.83"));
+  connect(writer.node, condition, t("wf.planner.i18n.84"));
 
   const branchTarget: GraphNode = approval ?? layout?.node ?? output;
   if (loop) {
-    connect(condition, loop, "初稿与缺项", "else");
-    connect(condition, branchTarget, needsApproval ? "初稿" : "已齐全初稿", branchId);
-    connect(loop, branchTarget, needsApproval ? "最新稿与剩余缺项" : "最新稿");
+    connect(condition, loop, t("wf.planner.i18n.85"), "else");
+    connect(condition, branchTarget, needsApproval ? t("wf.planner.i18n.44") : t("wf.planner.i18n.86"), branchId);
+    connect(loop, branchTarget, needsApproval ? t("wf.planner.i18n.87") : t("wf.planner.i18n.88"));
   } else {
-    connect(condition, branchTarget, "初稿", branchId);
-    connect(condition, branchTarget, "其他情况稿件", "else");
+    connect(condition, branchTarget, t("wf.planner.i18n.44"), branchId);
+    connect(condition, branchTarget, t("wf.planner.i18n.89"), "else");
   }
   let current: GraphNode = branchTarget;
   if (approval && layout) {
-    connect(approval, layout.node, "已确认稿件");
+    connect(approval, layout.node, t("wf.planner.i18n.90"));
     current = layout.node;
   }
   if (current !== output) {
@@ -887,7 +888,7 @@ function planGeneric(
   const trigger = add(createTriggerNode({ x: 40, y: 160 }, resolveTriggerConfig(goal, answers, assumptions)));
   const roles = findRoleTokens(goal);
   if (roles.length === 0) {
-    roles.push({ token: "执行", persona: "负责完成工作流目标" });
+    roles.push({ token: t("wf.planner.i18n.91"), persona: t("wf.planner.i18n.92") });
   }
   const created: CreatedBotRef[] = [];
   let cursorX = 330;
@@ -901,27 +902,27 @@ function planGeneric(
   let last: GraphNode = trigger;
   if (parallel) {
     for (const ref of created) {
-      connect(trigger, ref.node, "触发信息");
+      connect(trigger, ref.node, t("wf.planner.i18n.80"));
     }
     const join = add(createJoinNode({ x: cursorX, y: 160 })) as JoinNode;
     join.mode = "all";
     for (const ref of created) {
-      connect(ref.node, join, `${ref.role}结果`);
+      connect(ref.node, join, t("wf.planner.i18n.93", { p0: (ref.role) }));
     }
     last = join;
     cursorX += 280;
   } else {
     for (const ref of created) {
-      connect(last, ref.node, last === trigger ? "触发信息" : "上游结果");
+      connect(last, ref.node, last === trigger ? t("wf.planner.i18n.80") : t("wf.planner.i18n.94"));
       last = ref.node;
     }
   }
   const artifact = /PDF|pdf/.test(goal)
-    ? "最终 PDF"
+    ? t("wf.planner.i18n.95")
     : /文档|报告/.test(goal)
-      ? "最终报告"
-      : "最终交付物";
-  const output = add(createOutputNode({ x: cursorX, y: 160 }, "交付产出")) as ReturnType<typeof createOutputNode>;
+      ? t("wf.planner.i18n.96")
+      : t("wf.planner.i18n.97");
+  const output = add(createOutputNode({ x: cursorX, y: 160 }, t("wf.planner.i18n.98"))) as ReturnType<typeof createOutputNode>;
   connect(last, output, artifact);
   output.deliverables = [];
   for (const op of operations) {
@@ -943,11 +944,11 @@ function planIncremental(
   if (/确认|审批/.test(trimmed) && /加|插入|增加|前/.test(trimmed)) {
     const output = graph.nodes.find((node) => node.type === "output");
     if (!output) {
-      return { ok: false, error: "当前图还没有产出节点，无法在交付前插入人工确认" };
+      return { ok: false, error: t("wf.planner.i18n.99") };
     }
     const incoming = graph.edges.filter((edge) => edge.to_node === output.id);
     if (incoming.length === 0) {
-      return { ok: false, error: "产出节点还没有入边，请先连接上游再插入人工确认" };
+      return { ok: false, error: t("wf.planner.i18n.100") };
     }
     const existingApproval = graph.edges.find(
       (edge) =>
@@ -955,10 +956,10 @@ function planIncremental(
         graph.nodes.find((node) => node.id === edge.from_node)?.type === "approval",
     );
     if (existingApproval) {
-      return { ok: false, error: "交付前已经有人工确认节点，无需重复添加" };
+      return { ok: false, error: t("wf.planner.i18n.101") };
     }
     const operations: GraphOperation[] = [];
-    const approval = createApprovalNode({ x: output.position.x - 280, y: output.position.y }, "人工确认");
+    const approval = createApprovalNode({ x: output.position.x - 280, y: output.position.y }, t("wf.planner.i18n.102"));
     operations.push({ kind: "add_node", node: approval });
     for (const edge of incoming) {
       operations.push({ kind: "disconnect", edge_id: edge.id });
@@ -976,16 +977,16 @@ function planIncremental(
         edge: createEdge({
           from_node: approval.id,
           to_node: output.id,
-          artifact: "已确认稿件",
+          artifact: t("wf.planner.i18n.90"),
         }),
       });
     }
-    assumptions.push("人工确认默认无限等待，最多打回 2 次");
+    assumptions.push(t("wf.planner.i18n.103"));
     return {
       ok: true,
       proposal: {
         operations,
-        summary: [`在「${output.title}」前插入人工确认节点`, "原交付物与新交接物都已转接"],
+        summary: [t("wf.planner.i18n.104", { p0: (output.title) }), t("wf.planner.i18n.105")],
       },
     };
   }
@@ -993,15 +994,15 @@ function planIncremental(
   if (/触发/.test(trimmed) && /改|换|设为|变成/.test(trimmed)) {
     const trigger = graph.nodes.find((node) => node.type === "trigger");
     if (!trigger || trigger.type !== "trigger") {
-      return { ok: false, error: "当前图还没有触发器节点" };
+      return { ok: false, error: t("wf.planner.i18n.106") };
     }
     const parsed = parseTriggerFromText(trimmed.replace(/^.*?(?:改成|改为|换成|设为|变成)/, ""));
     if (!parsed) {
-      return { ok: false, error: "没有识别出新的触发方式，请说明触发时间或类型" };
+      return { ok: false, error: t("wf.planner.i18n.107") };
     }
     const nextTrigger: TriggerNode = {
       ...trigger,
-      title: parsed.kind === "schedule" ? "定时触发" : parsed.kind === "task" ? "任务触发" : parsed.kind === "event" ? "事件触发" : "待配置触发器",
+      title: parsed.kind === "schedule" ? t("wf.planner.i18n.108") : parsed.kind === "task" ? t("wf.planner.i18n.109") : parsed.kind === "event" ? t("wf.planner.i18n.110") : t("wf.planner.i18n.111"),
       trigger: parsed,
     };
     return {
@@ -1009,15 +1010,13 @@ function planIncremental(
       proposal: {
         operations: [{ kind: "update_node", node: nextTrigger }],
         summary: [
-          `触发器改为${
-            parsed.kind === "schedule"
+          t("wf.planner.i18n.114", { p0: (parsed.kind === "schedule"
               ? describeCron(parsed.expression)
               : parsed.kind === "task"
-                ? "任务绑定"
+                ? t("wf.planner.i18n.112")
                 : parsed.kind === "event"
-                  ? "内部事件"
-                  : "待配置"
-          }`,
+                  ? t("wf.planner.i18n.19")
+                  : t("wf.planner.i18n.113")) }),
         ],
       },
     };
@@ -1026,13 +1025,13 @@ function planIncremental(
   if (/加|增加|追加/.test(trimmed) && /BOT|bot|机器人/.test(trimmed)) {
     const output = graph.nodes.find((node) => node.type === "output");
     if (!output) {
-      return { ok: false, error: "当前图还没有产出节点，无法在交付前追加 BOT" };
+      return { ok: false, error: t("wf.planner.i18n.115") };
     }
     const incoming = graph.edges.filter((edge) => edge.to_node === output.id);
     if (incoming.length === 0) {
-      return { ok: false, error: "产出节点还没有入边，请先连接上游" };
+      return { ok: false, error: t("wf.planner.i18n.116") };
     }
-    const role = findRoleTokens(trimmed)[0] ?? { token: "执行", persona: "负责新增的交付步骤" };
+    const role = findRoleTokens(trimmed)[0] ?? { token: t("wf.planner.i18n.91"), persona: t("wf.planner.i18n.117") };
     const ref = resolveRoleBot(role, { x: output.position.x - 280, y: output.position.y }, bots, trimmed, assumptions);
     const operations: GraphOperation[] = [{ kind: "add_node", node: ref.node }];
     for (const edge of incoming) {
@@ -1048,20 +1047,20 @@ function planIncremental(
       });
       operations.push({
         kind: "connect",
-        edge: createEdge({ from_node: ref.node.id, to_node: output.id, artifact: "最终交付物" }),
+        edge: createEdge({ from_node: ref.node.id, to_node: output.id, artifact: t("wf.planner.i18n.97") }),
       });
     }
     return {
       ok: true,
       proposal: {
         operations,
-        summary: [`在「${output.title}」前插入「${ref.node.title}」`, "原有节点、连线与授权保持不变"],
+        summary: [t("wf.planner.i18n.118", { p0: (output.title), p1: (ref.node.title) }), t("wf.planner.i18n.119")],
       },
     };
   }
   return {
     ok: false,
-    error: "本地规划器暂时无法理解这句修改，请在画布或右侧表单中手动调整",
+    error: t("wf.planner.i18n.120"),
   };
 }
 
@@ -1079,12 +1078,12 @@ export async function localPlanner(context: PlannerContext): Promise<PlannerResu
       if (issues.length > 0 && context.attempt < MAX_PLANNER_REPAIRS) {
         // 本地规划器对已知字段/连线问题做一次确定性修复：补空条件字段为未配置提示会阻止执行，
         // 因此这里返回错误让上层触发修复循环；若仍失败，上层保持原图。
-        return { ok: false, error: issues.map((issue) => issue.message).join("；") };
+        return { ok: false, error: issues.map((issue) => issue.message).join(t("wf.planner.i18n.121")) };
       }
       const output = candidate.nodes.find((node) => node.type === "output");
       const summary = [
-        `生成 ${candidate.nodes.length} 个节点、${candidate.edges.length} 条连线的流程`,
-        output ? `最终交付：${output.title}` : "交付产出",
+        t("wf.planner.i18n.122", { p0: (candidate.nodes.length), p1: (candidate.edges.length) }),
+        output ? t("wf.planner.i18n.123", { p0: (output.title) }) : t("wf.planner.i18n.98"),
       ];
       proposal = { operations, assumptions, summary };
     } else {
@@ -1104,7 +1103,7 @@ export async function localPlanner(context: PlannerContext): Promise<PlannerResu
       },
     };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "规划失败" };
+    return { ok: false, error: error instanceof Error ? error.message : t("wf.planner.i18n.124") };
   }
 }
 
@@ -1146,7 +1145,7 @@ export async function generateGraphFromPlan(input: {
           ...input.archive,
           status: "failed",
         },
-        error: error instanceof Error ? error.message : "规划器不可用",
+        error: error instanceof Error ? error.message : t("wf.planner.i18n.125"),
       };
     }
     if (!result.ok) {
@@ -1184,8 +1183,8 @@ export async function generateGraphFromPlan(input: {
             message(
               "assistant",
               result.proposal.summary.length > 0
-                ? `已生成修改：${result.proposal.summary.join("；")}`
-                : "已生成修改",
+                ? t("wf.planner.i18n.126", { p0: (result.proposal.summary.join(t("wf.planner.i18n.121"))) })
+                : t("wf.planner.i18n.127"),
               { round: input.archive.round },
             ),
           ],
@@ -1200,7 +1199,7 @@ export async function generateGraphFromPlan(input: {
         operations: result.proposal.operations,
       };
     }
-    issues = blockers.map((issue) => `${issue.message}${issue.fix ? `（${issue.fix}）` : ""}`);
+    issues = blockers.map((issue) => t("wf.planner.i18n.129", { p0: (issue.message), p1: (issue.fix ? t("wf.planner.i18n.128", { p0: (issue.fix) }) : "") }));
     if (attempt === MAX_PLANNER_REPAIRS) {
       return {
         ok: false,
@@ -1208,7 +1207,7 @@ export async function generateGraphFromPlan(input: {
           ...input.archive,
           status: "failed",
         },
-        error: `规划结果未通过校验（已自动修复 ${MAX_PLANNER_REPAIRS} 次）：${issues[0] ?? "请重试"}`,
+        error: t("wf.planner.i18n.131", { p0: (MAX_PLANNER_REPAIRS), p1: (issues[0] ?? t("wf.planner.i18n.130")) }),
         issues,
       };
     }
@@ -1216,7 +1215,7 @@ export async function generateGraphFromPlan(input: {
   return {
     ok: false,
     archive: { ...input.archive, status: "failed" },
-    error: "规划结果未通过校验",
+    error: t("wf.planner.i18n.132"),
     issues,
   };
 }
@@ -1240,7 +1239,7 @@ export async function beginPlannerIntent(input: {
     return {
       ok: false,
       archive: input.graph.orchestration ?? emptyArchive(),
-      error: "请输入想要搭建或修改的流程",
+      error: t("wf.planner.i18n.133"),
     };
   }
   const existing = input.graph.orchestration ?? emptyArchive();
@@ -1269,7 +1268,7 @@ export async function beginPlannerIntent(input: {
     ...existing,
     messages: [
       ...messages,
-      message("assistant", "为了把流程搭准，先确认下面几点；也可以直接点「直接生成」。", {
+      message("assistant", t("wf.planner.i18n.134"), {
         round: 1,
         quick_options: questions[0]?.quick_options ?? [],
       }),
@@ -1296,15 +1295,15 @@ export async function submitPlannerTurn(input: {
   const archive = input.archive;
   const goal = archive.active_goal ?? "";
   if (!goal) {
-    return { ok: false, archive, error: "请先描述想要搭建或修改的流程" };
+    return { ok: false, archive, error: t("wf.planner.i18n.135") };
   }
   const answers = { ...(archive.answers ?? {}), ...(input.answers ?? {}) };
   const answerText =
     input.text?.trim() ||
     Object.entries(input.answers ?? {})
       .map(([, value]) => value)
-      .join("；") ||
-    "直接生成";
+      .join(t("wf.planner.i18n.121")) ||
+    t("wf.planner.i18n.136");
   const messages = [...archive.messages, message("user", answerText, { round: archive.round })];
 
   const direct = input.direct === true || /直接生成|开始生成|跳过/.test(answerText);
@@ -1328,7 +1327,7 @@ export async function submitPlannerTurn(input: {
   if (currentRound >= MAX_PLANNER_ROUNDS) {
     const assumptions = uniqueStrings([
       ...archive.assumptions,
-      "已达到 5 轮追问上限，按当前信息生成草稿并标注假设",
+      t("wf.planner.i18n.137"),
       ...unansweredAssumptions(goal, answers),
     ]);
     return generateGraphFromPlan({
@@ -1358,7 +1357,7 @@ export async function submitPlannerTurn(input: {
     ...archive,
     messages: [
       ...messages,
-      message("assistant", "还有几项需要确认，也可以继续跳过或直接生成。", {
+      message("assistant", t("wf.planner.i18n.138"), {
         round: nextRound,
         quick_options: questions[0]?.quick_options ?? [],
       }),
@@ -1374,13 +1373,13 @@ export async function submitPlannerTurn(input: {
 function unansweredAssumptions(goal: string, answers: Record<string, string>): string[] {
   const result: string[] = [];
   if (!answers.trigger || /暂不确定/.test(answers.trigger)) {
-    result.push("触发方式未确定，已放置「待配置触发器」");
+    result.push(t("wf.planner.i18n.139"));
   }
   if (!answers.condition) {
-    result.push("条件判断默认采用写作 BOT 输出的「材料齐全」字段");
+    result.push(t("wf.planner.i18n.140"));
   }
   if (!answers.loop && /最多|补充|循环|缺/.test(goal)) {
-    result.push("补充循环默认最多 2 轮");
+    result.push(t("wf.planner.i18n.141"));
   }
   return result;
 }
@@ -1397,25 +1396,25 @@ export function describeOperations(operations: GraphOperation[], base: WorkflowG
   const draft = cloneGraph(base);
   for (const operation of operations) {
     if (operation.kind === "add_node" && operation.node) {
-      result.push(`新增${humanNodeType(operation.node.type)}「${operation.node.title}」`);
+      result.push(t("wf.planner.i18n.142", { p0: (humanNodeType(operation.node.type)), p1: (operation.node.title) }));
     }
     if (operation.kind === "update_node" && operation.node) {
-      result.push(`更新${humanNodeType(operation.node.type)}「${operation.node.title}」`);
+      result.push(t("wf.planner.i18n.143", { p0: (humanNodeType(operation.node.type)), p1: (operation.node.title) }));
     }
     if (operation.kind === "connect" && operation.edge) {
       const from = findNode(draft, operation.edge.from_node);
       const to = findNode(draft, operation.edge.to_node);
       if (from && to) {
-        result.push(`连接「${from.title}」→「${to.title}」（${operation.edge.artifact}）`);
+        result.push(t("wf.planner.i18n.144", { p0: (from.title), p1: (to.title), p2: (operation.edge.artifact) }));
       }
     }
     if (operation.kind === "disconnect" && operation.edge_id) {
-      result.push("移除一条旧连线");
+      result.push(t("wf.planner.i18n.145"));
     }
     if (operation.kind === "remove_node" && operation.node_id) {
       const node = findNode(base, operation.node_id);
       if (node) {
-        result.push(`删除${humanNodeType(node.type)}「${node.title}」`);
+        result.push(t("wf.planner.i18n.146", { p0: (humanNodeType(node.type)), p1: (node.title) }));
       }
     }
   }
@@ -1424,16 +1423,16 @@ export function describeOperations(operations: GraphOperation[], base: WorkflowG
 
 /** 将本地规划器产出物快照成草稿定义（用于空画布快速预览）。 */
 export function previewPlanGraph(operations: GraphOperation[]): WorkflowGraph {
-  return applyOperations(createEmptyGraph("规划预览"), operations);
+  return applyOperations(createEmptyGraph(t("wf.planner.i18n.147")), operations);
 }
 
 /** 条件字段辅助：为写作/补充节点注入「材料齐全」字段时保持稳定标识。 */
 export function ensureCompleteField(node: BotNode): OutputField {
-  const existing = node.fields.find((field) => field.name === "材料齐全");
+  const existing = node.fields.find((field) => field.name === t("wf.planner.i18n.70"));
   if (existing) {
     return existing;
   }
-  const field = makeField("材料齐全", "boolean", "材料是否齐全（是 / 否）");
+  const field = makeField(t("wf.planner.i18n.70"), "boolean", t("wf.planner.i18n.71"));
   node.fields = [...node.fields, field];
   return field;
 }

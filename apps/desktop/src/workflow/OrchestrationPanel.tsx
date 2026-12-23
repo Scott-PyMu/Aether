@@ -105,12 +105,15 @@ export function OrchestrationPanel({
 
   const sendGoal = () => {
     const goal = input.trim();
-    if (!goal || busy || readOnly) {
+    if (busy || readOnly) {
       return;
     }
     if (collecting) {
       const answers: Record<string, string> = { ...selectedAnswers };
-      let freeText = input.trim();
+      if (!goal && Object.keys(answers).length === 0) {
+        return;
+      }
+      let freeText = goal;
       if (Object.keys(answers).length === 0 && pendingQuestions.length > 0) {
         const first = pendingQuestions[0]!;
         answers[first.id] = freeText;
@@ -126,6 +129,9 @@ export function OrchestrationPanel({
           planner,
         }),
       );
+      return;
+    }
+    if (!goal) {
       return;
     }
     void run(() => beginPlannerIntent({ goal, graph, bots, planner }));
@@ -162,7 +168,7 @@ export function OrchestrationPanel({
         {
           id: `msg_direct_${Date.now()}`,
           role: "user",
-          text: `${goal}（直接生成）`,
+          text: t("wf.orchestration_panel.i18n.1", { p0: (goal) }),
           at: Date.now(),
         },
       ],
@@ -241,8 +247,8 @@ export function OrchestrationPanel({
             <p>{t("wf.chat.empty_hint")}</p>
             <div className="wf-chat-suggestions">
               {[
-                "每周一早上九点，让调研和数据两个 BOT 分头准备周报，写作 BOT 汇总。材料不全就补充，最多两次。交给我确认，通过后给我 PDF。",
-                "每天早上九点汇总昨天的测试结果，交给我确认后生成报告。",
+                t("wf.orchestration_panel.i18n.2"),
+                t("wf.orchestration_panel.i18n.3"),
               ].map((sample) => (
                 <button
                   key={sample}

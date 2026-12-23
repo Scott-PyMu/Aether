@@ -380,14 +380,14 @@ export function WorkflowsPage({
                         {item.description || t("wf.list.no_description")}
                       </span>
                         <span className="wf-list-card-meta">
-                        <span>v{item.version}</span>
+                        <span>{t("wf.ui.workflows_page.i18n.1")}{item.version}</span>
                         <span>{formatUpdated(item.updated_at)}</span>
                         <span className={`wf-pill${item.enabled ? " is-status is-succeeded" : ""}`}>
                           {item.enabled ? t("wf.topbar.enabled") : t("wf.topbar.disabled")}
                         </span>
                         {latest ? (
                           <span className={`wf-pill is-status is-${latest.status}`}>
-                            {t("wf.list.last_run")}：{runStatusLabel(latest.status)}
+                            {t("wf.list.last_run")}{t("wf.ui.workflows_page.i18n.2")}{runStatusLabel(latest.status)}
                           </span>
                         ) : (
                           <span className="wf-pill">{t("wf.list.never_run")}</span>

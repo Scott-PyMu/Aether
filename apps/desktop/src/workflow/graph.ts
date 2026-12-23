@@ -10,6 +10,7 @@
  *
  * 该文件不依赖 React / IPC，便于单测与在隔离副本上校验规划结果。
  */
+import { t } from "../i18n";
 import { validateCron } from "./cron";
 
 export const GRAPH_SCHEMA_VERSION = 2;
@@ -328,7 +329,7 @@ export function emptyLeaf(): ConditionLeaf {
   };
 }
 
-export function createEmptyGraph(name = "未命名工作流", description = ""): WorkflowGraph {
+export function createEmptyGraph(name = t("wf.graph.i18n.1"), description = ""): WorkflowGraph {
   return {
     schema_version: 2,
     name,
@@ -357,13 +358,13 @@ export function createTriggerNode(position: Position, trigger: TriggerConfig = {
 export function titleForTrigger(trigger: TriggerConfig): string {
   switch (trigger.kind) {
     case "schedule":
-      return "定时触发";
+      return t("wf.graph.i18n.2");
     case "task":
-      return "任务触发";
+      return t("wf.graph.i18n.3");
     case "event":
-      return "事件触发";
+      return t("wf.graph.i18n.4");
     default:
-      return "待配置触发器";
+      return t("wf.graph.i18n.5");
   }
 }
 
@@ -376,7 +377,7 @@ export function createBotNode(
     ...baseNode("bot", bot.name || "BOT", position),
     type: "bot",
     bot_id: bot.id ?? null,
-    bot_name: bot.name || "待替换",
+    bot_name: bot.name || t("wf.graph.i18n.6"),
     placeholder,
     allow_workflow: false,
     ...(bot.suggested ? { suggested: bot.suggested } : {}),
@@ -387,14 +388,14 @@ export function createBotNode(
   };
 }
 
-export function createConditionNode(position: Position, title = "条件判断"): ConditionNode {
+export function createConditionNode(position: Position, title = t("wf.graph.i18n.7")): ConditionNode {
   return {
     ...baseNode("condition", title, position),
     type: "condition",
     branches: [
       {
         id: graphId("branch"),
-        label: "条件成立",
+        label: t("wf.graph.i18n.8"),
         condition: emptyConditionGroup("all"),
       },
     ],
@@ -403,13 +404,13 @@ export function createConditionNode(position: Position, title = "条件判断"):
 
 export function createJoinNode(position: Position): JoinNode {
   return {
-    ...baseNode("join", "汇聚", position),
+    ...baseNode("join", t("wf.graph.i18n.9"), position),
     type: "join",
     mode: "all",
   };
 }
 
-export function createLoopNode(position: Position, title = "补充循环"): LoopNode {
+export function createLoopNode(position: Position, title = t("wf.graph.i18n.10")): LoopNode {
   const group: ConditionGroup = {
     kind: "group",
     id: graphId("grp"),
@@ -425,7 +426,7 @@ export function createLoopNode(position: Position, title = "补充循环"): Loop
   };
 }
 
-export function createApprovalNode(position: Position, title = "人工确认"): ApprovalNode {
+export function createApprovalNode(position: Position, title = t("wf.graph.i18n.11")): ApprovalNode {
   return {
     ...baseNode("approval", title, position),
     type: "approval",
@@ -437,7 +438,7 @@ export function createApprovalNode(position: Position, title = "人工确认"): 
   };
 }
 
-export function createOutputNode(position: Position, title = "交付产出"): OutputNode {
+export function createOutputNode(position: Position, title = t("wf.graph.i18n.12")): OutputNode {
   return {
     ...baseNode("output", title, position),
     type: "output",
@@ -452,7 +453,7 @@ export function createNodeByType(
 ): GraphNode {
   switch (type) {
     case "bot":
-      return createBotNode(position, options.bot ?? { name: options.title ?? "新 BOT" });
+      return createBotNode(position, options.bot ?? { name: options.title ?? t("wf.graph.i18n.13") });
     case "trigger":
       return createTriggerNode(position);
     case "condition":
@@ -485,7 +486,7 @@ export function createEdge(input: {
     from_port: input.from_port ?? "out",
     to_node: input.to_node,
     to_port: input.to_port ?? "in",
-    artifact: input.artifact.trim() || "交付物",
+    artifact: input.artifact.trim() || t("wf.graph.i18n.14"),
     ...(input.alias ? { alias: input.alias } : {}),
     ...(input.rule ? { rule: input.rule } : {}),
   };
@@ -584,9 +585,9 @@ export function outPortsForNode(node: GraphNode): string[] {
 export function portLabel(node: GraphNode, port: string): string {
   if (node.type === "condition") {
     if (port === "else") {
-      return "其他情况";
+      return t("wf.graph.i18n.15");
     }
-    return node.branches.find((branch) => branch.id === port)?.label ?? "分支";
+    return node.branches.find((branch) => branch.id === port)?.label ?? t("wf.graph.i18n.16");
   }
   return "";
 }
@@ -888,13 +889,13 @@ function entityLabel(graph: WorkflowGraph, kind: "node" | "edge" | "meta", id: s
   }
   switch (id) {
     case "name":
-      return "工作流名称";
+      return t("wf.graph.i18n.17");
     case "description":
-      return "工作流描述";
+      return t("wf.graph.i18n.18");
     case "workspace_id":
-      return "工作区";
+      return t("wf.graph.i18n.19");
     case "concurrency":
-      return "并发模式";
+      return t("wf.graph.i18n.20");
     default:
       return id;
   }
@@ -1002,19 +1003,19 @@ export function operatorsForFieldType(type: FieldType): ConditionOperator[] {
 }
 
 export const OPERATOR_LABELS: Record<ConditionOperator, string> = {
-  eq: "等于",
-  ne: "不等于",
-  contains: "包含",
-  empty: "为空",
-  not_empty: "不为空",
-  length_gt: "长度大于",
-  length_lt: "长度小于",
-  gt: "大于",
-  gte: "大于等于",
-  lt: "小于",
-  lte: "小于等于",
-  is_true: "为是",
-  is_false: "为否",
+  eq: t("wf.graph.i18n.21"),
+  ne: t("wf.graph.i18n.22"),
+  contains: t("wf.graph.i18n.23"),
+  empty: t("wf.graph.i18n.24"),
+  not_empty: t("wf.graph.i18n.25"),
+  length_gt: t("wf.graph.i18n.26"),
+  length_lt: t("wf.graph.i18n.27"),
+  gt: t("wf.graph.i18n.28"),
+  gte: t("wf.graph.i18n.29"),
+  lt: t("wf.graph.i18n.30"),
+  lte: t("wf.graph.i18n.31"),
+  is_true: t("wf.graph.i18n.32"),
+  is_false: t("wf.graph.i18n.33"),
 };
 
 export function operatorNeedsValue(operator: ConditionOperator): boolean {
@@ -1026,17 +1027,17 @@ export function humanNodeType(type: GraphNodeType): string {
     case "bot":
       return "BOT";
     case "trigger":
-      return "触发器";
+      return t("wf.graph.i18n.34");
     case "condition":
-      return "条件分支";
+      return t("wf.graph.i18n.35");
     case "join":
-      return "汇聚";
+      return t("wf.graph.i18n.9");
     case "loop":
-      return "有界循环";
+      return t("wf.graph.i18n.36");
     case "approval":
-      return "人工确认";
+      return t("wf.graph.i18n.11");
     case "output":
-      return "产出";
+      return t("wf.graph.i18n.37");
     default:
       return type;
   }
@@ -1045,13 +1046,13 @@ export function humanNodeType(type: GraphNodeType): string {
 export function humanFieldType(type: FieldType): string {
   switch (type) {
     case "text":
-      return "文本";
+      return t("wf.graph.i18n.38");
     case "number":
-      return "数字";
+      return t("wf.graph.i18n.39");
     case "boolean":
-      return "是 / 否";
+      return t("wf.graph.i18n.40");
     case "list":
-      return "列表";
+      return t("wf.graph.i18n.41");
     default:
       return type;
   }
@@ -1061,20 +1062,20 @@ export function triggerSummary(node: TriggerNode): string {
   const trigger = node.trigger;
   switch (trigger.kind) {
     case "schedule":
-      return `定时 · ${trigger.expression}`;
+      return t("wf.graph.i18n.42", { p0: (trigger.expression) });
     case "task":
-      return `任务绑定${trigger.entry_label ? ` · ${trigger.entry_label}` : ""}`;
+      return t("wf.graph.i18n.43", { p0: (trigger.entry_label ? ` · ${trigger.entry_label}` : "") });
     case "event": {
       const names: Record<EventKind, string> = {
-        session_user_message: "会话收到新消息",
-        assistant_turn_end: "助手回合结束",
-        task_status_changed: "任务状态变化",
-        workflow_run_completed: "工作流运行完成",
+        session_user_message: t("wf.graph.i18n.44"),
+        assistant_turn_end: t("wf.graph.i18n.45"),
+        task_status_changed: t("wf.graph.i18n.46"),
+        workflow_run_completed: t("wf.graph.i18n.47"),
       };
-      return `事件 · ${names[trigger.event_kind]}`;
+      return t("wf.graph.i18n.48", { p0: (names[trigger.event_kind]) });
     }
     default:
-      return "待配置触发器";
+      return t("wf.graph.i18n.5");
   }
 }
 
@@ -1083,27 +1084,27 @@ export function describeConditionLeaf(
   leaf: ConditionLeaf,
 ): string {
   if (!leaf.field) {
-    return "尚未选择字段";
+    return t("wf.graph.i18n.49");
   }
   const node = findNode(graph, leaf.field.node_id);
   const field = node?.type === "bot" ? node.fields.find((item) => item.id === leaf.field?.field_id) : null;
-  const fieldName = field?.name || "未命名字段";
-  const owner = node?.title ? `「${node.title}」的` : "";
+  const fieldName = field?.name || t("wf.graph.i18n.50");
+  const owner = node?.title ? t("wf.graph.i18n.51", { p0: (node.title) }) : "";
   const operator = OPERATOR_LABELS[leaf.operator];
   if (!operatorNeedsValue(leaf.operator)) {
-    return `${owner}「${fieldName}」${operator}`;
+    return t("wf.graph.i18n.52", { p0: (owner), p1: (fieldName), p2: (operator) });
   }
-  return `${owner}「${fieldName}」${operator}「${leaf.value || "…"}」`;
+  return t("wf.graph.i18n.53", { p0: (owner), p1: (fieldName), p2: (operator), p3: (leaf.value || "…") });
 }
 
 export function describeConditionGroup(graph: WorkflowGraph, group: ConditionGroup): string {
   if (group.items.length === 0) {
-    return "尚未添加判断条件";
+    return t("wf.graph.i18n.54");
   }
   const parts = group.items.map((item) =>
-    item.kind === "group" ? `（${describeConditionGroup(graph, item)}）` : describeConditionLeaf(graph, item),
+    item.kind === "group" ? t("wf.graph.i18n.55", { p0: (describeConditionGroup(graph, item)) }) : describeConditionLeaf(graph, item),
   );
-  const joiner = group.combinator === "all" ? "，并且" : "，或者";
+  const joiner = group.combinator === "all" ? t("wf.graph.i18n.56") : t("wf.graph.i18n.57");
   return parts.join(joiner);
 }
 
@@ -1111,7 +1112,7 @@ export function describeConditionBranch(
   graph: WorkflowGraph,
   branch: ConditionBranch,
 ): string {
-  return `当${describeConditionGroup(graph, branch.condition)}时`;
+  return t("wf.graph.i18n.58", { p0: (describeConditionGroup(graph, branch.condition)) });
 }
 
 function allFieldsOfGraph(graph: WorkflowGraph): Map<string, { node: BotNode; field: OutputField }> {
@@ -1190,8 +1191,8 @@ export function validateGraph(
       code: "limit_exceeded",
       scope: "structure",
       severity: "error",
-      message: `节点数量 ${allLocations.length} 超过上限 ${MAX_GRAPH_NODES}`,
-      fix: "缩减节点数量",
+      message: t("wf.graph.i18n.59", { p0: (allLocations.length), p1: (MAX_GRAPH_NODES) }),
+      fix: t("wf.graph.i18n.60"),
     });
   }
   for (const location of allLocations) {
@@ -1201,9 +1202,9 @@ export function validateGraph(
         code: "duplicate_node_id",
         scope: "structure",
         severity: "error",
-        message: `节点标识重复：${location.node.id}`,
+        message: t("wf.graph.i18n.61", { p0: (location.node.id) }),
         node_id: location.node.id,
-        fix: "删除重复节点",
+        fix: t("wf.graph.i18n.62"),
       });
     } else {
       nodeById.set(location.node.id, location.node);
@@ -1220,9 +1221,9 @@ export function validateGraph(
         code: "empty_title",
         scope: "execution",
         severity: "error",
-        message: `${humanNodeType(node.type)}节点缺少标题`,
+        message: t("wf.graph.i18n.63", { p0: (humanNodeType(node.type)) }),
         node_id: node.id,
-        fix: "填写节点标题",
+        fix: t("wf.graph.i18n.64"),
       });
     }
     if (location.loop_id) {
@@ -1231,7 +1232,7 @@ export function validateGraph(
           code: "trigger_in_loop",
           scope: "structure",
           severity: "error",
-          message: `触发器「${node.title}」不能放进循环体`,
+          message: t("wf.graph.i18n.65", { p0: (node.title) }),
           node_id: node.id,
         });
       }
@@ -1240,7 +1241,7 @@ export function validateGraph(
           code: "nested_loop",
           scope: "structure",
           severity: "error",
-          message: "暂不支持嵌套循环",
+          message: t("wf.graph.i18n.66"),
           node_id: node.id,
         });
       }
@@ -1253,10 +1254,10 @@ export function validateGraph(
             scope: "execution",
             severity: "error",
             message: node.suggested
-              ? `「${node.suggested.name}」尚未创建，请确认新建 BOT`
-              : `「${node.title}」尚未绑定 BOT`,
+              ? t("wf.graph.i18n.67", { p0: (node.suggested.name) })
+              : t("wf.graph.i18n.68", { p0: (node.title) }),
             node_id: node.id,
-            fix: "点击节点创建或绑定 BOT",
+            fix: t("wf.graph.i18n.69"),
           });
         } else if (context.bots) {
           const state = context.bots[node.bot_id];
@@ -1265,18 +1266,18 @@ export function validateGraph(
               code: "bot_missing",
               scope: "execution",
               severity: "error",
-              message: `「${node.title}」引用的 BOT 已不存在，请替换`,
+              message: t("wf.graph.i18n.70", { p0: (node.title) }),
               node_id: node.id,
-              fix: "替换 BOT 或删除节点",
+              fix: t("wf.graph.i18n.71"),
             });
           } else if (!state.authorized) {
             push({
               code: "bot_unauthorized",
               scope: "execution",
               severity: "error",
-              message: `BOT「${node.bot_name}」尚未允许工作流调用`,
+              message: t("wf.graph.i18n.72", { p0: (node.bot_name) }),
               node_id: node.id,
-              fix: "在节点上确认允许工作流调用",
+              fix: t("wf.graph.i18n.73"),
             });
           }
         }
@@ -1285,7 +1286,7 @@ export function validateGraph(
             code: "invalid_retry",
             scope: "execution",
             severity: "error",
-            message: `「${node.title}」的重试次数需为非负整数`,
+            message: t("wf.graph.i18n.74", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1294,7 +1295,7 @@ export function validateGraph(
             code: "invalid_retry_interval",
             scope: "execution",
             severity: "error",
-            message: `「${node.title}」的重试间隔不能小于 100 毫秒`,
+            message: t("wf.graph.i18n.75", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1303,7 +1304,7 @@ export function validateGraph(
             code: "invalid_timeout",
             scope: "execution",
             severity: "error",
-            message: `「${node.title}」的超时不能小于 1 秒`,
+            message: t("wf.graph.i18n.76", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1314,7 +1315,7 @@ export function validateGraph(
               code: "empty_field_name",
               scope: "execution",
               severity: "error",
-              message: `「${node.title}」存在未命名字段`,
+              message: t("wf.graph.i18n.77", { p0: (node.title) }),
               node_id: node.id,
               field_id: field.id,
             });
@@ -1325,7 +1326,7 @@ export function validateGraph(
               code: "duplicate_field_name",
               scope: "execution",
               severity: "error",
-              message: `「${node.title}」字段名重复：${field.name}`,
+              message: t("wf.graph.i18n.78", { p0: (node.title), p1: (field.name) }),
               node_id: node.id,
               field_id: field.id,
             });
@@ -1340,9 +1341,9 @@ export function validateGraph(
             code: "trigger_pending",
             scope: "activation",
             severity: "error",
-            message: "触发器尚未配置，启用前请选择触发方式",
+            message: t("wf.graph.i18n.79"),
             node_id: node.id,
-            fix: "在节点设置中选择定时、任务或事件",
+            fix: t("wf.graph.i18n.80"),
           });
         } else if (node.trigger.kind === "schedule") {
           const cron = validateCron(node.trigger.expression);
@@ -1351,9 +1352,9 @@ export function validateGraph(
               code: "invalid_cron",
               scope: "execution",
               severity: "error",
-              message: `定时规则无效：${cron.error ?? "请检查五段表达式"}`,
+              message: t("wf.graph.i18n.82", { p0: (cron.error ?? t("wf.graph.i18n.81")) }),
               node_id: node.id,
-              fix: "改用预设或修正五段规则",
+              fix: t("wf.graph.i18n.83"),
             });
           }
         } else if (node.trigger.kind === "event" && !node.trigger.event_kind) {
@@ -1361,7 +1362,7 @@ export function validateGraph(
             code: "missing_event_kind",
             scope: "execution",
             severity: "error",
-            message: "请选择事件来源类型",
+            message: t("wf.graph.i18n.84"),
             node_id: node.id,
           });
         }
@@ -1373,7 +1374,7 @@ export function validateGraph(
             code: "condition_no_branches",
             scope: "execution",
             severity: "error",
-            message: `条件节点「${node.title}」至少需要一个条件分支`,
+            message: t("wf.graph.i18n.85", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1384,7 +1385,7 @@ export function validateGraph(
               code: "duplicate_branch",
               scope: "structure",
               severity: "error",
-              message: `条件分支标识重复：${branch.id}`,
+              message: t("wf.graph.i18n.86", { p0: (branch.id) }),
               node_id: node.id,
             });
           }
@@ -1394,7 +1395,7 @@ export function validateGraph(
               code: "empty_branch_label",
               scope: "execution",
               severity: "error",
-              message: `条件节点「${node.title}」存在未命名分支`,
+              message: t("wf.graph.i18n.87", { p0: (node.title) }),
               node_id: node.id,
             });
           }
@@ -1407,9 +1408,9 @@ export function validateGraph(
               code: "condition_branch_no_exit",
               scope: "execution",
               severity: "error",
-              message: `条件分支「${branch.label || branch.id}」还没有连接出口`,
+              message: t("wf.graph.i18n.88", { p0: (branch.label || branch.id) }),
               node_id: node.id,
-              fix: "从该分支端口连线到下游节点",
+              fix: t("wf.graph.i18n.89"),
             });
           }
         }
@@ -1418,9 +1419,9 @@ export function validateGraph(
             code: "condition_missing_else",
             scope: "execution",
             severity: "error",
-            message: `条件节点「${node.title}」缺少「其他情况」出口`,
+            message: t("wf.graph.i18n.90", { p0: (node.title) }),
             node_id: node.id,
-            fix: "从「其他情况」端口连线到下游",
+            fix: t("wf.graph.i18n.91"),
           });
         }
         if (edges.length === 0) {
@@ -1428,7 +1429,7 @@ export function validateGraph(
             code: "condition_no_exits",
             scope: "execution",
             severity: "error",
-            message: `条件节点「${node.title}」没有连接任何出口`,
+            message: t("wf.graph.i18n.92", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1441,7 +1442,7 @@ export function validateGraph(
             code: "join_no_inputs",
             scope: "execution",
             severity: "error",
-            message: `汇聚节点「${node.title}」还没有入边`,
+            message: t("wf.graph.i18n.93", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1451,9 +1452,9 @@ export function validateGraph(
             code: "join_early_release_unsupported",
             scope: "structure",
             severity: "error",
-            message: `汇聚节点「${node.title}」包含不受支持的提前放行配置，必须等待全部激活分支成功`,
+            message: t("wf.graph.i18n.94", { p0: (node.title) }),
             node_id: node.id,
-            fix: "删除并重新添加为「等待全部」汇聚",
+            fix: t("wf.graph.i18n.95"),
           });
         }
         break;
@@ -1468,7 +1469,7 @@ export function validateGraph(
             code: "invalid_loop_limit",
             scope: "execution",
             severity: "error",
-            message: `循环上限需为 1-${MAX_LOOP_ITERATIONS} 的整数`,
+            message: t("wf.graph.i18n.96", { p0: (MAX_LOOP_ITERATIONS) }),
             node_id: node.id,
           });
         }
@@ -1477,7 +1478,7 @@ export function validateGraph(
             code: "empty_loop_body",
             scope: "execution",
             severity: "warning",
-            message: `循环「${node.title}」尚未放入循环体节点`,
+            message: t("wf.graph.i18n.97", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1487,7 +1488,7 @@ export function validateGraph(
             code: "loop_body_cycle",
             scope: "execution",
             severity: "error",
-            message: `循环「${node.title}」内部连线存在环`,
+            message: t("wf.graph.i18n.98", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1499,7 +1500,7 @@ export function validateGraph(
             code: "invalid_rework_limit",
             scope: "execution",
             severity: "error",
-            message: `打回次数上限需为 1-${MAX_REWORK} 的整数`,
+            message: t("wf.graph.i18n.99", { p0: (MAX_REWORK) }),
             node_id: node.id,
           });
         }
@@ -1511,7 +1512,7 @@ export function validateGraph(
             code: "invalid_approval_timeout",
             scope: "execution",
             severity: "error",
-            message: "确认超时需为正数分钟，或留空表示无限等待",
+            message: t("wf.graph.i18n.100"),
             node_id: node.id,
           });
         }
@@ -1520,7 +1521,7 @@ export function validateGraph(
             code: "missing_timeout_target",
             scope: "execution",
             severity: "warning",
-            message: "超时打回未指定目标 BOT，将使用预设说明",
+            message: t("wf.graph.i18n.101"),
             node_id: node.id,
           });
         }
@@ -1533,7 +1534,7 @@ export function validateGraph(
             code: "output_no_input",
             scope: "execution",
             severity: "error",
-            message: `产出节点「${node.title}」还没有接入交付物`,
+            message: t("wf.graph.i18n.102", { p0: (node.title) }),
             node_id: node.id,
           });
         }
@@ -1542,9 +1543,9 @@ export function validateGraph(
             code: "output_no_deliverable",
             scope: "execution",
             severity: "error",
-            message: `产出节点「${node.title}」至少需要选择一个交付物`,
+            message: t("wf.graph.i18n.103", { p0: (node.title) }),
             node_id: node.id,
-            fix: "在节点设置中勾选交付物",
+            fix: t("wf.graph.i18n.104"),
           });
         }
         for (const deliverable of node.deliverables) {
@@ -1553,7 +1554,7 @@ export function validateGraph(
               code: "dangling_deliverable",
               scope: "structure",
               severity: "error",
-              message: `产出节点「${node.title}」引用了不存在的入边交付物`,
+              message: t("wf.graph.i18n.105", { p0: (node.title) }),
               node_id: node.id,
             });
           }
@@ -1562,7 +1563,7 @@ export function validateGraph(
               code: "empty_deliverable_name",
               scope: "execution",
               severity: "error",
-              message: `产出节点「${node.title}」存在未命名的交付物`,
+              message: t("wf.graph.i18n.106", { p0: (node.title) }),
               node_id: node.id,
             });
           }
@@ -1585,9 +1586,9 @@ export function validateGraph(
           code: "dangling_edge",
           scope: "structure",
           severity: "error",
-          message: `连线「${edge.artifact || edge.id}」的端点不在同一容器内或已不存在`,
+          message: t("wf.graph.i18n.107", { p0: (edge.artifact || edge.id) }),
           edge_id: edge.id,
-          fix: "删除并重新连线",
+          fix: t("wf.graph.i18n.108"),
         });
         continue;
       }
@@ -1601,7 +1602,7 @@ export function validateGraph(
           code: "self_edge",
           scope: "structure",
           severity: "error",
-          message: `节点「${fromNode.title}」不能连接到自己`,
+          message: t("wf.graph.i18n.109", { p0: (fromNode.title) }),
           edge_id: edge.id,
         });
       }
@@ -1611,7 +1612,7 @@ export function validateGraph(
           code: "duplicate_edge",
           scope: "structure",
           severity: "error",
-          message: `重复连线：${fromNode.title} → ${toNode.title}`,
+          message: t("wf.graph.i18n.110", { p0: (fromNode.title), p1: (toNode.title) }),
           edge_id: edge.id,
         });
       }
@@ -1621,7 +1622,7 @@ export function validateGraph(
           code: "empty_artifact",
           scope: "structure",
           severity: "error",
-          message: `连线 ${fromNode.title} → ${toNode.title} 缺少交接物名称`,
+          message: t("wf.graph.i18n.111", { p0: (fromNode.title), p1: (toNode.title) }),
           edge_id: edge.id,
         });
       }
@@ -1631,7 +1632,7 @@ export function validateGraph(
           code: "unknown_port",
           scope: "structure",
           severity: "error",
-          message: `连线起点端口不存在：${fromNode.title}（${edge.from_port}）`,
+          message: t("wf.graph.i18n.112", { p0: (fromNode.title), p1: (edge.from_port) }),
           edge_id: edge.id,
         });
       }
@@ -1640,7 +1641,7 @@ export function validateGraph(
           code: "trigger_has_input",
           scope: "structure",
           severity: "error",
-          message: `触发器「${toNode.title}」不能有入边`,
+          message: t("wf.graph.i18n.113", { p0: (toNode.title) }),
           edge_id: edge.id,
         });
       }
@@ -1649,7 +1650,7 @@ export function validateGraph(
           code: "unknown_port",
           scope: "structure",
           severity: "error",
-          message: `连线终点端口不存在：${toNode.title}`,
+          message: t("wf.graph.i18n.114", { p0: (toNode.title) }),
           edge_id: edge.id,
         });
       }
@@ -1659,7 +1660,7 @@ export function validateGraph(
           code: "duplicate_alias",
           scope: "structure",
           severity: "error",
-          message: `节点「${toNode.title}」的输入别名重复：${edge.alias}`,
+          message: t("wf.graph.i18n.115", { p0: (toNode.title), p1: (edge.alias) }),
           edge_id: edge.id,
         });
       }
@@ -1669,13 +1670,13 @@ export function validateGraph(
   };
 
   const outerIds = new Set(graph.nodes.map((node) => node.id));
-  validateEdgeList(graph.edges, outerIds, "外层");
+  validateEdgeList(graph.edges, outerIds, t("wf.graph.i18n.116"));
   for (const node of graph.nodes) {
     if (node.type === "loop") {
       validateEdgeList(
         node.body.edges,
         new Set(node.body.nodes.map((inner) => inner.id)),
-        `循环「${node.title}」`,
+        t("wf.graph.i18n.117", { p0: (node.title) }),
       );
     }
   }
@@ -1688,8 +1689,8 @@ export function validateGraph(
       code: "cycle",
       scope: "execution",
       severity: "error",
-      message: "工作流外层连线存在环，请改用有界循环节点",
-      fix: "移除回边并使用有界循环",
+      message: t("wf.graph.i18n.118"),
+      fix: t("wf.graph.i18n.119"),
     });
   }
 
@@ -1700,8 +1701,8 @@ export function validateGraph(
       code: "missing_trigger",
       scope: "execution",
       severity: "error",
-      message: "工作流还没有入口触发器",
-      fix: "从左侧资源栏拖入触发器",
+      message: t("wf.graph.i18n.120"),
+      fix: t("wf.graph.i18n.121"),
     });
   }
   if (outputs.length === 0) {
@@ -1709,8 +1710,8 @@ export function validateGraph(
       code: "missing_output",
       scope: "execution",
       severity: "error",
-      message: "工作流还没有产出节点，无法登记最终交付物",
-      fix: "从左侧资源栏拖入产出",
+      message: t("wf.graph.i18n.122"),
+      fix: t("wf.graph.i18n.123"),
     });
   }
   const outputIds = new Set(outputs.map((node) => node.id));
@@ -1725,7 +1726,7 @@ export function validateGraph(
         code: "trigger_dead_end",
         scope: "execution",
         severity: "warning",
-        message: `触发器「${trigger.title}」无法到达任何产出`,
+        message: t("wf.graph.i18n.124", { p0: (trigger.title) }),
         node_id: trigger.id,
       });
     }
@@ -1740,9 +1741,9 @@ export function validateGraph(
           code: "unreachable_node",
           scope: "execution",
           severity: "warning",
-          message: `节点「${node.title}」没有入口可以到达`,
+          message: t("wf.graph.i18n.125", { p0: (node.title) }),
           node_id: node.id,
-          fix: "从触发器一侧连线接入",
+          fix: t("wf.graph.i18n.126"),
         });
       }
     }
@@ -1754,8 +1755,8 @@ export function validateGraph(
       code: "missing_workspace",
       scope: "activation",
       severity: "error",
-      message: "尚未绑定工作区，启用前请选择工作区",
-      fix: "在顶栏选择工作区",
+      message: t("wf.graph.i18n.127"),
+      fix: t("wf.graph.i18n.128"),
     });
   }
   if (graph.concurrency === "parallel" && context.workspaceIsGit === false) {
@@ -1763,8 +1764,8 @@ export function validateGraph(
       code: "parallel_requires_git",
       scope: "execution",
       severity: "error",
-      message: "非 Git 工作区仅支持串行，请切换为串行或更换 Git 工作区",
-      fix: "在顶栏切换为串行",
+      message: t("wf.graph.i18n.129"),
+      fix: t("wf.graph.i18n.130"),
     });
   }
 
@@ -1792,7 +1793,7 @@ function validateConditionGroup(
       code: "condition_cycle",
       scope: "structure",
       severity: "error",
-      message: "条件分组引用自身，请重新创建",
+      message: t("wf.graph.i18n.131"),
       node_id: ownerNodeId,
     });
     return;
@@ -1803,9 +1804,9 @@ function validateConditionGroup(
       code: "condition_empty",
       scope: "execution",
       severity: "error",
-      message: "条件分支尚未添加任何判断项",
+      message: t("wf.graph.i18n.132"),
       node_id: ownerNodeId,
-      fix: "添加字段判断或选择“直接生成”",
+      fix: t("wf.graph.i18n.133"),
     });
   }
   for (const item of group.items) {
@@ -1818,7 +1819,7 @@ function validateConditionGroup(
         code: "condition_missing_field",
         scope: "execution",
         severity: "error",
-        message: "条件项尚未选择上游字段",
+        message: t("wf.graph.i18n.134"),
         node_id: ownerNodeId,
         field_id: item.id,
       });
@@ -1829,7 +1830,7 @@ function validateConditionGroup(
         code: "condition_self_field",
         scope: "execution",
         severity: "error",
-        message: "条件不能引用自身的输出字段",
+        message: t("wf.graph.i18n.135"),
         node_id: ownerNodeId,
         field_id: item.id,
       });
@@ -1841,7 +1842,7 @@ function validateConditionGroup(
         code: "condition_dangling_field",
         scope: "execution",
         severity: "error",
-        message: "条件引用的字段不存在，请重新选择",
+        message: t("wf.graph.i18n.136"),
         node_id: ownerNodeId,
         field_id: item.id,
       });
@@ -1853,7 +1854,7 @@ function validateConditionGroup(
         code: "condition_type_mismatch",
         scope: "execution",
         severity: "error",
-        message: `字段「${resolved.field.name}」不支持该判断方式`,
+        message: t("wf.graph.i18n.137", { p0: (resolved.field.name) }),
         node_id: ownerNodeId,
         field_id: item.id,
       });
@@ -1864,7 +1865,7 @@ function validateConditionGroup(
           code: "condition_value_type",
           scope: "execution",
           severity: "error",
-          message: `字段「${resolved.field.name}」需要填写数字`,
+          message: t("wf.graph.i18n.138", { p0: (resolved.field.name) }),
           node_id: ownerNodeId,
           field_id: item.id,
         });
@@ -1873,13 +1874,13 @@ function validateConditionGroup(
     if (
       resolved.field.type === "boolean" &&
       operatorNeedsValue(item.operator) &&
-      !["是", "否", "true", "false"].includes(item.value.trim().toLowerCase())
+      ![t("wf.graph.i18n.139"), t("wf.graph.i18n.140"), "true", "false"].includes(item.value.trim().toLowerCase())
     ) {
       push({
         code: "condition_value_type",
         scope: "execution",
         severity: "error",
-        message: `字段「${resolved.field.name}」只能判断为“是”或“否”`,
+        message: t("wf.graph.i18n.141", { p0: (resolved.field.name) }),
         node_id: ownerNodeId,
         field_id: item.id,
       });
@@ -1890,10 +1891,10 @@ function validateConditionGroup(
         code: "condition_field_not_visible",
         scope: "execution",
         severity: "error",
-        message: `字段「${resolved.field.name}」来自未连接到本节点的 BOT`,
+        message: t("wf.graph.i18n.142", { p0: (resolved.field.name) }),
         node_id: ownerNodeId,
         field_id: item.id,
-        fix: "先连接上游 BOT 再引用其字段",
+        fix: t("wf.graph.i18n.143"),
       });
     }
   }
@@ -2034,9 +2035,9 @@ export function evaluateConditionLeaf(
     case "not_empty":
       return !evaluateConditionLeaf(graph, { ...leaf, operator: "empty" }, values);
     case "is_true":
-      return raw === true || raw === "true" || raw === "是";
+      return raw === true || raw === "true" || raw === t("wf.graph.i18n.139");
     case "is_false":
-      return raw === false || raw === "false" || raw === "否";
+      return raw === false || raw === "false" || raw === t("wf.graph.i18n.140");
     case "contains": {
       if (Array.isArray(raw)) {
         return raw.some((item) => String(item) === leaf.value);
@@ -2068,8 +2069,8 @@ export function evaluateConditionLeaf(
     }
     default: {
       if (type === "boolean") {
-        const left = raw === true || raw === "true" || raw === "是";
-        const right = ["true", "是"].includes(leaf.value.trim().toLowerCase());
+        const left = raw === true || raw === "true" || raw === t("wf.graph.i18n.139");
+        const right = ["true", t("wf.graph.i18n.139")].includes(leaf.value.trim().toLowerCase());
         return leaf.operator === "eq" ? left === right : left !== right;
       }
       if (type === "number") {
@@ -2351,7 +2352,7 @@ export function isGraphDefinition(raw: unknown): boolean {
   );
 }
 
-export function normalizeGraph(raw: unknown, fallbackName = "未命名工作流"): WorkflowGraph | null {
+export function normalizeGraph(raw: unknown, fallbackName = t("wf.graph.i18n.1")): WorkflowGraph | null {
   if (!isGraphDefinition(raw)) {
     return null;
   }
@@ -2445,7 +2446,7 @@ function normalizeNode(raw: Record<string, unknown>): GraphNode | null {
       const retry = isRecord(raw.retry) ? raw.retry : {};
       const suggested = isRecord(raw.suggested)
         ? {
-            name: str(raw.suggested.name, "新 BOT"),
+            name: str(raw.suggested.name, t("wf.graph.i18n.13")),
             persona: str(raw.suggested.persona),
             model: str(raw.suggested.model),
             tools: Array.isArray(raw.suggested.tools)
@@ -2542,7 +2543,7 @@ function normalizeNode(raw: Record<string, unknown>): GraphNode | null {
             .filter(isRecord)
             .map((branch) => ({
               id: str(branch.id, graphId("branch")),
-              label: str(branch.label, "条件成立"),
+              label: str(branch.label, t("wf.graph.i18n.8")),
               condition: normalizeConditionGroup(branch.condition),
             }))
         : [];
@@ -2626,7 +2627,7 @@ function normalizeEdge(raw: unknown): GraphEdge | null {
     from_port: str(raw.from_port, "out") || "out",
     to_node: to,
     to_port: str(raw.to_port, "in") || "in",
-    artifact: str(raw.artifact, "交付物"),
+    artifact: str(raw.artifact, t("wf.graph.i18n.14")),
     ...(typeof raw.alias === "string" && raw.alias ? { alias: raw.alias } : {}),
     ...(typeof raw.rule === "string" && raw.rule ? { rule: raw.rule } : {}),
   };
@@ -2702,25 +2703,25 @@ export interface ImportResult {
   legacy?: boolean;
 }
 
-export function parseImportFile(text: string, fallbackName = "导入的工作流"): ImportResult {
+export function parseImportFile(text: string, fallbackName = t("wf.graph.i18n.144")): ImportResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return { ok: false, error: "文件不是有效的 JSON" };
+    return { ok: false, error: t("wf.graph.i18n.145") };
   }
   if (!isRecord(raw)) {
-    return { ok: false, error: "工作流文件结构不正确" };
+    return { ok: false, error: t("wf.graph.i18n.146") };
   }
   if (raw.schema_version === 1) {
-    return { ok: false, legacy: true, error: "旧版工作流文件不再支持导入，请重新创建" };
+    return { ok: false, legacy: true, error: t("wf.graph.i18n.147") };
   }
   if (raw.schema_version !== GRAPH_SCHEMA_VERSION) {
-    return { ok: false, error: "无法识别的工作流文件版本" };
+    return { ok: false, error: t("wf.graph.i18n.148") };
   }
   const graph = normalizeGraph(raw, fallbackName);
   if (!graph) {
-    return { ok: false, error: "工作流文件结构不正确" };
+    return { ok: false, error: t("wf.graph.i18n.146") };
   }
   // 导入不自动启用、不继承旧环境工作区与权限。
   graph.enabled = false;
@@ -2729,7 +2730,7 @@ export function parseImportFile(text: string, fallbackName = "导入的工作流
   const rawNodes = Array.isArray(raw.nodes) ? raw.nodes : [];
   const rawEdges = Array.isArray(raw.edges) ? raw.edges : [];
   if (graph.nodes.length !== rawNodes.length || graph.edges.length !== rawEdges.length) {
-    return { ok: false, error: "工作流文件包含无法识别的节点或连线" };
+    return { ok: false, error: t("wf.graph.i18n.149") };
   }
   const issues = blockingIssues(validateGraph(graph, { workspaceOverride: true }), "save");
   if (issues.length > 0) {

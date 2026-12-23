@@ -161,7 +161,7 @@ function edgePath(start: { x: number; y: number }, end: { x: number; y: number }
 function defaultArtifact(graph: WorkflowGraph, fromNodeId: string, port: string): string {
   const node = findNode(graph, fromNodeId);
   if (!node) {
-    return "交付物";
+    return t("wf.flow_canvas.i18n.1");
   }
   switch (node.type) {
     case "trigger":
@@ -170,7 +170,7 @@ function defaultArtifact(graph: WorkflowGraph, fromNodeId: string, port: string)
       if (port === "else") {
         return t("wf.condition.else");
       }
-      return node.branches.find((branch) => branch.id === port)?.label || "分支结果";
+      return node.branches.find((branch) => branch.id === port)?.label || t("wf.flow_canvas.i18n.2");
     }
     case "approval":
       return t("wf.artifact.approved");
@@ -187,7 +187,7 @@ function nodeSubtitle(node: GraphNode): string {
   switch (node.type) {
     case "bot": {
       if (node.placeholder || !node.bot_id) {
-        return node.suggested ? `${t("wf.node.new_bot_placeholder")}：${node.suggested.name}` : t("wf.node.unbound_bot");
+        return node.suggested ? t("wf.flow_canvas.i18n.3", { p0: (t("wf.node.new_bot_placeholder")), p1: (node.suggested.name) }) : t("wf.node.unbound_bot");
       }
       const parts: string[] = [];
       if (node.overrides.prompt.trim()) {
@@ -230,7 +230,7 @@ function nodeSubtitle(node: GraphNode): string {
       }`;
     case "output":
       return node.deliverables.length > 0
-        ? node.deliverables.map((item) => item.name).join("、")
+        ? node.deliverables.map((item) => item.name).join(t("wf.flow_canvas.i18n.4"))
         : t("wf.node.no_deliverable");
     default:
       return "";
@@ -661,7 +661,7 @@ export function FlowCanvas({
         data-status={status ?? ""}
         role="group"
         tabIndex={readOnly ? -1 : 0}
-        aria-label={`${t(`wf.node_type.${node.type}`)}：${node.title}${isSelected ? t("wf.canvas.selected_suffix") : ""}`}
+        aria-label={t("wf.flow_canvas.i18n.5", { p0: (t(`wf.node_type.${node.type}`)), p1: (node.title), p2: (isSelected ? t("wf.canvas.selected_suffix") : "") })}
         aria-describedby={nodeIssues.length > 0 ? `wf-node-issues-${node.id}` : undefined}
         onPointerDown={(event) => {
           const target = event.target as HTMLElement;

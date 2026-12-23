@@ -847,6 +847,55 @@ fn workflow_anchor_sessions_are_hidden_from_ordinary_session_list() {
     h.shutdown();
 }
 
+/// 普通 `session_search` 排除工作流锚点/节点子会话（与 session_list 同口径）。
+#[test]
+fn workflow_sessions_are_hidden_from_ordinary_session_search() {
+    let Some(binary) = mock_binary() else {
+        return;
+    };
+    let _serial = serial_guard();
+    let h = harness(&binary, false);
+    h.runtime.block_on(async {
+        let ordinary = h.create_session("mock", "检索隔离·普通会话");
+        let workflow = h.create_session("mock", "检索隔离·工作流会话");
+        let workflow_id = SessionId::new(workflow.clone()).expect("workflow session id");
+        let session = h.reads.session(&workflow_id).await.unwrap().unwrap();
+        let mut config = session.config.clone();
+        config["aether"]["workflow"] = json!({
+            "workflow_id": "wf-search",
+            "workflow_run_id": "run-search",
+            "node_id": null
+        });
+        h.write
+            .execute(StoreCommand::UpdateSessionConfig {
+                session_id: workflow_id,
+                config,
+                updated_at: 999,
+            })
+            .await
+            .unwrap();
+        h.send(&ordinary, "检索隔离关键词 common-needle", "01J8ZQ5R0N7W9Y8X6V4T2S0K71");
+        h.send(&workflow, "检索隔离关键词 common-needle", "01J8ZQ5R0N7W9Y8X6V4T2S0K72");
+
+        let hits = h.call("session_search", json!({ "query": "common-needle" }));
+        let hit_ids = hits
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .collect::<Vec<_>>();
+        assert!(
+            hit_ids.contains(&ordinary.as_str()),
+            "普通会话应命中检索：{hits}"
+        );
+        assert!(
+            !hit_ids.contains(&workflow.as_str()),
+            "工作流会话必须从普通检索排除：{hits}"
+        );
+    });
+    h.shutdown();
+}
+
 /// DoD-1：deny 回环（适配器收到 deny → tool.call_failed；审计落库）。
 #[test]
 fn permission_loop_deny_is_delivered_to_the_adapter() {

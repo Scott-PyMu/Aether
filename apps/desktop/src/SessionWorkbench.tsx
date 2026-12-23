@@ -125,6 +125,7 @@ import { ToolCallCard } from "./ToolCallCard";
 import { projectSession } from "./sessionProjection";
 import {
   groupSessions,
+  groupWorkflowSessions,
   SESSION_GROUP_TITLES,
 } from "./sessionGroups";
 import {
@@ -499,6 +500,15 @@ export function SessionWorkbench({
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   /** 从工作流运行页单独打开的工作流会话（锚点/节点子会话；普通侧栏列表继续排除）。 */
   const [pinnedWorkflowSessions, setPinnedWorkflowSessions] = useState<SessionSummary[]>([]);
+  /** 设计 v1.1 §7.1：侧栏工作流会话树（按工作流折叠，再按运行展开）。 */
+  const [workflowTreeOpen, setWorkflowTreeOpen] = useState(false);
+  const [workflowTreeLoading, setWorkflowTreeLoading] = useState(false);
+  const [workflowTreeLoaded, setWorkflowTreeLoaded] = useState(false);
+  const [workflowTreeError, setWorkflowTreeError] = useState<string | null>(null);
+  const [workflowSessions, setWorkflowSessions] = useState<SessionSummary[]>([]);
+  const [expandedWorkflows, setExpandedWorkflows] = useState<Set<string>>(
+    () => new Set(),
+  );
   /** DSH 归档：默认从工作区树隐藏；仅本地 UI 状态，不删除核心会话/消息。 */
   const [archivedSessionIds, setArchivedSessionIds] = useState<string[]>(
     loadArchivedSessionIds,
@@ -799,17 +809,15 @@ export function SessionWorkbench({
     () => projectSession(eventsState.events, currentMessages),
     [eventsState.events, currentMessages],
   );
-  const allSessions = useMemo(() => {
+  // 会话列表规模小；直接合并（不用 useMemo），避免测试/调用方原地更新列表数组时陈旧。
+  const allSessions = (() => {
     const merged = new Map(sessions.map((session) => [session.id, session]));
     for (const session of pinnedWorkflowSessions) {
       merged.set(session.id, session);
     }
     return [...merged.values()];
-  }, [pinnedWorkflowSessions, sessions]);
-  const activeSession = useMemo(
-    () => allSessions.find((session) => session.id === activeSessionId) ?? null,
-    [allSessions, activeSessionId],
-  );
+  })();
+  const activeSession = allSessions.find((session) => session.id === activeSessionId) ?? null;
   /**
    * DSH 新会话首屏：新建后尚未发送任何消息时展示居中 hero（品牌、工作区、
    * 模式与输入框）；发送第一条消息后自动进入正式会话界面。
@@ -1075,15 +1083,15 @@ export function SessionWorkbench({
   }, [providersIpcProp, settingsIpcProp]);
   /** M7-04：打开的标签会话（按标签顺序；过滤已不存在的会话）。 */
   const tabSessions = useMemo(() => {
-    const byId = new Map(sessions.map((session) => [session.id, session]));
+    const byId = new Map(allSessions.map((session) => [session.id, session]));
     return layout.tabs
       .map((id) => byId.get(id))
       .filter((session): session is SessionSummary => session !== undefined);
-  }, [layout.tabs, sessions]);
+  }, [allSessions, layout.tabs]);
   /** M7-04：分屏第二窗格会话（`null` = 单窗格）。 */
   const splitSession = useMemo(
-    () => sessions.find((session) => session.id === layout.split) ?? null,
-    [layout.split, sessions],
+    () => allSessions.find((session) => session.id === layout.split) ?? null,
+    [allSessions, layout.split],
   );
   /** M7-04：分屏开关可用（已开 → 可关；未开 → 需存在可放入第二窗格的其他标签）。 */
   const splitEnabled =
@@ -1152,8 +1160,8 @@ export function SessionWorkbench({
       login:
         grokRuntime.authRequired && ipc.loginRuntime !== undefined
           ? {
-              label: "登录 Grok Build",
-              busyLabel: "登录中…",
+              label: t("wf.ui.session_workbench.i18n.1"),
+              busyLabel: t("wf.ui.session_workbench.i18n.2"),
               busy: grokRuntime.loginBusy,
               onClick: () => void grokRuntime.login(),
             }
@@ -1161,8 +1169,8 @@ export function SessionWorkbench({
       refresh:
         ipc.fetchRuntimeModels !== undefined
           ? {
-              label: "刷新模型",
-              busyLabel: "刷新中…",
+              label: t("wf.ui.session_workbench.i18n.3"),
+              busyLabel: t("wf.ui.session_workbench.i18n.4"),
               busy: grokRuntime.loading,
               onClick: () => void grokRuntime.refresh(true),
             }
@@ -1210,6 +1218,7 @@ export function SessionWorkbench({
    * 或增量维护）保持视图一致，不引入引用不变导致的陈旧分组。
    */
   const sessionGroups = groupSessions(sessions);
+  const workflowSessionGroups = groupWorkflowSessions(workflowSessions);
 
   /** 结构化错误上报（展示文本 + `data-code`；UI-UX §7.3）。 */
   const reportError = useCallback((failure: unknown) => {
@@ -1648,6 +1657,60 @@ export function SessionWorkbench({
     [applyLayout, exitNewSessionDraft, layout, onCloseTasks],
   );
 
+  /** 从工作流会话树打开锚点/节点子会话：先加入 pinned 再激活标签。 */
+  const openWorkflowSession = useCallback(
+    (session: SessionSummary) => {
+      setPinnedWorkflowSessions((previous) => {
+        const next = previous.some((item) => item.id === session.id)
+          ? previous
+          : [...previous, session];
+        pinnedWorkflowSessionsRef.current = next;
+        return next;
+      });
+      openSessionView(session.id);
+    },
+    [openSessionView],
+  );
+
+  /** 侧栏工作流会话树展开/折叠；首次展开按 include_workflow 拉取（普通列表仍隔离）。 */
+  const toggleWorkflowTree = useCallback(async () => {
+    if (workflowTreeOpen) {
+      setWorkflowTreeOpen(false);
+      return;
+    }
+    setWorkflowTreeOpen(true);
+    if (workflowTreeLoaded || workflowTreeLoading) {
+      return;
+    }
+    setWorkflowTreeLoading(true);
+    setWorkflowTreeError(null);
+    try {
+      const list = await ipc.listSessions({
+        include_children: true,
+        include_workflow: true,
+        limit: 500,
+      });
+      setWorkflowSessions(list);
+      setWorkflowTreeLoaded(true);
+    } catch (failure) {
+      setWorkflowTreeError(describeIpcError(failure));
+    } finally {
+      setWorkflowTreeLoading(false);
+    }
+  }, [ipc, workflowTreeLoaded, workflowTreeLoading, workflowTreeOpen]);
+
+  const toggleWorkflowGroup = useCallback((workflowId: string) => {
+    setExpandedWorkflows((previous) => {
+      const next = new Set(previous);
+      if (next.has(workflowId)) {
+        next.delete(workflowId);
+      } else {
+        next.add(workflowId);
+      }
+      return next;
+    });
+  }, []);
+
   /** M7-04：标签点击（聚焦；分屏窗格会话被聚焦时两窗格对调）。 */
   const onActivateTab = useCallback(
     (sessionId: string) => {
@@ -1689,14 +1752,16 @@ export function SessionWorkbench({
         }
         const target = list.find((session) => session.id === targetId);
         if (!target) {
-          reportError(new Error("会话不存在或已删除"));
+          reportError(new Error(t("wf.ui.session_workbench.i18n.5")));
           return;
         }
-        setPinnedWorkflowSessions((previous) =>
-          previous.some((session) => session.id === target.id)
+        setPinnedWorkflowSessions((previous) => {
+          const next = previous.some((session) => session.id === target.id)
             ? previous
-            : [...previous, target],
-        );
+            : [...previous, target];
+          pinnedWorkflowSessionsRef.current = next;
+          return next;
+        });
         onCloseTasks?.();
         setMode("agent");
         exitNewSessionDraft();
@@ -3312,6 +3377,105 @@ export function SessionWorkbench({
               ) : null}
             </ul>
           )}
+
+          {/* 设计 v1.1 §7.1：工作流锚点/节点子会话从普通列表隔离，按工作流折叠、再按运行展开。 */}
+          <section className="workflow-session-section" data-testid="workflow-session-section">
+            <button
+              type="button"
+              className="workflow-session-toggle"
+              data-testid="workflow-session-toggle"
+              aria-expanded={workflowTreeOpen}
+              onClick={() => void toggleWorkflowTree()}
+            >
+              <span>{t("session.workflow_sessions_title")}</span>
+              <span className="workflow-session-toggle-icon" aria-hidden="true">
+                {workflowTreeOpen ? "▾" : "▸"}
+              </span>
+            </button>
+            {workflowTreeOpen ? (
+              <div className="workflow-session-tree" data-testid="workflow-session-tree">
+                {workflowTreeLoading ? (
+                  <p className="workflow-session-muted" data-testid="workflow-sessions-loading">
+                    {t("session.workflow_sessions_loading")}
+                  </p>
+                ) : null}
+                {workflowTreeError ? (
+                  <p
+                    className="workflow-session-error"
+                    data-testid="workflow-sessions-error"
+                    role="alert"
+                  >
+                    {t("session.workflow_load_failed", { p0: workflowTreeError })}
+                  </p>
+                ) : null}
+                {!workflowTreeLoading && !workflowTreeError && workflowSessionGroups.length === 0 ? (
+                  <p className="workflow-session-muted" data-testid="workflow-sessions-empty">
+                    {t("session.workflow_sessions_empty")}
+                  </p>
+                ) : null}
+                {workflowSessionGroups.map((workflow) => {
+                  const expanded = expandedWorkflows.has(workflow.workflowId);
+                  return (
+                    <div
+                      key={workflow.workflowId}
+                      className="workflow-session-group"
+                      data-testid="workflow-session-group"
+                      data-workflow-id={workflow.workflowId}
+                    >
+                      <button
+                        type="button"
+                        className="workflow-session-group-toggle"
+                        data-testid="workflow-session-group-toggle"
+                        aria-expanded={expanded}
+                        onClick={() => toggleWorkflowGroup(workflow.workflowId)}
+                      >
+                        <span>{t("session.workflow_group_label", { p0: workflow.workflowId })}</span>
+                        <span className="workflow-session-count">{workflow.runs.length}</span>
+                      </button>
+                      {expanded ? (
+                        <div className="workflow-session-runs" data-testid="workflow-session-runs">
+                          {workflow.runs.map((run) => (
+                            <div
+                              key={run.runId}
+                              className="workflow-session-run"
+                              data-testid="workflow-run-group"
+                              data-run-id={run.runId}
+                            >
+                              <span className="workflow-run-label">
+                                {t("session.workflow_run_label", { p0: run.runId })}
+                              </span>
+                              <ul className="workflow-run-items">
+                                {run.sessions.map((session) => (
+                                  <li key={session.id}>
+                                    <button
+                                      type="button"
+                                      className={
+                                        session.id === activeSessionId
+                                          ? "workflow-session-item active"
+                                          : "workflow-session-item"
+                                      }
+                                      data-testid="workflow-session-item"
+                                      data-session-id={session.id}
+                                      aria-label={t("session.workflow_open_session_aria", {
+                                        p0: session.title,
+                                      })}
+                                      onClick={() => openWorkflowSession(session)}
+                                    >
+                                      {session.title}
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
 
           <div
             className={createOpen ? "session-create" : "session-create collapsed"}
