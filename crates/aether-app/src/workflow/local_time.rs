@@ -350,7 +350,7 @@ pub fn local_timezone_key() -> String {
         let initial = local_parts_with_offset(now, offset_for_unix_at(now));
         for month_offset in 0..=13i32 {
             let (year, month) = {
-                let total = i32::from(initial.month) - 1 + month_offset;
+                let total = initial.month as i32 - 1 + month_offset;
                 (initial.year + total.div_euclid(12), total.rem_euclid(12) + 1)
             };
             let days = days_from_civil(year, month as u32, 1);
