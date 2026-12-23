@@ -4,6 +4,9 @@
 //! UTC 时刻的真实偏移；不再把“当前偏移”套用到未来所有时刻。规则缓存 5 分钟，
 //! 系统时区变化后下次刷新生效。Unix 下按给定时刻调用 `date -d @<秒> +%z` 并缓存。
 
+// Windows 时区规则解析仅在 Windows 目标或测试中参与调用；Unix 生产构建由系统偏移实现。
+#![cfg_attr(unix, allow(dead_code))]
+
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};

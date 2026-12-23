@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,6 +28,18 @@ use tokio::sync::Semaphore;
 
 type Responder =
     Arc<dyn Fn(&AgentRequest, u32) -> Result<Value, AgentError> + Send + Sync>;
+
+/// CI 的 `%TEMP%` 形如 `C:\Users\RUNNER~1\...`，含 8.3 短名（D9/T7 拒绝样本形态）；
+/// 需要经过路径校验的测试输入先 canonicalize 并剥离 `\\?\` 前缀，与其余路径测试夹具一致。
+fn long_path(path: &Path) -> String {
+    let canonical = std::fs::canonicalize(path).expect("canonicalize 夹具路径");
+    let text = canonical.to_string_lossy().to_string();
+    #[cfg(windows)]
+    if let Some(stripped) = text.strip_prefix(r"\\?\") {
+        return stripped.to_string();
+    }
+    text
+}
 
 struct TestAgent {
     calls: Arc<Mutex<HashMap<String, u32>>>,
@@ -2938,7 +2950,7 @@ async fn real_file_artifact_is_published_and_previewed() {
     assert!(preview.contains("AETHER_FILE_ARTIFACT_PREVIEW_OK"));
     let artifact_id = artifacts[0]["id"].as_str().expect("artifact id").to_owned();
     let export_dir = tempfile::tempdir().unwrap();
-    let target = export_dir.path().join("另存报告.md");
+    let target = PathBuf::from(long_path(export_dir.path())).join("另存报告.md");
     let exported = harness
         .control
         .workflow_artifact_export(&WorkflowArtifactExportRequest {
@@ -4305,7 +4317,7 @@ async fn acceptance_ac8_bot_delete_placeholders_and_import_old_new_files() {
     let error = harness
         .control
         .workflow_import(&WorkflowImportRequest {
-            source_path: old_path.to_string_lossy().into_owned(),
+            source_path: long_path(&old_path),
             name_override: None,
         })
         .expect_err("旧版工作流文件必须拒绝");
@@ -4326,7 +4338,7 @@ async fn acceptance_ac8_bot_delete_placeholders_and_import_old_new_files() {
     let result = harness
         .control
         .workflow_import(&WorkflowImportRequest {
-            source_path: new_path.to_string_lossy().into_owned(),
+            source_path: long_path(&new_path),
             name_override: None,
         })
         .unwrap();
