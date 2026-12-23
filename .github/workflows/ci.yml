@@ -1165,12 +1165,23 @@ jobs:
           # 回归与覆盖率使用 runner 的长路径临时目录（不放在仓库工作区内，避免测试夹具路径歧义）。
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
+          # 测试内创建的临时 git 仓库需与工作区一致按 LF 检出（Windows runner 全局默认可能为 CRLF）。
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: "core.autocrlf"
+          GIT_CONFIG_VALUE_0: "false"
+          GIT_CONFIG_KEY_1: "core.eol"
+          GIT_CONFIG_VALUE_1: "lf"
         run: pnpm m9-13:regression
       - name: M9-13/G8 Rust 覆盖率（全量；Tauri 已退役）
         shell: powershell
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: "core.autocrlf"
+          GIT_CONFIG_VALUE_0: "false"
+          GIT_CONFIG_KEY_1: "core.eol"
+          GIT_CONFIG_VALUE_1: "lf"
           # `--branch` 为 rustc 不稳定选项；保持 stable 编译器以维持行覆盖口径一致。
           # `--no-rustc-wrapper` + 显式 RUSTFLAGS 规避 cargo-llvm-cov wrapper 在部分 crate 漏插桩。
           RUSTC_BOOTSTRAP: "1"
