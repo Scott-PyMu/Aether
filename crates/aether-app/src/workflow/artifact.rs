@@ -229,7 +229,7 @@ mod tests {
         if let Some(stripped) = text.strip_prefix(r"\\?\") {
             return PathBuf::from(stripped);
         }
-        canonical
+        PathBuf::from(text)
     }
 
     #[test]
