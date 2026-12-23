@@ -1145,6 +1145,11 @@ jobs:
         run: pnpm package:desktop:test
       - name: 生成 M9-13 CI 数据夹具
         run: node scripts/test/m9-13/seed-fixture.mjs --out dist-out/m9-13-fixture
+      - name: 预热 aetherd（消除 Windows 首次加载扫描对握手计时的影响）
+        shell: powershell
+        run: |
+          & target\debug\aetherd.exe --version | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: M9-13 性能硬阈值
         run: pnpm m9-13:performance
       - name: M9-13 内测数据/备份恢复/安全模式/Keychain
