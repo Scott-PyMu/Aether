@@ -220,6 +220,18 @@ mod tests {
 
     use super::*;
 
+    /// CI 的 `%TEMP%` 可能带 8.3 短名（`RUNNER~1`），导出目标校验按设计拒绝短名；
+    /// 测试夹具统一展开为长路径后再派生目标。
+    fn long_path(path: &Path) -> PathBuf {
+        let canonical = std::fs::canonicalize(path).expect("canonicalize 夹具路径");
+        let text = canonical.to_string_lossy().to_string();
+        #[cfg(windows)]
+        if let Some(stripped) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+        canonical
+    }
+
     #[test]
     fn artifact_paths_are_relative_and_instance_isolated() {
         assert_eq!(
@@ -248,8 +260,9 @@ mod tests {
     #[test]
     fn exports_managed_file_and_directory_artifacts_safely() {
         let temp = tempfile::tempdir().unwrap();
-        let data_dir = temp.path().join("data");
-        let out_dir = temp.path().join("out");
+        let root = long_path(temp.path());
+        let data_dir = root.join("data");
+        let out_dir = root.join("out");
         std::fs::create_dir_all(&out_dir).unwrap();
         let file_rel = "workflow-artifacts/run-1/node-1/01ART-report.md";
         let file_source = data_dir.join(file_rel);
