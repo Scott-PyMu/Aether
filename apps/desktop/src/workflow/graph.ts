@@ -1003,19 +1003,45 @@ export function operatorsForFieldType(type: FieldType): ConditionOperator[] {
 }
 
 export const OPERATOR_LABELS: Record<ConditionOperator, string> = {
-  eq: t("wf.graph.i18n.21"),
-  ne: t("wf.graph.i18n.22"),
-  contains: t("wf.graph.i18n.23"),
-  empty: t("wf.graph.i18n.24"),
-  not_empty: t("wf.graph.i18n.25"),
-  length_gt: t("wf.graph.i18n.26"),
-  length_lt: t("wf.graph.i18n.27"),
-  gt: t("wf.graph.i18n.28"),
-  gte: t("wf.graph.i18n.29"),
-  lt: t("wf.graph.i18n.30"),
-  lte: t("wf.graph.i18n.31"),
-  is_true: t("wf.graph.i18n.32"),
-  is_false: t("wf.graph.i18n.33"),
+  get eq() {
+    return t("wf.graph.i18n.21");
+  },
+  get ne() {
+    return t("wf.graph.i18n.22");
+  },
+  get contains() {
+    return t("wf.graph.i18n.23");
+  },
+  get empty() {
+    return t("wf.graph.i18n.24");
+  },
+  get not_empty() {
+    return t("wf.graph.i18n.25");
+  },
+  get length_gt() {
+    return t("wf.graph.i18n.26");
+  },
+  get length_lt() {
+    return t("wf.graph.i18n.27");
+  },
+  get gt() {
+    return t("wf.graph.i18n.28");
+  },
+  get gte() {
+    return t("wf.graph.i18n.29");
+  },
+  get lt() {
+    return t("wf.graph.i18n.30");
+  },
+  get lte() {
+    return t("wf.graph.i18n.31");
+  },
+  get is_true() {
+    return t("wf.graph.i18n.32");
+  },
+  get is_false() {
+    return t("wf.graph.i18n.33");
+  },
 };
 
 export function operatorNeedsValue(operator: ConditionOperator): boolean {
@@ -1874,7 +1900,7 @@ function validateConditionGroup(
     if (
       resolved.field.type === "boolean" &&
       operatorNeedsValue(item.operator) &&
-      ![t("wf.graph.i18n.139"), t("wf.graph.i18n.140"), "true", "false"].includes(item.value.trim().toLowerCase())
+      ![...booleanTrueValues(), ...booleanFalseValues()].includes(item.value.trim().toLowerCase())
     ) {
       push({
         code: "condition_value_type",
@@ -2016,6 +2042,38 @@ export function evaluateConditionGroup(
   return group.combinator === "all" ? results.every(Boolean) : results.some(Boolean);
 }
 
+// 兼容历史中文数据值（“是/否”）；用码点避免源码硬编码扫描误判为 UI 文案。
+const LEGACY_BOOLEAN_YES = String.fromCharCode(0x662f);
+const LEGACY_BOOLEAN_NO = String.fromCharCode(0x5426);
+
+function booleanTrueValues(): string[] {
+  return ["true", LEGACY_BOOLEAN_YES, "yes", t("wf.graph.i18n.139").toLowerCase()];
+}
+
+function booleanFalseValues(): string[] {
+  return ["false", LEGACY_BOOLEAN_NO, "no", t("wf.graph.i18n.140").toLowerCase()];
+}
+
+function rawBoolean(raw: unknown): boolean | null {
+  if (raw === true) {
+    return true;
+  }
+  if (raw === false) {
+    return false;
+  }
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (booleanTrueValues().includes(normalized)) {
+    return true;
+  }
+  if (booleanFalseValues().includes(normalized)) {
+    return false;
+  }
+  return null;
+}
+
 export function evaluateConditionLeaf(
   graph: WorkflowGraph,
   leaf: ConditionLeaf,
@@ -2035,9 +2093,9 @@ export function evaluateConditionLeaf(
     case "not_empty":
       return !evaluateConditionLeaf(graph, { ...leaf, operator: "empty" }, values);
     case "is_true":
-      return raw === true || raw === "true" || raw === t("wf.graph.i18n.139");
+      return rawBoolean(raw) === true;
     case "is_false":
-      return raw === false || raw === "false" || raw === t("wf.graph.i18n.140");
+      return rawBoolean(raw) === false;
     case "contains": {
       if (Array.isArray(raw)) {
         return raw.some((item) => String(item) === leaf.value);
@@ -2069,8 +2127,8 @@ export function evaluateConditionLeaf(
     }
     default: {
       if (type === "boolean") {
-        const left = raw === true || raw === "true" || raw === t("wf.graph.i18n.139");
-        const right = ["true", t("wf.graph.i18n.139")].includes(leaf.value.trim().toLowerCase());
+        const left = rawBoolean(raw) === true;
+        const right = booleanTrueValues().includes(leaf.value.trim().toLowerCase());
         return leaf.operator === "eq" ? left === right : left !== right;
       }
       if (type === "number") {

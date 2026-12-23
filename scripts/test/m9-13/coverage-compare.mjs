@@ -144,6 +144,9 @@ if (existsSync(fullReport)) {
       crates[crate].total += Number(lines.count ?? 0);
     }
   }
+  const totals = report.data?.[0]?.totals ?? {};
+  const branchTotals = totals.branches ?? {};
+  const lineTotals = totals.lines ?? {};
   full = {
     source: path.relative(repoRoot, fullReport).split(path.sep).join("/"),
     crates: Object.fromEntries(
@@ -156,8 +159,25 @@ if (existsSync(fullReport)) {
         },
       ]),
     ),
+    totals: {
+      lines: {
+        count: Number(lineTotals.count ?? 0),
+        covered: Number(lineTotals.covered ?? 0),
+        percent: Number(lineTotals.percent ?? 0),
+      },
+      branches: {
+        count: Number(branchTotals.count ?? 0),
+        covered: Number(branchTotals.covered ?? 0),
+        percent: Number(branchTotals.percent ?? 0),
+      },
+    },
   };
   record("G8 全量覆盖率报告存在", true, full.source);
+  record(
+    "Rust 全量分支覆盖已统计",
+    full.totals.branches.count > 0,
+    `branches=${full.totals.branches.covered}/${full.totals.branches.count}（${full.totals.branches.percent.toFixed(2)}%）`,
+  );
 } else {
   const tauriRetired = !existsSync(path.join(repoRoot, "crates", "aether-tauri"));
   record(

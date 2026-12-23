@@ -347,6 +347,13 @@ if (coverage) {
     Boolean(g8?.source),
     g8?.status ?? g8?.source ?? "缺失",
   );
+  check(
+    "Rust 分支覆盖率已执行",
+    Number(g8?.totals?.branches?.count ?? 0) > 0,
+    g8?.totals?.branches
+      ? `${g8.totals.branches.covered}/${g8.totals.branches.count}（${Number(g8.totals.branches.percent).toFixed(2)}%）`
+      : "缺失",
+  );
 }
 
 // ===== 7. 平台矩阵 =====

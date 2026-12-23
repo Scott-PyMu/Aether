@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-12T02:13:18.082Z",
+  "generatedAt": "2026-12-23T16:54:58.477Z",
   "electron": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\aether-electron45-fixed\\electron.exe",
   "results": [
     {
@@ -13,7 +13,7 @@
       },
       "overflowX": false,
       "title": "Aether",
-      "screenshotBytes": 51302
+      "screenshotBytes": 85859
     },
     {
       "name": "zh-CN-dark-settings",
@@ -26,7 +26,7 @@
       },
       "overflowX": false,
       "title": "Aether",
-      "screenshotBytes": 75240
+      "screenshotBytes": 113438
     },
     {
       "name": "zh-CN-light-settings",
@@ -39,7 +39,7 @@
       },
       "overflowX": false,
       "title": "Aether",
-      "screenshotBytes": 103116
+      "screenshotBytes": 89875
     },
     {
       "name": "en-US-light-settings",
@@ -52,7 +52,7 @@
       },
       "overflowX": false,
       "title": "Aether",
-      "screenshotBytes": 106251
+      "screenshotBytes": 92750
     },
     {
       "name": "en-US-light-workbench",
@@ -65,7 +65,7 @@
       },
       "overflowX": false,
       "title": "Aether",
-      "screenshotBytes": 56029
+      "screenshotBytes": 166603
     },
     {
       "name": "en-US-dark-workbench",
@@ -78,7 +78,7 @@
       },
       "overflowX": false,
       "title": "Aether",
-      "screenshotBytes": 52019
+      "screenshotBytes": 88612
     }
   ]
 }

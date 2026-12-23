@@ -26,12 +26,12 @@ export interface CronValidation {
   };
 }
 
-const FIELD_RANGES: Array<{ name: string; min: number; max: number }> = [
-  { name: t("wf.cron.i18n.1"), min: 0, max: 59 },
-  { name: t("wf.cron.i18n.2"), min: 0, max: 23 },
-  { name: t("wf.cron.i18n.3"), min: 1, max: 31 },
-  { name: t("wf.cron.i18n.4"), min: 1, max: 12 },
-  { name: t("wf.cron.i18n.5"), min: 0, max: 7 },
+const FIELD_RANGES: Array<{ nameKey: string; min: number; max: number }> = [
+  { nameKey: "wf.cron.i18n.1", min: 0, max: 59 },
+  { nameKey: "wf.cron.i18n.2", min: 0, max: 23 },
+  { nameKey: "wf.cron.i18n.3", min: 1, max: 31 },
+  { nameKey: "wf.cron.i18n.4", min: 1, max: 12 },
+  { nameKey: "wf.cron.i18n.5", min: 0, max: 7 },
 ];
 
 function parseField(raw: string, min: number, max: number): Set<number> | string {
@@ -102,7 +102,7 @@ export function validateCron(expression: string): CronValidation {
     const range = FIELD_RANGES[index]!;
     const result = parseField(fields[index]!, range.min, range.max);
     if (typeof result === "string") {
-      return { valid: false, error: t("wf.cron.i18n.17", { p0: (range.name), p1: (result) }) };
+      return { valid: false, error: t("wf.cron.i18n.17", { p0: (t(range.nameKey)), p1: (result) }) };
     }
     parsed.push(result);
   }

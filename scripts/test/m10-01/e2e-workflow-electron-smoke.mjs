@@ -13,8 +13,9 @@
  *   2. 确定性播种一次成功运行和受管 PDF 产物（真实 SQLite + 受管目录文件）；
  *   3. 运行视图“打开 PDF” → Electron `setWindowOpenHandler` 拦截自定义协议 →
  *      daemon `workflow_artifact_export` 导出临时文件 → `shell.openPath`（测试替身记录路径）；
- *   4. 运行视图“另存” → 原生另存为对话框（测试替身返回目标）→ `ref_pick(save)` →
- *      `workflow_artifact_export` 写出目标文件并提示保存路径；
+ *   4. 运行视图“另存” → 原生另存为对话框（默认测试替身返回目标；
+ *      `AETHER_WORKFLOW_SMOKE_REAL_SAVE_DIALOG=1` 时驱动真实系统另存对话框）→
+ *      `ref_pick(save)` → `workflow_artifact_export` 写出目标文件并提示保存路径；
  *   5. 退出时清理桌面预览临时目录；
  *   6. 真实模型供应商规划：daemon `workflow_plan` RPC + Workflows Studio 一句话编排 UI，
  *      验证真实 OpenCode Go 模型返回的规划可落到画布并自动保存。
@@ -23,9 +24,10 @@
  *   AETHER_OPENCODE_KEY / AETHER_OPENCODE_KEY_FILE
  *   AETHER_WORKFLOW_SMOKE_MODEL  （默认 deepseek-v4.1-flash）
  *   AETHER_WORKFLOW_SMOKE_REAL_VIEWER=1 （不替换 shell.openPath，真实弹出系统默认 PDF 查看器）
+ *   AETHER_WORKFLOW_SMOKE_REAL_SAVE_DIALOG=1 （不替换 dialog.showSaveDialog，驱动真实系统另存对话框）
  *   AETHER_WORKFLOW_SMOKE_KEEP=1 （保留工作目录供排查；默认成功/失败后清理）
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import {
@@ -34,6 +36,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync as fsRealpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -60,6 +63,7 @@ const APP_URL = "aether://app/index.html";
 const model = process.env.AETHER_WORKFLOW_SMOKE_MODEL?.trim() || "deepseek-v4.1-flash";
 const keepWorkspace = process.env.AETHER_WORKFLOW_SMOKE_KEEP === "1";
 const realViewer = process.env.AETHER_WORKFLOW_SMOKE_REAL_VIEWER === "1";
+const realSaveDialog = process.env.AETHER_WORKFLOW_SMOKE_REAL_SAVE_DIALOG === "1";
 const PDF_NAME = "周报.pdf";
 const MARKDOWN_NAME = "周报摘要.md";
 const EXPECTED_WORKFLOW_NAME = "真实模型规划周报";
@@ -140,6 +144,16 @@ function makeWorkspace() {
     product: path.join(dir, "workspace"),
   };
   for (const item of [ws.dataDir, ws.userData, ws.registry, ws.downloads, ws.out, ws.tmp, ws.product]) {
+    mkdirSync(item, { recursive: true });
+  }
+  // Windows 原生另存对话框依赖用户配置目录下的标准已知文件夹；
+  // 测试隔离 USERPROFILE 后必须补齐这些目录，否则对话框会弹出“位置不可用”。
+  for (const item of [
+    path.join(ws.root, "AppData", "Roaming"),
+    path.join(ws.root, "AppData", "Local"),
+    path.join(ws.root, "Documents"),
+    path.join(ws.root, "Desktop"),
+  ]) {
     mkdirSync(item, { recursive: true });
   }
   return ws;
@@ -246,7 +260,13 @@ async function closeApp(app) {
 
 async function patchDialogs(
   app,
-  { savePath = null, openPath = null, useRealViewer = false, openError = "" } = {},
+  {
+    savePath = null,
+    openPath = null,
+    useRealViewer = false,
+    openError = "",
+    useRealSaveDialog = false,
+  } = {},
 ) {
   await app.evaluate(
     ({ dialog, shell }, payload) => {
@@ -274,16 +294,84 @@ async function patchDialogs(
           return "";
         };
       }
-      dialog.showSaveDialog = async () => ({
-        canceled: payload.savePath === null,
-        filePath: payload.savePath ?? "",
-      });
+      if (!payload.useRealSaveDialog) {
+        dialog.showSaveDialog = async () => ({
+          canceled: payload.savePath === null,
+          filePath: payload.savePath ?? "",
+        });
+      }
       dialog.showOpenDialog = async () => ({
         canceled: payload.openPath === null,
         filePaths: payload.openPath === null ? [] : [payload.openPath],
       });
     },
-    { savePath, openPath, useRealViewer, openError },
+    { savePath, openPath, useRealViewer, openError, useRealSaveDialog },
+  );
+}
+
+function scheduleRealSaveDialogConfirm(ws) {
+  const logPath = path.join(ws.root, "save-dialog-helper.log");
+  const scriptPath = path.join(ws.tmp, "real-save-dialog.ps1");
+  const script = `param([string]$Title, [string]$LogPath)
+$ErrorActionPreference = 'Stop'
+Add-Type @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class AetherSaveDialog {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+  public static IntPtr FindDialog(string title) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
+      var cb = new StringBuilder(64); GetClassName(h, cb, 64);
+      if (sb.ToString() == title && cb.ToString() == "#32770") { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+"@
+for ($i = 0; $i -lt 200; $i++) {
+  $handle = [AetherSaveDialog]::FindDialog($Title)
+  if ($handle -ne [IntPtr]::Zero) {
+    Add-Content -Path $LogPath -Value "found at $i"
+    Start-Sleep -Milliseconds 800
+    for ($attempt = 0; $attempt -lt 8; $attempt++) {
+      $handle = [AetherSaveDialog]::FindDialog($Title)
+      if ($handle -eq [IntPtr]::Zero) { break }
+      [void][AetherSaveDialog]::PostMessage($handle, 0x0111, [IntPtr]1, [IntPtr]::Zero)
+      Add-Content -Path $LogPath -Value "posted IDOK attempt $attempt"
+      Start-Sleep -Milliseconds 400
+    }
+    exit 0
+  }
+  Start-Sleep -Milliseconds 100
+}
+Add-Content -Path $LogPath -Value "dialog not found"
+exit 1
+`;
+  writeFileSync(scriptPath, `\uFEFF${script}`, "utf8");
+  return spawn(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-WindowStyle",
+      "Hidden",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      scriptPath,
+      "-Title",
+      "另存产物",
+      "-LogPath",
+      logPath,
+    ],
+    { stdio: "ignore", windowsHide: true },
   );
 }
 
@@ -308,12 +396,25 @@ function closeViewerWindows(fileName) {
   if (process.platform !== "win32") return;
   const script = [
     "$name = $env:AETHER_VIEWER_WINDOW_NAME",
-    "Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Contains($name) } | ForEach-Object { $_.CloseMainWindow() | Out-Null }",
-  ].join("; ");
+    "$targets = @(Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Contains($name) })",
+    "$ids = @($targets | ForEach-Object { $_.Id })",
+    "foreach ($target in $targets) { $target.CloseMainWindow() | Out-Null }",
+    "$deadline = (Get-Date).AddSeconds(5)",
+    "while ((Get-Date) -lt $deadline) {",
+    "  $alive = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })",
+    "  if ($alive.Count -eq 0) { break }",
+    "  Start-Sleep -Milliseconds 200",
+    "}",
+    "foreach ($id in $ids) {",
+    "  $process = Get-Process -Id $id -ErrorAction SilentlyContinue",
+    "  if ($process) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }",
+    "}",
+    "Start-Sleep -Milliseconds 500",
+  ].join("\n");
   spawnSync("powershell.exe", ["-NoProfile", "-Command", script], {
     encoding: "utf8",
     env: { ...process.env, AETHER_VIEWER_WINDOW_NAME: fileName },
-    timeout: 15_000,
+    timeout: 20_000,
   });
 }
 
@@ -600,11 +701,14 @@ async function main() {
     );
     record("真实 daemon：workflow_run_get 返回播种 PDF 与非 PDF（Markdown）产物", true);
 
-    const savePath = path.join(ws.out, "另存-周报.pdf");
+    const savePath = realSaveDialog
+      ? path.join(fsRealpathSync.native(ws.downloads), PDF_NAME)
+      : path.join(ws.out, "另存-周报.pdf");
     await patchDialogs(app, {
       savePath,
       openPath: ws.out,
       useRealViewer: realViewer,
+      useRealSaveDialog: realSaveDialog,
     });
     await openWorkflowsAndRun(page, seeded.workflowId);
     const previewDirs = new Set();
@@ -661,17 +765,23 @@ async function main() {
       openedPath,
     );
 
+    const saveDialogHelper = realSaveDialog ? scheduleRealSaveDialogConfirm(ws) : null;
     await page.click(`[data-testid='wf-artifact-save-${PDF_NAME}']`);
     await waitFor(
       async () => existsSync(savePath) && readFileSync(savePath).equals(pdfBytes),
-      15_000,
-      "另存目标 PDF 文件写入",
+      20_000,
+      realSaveDialog ? "原生另存目标 PDF 文件写入" : "另存目标 PDF 文件写入",
     );
+    if (saveDialogHelper !== null) {
+      saveDialogHelper.kill();
+    }
     await page.waitForSelector("[data-testid='wf-toast']", { timeout: 10_000 });
     const toastText = await page.locator("[data-testid='wf-toast']").textContent();
     assert("另存成功提示包含保存路径", toastText?.includes(savePath) ?? false, toastText ?? "");
     record(
-      "桌面“另存 PDF”：原生另存对话框 → ref_pick(save) → workflow_artifact_export",
+      realSaveDialog
+        ? "桌面“另存 PDF”：真实原生另存对话框 → ref_pick(save) → workflow_artifact_export"
+        : "桌面“另存 PDF”：原生另存对话框 → ref_pick(save) → workflow_artifact_export",
       true,
       savePath,
     );

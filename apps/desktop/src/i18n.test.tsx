@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import enUS from "./i18n/locales/en-US.json";
 import zhCN from "./i18n/locales/zh-CN.json";
+import { OPERATOR_LABELS } from "./workflow/graph";
+import { validateCron } from "./workflow/cron";
 import {
   detectSystemLocale,
   formatDate,
@@ -35,6 +37,21 @@ describe("M10-06 i18n 字典", () => {
       expect((zhCN as Record<string, string>)[key]?.trim().length).toBeGreaterThan(0);
       expect((enUS as Record<string, string>)[key]?.trim().length).toBeGreaterThan(0);
     }
+  });
+
+  it("工作流文案已完成英文翻译且模块级标签随语言切换", () => {
+    const workflowKeys = Object.keys(zhCN).filter((key) => key.startsWith("wf."));
+    const untranslated = workflowKeys.filter((key) =>
+      /[\u4e00-\u9fff]/.test((enUS as Record<string, string>)[key] ?? ""),
+    );
+    expect(untranslated).toEqual([]);
+    setActiveLocale("en-US");
+    expect(OPERATOR_LABELS.eq).toBe("Equals");
+    const invalid = validateCron("x 9 * * *");
+    expect(invalid.valid).toBe(false);
+    expect(invalid.error).toContain("Minute");
+    setActiveLocale("zh-CN");
+    expect(OPERATOR_LABELS.eq).toBe("等于");
   });
 
   it("32 个 aether_code 与 35 个 business_code 均有 title/message 本地化文案", () => {

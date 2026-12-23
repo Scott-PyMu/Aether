@@ -505,20 +505,22 @@ export function questionsFor(
 /* 本地规划器                                                          */
 /* ------------------------------------------------------------------ */
 
-const ROLE_TOKENS: Array<{ token: string; words: string[]; persona: string }> = [
-  { token: t("wf.planner.i18n.34"), words: [t("wf.planner.i18n.34"), t("wf.planner.i18n.35"), t("wf.planner.i18n.36")], persona: t("wf.planner.i18n.37") },
-  { token: t("wf.planner.i18n.38"), words: [t("wf.planner.i18n.38"), t("wf.planner.i18n.39"), t("wf.planner.i18n.40")], persona: t("wf.planner.i18n.41") },
-  { token: t("wf.planner.i18n.42"), words: [t("wf.planner.i18n.42"), t("wf.planner.i18n.43"), t("wf.planner.i18n.44"), t("wf.planner.i18n.45"), t("wf.planner.i18n.46")], persona: t("wf.planner.i18n.47") },
-  { token: t("wf.planner.i18n.48"), words: [t("wf.planner.i18n.48"), t("wf.planner.i18n.49"), t("wf.planner.i18n.50")], persona: t("wf.planner.i18n.51") },
-  { token: t("wf.planner.i18n.52"), words: [t("wf.planner.i18n.52"), t("wf.planner.i18n.53"), t("wf.planner.i18n.54"), t("wf.planner.i18n.55")], persona: t("wf.planner.i18n.56") },
-  { token: t("wf.planner.i18n.57"), words: [t("wf.planner.i18n.57"), t("wf.planner.i18n.58"), t("wf.planner.i18n.59")], persona: t("wf.planner.i18n.60") },
-  { token: t("wf.planner.i18n.61"), words: [t("wf.planner.i18n.61"), t("wf.planner.i18n.62")], persona: t("wf.planner.i18n.63") },
-  { token: t("wf.planner.i18n.64"), words: [t("wf.planner.i18n.64"), t("wf.planner.i18n.65")], persona: t("wf.planner.i18n.66") },
-];
+function roleTokens(): Array<{ token: string; words: string[]; persona: string }> {
+  return [
+    { token: t("wf.planner.i18n.34"), words: [t("wf.planner.i18n.34"), t("wf.planner.i18n.35"), t("wf.planner.i18n.36")], persona: t("wf.planner.i18n.37") },
+    { token: t("wf.planner.i18n.38"), words: [t("wf.planner.i18n.38"), t("wf.planner.i18n.39"), t("wf.planner.i18n.40")], persona: t("wf.planner.i18n.41") },
+    { token: t("wf.planner.i18n.42"), words: [t("wf.planner.i18n.42"), t("wf.planner.i18n.43"), t("wf.planner.i18n.44"), t("wf.planner.i18n.45"), t("wf.planner.i18n.46")], persona: t("wf.planner.i18n.47") },
+    { token: t("wf.planner.i18n.48"), words: [t("wf.planner.i18n.48"), t("wf.planner.i18n.49"), t("wf.planner.i18n.50")], persona: t("wf.planner.i18n.51") },
+    { token: t("wf.planner.i18n.52"), words: [t("wf.planner.i18n.52"), t("wf.planner.i18n.53"), t("wf.planner.i18n.54"), t("wf.planner.i18n.55")], persona: t("wf.planner.i18n.56") },
+    { token: t("wf.planner.i18n.57"), words: [t("wf.planner.i18n.57"), t("wf.planner.i18n.58"), t("wf.planner.i18n.59")], persona: t("wf.planner.i18n.60") },
+    { token: t("wf.planner.i18n.61"), words: [t("wf.planner.i18n.61"), t("wf.planner.i18n.62")], persona: t("wf.planner.i18n.63") },
+    { token: t("wf.planner.i18n.64"), words: [t("wf.planner.i18n.64"), t("wf.planner.i18n.65")], persona: t("wf.planner.i18n.66") },
+  ];
+}
 
 function findRoleTokens(goal: string): Array<{ token: string; persona: string }> {
   const found: Array<{ token: string; persona: string; index: number }> = [];
-  for (const role of ROLE_TOKENS) {
+  for (const role of roleTokens()) {
     let first = -1;
     for (const word of role.words) {
       const index = goal.indexOf(word);
@@ -752,7 +754,7 @@ function planWeeklyReport(
   const roleOf = (token: string) =>
     roles.find((role) => role.token === token) ?? {
       token,
-      persona: ROLE_TOKENS.find((item) => item.token === token)?.persona ?? t("wf.planner.i18n.69"),
+      persona: roleTokens().find((item) => item.token === token)?.persona ?? t("wf.planner.i18n.69"),
     };
 
   const research = resolveRoleBot(roleOf(t("wf.planner.i18n.34")), { x: 330, y: 80 }, bots, goal, assumptions);
