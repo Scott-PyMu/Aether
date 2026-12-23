@@ -1160,16 +1160,25 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: M9-13 全量回归 + P0/P1 映射
-        run: pnpm m9-13:regression
+        env:
+          # Windows runner 默认 TEMP 可能是 8.3 短名（RUNNER~1）；产品路径校验按设计拒绝短名，
+          # 全量回归与覆盖率统一使用工作区长路径临时目录。
+          TEMP: ${{ github.workspace }}/dist-out/tmp
+          TMP: ${{ github.workspace }}/dist-out/tmp
+        run: |
+          New-Item -ItemType Directory -Force dist-out/tmp | Out-Null
+          pnpm m9-13:regression
       - name: M9-13/G8 Rust 覆盖率（全量；Tauri 已退役）
         shell: powershell
         env:
+          TEMP: ${{ github.workspace }}/dist-out/tmp
+          TMP: ${{ github.workspace }}/dist-out/tmp
           # `--branch` 为 rustc 不稳定选项；保持 stable 编译器以维持行覆盖口径一致。
           # `--no-rustc-wrapper` + 显式 RUSTFLAGS 规避 cargo-llvm-cov wrapper 在部分 crate 漏插桩。
           RUSTC_BOOTSTRAP: "1"
           RUSTFLAGS: "-C instrument-coverage -Z coverage-options=branch --cfg=coverage --cfg=coverage_nightly"
         run: |
-          New-Item -ItemType Directory -Force scripts/test/.tmp/m9-13/coverage | Out-Null
+          New-Item -ItemType Directory -Force dist-out/tmp,scripts/test/.tmp/m9-13/coverage | Out-Null
           cargo llvm-cov --workspace --branch --no-rustc-wrapper --fail-under-lines 70 -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo llvm-cov report --json --branch --summary-only --output-path scripts/test/.tmp/m9-13/coverage/llvm-cov.json
