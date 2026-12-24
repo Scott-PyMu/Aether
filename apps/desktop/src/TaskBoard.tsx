@@ -20,6 +20,13 @@ import {
 } from "react";
 
 import { botsIpc as productionBotsIpc, type BotsIpc } from "./bots";
+import {
+  boardTasksIpc as productionBoardTasksIpc,
+  type BoardTaskBackendItem,
+  type BoardTaskStatus,
+  type BoardTasksIpc,
+} from "./boardTasks";
+import { describeIpcError } from "./startup";
 import { formatDate, t } from "./i18n";
 import {
   createTask,
@@ -28,6 +35,7 @@ import {
   loadTasks,
   moveTask,
   nextTaskStatus,
+  normalizeTaskDraft,
   saveTasks,
   TASK_STATUSES,
   updateTask,
@@ -53,6 +61,47 @@ export interface TaskBoardProps {
   workflowIpc?: WorkflowIpc;
   /** 工作区 / 项目清单 IPC（缺省 = 生产实现；测试可注入替身）。 */
   workspacesIpc?: WorkspacesIpc;
+  /** 后端任务看板 IPC；Electron 生产环境自动启用，测试可注入替身。 */
+  boardTasksIpc?: BoardTasksIpc;
+}
+
+interface BoardTaskItem extends TaskItem {
+  version?: number;
+  backend?: boolean;
+  currentRunId?: string | null;
+  lastRunId?: string | null;
+  lastResult?: string | null;
+  failureReason?: string | null;
+  pendingBindingName?: string | null;
+}
+
+function mapBackendTask(item: BoardTaskBackendItem): BoardTaskItem {
+  const binding: TaskBinding | null =
+    item.binding_kind && item.binding_id
+      ? { kind: item.binding_kind, id: item.binding_id, name: item.binding_name ?? "" }
+      : null;
+  return {
+    id: item.task_id || item.id || "",
+    title: item.title,
+    content: item.content,
+    project: item.project,
+    startAt: item.start_at ?? null,
+    endAt: item.end_at ?? null,
+    binding,
+    status: item.status,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+    version: item.version,
+    backend: true,
+    currentRunId: item.current_run_id ?? null,
+    lastRunId: item.last_run_id ?? null,
+    lastResult: item.last_result ?? null,
+    failureReason: item.failure_reason ?? null,
+    pendingBindingName:
+      item.binding_kind === "workflow" && !item.binding_id
+        ? (item.binding_name ?? null)
+        : null,
+  };
 }
 
 interface CatalogOption {
@@ -85,6 +134,7 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, string> = {
   queued: "task.status.queued",
   in_progress: "task.status.in_progress",
   done: "task.status.done",
+  failed: "task.status.failed",
 };
 
 const EMPTY_CATALOG: TaskCatalog = {
@@ -303,8 +353,13 @@ export function TaskBoard({
   botsIpc = productionBotsIpc,
   workflowIpc = productionWorkflowIpc,
   workspacesIpc = productionWorkspacesIpc,
+  boardTasksIpc,
 }: TaskBoardProps) {
-  const [tasks, setTasks] = useState<TaskItem[]>(() => loadTasks());
+  const backendIpc: BoardTasksIpc | null =
+    boardTasksIpc ??
+    (typeof window !== "undefined" && window.aether ? productionBoardTasksIpc : null);
+  const backendMode = backendIpc !== null;
+  const [tasks, setTasks] = useState<BoardTaskItem[]>(() => loadTasks());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [projectFilter, setProjectFilter] = useState("all");
@@ -322,8 +377,85 @@ export function TaskBoard({
 
   // 持久化（首次挂载也写回一次规范化后的数据，损坏的载荷被修复为空板）。
   useEffect(() => {
+    if (backendMode) {
+      return;
+    }
     saveTasks(tasks);
-  }, [tasks]);
+  }, [backendMode, tasks]);
+
+  useEffect(() => {
+    if (!backendIpc) {
+      return undefined;
+    }
+    let active = true;
+    const loadFromBackend = async () => {
+      try {
+        const local = loadTasks();
+        if (local.length > 0) {
+          const migration = await backendIpc.migrate(
+            local.map((task) => ({
+              local_id: task.id,
+              title: task.title,
+              content: task.content,
+              project: task.project,
+              start_at: task.startAt,
+              end_at: task.endAt,
+              binding: task.binding
+                ? {
+                    kind: task.binding.kind,
+                    id: task.binding.id,
+                    name: task.binding.name,
+                  }
+                : null,
+              status: task.status as BoardTaskStatus,
+              created_at: task.createdAt,
+              updated_at: task.updatedAt,
+            })),
+          );
+          const failed = new Set(
+            migration.results.filter((item) => !item.ok).map((item) => item.local_id),
+          );
+          saveTasks(local.filter((task) => failed.has(task.id)));
+        }
+        const listed = await backendIpc.list(true);
+        if (active) {
+          setTasks(listed.items.map(mapBackendTask));
+        }
+      } catch (failure) {
+        if (active) {
+          setToast({ id: Date.now(), text: describeIpcError(failure) });
+        }
+      }
+    };
+    void loadFromBackend();
+    return () => {
+      active = false;
+    };
+  }, [backendIpc]);
+
+  // 后端模式：定期刷新，运行结束由 daemon 回写状态与关联运行（含到期触发）。
+  useEffect(() => {
+    if (!backendIpc) {
+      return undefined;
+    }
+    let active = true;
+    const timer = window.setInterval(() => {
+      void backendIpc
+        .list(true)
+        .then((listed) => {
+          if (active) {
+            setTasks(listed.items.map(mapBackendTask));
+          }
+        })
+        .catch(() => {
+          /* 轮询失败保留上一次状态 */
+        });
+    }, 1500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [backendIpc]);
 
   useEffect(
     () => () => {
@@ -472,17 +604,22 @@ export function TaskBoard({
   }, [normalizedQuery, projectFilter, tasks]);
 
   const tasksByStatus = useMemo(() => {
-    const grouped: Record<TaskStatus, TaskItem[]> = {
+    const grouped: Record<TaskStatus, BoardTaskItem[]> = {
       unscheduled: [],
       queued: [],
       in_progress: [],
       done: [],
+      failed: [],
     };
     for (const task of visibleTasks) {
       grouped[task.status].push(task);
     }
     return grouped;
   }, [visibleTasks]);
+
+  const displayStatuses: readonly TaskStatus[] = backendMode
+    ? [...TASK_STATUSES, "failed"]
+    : TASK_STATUSES;
 
   const filtersActive = normalizedQuery.length > 0 || projectFilter !== "all";
   const editingTask =
@@ -502,10 +639,33 @@ export function TaskBoard({
       if (task.status === status) {
         return;
       }
+      if (backendIpc) {
+        const version = (task as BoardTaskItem).version;
+        if (version === undefined) {
+          return;
+        }
+        void backendIpc
+          .move(task.id, version, status as BoardTaskStatus)
+          .then((saved) => {
+            const mapped = mapBackendTask(saved);
+            setTasks((previous) =>
+              previous.map((item) => (item.id === task.id ? mapped : item)),
+            );
+            notifyMoved(task, status);
+          })
+          .catch((failure) => {
+            setToast({ id: Date.now(), text: describeIpcError(failure) });
+            void backendIpc
+              .list(true)
+              .then((listed) => setTasks(listed.items.map(mapBackendTask)))
+              .catch(() => {});
+          });
+        return;
+      }
       setTasks((previous) => moveTask(previous, task.id, status));
       notifyMoved(task, status);
     },
-    [notifyMoved],
+    [backendIpc, notifyMoved],
   );
 
   const advanceTask = useCallback(
@@ -525,6 +685,58 @@ export function TaskBoard({
 
   const submitForm = useCallback(
     (draft: TaskDraft) => {
+      if (backendIpc) {
+        const normalized = normalizeTaskDraft(draft, defaultProjectRef.current);
+        const binding = normalized.binding
+          ? {
+              kind: normalized.binding.kind,
+              id: normalized.binding.id,
+              name: normalized.binding.name,
+            }
+          : null;
+        const request =
+          modal?.mode === "edit" && modal.taskId
+            ? backendIpc.save({
+                task_id: modal.taskId,
+                expected_version: editingTask?.version,
+                title: normalized.title,
+                content: normalized.content,
+                project: normalized.project,
+                start_at: normalized.startAt,
+                end_at: normalized.endAt,
+                binding,
+                status: normalized.status as BoardTaskStatus,
+              })
+            : backendIpc.save({
+                title: normalized.title,
+                content: normalized.content,
+                project: normalized.project,
+                start_at: normalized.startAt,
+                end_at: normalized.endAt,
+                binding,
+                status: normalized.status as BoardTaskStatus,
+              });
+        void request
+          .then((saved) => {
+            const mapped = mapBackendTask(saved);
+            setTasks((previous) =>
+              modal?.mode === "edit" && modal.taskId
+                ? previous.map((item) => (item.id === modal.taskId ? mapped : item))
+                : [...previous, mapped],
+            );
+            setSelectedId(mapped.id);
+            announce(
+              modal?.mode === "edit"
+                ? t("task.updated", { p0: normalized.title })
+                : t("task.created", { p0: normalized.title }),
+            );
+            setModal(null);
+          })
+          .catch((failure) => {
+            setToast({ id: Date.now(), text: describeIpcError(failure) });
+          });
+        return;
+      }
       if (modal?.mode === "edit" && modal.taskId) {
         setTasks((previous) =>
           updateTask(previous, modal.taskId as string, draft, {
@@ -542,11 +754,27 @@ export function TaskBoard({
       }
       setModal(null);
     },
-    [announce, modal],
+    [announce, backendIpc, editingTask, modal],
   );
 
   const confirmDelete = useCallback(
     (task: TaskItem) => {
+      if (backendIpc) {
+        void backendIpc
+          .remove(task.id)
+          .then(() => {
+            setTasks((previous) => deleteTask(previous, task.id));
+            if (selectedId === task.id) {
+              setSelectedId(null);
+            }
+            setDeleteConfirmId(null);
+            announce(t("task.deleted", { p0: task.title }));
+          })
+          .catch((failure) => {
+            setToast({ id: Date.now(), text: describeIpcError(failure) });
+          });
+        return;
+      }
       setTasks((previous) => deleteTask(previous, task.id));
       if (selectedId === task.id) {
         setSelectedId(null);
@@ -554,7 +782,7 @@ export function TaskBoard({
       setDeleteConfirmId(null);
       announce(t("task.deleted", { p0: task.title }));
     },
-    [announce, selectedId],
+    [announce, backendIpc, selectedId],
   );
 
   const handleDragStart = useCallback(
@@ -610,10 +838,9 @@ export function TaskBoard({
       if (!task || task.status === status) {
         return;
       }
-      setTasks((previous) => moveTask(previous, taskId, status));
-      notifyMoved(task, status);
+      changeTaskStatus(task, status);
     },
-    [clearDragState, draggingId, notifyMoved, tasks],
+    [changeTaskStatus, clearDragState, draggingId, tasks],
   );
 
   const handleDragLeaveColumn = useCallback(
@@ -724,7 +951,7 @@ export function TaskBoard({
       <div className="tb-layout">
         <div className="tb-board-scroll">
           <div className="tb-columns">
-            {TASK_STATUSES.map((status) => {
+            {displayStatuses.map((status) => {
               const label = statusLabel(status);
               const columnTasks = tasksByStatus[status];
               const dropTarget = draggingId !== null && dragOverStatus === status;
@@ -822,6 +1049,32 @@ export function TaskBoard({
                                 <span className="tb-card-binding-name" title={task.binding.name}>
                                   {task.binding.name}
                                 </span>
+                              </span>
+                            ) : task.pendingBindingName ? (
+                              <span
+                                className="tb-card-binding is-pending"
+                                data-kind="workflow"
+                                data-testid="task-card-pending-binding"
+                              >
+                                <TaskIcon name="workflow" size={14} />
+                                <span className="tb-card-binding-kind">
+                                  {t("task.pending_rebind")}
+                                </span>
+                                <span
+                                  className="tb-card-binding-name"
+                                  title={task.pendingBindingName}
+                                >
+                                  {task.pendingBindingName}
+                                </span>
+                              </span>
+                            ) : null}
+                            {task.failureReason ? (
+                              <span
+                                className="tb-card-failure"
+                                data-testid="task-card-failure"
+                                title={task.failureReason}
+                              >
+                                {task.failureReason}
                               </span>
                             ) : null}
                             <span className="tb-card-footer">
@@ -949,37 +1202,53 @@ export function TaskBoard({
                 {selectedTask.content || t("task.no_content")}
               </p>
 
-              <div className="tb-steps" role="group" aria-label={t("task.progress")}>
-                {TASK_STATUSES.map((step) => {
-                  const currentIndex = TASK_STATUSES.indexOf(selectedTask.status);
-                  const stepIndex = TASK_STATUSES.indexOf(step);
-                  const state =
-                    step === selectedTask.status
-                      ? "current"
-                      : stepIndex < currentIndex
-                        ? "complete"
-                        : "upcoming";
-                  return (
-                    <button
-                      key={step}
-                      type="button"
-                      className="tb-step"
-                      data-state={state}
-                      data-testid={`task-step-${step}`}
-                      aria-current={state === "current" ? "step" : undefined}
-                      aria-label={t("task.set_status_step", {
-                        p0: statusLabel(step),
-                      })}
-                      onClick={() => changeTaskStatus(selectedTask, step)}
-                    >
-                      <span className="tb-step-mark" aria-hidden="true">
-                        {state === "complete" ? <TaskIcon name="check" size={11} /> : null}
-                      </span>
-                      <span className="tb-step-label">{statusLabel(step)}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {selectedTask.status === "failed" ? (
+                <div
+                  className="tb-failed-panel"
+                  data-testid="task-failed-panel"
+                  role="alert"
+                >
+                  <p className="tb-failed-title">{t("task.failed_banner")}</p>
+                  {selectedTask.failureReason ? (
+                    <p className="tb-failed-reason" data-testid="task-failure-reason">
+                      {t("task.failure_reason")}{t("wf.ui.task_board.i18n.1")}{selectedTask.failureReason}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="tb-steps" role="group" aria-label={t("task.progress")}>
+                  {TASK_STATUSES.map((step) => {
+                    const currentStatus = selectedTask.status as (typeof TASK_STATUSES)[number];
+                    const currentIndex = TASK_STATUSES.indexOf(currentStatus);
+                    const stepIndex = TASK_STATUSES.indexOf(step);
+                    const state =
+                      step === selectedTask.status
+                        ? "current"
+                        : stepIndex < currentIndex
+                          ? "complete"
+                          : "upcoming";
+                    return (
+                      <button
+                        key={step}
+                        type="button"
+                        className="tb-step"
+                        data-state={state}
+                        data-testid={`task-step-${step}`}
+                        aria-current={state === "current" ? "step" : undefined}
+                        aria-label={t("task.set_status_step", {
+                          p0: statusLabel(step),
+                        })}
+                        onClick={() => changeTaskStatus(selectedTask, step)}
+                      >
+                        <span className="tb-step-mark" aria-hidden="true">
+                          {state === "complete" ? <TaskIcon name="check" size={11} /> : null}
+                        </span>
+                        <span className="tb-step-label">{statusLabel(step)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <dl className="tb-meta">
                 <div className="tb-meta-row">
@@ -1011,6 +1280,16 @@ export function TaskBoard({
                         </span>
                         <span className="tb-binding-name">{selectedTask.binding.name}</span>
                       </span>
+                    ) : selectedTask.pendingBindingName ? (
+                      <span
+                        className="tb-binding-value is-pending"
+                        data-kind="workflow"
+                        data-testid="task-detail-pending-binding"
+                      >
+                        <span className="tb-binding-kind">{t("task.pending_rebind")}</span>
+                        <span className="tb-binding-name">{selectedTask.pendingBindingName}</span>
+                        <span className="tb-muted">{t("task.binding_pending_hint")}</span>
+                      </span>
                     ) : (
                       <span className="tb-muted">{t("task.unbound")}</span>
                     )}
@@ -1038,6 +1317,26 @@ export function TaskBoard({
                     )}
                   </dd>
                 </div>
+                {selectedTask.currentRunId || selectedTask.lastRunId ? (
+                  <div className="tb-meta-row">
+                    <dt>
+                      <TaskIcon name="workflow" size={15} />
+                      {selectedTask.currentRunId ? t("task.current_run") : t("task.last_run")}
+                    </dt>
+                    <dd data-testid="task-detail-run">
+                      <code>{selectedTask.currentRunId ?? selectedTask.lastRunId}</code>
+                    </dd>
+                  </div>
+                ) : null}
+                {selectedTask.lastResult ? (
+                  <div className="tb-meta-row">
+                    <dt>
+                      <TaskIcon name="check" size={15} />
+                      {t("task.last_result")}
+                    </dt>
+                    <dd data-testid="task-detail-result">{selectedTask.lastResult}</dd>
+                  </div>
+                ) : null}
               </dl>
 
               <div className="tb-detail-timestamps">
@@ -1086,7 +1385,7 @@ export function TaskBoard({
               ) : (
                 <>
                   <div className="tb-inspector-primary">
-                    {selectedTask.status !== "done" ? (
+                    {selectedTask.status !== "done" && selectedTask.status !== "failed" ? (
                       <button
                         type="button"
                         className="tb-btn tb-btn-primary tb-advance-btn"
@@ -1100,6 +1399,16 @@ export function TaskBoard({
                         </span>
                         <TaskIcon name="arrowRight" size={16} />
                       </button>
+                    ) : selectedTask.status === "failed" ? (
+                      <div
+                        className="tb-done-banner tb-failed-banner"
+                        data-testid="task-failed-banner"
+                      >
+                        <span className="tb-done-icon" aria-hidden="true">
+                          <TaskIcon name="x" size={14} />
+                        </span>
+                        {t("task.failed_banner")}
+                      </div>
                     ) : (
                       <div className="tb-done-banner" data-testid="task-done-banner">
                         <span className="tb-done-icon" aria-hidden="true">

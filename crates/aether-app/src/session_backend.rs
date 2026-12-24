@@ -1291,11 +1291,13 @@ impl IpcBackend for SessionBackend {
     /// 由 `sessions.workspace_id` → `workspaces.root_path` 解析；未绑定省略）。
     fn session_list(&self, request: &SessionListRequest) -> Result<Value, IpcError> {
         let reads = self.reads_required()?.clone();
+        let include_children = request.include_children.unwrap_or(false);
+        let include_workflow = request.include_workflow.unwrap_or(false);
         let query = SessionQuery {
             runtime_id: request.runtime_id.clone(),
             status: request.status.map(map_session_status),
             parent_session_id: None,
-            include_children: request.include_children.unwrap_or(false),
+            include_children,
             limit: request.limit,
         };
         self.call(async move {
@@ -1303,6 +1305,16 @@ impl IpcBackend for SessionBackend {
                 .sessions(query)
                 .await
                 .map_err(|error| IpcError::internal(format!("会话列表读取失败：{error}")))?;
+            let sessions: Vec<_> = if include_workflow {
+                sessions
+            } else {
+                sessions
+                    .into_iter()
+                    .filter(|session| {
+                        !crate::workflow::session_target::is_workflow_session(session)
+                    })
+                    .collect()
+            };
             // 工作区根解析：按 workspace_id 去重读取（会话数有界，含工作区行时一次读）。
             let mut roots: std::collections::HashMap<String, Option<String>> =
                 std::collections::HashMap::new();
@@ -1400,6 +1412,9 @@ impl IpcBackend for SessionBackend {
                 .map_err(|error| IpcError::internal(format!("供应商模型读取失败：{error}")))?;
             let mut items = Vec::with_capacity(hits.len());
             for hit in hits {
+                if crate::workflow::session_target::is_workflow_session(&hit.session) {
+                    continue;
+                }
                 let summary = SessionSummary::from_session(&hit.session, None)?
                     .with_provider_selection(&providers, &provider_models);
                 let mut value = serde_json::to_value(summary)
@@ -5234,9 +5249,23 @@ fn workspace_json(workspace: &Workspace, count: aether_store::WorkspaceSessionCo
         "ssh_host_key_fingerprint": ssh.and_then(|value| value.host_key_fingerprint.as_deref()),
         "active_sessions": count.active,
         "total_sessions": count.total,
+        "is_git": workspace_is_git(workspace),
         "created_at": workspace.created_at,
         "updated_at": workspace.updated_at,
     })
+}
+
+/// 设计 v1.1：本地工作区是否是 Git 项目（供桌面端并行模式与测试运行提示使用）。
+/// SSH 或目录不存在时返回 `None`，由调用方按未知处理，不猜测项目类型。
+fn workspace_is_git(workspace: &Workspace) -> Option<bool> {
+    if workspace.transport.as_str() != "local" {
+        return None;
+    }
+    let root = std::path::Path::new(&workspace.root_path);
+    if !root.is_dir() {
+        return None;
+    }
+    Some(root.join(".git").exists())
 }
 
 /// 工作区管理审计（`workspace.created` / `workspace.updated` / `workspace.deleted`；

@@ -1,0 +1,67 @@
+{
+  "schema": "aether.m9-01.command-baseline.v1",
+  "command": "board_task_migrate",
+  "index": 148,
+  "route": "daemon",
+  "exposure": "ui",
+  "reachable": true,
+  "params": {
+    "style": "strict",
+    "dto": "BoardTaskMigrateRequest",
+    "required": [
+      "tasks"
+    ],
+    "optional": [],
+    "field_types": {
+      "tasks": "Vec<BoardTaskMigrationItem>"
+    }
+  },
+  "accepted_shape": {
+    "tasks": []
+  },
+  "rejects": [
+    {
+      "id": "unknown_field",
+      "stage": "strict_parse",
+      "params": {
+        "__unexpected_field": true
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "unknown_field",
+        "field": "__unexpected_field"
+      }
+    },
+    {
+      "id": "invalid_json",
+      "stage": "strict_parse",
+      "params": [],
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_json"
+      }
+    },
+    {
+      "id": "missing_field",
+      "stage": "strict_parse",
+      "params": {},
+      "expect": {
+        "result": "rejected",
+        "code": "missing_field",
+        "field": "tasks"
+      }
+    },
+    {
+      "id": "invalid_type",
+      "stage": "strict_parse",
+      "params": {
+        "tasks": "not-an-array"
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_type"
+      }
+    }
+  ],
+  "note": "rejects 的期望码由 strict 解析（deny_unknown_fields）确定性给出；accepted_shape 只声明请求形态，不声明后端成功。响应体 golden 由 M9-04 追加，不改本文件。"
+}

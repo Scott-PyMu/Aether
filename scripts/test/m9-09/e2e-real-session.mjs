@@ -33,7 +33,9 @@ const daemonPath = path.join(
 );
 const registryDir =
   process.env.AETHER_M9_09_REAL_REGISTRY ??
-  path.join(repoRoot, "dist-out", "m9-09-runtime-bundle");
+  (existsSync(path.join(repoRoot, "dist-out", "m9-09-runtime-bundle", "runtimes.json"))
+    ? path.join(repoRoot, "dist-out", "m9-09-runtime-bundle")
+    : path.join(repoRoot, "dist-out", "m9-12-runtime-bundle"));
 const noSandbox =
   process.env.AETHER_E2E_NO_SANDBOX === "1" ||
   (process.env.AETHER_E2E_NO_SANDBOX !== "0" && process.platform === "win32");
@@ -87,9 +89,29 @@ async function main() {
   if (!existsSync(path.join(appRoot, "dist", "index.html"))) {
     fail("缺少 renderer 构建产物（先 pnpm build:desktop）");
   }
-  if (!existsSync(path.join(registryDir, "aether-mock-adapter.exe")) &&
-      !existsSync(path.join(registryDir, "aether-mock-adapter"))) {
-    fail(`缺少 Mock 运行时 bundle：${registryDir}（先 AETHER_BUNDLE_MOCK=1 构建并重建 aetherd）`);
+  // M9-11/ADR-030：运行时包改为共享适配器宿主（aether-adapter-host + --adapter <id>）。
+  // 兼容旧单适配器产物；优先按 runtimes.json 验证 mock 运行时程序是否存在。
+  let mockProgram = null;
+  const manifestPath = path.join(registryDir, "runtimes.json");
+  if (existsSync(manifestPath)) {
+    try {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const mock = (manifest.runtimes ?? []).find((item) => item.id === "mock");
+      if (mock && typeof mock.program === "string" && existsSync(path.join(registryDir, mock.program))) {
+        mockProgram = mock.program;
+      }
+    } catch {
+      // 清单损坏时回退旧文件探测。
+    }
+  }
+  if (
+    mockProgram === null &&
+    !existsSync(path.join(registryDir, "aether-mock-adapter.exe")) &&
+    !existsSync(path.join(registryDir, "aether-mock-adapter"))
+  ) {
+    fail(
+      `缺少 Mock 运行时 bundle：${registryDir}（需 runtimes.json 含 mock 且程序存在，或旧 aether-mock-adapter；先 pnpm prepare:m9-09:real-session）`,
+    );
   }
 
   const base = path.join(repoRoot, "dist-out", "m9-09-real-session");
@@ -97,8 +119,11 @@ async function main() {
   const root = mkdtempSync(path.join(base, "run-"));
   const dataDir = path.join(root, "data");
   const userData = path.join(root, "user");
-  mkdirSync(dataDir, { recursive: true });
-  mkdirSync(userData, { recursive: true });
+  const downloads = path.join(root, "downloads");
+  const tmp = path.join(root, "tmp");
+  for (const dir of [dataDir, userData, downloads, tmp]) {
+    mkdirSync(dir, { recursive: true });
+  }
 
   const app = await _electron.launch({
     executablePath: electronPath,
@@ -107,6 +132,7 @@ async function main() {
     env: {
       ...process.env,
       AETHER_E2E: "1",
+      AETHER_E2E_DOWNLOADS_DIR: downloads,
       AETHER_USER_DATA_DIR: userData,
       AETHER_DATA_DIR: dataDir,
       AETHER_DATA_LOCATION_FILE: path.join(root, "data-location.json"),
@@ -116,6 +142,8 @@ async function main() {
       // 隔离 D5 台账（~/.aether/run）到工作区，避免宿主机临时目录/ACL 干扰。
       USERPROFILE: root,
       HOME: root,
+      TEMP: tmp,
+      TMP: tmp,
     },
     timeout: 30_000,
   });
@@ -153,6 +181,7 @@ async function main() {
     const created = await call("session_create", {
       runtime_id: "mock",
       title: "M9-09 real session timing",
+      permission_mode: "workspace_write",
     });
     if (!created?.ok) {
       const logPath = path.join(dataDir, "logs", "aetherd.log");

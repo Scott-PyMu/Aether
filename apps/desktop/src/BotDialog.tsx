@@ -1234,7 +1234,7 @@ export function BotDialog({
                                     <span className="bot-ext-name">{asset.name}</span>
                                     <span className="bot-ext-meta">
                                       {asset.version ? (
-                                        <span className="bot-ext-version">v{asset.version}</span>
+                                        <span className="bot-ext-version">{t("wf.ui.bot_dialog.i18n.1")}{asset.version}</span>
                                       ) : null}
                                       {!trusted ? (
                                         <span className="bot-ext-badge" data-state="warn">
@@ -1298,7 +1298,7 @@ export function BotDialog({
                 </span>
               </div>
               <label className="bot-dialog-textarea-field">
-                <span>memory.md</span>
+                <span>{t("wf.ui.bot_dialog.i18n.2")}</span>
                 <textarea
                   data-testid="bot-memory-content"
                   rows={10}
@@ -1311,7 +1311,7 @@ export function BotDialog({
                 />
               </label>
               <label className="bot-dialog-textarea-field">
-                <span>archive.md</span>
+                <span>{t("wf.ui.bot_dialog.i18n.3")}</span>
                 <textarea
                   data-testid="bot-memory-archive"
                   rows={5}

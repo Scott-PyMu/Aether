@@ -32,8 +32,13 @@ use super::dto::{
     StartupPickTargetRequest, SubagentCancelRequest, SubagentListRequest, SubagentResolveRequest,
     SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest, WorkflowDeleteRequest,
     WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest, WorkflowNodeRetryRequest,
-    WorkflowRunCancelRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
-    WorkflowUpdateRequest, WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
+    WorkflowRunCancelRequest, WorkflowRunDeleteRequest, WorkflowRunGetRequest,
+    WorkflowRunListRequest, WorkflowRunRequest,
+    WorkflowUpdateRequest, WorkflowTestRunRequest, WorkflowApprovalResolveRequest,
+    WorkflowRunChangesRequest, WorkflowRunWorktreeRequest, BoardTaskListRequest,
+    BoardTaskSaveRequest, BoardTaskMoveRequest, BoardTaskDeleteRequest, BoardTaskMigrateRequest,
+    WorkflowArtifactExportRequest, WorkflowPlanRequest,
+    WorkspaceCreateRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
     WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use super::extension_dto::*;
@@ -565,6 +570,11 @@ pub(crate) fn ref_pick(state: &IpcState, payload: Value) -> Result<JsonPayload, 
     let picked = match kind {
         RefPickKind::File => picker.pick_file(),
         RefPickKind::Directory => picker.pick_directory(),
+        RefPickKind::Save => {
+            return Err(IpcError::not_implemented(
+                "ref_pick(save) 由桌面壳原生另存为对话框处理",
+            ));
+        }
     }
     .map_err(|error| IpcError::internal(format!("引用选择器错误：{error}")))?;
     let path = picked.map(|path| path.to_string_lossy().to_string());
@@ -1077,6 +1087,17 @@ pub(crate) fn workflow_run_cancel(
         .map(JsonPayload)
 }
 
+pub(crate) fn workflow_run_delete(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowRunDeleteRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_run_delete(&request)
+        .map(JsonPayload)
+}
+
 pub(crate) fn workflow_node_retry(
     state: &IpcState,
     payload: Value,
@@ -1085,6 +1106,106 @@ pub(crate) fn workflow_node_retry(
     state
         .backend_ready()?
         .workflow_node_retry(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_test_run(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowTestRunRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_test_run(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_approval_resolve(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowApprovalResolveRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_approval_resolve(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_run_changes(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowRunChangesRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_run_changes(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_run_worktree(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowRunWorktreeRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_run_worktree(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_artifact_export(
+    state: &IpcState,
+    payload: Value,
+) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowArtifactExportRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_artifact_export(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn workflow_plan(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: WorkflowPlanRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .workflow_plan(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn board_task_list(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BoardTaskListRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .board_task_list(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn board_task_save(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BoardTaskSaveRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .board_task_save(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn board_task_move(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BoardTaskMoveRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .board_task_move(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn board_task_delete(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BoardTaskDeleteRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .board_task_delete(&request)
+        .map(JsonPayload)
+}
+
+pub(crate) fn board_task_migrate(state: &IpcState, payload: Value) -> Result<JsonPayload, IpcError> {
+    let request: BoardTaskMigrateRequest = parse_strict(payload)?;
+    state
+        .backend_ready()?
+        .board_task_migrate(&request)
         .map(JsonPayload)
 }
 

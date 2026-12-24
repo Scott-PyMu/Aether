@@ -36,6 +36,7 @@ pub mod store;
 pub mod subagent;
 pub mod upgrade;
 pub mod workflow;
+pub mod workflow_v2;
 pub mod write_queue;
 
 pub use archive::{
@@ -168,7 +169,11 @@ pub use upgrade::{
     STATUS_STALE_MS, UPGRADE_JOURNAL_VERSION, UPGRADE_SPACE_MIN_MARGIN_BYTES,
     UPGRADE_STATUS_VERSION,
 };
-pub use workflow::{NodeRunRecord, TaskRecord, WorkflowCommand, WorkflowRecord, WorkflowRunRecord};
+pub use workflow::{WorkflowCommand, WorkflowRecord};
+pub use workflow_v2::{
+    BoardTaskRecord, WorkflowApprovalRecord, WorkflowArtifactRecord, WorkflowNodeExecRecord,
+    WorkflowRunV2Record, WorkflowTriggerLogRecord, WorkflowTriggerRecord, WorkflowV2Command,
+};
 pub use write_queue::{
     BatchTrigger, CommitReceipt, MaintenanceWriteGuard, QueueMetrics, QueuePressureLevel,
     QueuePressurePhase, ReadPool, ReadPoolCloseReport, ShutdownConfig, ShutdownReport,

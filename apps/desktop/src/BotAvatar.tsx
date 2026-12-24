@@ -8,6 +8,7 @@
  */
 import type { CSSProperties } from "react";
 
+import botAvatarPalette from "./botAvatarPalette.json";
 import aphroditeSprite from "./assets/gods/aphrodite.png";
 import apolloSprite from "./assets/gods/apollo.png";
 import aresSprite from "./assets/gods/ares.png";
@@ -107,33 +108,12 @@ const GOD_SPRITES: Record<BotAvatarShape, string> = {
   dionysus: dionysusSprite,
 };
 
-/** 默认选择器中的 12 个 Aether 预设颜色。 */
-export const BOT_AVATAR_PICKER_COLORS: readonly BotAvatarColorOption[] = [
-  { name: "graphite", value: "#1f2937" },
-  { name: "cobalt", value: "#2563eb" },
-  { name: "indigo", value: "#4f46e5" },
-  { name: "violet", value: "#7c3aed" },
-  { name: "plum", value: "#9333ea" },
-  { name: "berry", value: "#be185d" },
-  { name: "rose", value: "#e11d48" },
-  { name: "ember", value: "#ea580c" },
-  { name: "amber", value: "#d97706" },
-  { name: "moss", value: "#4d7c0f" },
-  { name: "emerald", value: "#059669" },
-  { name: "teal", value: "#0d9488" },
-];
+/** 默认选择器中的 12 个 Aether 预设颜色（色值见 botAvatarPalette.json）。 */
+export const BOT_AVATAR_PICKER_COLORS: readonly BotAvatarColorOption[] =
+  botAvatarPalette.pickerColors;
 
 /** “更多颜色”中的 8 个扩展颜色。 */
-export const BOT_AVATAR_EXTRA_COLORS: readonly BotAvatarColorOption[] = [
-  { name: "slate", value: "#64748b" },
-  { name: "azure", value: "#0284c7" },
-  { name: "cyan", value: "#0891b2" },
-  { name: "jade", value: "#10b981" },
-  { name: "olive", value: "#84cc16" },
-  { name: "gold", value: "#eab308" },
-  { name: "clay", value: "#c2410c" },
-  { name: "frost", value: "#94a3b8" },
-];
+export const BOT_AVATAR_EXTRA_COLORS: readonly BotAvatarColorOption[] = botAvatarPalette.extraColors;
 
 export const BOT_AVATAR_COLORS: readonly BotAvatarColorOption[] = [
   ...BOT_AVATAR_PICKER_COLORS,
@@ -203,29 +183,12 @@ const FALLBACK_ICONS: readonly BotIconKind[] = [
   "research",
 ];
 
-const DEFAULT_COLOR_BY_KIND: Record<BotIconKind, string> = {
-  assistant: "#4f46e5",
-  code: "#2563eb",
-  review: "#059669",
-  plan: "#d97706",
-  research: "#7c3aed",
-};
+const DEFAULT_COLOR_BY_KIND: Record<BotIconKind, string> =
+  botAvatarPalette.defaultColorByKind;
 
 /** 参考原始形象为每位神明设置默认光环/角标主题色。 */
-const DEFAULT_COLOR_BY_SHAPE: Record<BotAvatarShape, string> = {
-  zeus: "#d97706",
-  hera: "#9333ea",
-  poseidon: "#0d9488",
-  demeter: "#4d7c0f",
-  athena: "#d97706",
-  apollo: "#eab308",
-  artemis: "#059669",
-  ares: "#e11d48",
-  aphrodite: "#be185d",
-  hephaestus: "#8a5a3c",
-  hermes: "#d97706",
-  dionysus: "#7c3aed",
-};
+const DEFAULT_COLOR_BY_SHAPE: Record<BotAvatarShape, string> =
+  botAvatarPalette.defaultColorByShape;
 
 const DEFAULT_SHAPE_BY_KIND: Record<BotIconKind, BotAvatarShape> = {
   assistant: "zeus",
@@ -296,12 +259,12 @@ export function normalizeBotAvatarColor(value: string | null | undefined): strin
 
 /** 角标墨色：高亮度底色用深色，其余用白色。 */
 export function botAvatarInkColor(color: string): string {
-  const normalized = normalizeBotAvatarColor(color) ?? "#1f2937";
+  const normalized = normalizeBotAvatarColor(color) ?? botAvatarPalette.inkDark;
   const red = Number.parseInt(normalized.slice(1, 3), 16);
   const green = Number.parseInt(normalized.slice(3, 5), 16);
   const blue = Number.parseInt(normalized.slice(5, 7), 16);
   const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
-  return luminance > 0.58 ? "#1f2937" : "#ffffff";
+  return luminance > 0.58 ? botAvatarPalette.inkDark : botAvatarPalette.inkLight;
 }
 
 function parseAvatarShape(value: string | undefined): BotAvatarShape | undefined {

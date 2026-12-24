@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { approvalNoticeFromList, createApprovalNotifier } from "./approvalNotify";
+import {
+  approvalKeysFromList,
+  approvalNoticeFromList,
+  createApprovalNewDetector,
+  createApprovalNotifier,
+} from "./approvalNotify";
 
 describe("approval notice mapping", () => {
   it("includes one workflow name and aggregates multiple runs", () => {
@@ -35,6 +40,39 @@ describe("approval notice mapping", () => {
 
     expect(approvalNoticeFromList({ count: 0, tickets: [] })).toBeNull();
     expect(approvalNoticeFromList(null)).toBeNull();
+    expect(
+      approvalNoticeFromList({
+        count: 2,
+        tickets: [],
+        business_approvals: [{ workflow_name: "周报流程" }],
+        business_count: 1,
+      }),
+    ).toEqual(
+      expect.objectContaining({ count: 2, title: expect.stringContaining("周报流程") }),
+    );
+  });
+});
+
+describe("approval new-item detector", () => {
+  it("detects newly arrived tool tickets and business confirmations across polls", () => {
+    const detect = createApprovalNewDetector();
+    const ticket = { ticket_id: "t-1", workflow_run_id: "run-1" };
+    const business = { approval_id: "a-1", workflow_name: "周报流程" };
+
+    expect(detect({ tickets: [], business_approvals: [] })).toBe(false);
+    expect(detect({ tickets: [ticket], business_approvals: [] })).toBe(true);
+    expect(detect({ tickets: [ticket], business_approvals: [] })).toBe(false);
+    expect(detect({ tickets: [ticket], business_approvals: [business] })).toBe(true);
+    expect(detect({ tickets: [ticket], business_approvals: [business] })).toBe(false);
+    expect(detect({ tickets: [], business_approvals: [] })).toBe(false);
+    expect(detect({ tickets: [ticket], business_approvals: [] })).toBe(true);
+    expect(approvalKeysFromList(null)).toEqual([]);
+    expect(
+      approvalKeysFromList({
+        tickets: [{ ticket_id: "t-1" }, { ticket_id: "t-1" }],
+        business_approvals: [{ approval_id: "a-1" }, { approval_id: "a-1" }],
+      }),
+    ).toEqual(["ticket:t-1", "business:a-1"]);
   });
 });
 

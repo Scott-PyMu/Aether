@@ -111,14 +111,14 @@ mustContain("migrations/0013_scheduler_queue.sql", [
 
 // ---------- 2) 命令面 / 业务码 ----------
 const dispatch = read("crates/aether-app/src/ipc/dispatch.rs");
-check("COMMANDS = 139", /COMMANDS\.len\(\),\s*139/.test(dispatch));
-check("daemon = 135", /daemon\.len\(\),\s*135/.test(dispatch));
+check("COMMANDS = 151", /COMMANDS\.len\(\),\s*151/.test(dispatch));
+check("daemon = 147", /daemon\.len\(\),\s*147/.test(dispatch));
 check("命令面含 queue_list", dispatch.includes('"queue_list"'));
 const manifest = readJson("packages/protocol/src/command-manifest.json");
-check("command-manifest 139 条", manifest.counts?.total === 139, String(manifest.counts?.total));
-check("command-manifest daemon=135", manifest.counts?.daemon === 135);
+check("command-manifest 151 条", manifest.counts?.total === 151, String(manifest.counts?.total));
+check("command-manifest daemon=147", manifest.counts?.daemon === 147);
 check("command-manifest shell=4", manifest.counts?.shell === 4);
-check("command-manifest ui=137", manifest.counts?.ui === 137);
+check("command-manifest ui=149", manifest.counts?.ui === 149);
 check(
   "scheduler 分组 = 1",
   manifest.groups?.some((group) => group.group === "scheduler" && group.count === 1),

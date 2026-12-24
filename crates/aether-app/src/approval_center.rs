@@ -3,10 +3,11 @@
 //! 职责：
 //! - 维护「工作流运行 → 节点 → 子会话」审批上下文（由 `SessionAgentExecutor`
 //!   在 Bot/Agent 节点执行期间登记）；
-//! - 节点因 `permission.request` 进入等待时，把 `node_runs/workflow_runs` 状态切换为
-//!   `paused_for_approval`（只暂停当前分支，不阻塞其它并行分支）；
+//! - 节点因 `permission.request` 进入等待时，登记暂停上下文并产出聚合通知
+//!   （只暂停当前分支，不阻塞其它并行分支）；
 //! - 3 秒窗口内的同一运行多次审批合并为一条聚合通知，避免通知风暴；
 //! - 审批票据本体仍由 `PermissionService` 持有（真相源），本中心只补充工作流上下文。
+//!   旧版 v1 工作流运行/节点表已删除，本中心不再写库。
 //!
 //! 本模块不直接执行审批；`SessionBackend` 的命令层把 `permissions_pending` 与本中心
 //! 的上下文合并后返回给 UI，决议仍走既有 `permission_resolve` 语义。
@@ -15,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use aether_control::Clock;
-use aether_store::{StoreCommand, StoreError, WorkflowCommand, WriteQueue};
+use aether_store::{StoreError, WriteQueue};
 
 /// 审批通知聚合窗口（ADR-047 §4.4 C-2：3 秒）。
 pub const APPROVAL_NOTIFY_WINDOW_MS: i64 = 3_000;
@@ -49,7 +50,6 @@ pub struct ApprovalNotice {
 /// 全局审批中心（进程内上下文 + 3s 通知聚合）。
 #[derive(Clone)]
 pub struct ApprovalCenter {
-    write: WriteQueue,
     clock: Arc<dyn Clock>,
     contexts: Arc<Mutex<BTreeMap<String, ApprovalContext>>>,
     paused: Arc<Mutex<BTreeSet<String>>>,
@@ -57,9 +57,8 @@ pub struct ApprovalCenter {
 }
 
 impl ApprovalCenter {
-    pub fn new(write: WriteQueue, clock: Arc<dyn Clock>) -> Self {
+    pub fn new(_write: WriteQueue, clock: Arc<dyn Clock>) -> Self {
         Self {
-            write,
             clock,
             contexts: Arc::new(Mutex::new(BTreeMap::new())),
             paused: Arc::new(Mutex::new(BTreeSet::new())),
@@ -130,25 +129,8 @@ impl ApprovalCenter {
             return Ok(None);
         }
         let now = self.clock.now_ms();
-        if let Some(node_run_id) = &context.node_run_id {
-            self.write
-                .execute(StoreCommand::Workflow {
-                    command: WorkflowCommand::PauseNodeForApproval {
-                        node_run_id: node_run_id.clone(),
-                        paused_at: now,
-                    },
-                })
-                .await?;
-        }
-        self.write
-            .execute(StoreCommand::Workflow {
-                command: WorkflowCommand::PauseRunForApproval {
-                    run_id: context.workflow_run_id.clone(),
-                    paused_at: now,
-                },
-            })
-            .await?;
-        // 落库成功后再登记暂停分支：写失败时不留下无法 resume 的内存标记。
+        // 工具授权票据的事实源是 PermissionService；审批中心只维护内存上下文与聚合通知，
+        // 不再写入已删除的 v1 workflow_runs/node_runs 表。
         if !lock(&self.paused).insert(context.session_id.clone()) {
             return Ok(None);
         }
@@ -209,48 +191,13 @@ impl ApprovalCenter {
     /// 节点不再等待审批（恢复/失败/取消）：状态回 running（同运行仍有其它暂停
     /// 分支时运行保持 `paused_for_approval`）。
     pub async fn resume(&self, session_id: &str) -> Result<(), StoreError> {
-        let context = {
-            let contexts = lock(&self.contexts);
-            contexts.get(session_id).cloned()
-        };
-        let Some(context) = context else {
+        if !lock(&self.contexts).contains_key(session_id) {
             return Ok(());
-        };
+        }
         if !lock(&self.paused).contains(session_id) {
             return Ok(());
         }
-        let now = self.clock.now_ms();
-        if let Some(node_run_id) = &context.node_run_id {
-            self.write
-                .execute(StoreCommand::Workflow {
-                    command: WorkflowCommand::ResumeNodeFromApproval {
-                        node_run_id: node_run_id.clone(),
-                        resumed_at: now,
-                    },
-                })
-                .await?;
-        }
-        let others_paused = {
-            let contexts = lock(&self.contexts);
-            let paused = lock(&self.paused);
-            paused.iter().any(|candidate| {
-                candidate != session_id
-                    && contexts
-                        .get(candidate)
-                        .is_some_and(|other| other.workflow_run_id == context.workflow_run_id)
-            })
-        };
-        if !others_paused {
-            self.write
-                .execute(StoreCommand::Workflow {
-                    command: WorkflowCommand::ResumeRunFromApproval {
-                        run_id: context.workflow_run_id.clone(),
-                        resumed_at: now,
-                    },
-                })
-                .await?;
-        }
-        // 落库成功后再摘除暂停标记：写失败时保留标记，后续 resume 可重试。
+        // 仅移除内存暂停标记；工具授权票据由 PermissionService 唯一管理。
         lock(&self.paused).remove(session_id);
         Ok(())
     }

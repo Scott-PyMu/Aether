@@ -1,9 +1,9 @@
 //! M9-04 JSON-RPC 路由矩阵（P2 计划 M9-04 DoD-1/2/4；ADR-029 §4.6）。
 //!
 //! 断言：
-//! - 59 条 daemon 命令经 JSON-RPC 可达，未知字段在命令体之前被 `-32602` 拒绝；
+//! - 147 条 daemon 命令经 JSON-RPC 可达，未知字段在命令体之前被 `-32602` 拒绝；
 //! - 4 条壳本地命令**不进入** daemon（`-32601` + `reason=shell_local`）；
-//! - 63 条之外的未知方法 `-32601`；
+//! - 151 条之外的未知方法 `-32601`；
 //! - 预算越界/游标篡改只失败本请求，daemon 不重启（随后 `health` 仍可用）。
 
 // 集成测试文件级豁免（断言失败即 panic）。
@@ -36,8 +36,8 @@ fn all_commands_are_routed_at_the_rpc_layer() {
     let daemon_commands = daemon_commands();
     assert_eq!(
         daemon_commands.len(),
-        135,
-        "daemon 路由必须 135 条（ADR-047 移除 bot_archive / bot_restore 后）"
+        147,
+        "daemon 路由必须 147 条（设计 v1.1 续作追加产物导出与真实模型规划）"
     );
     let mut id = 100;
     for method in &daemon_commands {
@@ -124,6 +124,40 @@ fn all_commands_are_routed_at_the_rpc_layer() {
             response["error"]["data"]["reason"],
             json!("shell_local"),
             "{method} 必须标记 shell_local：{response}"
+        );
+    }
+
+    // 新工作流命令必须穿过子 Agent/导入装饰器到达 WorkflowControlBackend；
+    // 缺失透传会落到 trait 默认 not_implemented（真实 Electron 冒烟曾命中）。
+    for (method, params) in [
+        (
+            "workflow_artifact_export",
+            json!({
+                "workflow_run_id": ULID,
+                "artifact_id": ULID,
+                "target_path": "C:\\temp\\aether-smoke-out.pdf"
+            }),
+        ),
+        (
+            "workflow_plan",
+            json!({
+                "input": {
+                    "goal": "生成一个最小工作流",
+                    "current_graph": {"nodes": [], "edges": []}
+                }
+            }),
+        ),
+    ] {
+        let response = daemon.request(id, method, params);
+        id += 1;
+        assert!(
+            response["error"].is_object(),
+            "{method} 在空临时库应返回业务错误：{response}"
+        );
+        assert_ne!(
+            response["error"]["data"]["aether_code"],
+            json!("not_implemented"),
+            "{method} 不得被外层装饰器吞成 not_implemented：{response}"
         );
     }
 

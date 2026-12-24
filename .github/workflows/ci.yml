@@ -374,23 +374,29 @@ jobs:
           bun-version: "1.4.2"
       - name: 构建 Mock 适配器（M1-09 集成测试依赖）
         run: bun build packages/adapter-mock/src/main.ts --compile --outfile "$RUNNER_TEMP/aether-mock-adapter"
-      - name: Rust 覆盖率门禁（G8 全量；cargo-llvm-cov 行覆盖 >=70）
+      - name: Rust 覆盖率门禁（G8 全量；cargo-llvm-cov 行覆盖 >=70 + 分支覆盖）
         # M9-14/G8：Tauri 已退役，M9-02～G8 的排除窗口结束；
         # 全 workspace（core/store/adapters/control/security/rpc/app/daemon）纳入 70% 门禁。
         env:
           AETHER_MOCK_ADAPTER: ${{ runner.temp }}/aether-mock-adapter
           AETHER_REQUIRE_MOCK_ADAPTER: "1"
+          # `--branch` 为 rustc 不稳定选项；保持 stable 编译器以维持行覆盖口径一致。
+          # `--no-rustc-wrapper` + 显式 RUSTFLAGS 规避 cargo-llvm-cov wrapper 在部分 crate 漏插桩。
+          RUSTC_BOOTSTRAP: "1"
+          RUSTFLAGS: "-C instrument-coverage -Z coverage-options=branch --cfg=coverage --cfg=coverage_nightly"
         run: |
           set -o pipefail
-          cargo llvm-cov --workspace --fail-under-lines 70 2>&1 | tee llvm-cov.log
+          cargo llvm-cov --workspace --branch --no-rustc-wrapper --fail-under-lines 70 -- --test-threads=1 2>&1 | tee llvm-cov.log
       - name: 增量覆盖 + 全量报告（M9-12/M9-13 → G8 对比）
         # 复用上一步 profdata（report 不重跑测试）；full.json 用于 G8 前后对比表。
+        env:
+          RUSTC_BOOTSTRAP: "1"
         run: |
           set -o pipefail
           mkdir -p scripts/test/.tmp/m9-12/coverage scripts/test/.tmp/m9-13/coverage
-          cargo llvm-cov report --json --summary-only \
+          cargo llvm-cov report --json --branch --summary-only \
             --output-path scripts/test/.tmp/m9-12/coverage/llvm-cov.json
-          cargo llvm-cov report --json \
+          cargo llvm-cov report --json --branch \
             --output-path scripts/test/.tmp/m9-13/coverage/full.json
           node scripts/test/m9-12/coverage-incremental.mjs \
             --report scripts/test/.tmp/m9-12/coverage/llvm-cov.json
@@ -1139,6 +1145,11 @@ jobs:
         run: pnpm package:desktop:test
       - name: 生成 M9-13 CI 数据夹具
         run: node scripts/test/m9-13/seed-fixture.mjs --out dist-out/m9-13-fixture
+      - name: 预热 aetherd（消除 Windows 首次加载扫描对握手计时的影响）
+        shell: powershell
+        run: |
+          & target\debug\aetherd.exe --version | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: M9-13 性能硬阈值
         run: pnpm m9-13:performance
       - name: M9-13 内测数据/备份恢复/安全模式/Keychain
@@ -1154,19 +1165,39 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: M9-13 全量回归 + P0/P1 映射
+        env:
+          # Windows runner 默认 TEMP 可能是 8.3 短名（RUNNER~1）；产品路径校验按设计拒绝短名。
+          # 回归与覆盖率使用 runner 的长路径临时目录（不放在仓库工作区内，避免测试夹具路径歧义）。
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          # 测试内创建的临时 git 仓库需与工作区一致按 LF 检出（Windows runner 全局默认可能为 CRLF）。
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: "core.autocrlf"
+          GIT_CONFIG_VALUE_0: "false"
+          GIT_CONFIG_KEY_1: "core.eol"
+          GIT_CONFIG_VALUE_1: "lf"
         run: pnpm m9-13:regression
       - name: M9-13/G8 Rust 覆盖率（全量；Tauri 已退役）
         shell: powershell
         env:
-          TEMP: ${{ github.workspace }}/dist-out/tmp
-          TMP: ${{ github.workspace }}/dist-out/tmp
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: "core.autocrlf"
+          GIT_CONFIG_VALUE_0: "false"
+          GIT_CONFIG_KEY_1: "core.eol"
+          GIT_CONFIG_VALUE_1: "lf"
+          # `--branch` 为 rustc 不稳定选项；保持 stable 编译器以维持行覆盖口径一致。
+          # `--no-rustc-wrapper` + 显式 RUSTFLAGS 规避 cargo-llvm-cov wrapper 在部分 crate 漏插桩。
+          RUSTC_BOOTSTRAP: "1"
+          RUSTFLAGS: "-C instrument-coverage -Z coverage-options=branch --cfg=coverage --cfg=coverage_nightly"
         run: |
-          New-Item -ItemType Directory -Force dist-out/tmp,scripts/test/.tmp/m9-13/coverage | Out-Null
-          cargo llvm-cov --workspace --fail-under-lines 70 -- --test-threads=1
+          New-Item -ItemType Directory -Force scripts/test/.tmp/m9-13/coverage | Out-Null
+          cargo llvm-cov --workspace --branch --no-rustc-wrapper --fail-under-lines 70 -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo llvm-cov report --json --summary-only --output-path scripts/test/.tmp/m9-13/coverage/llvm-cov.json
+          cargo llvm-cov report --json --branch --summary-only --output-path scripts/test/.tmp/m9-13/coverage/llvm-cov.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo llvm-cov report --json --output-path scripts/test/.tmp/m9-13/coverage/full.json
+          cargo llvm-cov report --json --branch --output-path scripts/test/.tmp/m9-13/coverage/full.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: M9-13 覆盖率对比
         run: pnpm coverage:m9-13
@@ -1234,6 +1265,61 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # M10-01 / M10-06：真实 Electron 桌面端完整验收（真实 OpenCode Go 规划 + 视觉/Electron 基线）。
+  desktop-acceptance:
+    name: Desktop acceptance (M10-01/M10-06 + real model smoke)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: "1"
+      AETHER_OPENCODE_KEY: ${{ secrets.OPENCODE_GO_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+      - name: 准备 Mock runtime-bundle + 同源 aetherd
+        run: pnpm prepare:m9-12:e2e
+      - name: 构建桌面 renderer + Electron main
+        run: pnpm build:desktop
+      - name: M10-01 工作流编排验证
+        run: pnpm verify:m10-01
+      - name: M10-06 i18n/主题与视觉回归
+        run: |
+          pnpm verify:m10-06
+          pnpm verify:m10-06:visual
+          pnpm verify:m10-06:electron
+      - name: 真实 Electron 工作流冒烟（OpenCode Go）
+        if: env.AETHER_OPENCODE_KEY != ''
+        shell: bash
+        run: node scripts/test/m10-01/e2e-workflow-electron-smoke.mjs
+      - name: 记录真实模型冒烟跳过原因
+        if: env.AETHER_OPENCODE_KEY == ''
+        shell: bash
+        run: echo "OPENCODE_GO_KEY unavailable; real-model workflow smoke skipped"
+      - name: 上传桌面验收证据
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-acceptance
+          path: |
+            dist-out/m10-01-real-e2e/**
+            dist-out/m10-06-visuals/**
+            dist-out/m10-06-electron-visuals/**
+          if-no-files-found: warn
+          retention-days: 30
+
   # ADR-044 I3: PR 元数据检查（push 无 PR 上下文时允许通过）。
   pr-metadata:
     name: PR metadata
@@ -1254,7 +1340,7 @@ jobs:
   # branch protection 只要求 `gate`（外部配置由 I7 快照/验证）。
   gate:
     name: gate
-    needs: ["changes", "linux-check", "adapters-platform-tests", "adapter-smoke", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m13-upgrade-matrix", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "pr-metadata"]
+    needs: ["changes", "linux-check", "adapters-platform-tests", "adapter-smoke", "security-baseline", "wire-protocol-mock", "data-dir-guard", "coverage", "supply-chain", "m9-12-gates", "m9-12-rust-gates", "m10-03-api-cli", "m10-07-scheduler", "m10-09-sharding", "m10-11-retention", "m13-upgrade-matrix", "m9-12-e2e-windows", "m9-12-e2e-macos", "m9-12-installer-windows", "m9-12-installer-macos", "m9-12-linux-build-smoke", "m9-13-windows", "m9-14-gate", "desktop-acceptance", "pr-metadata"]
     if: always()
     runs-on: ubuntu-22.04
     steps:
@@ -1273,7 +1359,7 @@ jobs:
             [ "$docs_only" = "true" ] || return 1
             [ "$result" = "skipped" ] || return 1
             case "$name" in
-              adapters-platform-tests|adapter-smoke|coverage|m9-12-gates|m9-12-rust-gates|m10-03-api-cli|m10-07-scheduler|m10-09-sharding|m10-11-retention|m13-upgrade-matrix|m9-12-e2e-windows|m9-12-e2e-macos|m9-12-installer-windows|m9-12-installer-macos|m9-12-linux-build-smoke|m9-13-windows|m9-14-gate) return 0 ;;
+              adapters-platform-tests|adapter-smoke|coverage|m9-12-gates|m9-12-rust-gates|m10-03-api-cli|m10-07-scheduler|m10-09-sharding|m10-11-retention|m13-upgrade-matrix|m9-12-e2e-windows|m9-12-e2e-macos|m9-12-installer-windows|m9-12-installer-macos|m9-12-linux-build-smoke|m9-13-windows|m9-14-gate|desktop-acceptance) return 0 ;;
               *) return 1 ;;
             esac
           }
@@ -1313,4 +1399,5 @@ jobs:
           check "m9-12-linux-build-smoke" "${{ needs['m9-12-linux-build-smoke'].result }}"
           check "m9-13-windows" "${{ needs['m9-13-windows'].result }}"
           check "m9-14-gate" "${{ needs['m9-14-gate'].result }}"
+          check "desktop-acceptance" "${{ needs['desktop-acceptance'].result }}"
           exit "$failed"

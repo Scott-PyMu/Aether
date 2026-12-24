@@ -63,3 +63,83 @@ export function groupSessions(
     ),
   })).filter((entry) => entry.sessions.length > 0);
 }
+
+/** 工作流会话归属元数据（设计 v1.1 §7.1：锚点/节点子会话）。 */
+export interface WorkflowSessionMeta {
+  workflowId: string;
+  runId: string;
+  nodeId: string | null;
+}
+
+export function workflowSessionMeta(session: SessionSummary): WorkflowSessionMeta | null {
+  const workflow = session.config?.aether?.workflow;
+  if (
+    !workflow ||
+    typeof workflow.workflow_id !== "string" ||
+    workflow.workflow_id.length === 0 ||
+    typeof workflow.workflow_run_id !== "string" ||
+    workflow.workflow_run_id.length === 0
+  ) {
+    return null;
+  }
+  return {
+    workflowId: workflow.workflow_id,
+    runId: workflow.workflow_run_id,
+    nodeId: workflow.node_id ?? null,
+  };
+}
+
+export interface WorkflowSessionRunGroup {
+  runId: string;
+  sessions: SessionSummary[];
+}
+
+export interface WorkflowSessionGroup {
+  workflowId: string;
+  runs: WorkflowSessionRunGroup[];
+}
+
+/**
+ * 工作流会话按「工作流 → 运行」二级分组（设计 v1.1 §7.1）。
+ * 工作流/运行按组内最近更新时间倒序，组内会话按更新时间倒序（锚点优先）。
+ */
+export function groupWorkflowSessions(
+  sessions: readonly SessionSummary[],
+): WorkflowSessionGroup[] {
+  const workflows = new Map<
+    string,
+    { updatedAt: number; runs: Map<string, { updatedAt: number; sessions: SessionSummary[] }> }
+  >();
+  for (const session of sessions) {
+    const meta = workflowSessionMeta(session);
+    if (!meta) continue;
+    let workflow = workflows.get(meta.workflowId);
+    if (!workflow) {
+      workflow = { updatedAt: session.updated_at, runs: new Map() };
+      workflows.set(meta.workflowId, workflow);
+    }
+    workflow.updatedAt = Math.max(workflow.updatedAt, session.updated_at);
+    let run = workflow.runs.get(meta.runId);
+    if (!run) {
+      run = { updatedAt: session.updated_at, sessions: [] };
+      workflow.runs.set(meta.runId, run);
+    }
+    run.updatedAt = Math.max(run.updatedAt, session.updated_at);
+    run.sessions.push(session);
+  }
+  return [...workflows.entries()]
+    .sort((left, right) => right[1].updatedAt - left[1].updatedAt)
+    .map(([workflowId, workflow]) => ({
+      workflowId,
+      runs: [...workflow.runs.entries()]
+        .sort((left, right) => right[1].updatedAt - left[1].updatedAt)
+        .map(([runId, run]) => ({
+          runId,
+          sessions: [...run.sessions].sort((left, right) => {
+            const leftAnchor = left.parent_session_id ? 1 : 0;
+            const rightAnchor = right.parent_session_id ? 1 : 0;
+            return leftAnchor - rightAnchor || right.updated_at - left.updated_at;
+          }),
+        })),
+    }));
+}

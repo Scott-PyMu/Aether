@@ -596,9 +596,15 @@ describe("CodexAdapter：档位投影、引用注入与供应商消费映射（M
       expect(records).toHaveLength(3);
       for (const [index, [mode, expected]] of cases.entries()) {
         const argv = records[index]?.argv ?? [];
-        const flag = argv.indexOf("--sandbox");
-        expect(flag, `--sandbox 缺失（mode=${mode}）`).toBeGreaterThanOrEqual(0);
-        expect(argv[flag + 1], `档位 ${mode} 投影`).toBe(expected);
+        if (mode === "workspace_write") {
+          expect(argv, `workspace_write 应使用非交互自动审查`).toContain("--approve-for-me");
+          expect(argv).not.toContain("--sandbox");
+          expect(argv).not.toContain("--sandbox=workspace-write");
+        } else {
+          const flag = argv.indexOf("--sandbox");
+          expect(flag, `--sandbox 缺失（mode=${mode}）`).toBeGreaterThanOrEqual(0);
+          expect(argv[flag + 1], `档位 ${mode} 投影`).toBe(expected);
+        }
       }
     } finally {
       if (previous === undefined) delete process.env.FAKE_CODEX_INVOCATION_FILE;

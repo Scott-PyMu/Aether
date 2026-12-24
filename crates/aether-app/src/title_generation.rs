@@ -132,17 +132,21 @@ pub fn parse_title_response(protocol: &str, body: &str) -> Result<String, String
     Ok(text)
 }
 
-fn tls_agent() -> ureq::Agent {
+fn tls_agent_with_timeout(total: Duration) -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder()
         .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_connect(Some(TITLE_HTTP_CONNECT_TIMEOUT))
-        .timeout_global(Some(TITLE_HTTP_TOTAL_TIMEOUT))
+        .timeout_global(Some(total))
         .tls_config(tls)
         .build();
     ureq::Agent::new_with_config(config)
+}
+
+fn tls_agent() -> ureq::Agent {
+    tls_agent_with_timeout(TITLE_HTTP_TOTAL_TIMEOUT)
 }
 
 /// 发起标题请求（阻塞；调用方经 `spawn_blocking` 执行）。返回模型原始标题文本。
@@ -206,8 +210,32 @@ pub fn request_structured_completion(
     prompt: &str,
     session_header: Option<&str>,
 ) -> Result<String, String> {
+    request_structured_completion_with(
+        protocol,
+        base_url,
+        api_key,
+        model,
+        prompt,
+        session_header,
+        1024,
+        TITLE_HTTP_TOTAL_TIMEOUT,
+    )
+}
+
+/// 可配置 token 预算与超时的结构化 JSON 请求（工作流规划器等长输出复用）。
+#[allow(clippy::too_many_arguments)]
+pub fn request_structured_completion_with(
+    protocol: &str,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    prompt: &str,
+    session_header: Option<&str>,
+    max_tokens: u32,
+    timeout: Duration,
+) -> Result<String, String> {
     let (url, anthropic) = title_endpoint(protocol, base_url)?;
-    let agent = tls_agent();
+    let agent = tls_agent_with_timeout(timeout);
     let mut request = agent.post(&url).header("content-type", "application/json");
     if let Some(session_id) = session_header {
         request = request.header("x-opencode-session", session_id);
@@ -222,7 +250,7 @@ pub fn request_structured_completion(
     let body = if anthropic {
         json!({
             "model": model,
-            "max_tokens": 1024,
+            "max_tokens": max_tokens,
             "messages": [{ "role": "user", "content": prompt }],
         })
     } else {

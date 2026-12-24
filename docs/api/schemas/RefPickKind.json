@@ -2,6 +2,7 @@
   "type": "string",
   "enum": [
     "file",
-    "directory"
+    "directory",
+    "save"
   ]
 }

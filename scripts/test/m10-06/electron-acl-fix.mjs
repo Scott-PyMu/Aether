@@ -13,6 +13,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -20,19 +21,14 @@ import process from "node:process";
 export const FIXED_ELECTRON_DIR = path.join(os.tmpdir(), "aether-electron45-fixed");
 
 export function resolveFixedElectron(repoRoot) {
-  const source = path.join(
-    repoRoot,
-    "node_modules",
-    ".pnpm",
-    "electron@45.0.0",
-    "node_modules",
-    "electron",
-    "dist",
-  );
   const exe = path.join(FIXED_ELECTRON_DIR, process.platform === "win32" ? "electron.exe" : "electron");
   if (process.platform !== "win32") {
     return exe;
   }
+  // 通过 electron 包解析以确保二进制存在：CI 全新 pnpm store 下 dist 可能在首次 require 时按需下载。
+  const requireFromDesktop = createRequire(path.join(repoRoot, "apps", "desktop", "package.json"));
+  const original = requireFromDesktop("electron");
+  const source = path.dirname(original);
   if (!existsSync(exe)) {
     mkdirSync(FIXED_ELECTRON_DIR, { recursive: true });
     cpSync(source, FIXED_ELECTRON_DIR, { recursive: true });

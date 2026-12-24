@@ -18,6 +18,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,9 @@ import { fileURLToPath } from "node:url";
 import { pnpmCommand, repoRoot } from "../lib/exec.mjs";
 
 const outDir = path.join(repoRoot, "scripts", "test", ".tmp", "m9-13", "regression");
-const tmpDir = path.join(repoRoot, "dist-out", "tmp");
+// 子进程临时目录必须位于仓库之外：测试会用 tempfile 创建临时工作区，
+// 若落在仓库内会被 Workflow 引擎识别为 Git 工作树，导致工作树/产物测试失真。
+const tmpDir = path.join(os.tmpdir(), `aether-m9-13-regression-${process.pid}`);
 mkdirSync(outDir, { recursive: true });
 mkdirSync(tmpDir, { recursive: true });
 const outPath = path.join(outDir, "results.json");

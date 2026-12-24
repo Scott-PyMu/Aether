@@ -62,6 +62,11 @@ export function App() {
   const [workspaceRefreshSignal, setWorkspaceRefreshSignal] = useState(0);
   /** 打开设置时记录当前会话/草稿所属工作区，供 Bot 设置按其 SSH 远端探测运行时。 */
   const [settingsWorkspaceId, setSettingsWorkspaceId] = useState<string | null>(null);
+  /** 工作流运行视图“打开完整会话”：切回工作台并请求 Workbench 打开指定会话标签。 */
+  const [workbenchOpenSession, setWorkbenchOpenSession] = useState<{
+    sessionId: string;
+    nonce: number;
+  } | null>(null);
 
   useEffect(() => {
     void initAppearance();
@@ -134,6 +139,7 @@ export function App() {
           onCloseTasks={() => setView("workbench")}
           taskBoardSlot={<TaskBoard />}
           workspaceRefreshSignal={workspaceRefreshSignal}
+          openSessionRequest={workbenchOpenSession}
           appVersion={APP_VERSION}
           protocolVersion={PROTOCOL_VERSION}
           dataDir={startup?.data_dir}
@@ -161,7 +167,16 @@ export function App() {
           <AuditPage onBack={() => setView("workbench")} />
         ) : null}
         {view === "workflows" ? (
-          <WorkflowsPage onBack={() => setView("workbench")} />
+          <WorkflowsPage
+            onBack={() => setView("workbench")}
+            onOpenSession={(sessionId) => {
+              setWorkbenchOpenSession((previous) => ({
+                sessionId,
+                nonce: (previous?.nonce ?? 0) + 1,
+              }));
+              setView("workbench");
+            }}
+          />
         ) : null}
         {view === "extensions" ? (
           <ExtensionsPage onBack={() => setView("workbench")} />

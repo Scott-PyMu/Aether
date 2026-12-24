@@ -28,10 +28,34 @@ export interface PausedRunEntry {
   paused_nodes: number;
 }
 
+export interface BusinessReworkTarget {
+  id: string;
+  title: string;
+}
+
+/** 新版显式工作流图的人工确认业务待办（与工具授权票据分离）。 */
+export interface BusinessApprovalEntry {
+  approval_id: string;
+  workflow_run_id: string;
+  workflow_id: string;
+  workflow_name: string;
+  node_id: string;
+  node_title: string;
+  status: string;
+  version: number;
+  requested_at: number;
+  max_rework: number;
+  used_rework: number;
+  rework_targets: BusinessReworkTarget[];
+  timeout_minutes?: number | null;
+}
+
 export interface ApprovalList {
   tickets: ApprovalTicketEntry[];
   count: number;
   paused_runs: PausedRunEntry[];
+  business_approvals?: BusinessApprovalEntry[];
+  business_count?: number;
 }
 
 export interface ApprovalsIpc {

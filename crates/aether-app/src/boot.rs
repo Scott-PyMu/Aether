@@ -650,6 +650,9 @@ pub fn build_backend(
     // 升级审计同样需要单写队列（后段 `write_slot` 会被装饰器消费，先克隆）。
     let pipeline_for_bridge = pipeline.clone();
     let pipeline_for_workflow = pipeline.clone();
+    let workflow_pipeline_events = pipeline_for_workflow
+        .as_ref()
+        .map(|pipeline| pipeline.subscribe());
     let pipeline_for_subagent = pipeline.clone();
     let write_for_bridge = write_slot.clone();
     let reads_for_workflow = reads.clone();
@@ -873,7 +876,7 @@ pub fn build_backend(
         Ok(None) => tracing::info!("无工作区绑定（workspace_set 前权限基准为数据目录）"),
         Err(error) => tracing::warn!(error = %error, "工作区绑定恢复失败（继续启动）"),
     }
-    // M10-01/ADR-031：编排命令面装饰器（最外层）+ 启动 reconcile。
+    // M10-01/设计 v1.1：新版工作流命令面装饰器（最外层，v2 运行时 + 审批/看板）。
     let session_backend = std::sync::Arc::new(session_backend);
     if let Some(gate) = &delegation_gate {
         // ADR-047：工具门在 SessionBackend 就绪后安装，避免组合根循环依赖。
@@ -887,27 +890,10 @@ pub fn build_backend(
                 if let Some(approvals) = &approvals {
                     agent = agent.with_approvals(std::sync::Arc::clone(approvals));
                 }
-                let agent = std::sync::Arc::new(agent);
-                let engine = std::sync::Arc::new(workflow::WorkflowEngine::new(
-                    reads.clone(),
-                    write.clone(),
-                    pipeline_for_workflow,
-                    std::sync::Arc::new(aether_control::SystemClock),
-                    agent,
-                ));
-                match handle.block_on(engine.reconcile()) {
-                    Ok((runs, nodes)) => tracing::info!(
-                        runs,
-                        nodes,
-                        "工作流启动 reconcile 完成（running → interrupted，不自动重放）"
-                    ),
-                    Err(error) => {
-                        tracing::warn!(error = %error, "工作流启动 reconcile 失败（继续启动）")
-                    }
-                }
+                let agent: std::sync::Arc<dyn workflow::AgentExecutor> =
+                    std::sync::Arc::new(agent);
                 let mut control = workflow::WorkflowControlBackend::new(
                     session_backend,
-                    engine,
                     reads,
                     write,
                     std::sync::Arc::new(aether_control::SystemClock),
@@ -915,6 +901,14 @@ pub fn build_backend(
                 );
                 if let Some(approvals) = &approvals {
                     control = control.with_approvals(std::sync::Arc::clone(approvals));
+                }
+                control = control.with_provider_env(std::sync::Arc::clone(&provider_env_hook));
+                control = control.with_v2_engine(agent, data_dir.clone());
+                if let Some(runtime) = control.v2_runtime() {
+                    handle.spawn(std::sync::Arc::clone(&runtime).run_loop());
+                    if let Some(receiver) = workflow_pipeline_events {
+                        handle.spawn(runtime.run_pipeline_events(receiver));
+                    }
                 }
                 std::sync::Arc::new(control)
             }

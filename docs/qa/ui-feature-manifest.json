@@ -183,14 +183,14 @@
     {
       "id": "workflow-editor",
       "screen": "S-14",
-      "testids": ["workflow-editor", "workflow-editor-validate", "workflow-import"],
+      "testids": ["wf-studio", "wf-canvas", "wf-inspector"],
       "owner_task": "M10-01",
       "status": "implemented"
     },
     {
       "id": "workflow-run",
       "screen": "S-14",
-      "testids": ["workflow-run-view", "workflow-node-status", "workflow-run-cancel", "workflow-node-retry"],
+      "testids": ["workflow-run-view", "workflow-node-status", "wf-run-cancel", "wf-run-delete"],
       "owner_task": "M10-01",
       "status": "implemented"
     },
@@ -379,9 +379,9 @@
     },
     {
       "id": "workflow",
-      "title": "工作流列表/JSON 编辑/运行视图",
+      "title": "工作流列表/编排画板/运行视图",
       "anchor_groups": ["workflow-list", "workflow-editor", "workflow-run"],
-      "extra_testids": ["workflow-run-view", "workflow-node-status"],
+      "extra_testids": ["workflow-run-view", "workflow-node-status", "wf-run-delete"],
       "tests": ["scripts/test/m10-01/verify-m10-01.mjs"],
       "flows": [],
       "real_adapter": "none",

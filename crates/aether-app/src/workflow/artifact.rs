@@ -1,32 +1,19 @@
-//! 工作流边载荷产物：路径隔离与 JSON Schema 子集校验（ADR-047 T3-4）。
+//! 工作流文件产物路径隔离校验与受管产物导出（新版 v2 共用）。
 //!
-//! 约定：
-//! - 产物路径必须是工作区相对路径；绝对路径、`..`、NUL 一律拒绝。
-//! - 实例隔离产物必须写成 `.aether/artifacts/{workflow_run_id}/...`，运行期用真实
-//!   run id 替换占位符；`.aether/` 下其它路径不允许（避免误以为已隔离）。
-//! - Schema 使用固定子集：`type` / `required` / `properties` / `items` / `enum` /
-//!   `const` / `additionalProperties` / `minimum` / `maximum` / `minLength` /
-//!   `maxLength` / `minItems` / `maxItems`。未知关键字直接拒绝，避免“看起来校验了
-//!   但实际被忽略”。
+//! 约定：产物路径必须是工作区相对路径；绝对路径、`..`、NUL、盘符/scheme 一律拒绝；
+//! 实例隔离目录固定为 `.aether/artifacts/{workflow_run_id}/...`，禁止其它 `.aether/` 路径。
 
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
-use serde_json::Value;
+use crate::ipc::{path, IpcError};
 
-/// 实例隔离产物目录（相对工作区根）。
-pub const ARTIFACT_DIR: &str = ".aether/artifacts";
 /// 运行期替换的实例占位符。
 pub const RUN_ID_PLACEHOLDER: &str = "{workflow_run_id}";
-/// 需要 Schema 校验的产物大小上限。
-pub const MAX_ARTIFACT_BYTES: u64 = 1024 * 1024;
 /// 产物路径字符上限。
 pub const MAX_ARTIFACT_PATH_CHARS: usize = 1024;
 
-const SUPPORTED_TYPES: [&str; 7] = [
-    "null", "boolean", "object", "array", "number", "integer", "string",
-];
-
-/// 定义期校验产物路径（不访问文件系统）。
+/// 定义期与执行前校验产物路径（不访问文件系统）。
 pub fn validate_artifact_path(path: &str) -> Result<String, String> {
     if path.is_empty() {
         return Err("产物路径不能为空".to_owned());
@@ -83,253 +70,148 @@ pub fn validate_artifact_path(path: &str) -> Result<String, String> {
     Ok(normalized)
 }
 
-/// 把定义中的产物路径解析为工作区内的真实文件，并复核目录边界。
-pub fn resolve_artifact_path(root: &Path, run_id: &str, raw: &str) -> Result<PathBuf, String> {
-    let normalized = validate_artifact_path(raw)?;
-    let root = root
-        .canonicalize()
-        .map_err(|error| format!("工作区根不可访问：{error}"))?;
-    let replaced = normalized.replace(RUN_ID_PLACEHOLDER, run_id);
-    let candidate = root.join(&replaced);
-    let canonical = candidate
-        .canonicalize()
-        .map_err(|error| format!("产物不存在或不可访问：{error}"))?;
-    let allowed = if normalized.starts_with(".aether/artifacts/") {
-        let dir = root.join(ARTIFACT_DIR).join(run_id);
-        dir.canonicalize()
-            .map_err(|error| format!("产物目录不存在或不可访问：{error}"))?
+/// 将受管产物复制到另存/预览目标路径（文件产物写目标文件；目录产物写目标目录）。
+///
+/// 安全边界：
+/// - 源路径只来自 `workflow-artifacts/<run_id>/...` 且必须落在受管根目录内，拒绝符号链接；
+/// - 目标路径由 [`path::validate_save_target_path`] 校验（绝对路径、父目录存在）；
+/// - 目录产物递归复制时同样拒绝符号链接，失败清理半成品目录。
+pub fn export_managed_artifact(
+    data_dir: &Path,
+    run_id: &str,
+    relative_path: &str,
+    target_path: &str,
+) -> Result<(PathBuf, u64), IpcError> {
+    let normalized = validate_artifact_path(relative_path)
+        .map_err(|reason| IpcError::path_rejected(format!("受管产物相对路径非法：{reason}")))?;
+    let expected_prefix = format!("workflow-artifacts/{run_id}/");
+    if !normalized.starts_with(&expected_prefix) {
+        return Err(IpcError::path_rejected("产物路径不属于该工作流运行"));
+    }
+    let artifacts_root = data_dir.join("workflow-artifacts");
+    let canonical_root = crate::startup::detect::strip_verbatim(
+        artifacts_root
+            .canonicalize()
+            .map_err(|error| IpcError::path_rejected(format!("受管产物根目录不可访问：{error}")))?,
+    );
+    let source = data_dir.join(&normalized);
+    let source_meta = std::fs::symlink_metadata(&source)
+        .map_err(|error| IpcError::invalid_value(format!("受管产物不存在：{error}")))?;
+    if source_meta.file_type().is_symlink() {
+        return Err(IpcError::path_rejected("受管产物不能是符号链接"));
+    }
+    let canonical_source = crate::startup::detect::strip_verbatim(
+        source
+            .canonicalize()
+            .map_err(|error| IpcError::invalid_value(format!("受管产物不可访问：{error}")))?,
+    );
+    if !canonical_source.starts_with(&canonical_root) {
+        return Err(IpcError::path_rejected("受管产物越出受管根目录"));
+    }
+    let target = path::validate_save_target_path(target_path)?;
+    if target.starts_with(&canonical_root) {
+        return Err(IpcError::path_rejected("另存目标不能位于受管产物目录内"));
+    }
+    if canonical_source.is_dir() {
+        export_directory(&canonical_source, &target)
+    } else if canonical_source.is_file() {
+        export_file(&canonical_source, &target)
     } else {
-        root
-    };
-    if !canonical.starts_with(&allowed) {
-        return Err("产物路径越出允许目录".to_owned());
+        Err(IpcError::invalid_value("受管产物既不是文件也不是目录"))
     }
-    let metadata =
-        std::fs::metadata(&canonical).map_err(|error| format!("产物不可访问：{error}"))?;
-    if !metadata.is_file() {
-        return Err("产物必须是文件".to_owned());
-    }
-    Ok(canonical)
 }
 
-/// 定义期校验 Schema 子集；未知关键字/非法结构直接拒绝。
-pub fn validate_schema_definition(schema: &Value) -> Result<(), String> {
-    validate_schema_node(schema, "schema")
+fn export_file(source: &Path, target: &Path) -> Result<(PathBuf, u64), IpcError> {
+    if let Ok(metadata) = std::fs::symlink_metadata(target) {
+        if metadata.file_type().is_symlink() {
+            return Err(IpcError::path_rejected("另存目标不能是符号链接"));
+        }
+        if metadata.is_dir() {
+            return Err(IpcError::path_rejected("文件产物不能另存为已存在的目录"));
+        }
+    }
+    let mut input = std::fs::File::open(source)
+        .map_err(|error| IpcError::invalid_value(format!("打开受管产物失败：{error}")))?;
+    let mut output = std::fs::File::create(target)
+        .map_err(|error| IpcError::path_rejected(format!("创建另存目标失败：{error}")))?;
+    let mut buffer = [0u8; 64 * 1024];
+    let mut total = 0u64;
+    loop {
+        let read = input
+            .read(&mut buffer)
+            .map_err(|error| IpcError::invalid_value(format!("读取受管产物失败：{error}")))?;
+        if read == 0 {
+            break;
+        }
+        output
+            .write_all(&buffer[..read])
+            .map_err(|error| IpcError::path_rejected(format!("写入另存目标失败：{error}")))?;
+        total = total.saturating_add(u64::try_from(read).unwrap_or(0));
+    }
+    output
+        .flush()
+        .map_err(|error| IpcError::path_rejected(format!("刷新另存目标失败：{error}")))?;
+    Ok((target.to_path_buf(), total))
 }
 
-fn validate_schema_node(schema: &Value, path: &str) -> Result<(), String> {
-    let object = schema
-        .as_object()
-        .ok_or_else(|| format!("{path} 必须是 JSON 对象"))?;
-    for (key, value) in object {
-        let child = format!("{path}.{key}");
-        match key.as_str() {
-            "$schema" | "title" | "description" => {}
-            "type" => validate_type_spec(value, &child)?,
-            "required" => {
-                let items = value
-                    .as_array()
-                    .ok_or_else(|| format!("{child} 必须是数组"))?;
-                let mut seen = std::collections::BTreeSet::new();
-                for item in items {
-                    let name = item
-                        .as_str()
-                        .ok_or_else(|| format!("{child} 的每项必须是字符串"))?;
-                    if name.is_empty() {
-                        return Err(format!("{child} 不能包含空字段名"));
-                    }
-                    if !seen.insert(name) {
-                        return Err(format!("{child} 不能包含重复字段：{name}"));
-                    }
-                }
-            }
-            "properties" => {
-                let properties = value
-                    .as_object()
-                    .ok_or_else(|| format!("{child} 必须是对象"))?;
-                for (name, subschema) in properties {
-                    if name.is_empty() {
-                        return Err(format!("{child} 不能包含空字段名"));
-                    }
-                    validate_schema_node(subschema, &format!("{child}.{name}"))?;
-                }
-            }
-            "items" => validate_schema_node(value, &child)?,
-            "enum" => {
-                let items = value
-                    .as_array()
-                    .ok_or_else(|| format!("{child} 必须是数组"))?;
-                if items.is_empty() {
-                    return Err(format!("{child} 不能为空"));
-                }
-            }
-            "const" => {}
-            "additionalProperties" => {
-                if !value.is_boolean() {
-                    return Err(format!("{child} 必须是布尔值"));
-                }
-            }
-            "minimum" | "maximum" => {
-                if !value.is_number() {
-                    return Err(format!("{child} 必须是数字"));
-                }
-            }
-            "minLength" | "maxLength" | "minItems" | "maxItems" => {
-                if value.as_u64().is_none() {
-                    return Err(format!("{child} 必须是非负整数"));
-                }
-            }
-            other => {
-                return Err(format!(
-                    "{child} 使用了不支持的 JSON Schema 关键字：{other}"
-                ));
-            }
-        }
+fn export_directory(source: &Path, target: &Path) -> Result<(PathBuf, u64), IpcError> {
+    if target.exists() {
+        return Err(IpcError::invalid_value(
+            "目标目录已存在，请更换名称后再另存目录产物",
+        ));
     }
-    Ok(())
+    let mut total = 0u64;
+    if let Err(error) = copy_directory_tree(source, target, &mut total) {
+        let _ = std::fs::remove_dir_all(target);
+        return Err(error);
+    }
+    Ok((target.to_path_buf(), total))
 }
 
-fn validate_type_spec(value: &Value, path: &str) -> Result<(), String> {
-    let values: Vec<&Value> = match value {
-        Value::String(_) => vec![value],
-        Value::Array(items) if !items.is_empty() => items.iter().collect(),
-        Value::Array(_) => return Err(format!("{path} 不能为空数组")),
-        _ => return Err(format!("{path} 必须是字符串或字符串数组")),
-    };
-    let mut seen = std::collections::BTreeSet::new();
-    for item in values {
-        let name = item
-            .as_str()
-            .ok_or_else(|| format!("{path} 的每项必须是字符串"))?;
-        if !SUPPORTED_TYPES.contains(&name) {
-            return Err(format!("{path} 含不支持的类型：{name}"));
-        }
-        if !seen.insert(name) {
-            return Err(format!("{path} 含重复类型：{name}"));
-        }
+fn copy_directory_tree(source: &Path, destination: &Path, total: &mut u64) -> Result<(), IpcError> {
+    let metadata = std::fs::symlink_metadata(source)
+        .map_err(|error| IpcError::invalid_value(format!("读取产物目录失败：{error}")))?;
+    if metadata.file_type().is_symlink() {
+        return Err(IpcError::path_rejected("目录产物内不支持符号链接"));
     }
-    Ok(())
-}
-
-/// 运行期按定义期校验过的 Schema 子集校验 JSON 产物。
-pub fn validate_value(value: &Value, schema: &Value) -> Result<(), String> {
-    validate_value_node(value, schema, "$")
-}
-
-fn validate_value_node(value: &Value, schema: &Value, path: &str) -> Result<(), String> {
-    let Some(object) = schema.as_object() else {
-        return Err(format!("{path}: schema 不是对象"));
-    };
-    if let Some(constant) = object.get("const") {
-        if value != constant {
-            return Err(format!("{path}: 必须等于 const 指定的值"));
+    if metadata.is_dir() {
+        std::fs::create_dir_all(destination).map_err(|error| {
+            IpcError::path_rejected(format!("创建目标目录失败：{error}"))
+        })?;
+        let entries = std::fs::read_dir(source)
+            .map_err(|error| IpcError::invalid_value(format!("读取产物目录失败：{error}")))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| IpcError::invalid_value(format!("读取产物目录项失败：{error}")))?;
+            copy_directory_tree(&entry.path(), &destination.join(entry.file_name()), total)?;
         }
+        return Ok(());
     }
-    if let Some(items) = object.get("enum").and_then(Value::as_array) {
-        if !items.iter().any(|candidate| candidate == value) {
-            return Err(format!("{path}: 不在 enum 允许值内"));
+    if metadata.is_file() {
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                IpcError::path_rejected(format!("创建目标目录失败：{error}"))
+            })?;
         }
-    }
-    if let Some(type_spec) = object.get("type") {
-        if !matches_type(value, type_spec) {
-            return Err(format!("{path}: 类型不符合 schema"));
-        }
-    }
-    if let Some(number) = value.as_f64() {
-        if let Some(minimum) = object.get("minimum").and_then(Value::as_f64) {
-            if number < minimum {
-                return Err(format!("{path}: 小于 minimum（{minimum}）"));
+        let mut input = std::fs::File::open(source)
+            .map_err(|error| IpcError::invalid_value(format!("打开产物文件失败：{error}")))?;
+        let mut output = std::fs::File::create(destination)
+            .map_err(|error| IpcError::path_rejected(format!("创建目标文件失败：{error}")))?;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let read = input
+                .read(&mut buffer)
+                .map_err(|error| IpcError::invalid_value(format!("读取产物文件失败：{error}")))?;
+            if read == 0 {
+                break;
             }
+            output.write_all(&buffer[..read]).map_err(|error| {
+                IpcError::path_rejected(format!("写入目标文件失败：{error}"))
+            })?;
+            *total = total.saturating_add(u64::try_from(read).unwrap_or(0));
         }
-        if let Some(maximum) = object.get("maximum").and_then(Value::as_f64) {
-            if number > maximum {
-                return Err(format!("{path}: 大于 maximum（{maximum}）"));
-            }
-        }
+        return Ok(());
     }
-    if let Some(text) = value.as_str() {
-        let length = text.chars().count() as u64;
-        if let Some(min) = object.get("minLength").and_then(Value::as_u64) {
-            if length < min {
-                return Err(format!("{path}: 字符串长度小于 minLength（{min}）"));
-            }
-        }
-        if let Some(max) = object.get("maxLength").and_then(Value::as_u64) {
-            if length > max {
-                return Err(format!("{path}: 字符串长度大于 maxLength（{max}）"));
-            }
-        }
-    }
-    if let Some(items) = value.as_array() {
-        if let Some(min) = object.get("minItems").and_then(Value::as_u64) {
-            if (items.len() as u64) < min {
-                return Err(format!("{path}: 数组元素少于 minItems（{min}）"));
-            }
-        }
-        if let Some(max) = object.get("maxItems").and_then(Value::as_u64) {
-            if (items.len() as u64) > max {
-                return Err(format!("{path}: 数组元素多于 maxItems（{max}）"));
-            }
-        }
-        if let Some(item_schema) = object.get("items") {
-            for (index, item) in items.iter().enumerate() {
-                validate_value_node(item, item_schema, &format!("{path}[{index}]"))?;
-            }
-        }
-    }
-    if let Some(required) = object.get("required").and_then(Value::as_array) {
-        if let Some(map) = value.as_object() {
-            for name in required.iter().filter_map(Value::as_str) {
-                if !map.contains_key(name) {
-                    return Err(format!("{path}: 缺少必填字段 `{name}`"));
-                }
-            }
-        }
-    }
-    if let Some(properties) = object.get("properties").and_then(Value::as_object) {
-        if let Some(map) = value.as_object() {
-            for (name, subschema) in properties {
-                if let Some(child) = map.get(name) {
-                    validate_value_node(child, subschema, &format!("{path}.{name}"))?;
-                }
-            }
-        }
-    }
-    if object.get("additionalProperties").and_then(Value::as_bool) == Some(false) {
-        if let Some(map) = value.as_object() {
-            let allowed = object
-                .get("properties")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            for key in map.keys() {
-                if !allowed.contains_key(key) {
-                    return Err(format!("{path}: 不允许额外字段 `{key}`"));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn matches_type(value: &Value, type_spec: &Value) -> bool {
-    let matches = |name: &str| match name {
-        "null" => value.is_null(),
-        "boolean" => value.is_boolean(),
-        "object" => value.is_object(),
-        "array" => value.is_array(),
-        "number" => value.is_number(),
-        "integer" => value
-            .as_f64()
-            .is_some_and(|number| number.is_finite() && number.fract() == 0.0),
-        "string" => value.is_string(),
-        _ => false,
-    };
-    match type_spec {
-        Value::String(name) => matches(name),
-        Value::Array(items) => items.iter().filter_map(Value::as_str).any(matches),
-        _ => false,
-    }
+    Err(IpcError::invalid_value("产物目录包含不支持的文件类型"))
 }
 
 #[cfg(test)]
@@ -337,7 +219,18 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use serde_json::json;
+
+    /// CI 的 `%TEMP%` 可能带 8.3 短名（`RUNNER~1`），导出目标校验按设计拒绝短名；
+    /// 测试夹具统一展开为长路径后再派生目标。
+    fn long_path(path: &Path) -> PathBuf {
+        let canonical = std::fs::canonicalize(path).expect("canonicalize 夹具路径");
+        let text = canonical.to_string_lossy().to_string();
+        #[cfg(windows)]
+        if let Some(stripped) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+        PathBuf::from(text)
+    }
 
     #[test]
     fn artifact_paths_are_relative_and_instance_isolated() {
@@ -365,95 +258,66 @@ mod tests {
     }
 
     #[test]
-    fn schema_definition_supports_documented_subset_and_rejects_unknown() {
-        let schema = json!({
-            "type": "object",
-            "required": ["status"],
-            "additionalProperties": false,
-            "properties": {
-                "status": {"type": "string", "enum": ["success", "failed"]},
-                "count": {"type": "integer", "minimum": 0, "maximum": 10}
-            }
-        });
-        validate_schema_definition(&schema).unwrap();
-        assert!(validate_schema_definition(&json!({"type": "object", "$ref": "#/x"})).is_err());
-        assert!(validate_schema_definition(&json!({"type": "object", "required": [1]})).is_err());
-    }
+    fn exports_managed_file_and_directory_artifacts_safely() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = long_path(temp.path());
+        let data_dir = root.join("data");
+        let out_dir = root.join("out");
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let file_rel = "workflow-artifacts/run-1/node-1/01ART-report.md";
+        let file_source = data_dir.join(file_rel);
+        std::fs::create_dir_all(file_source.parent().unwrap()).unwrap();
+        std::fs::write(&file_source, "# 报告\n").unwrap();
 
-    #[test]
-    fn runtime_value_validation_reports_paths() {
-        let schema = json!({
-            "type": "object",
-            "required": ["status"],
-            "additionalProperties": false,
-            "properties": {
-                "status": {"type": "string", "enum": ["success", "failed"]},
-                "items": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {"type": "integer", "minimum": 1}
-                }
-            }
-        });
-        validate_value(&json!({"status": "success", "items": [1, 2]}), &schema).unwrap();
-        let error = validate_value(&json!({"status": "maybe"}), &schema).unwrap_err();
-        assert!(error.contains("$.status"), "{error}");
-        let error =
-            validate_value(&json!({"status": "success", "items": [0]}), &schema).unwrap_err();
-        assert!(error.contains("$.items[0]"), "{error}");
-        let error = validate_value(&json!({"status": "success", "extra": 1}), &schema).unwrap_err();
-        assert!(error.contains("extra"), "{error}");
-    }
-
-    #[test]
-    fn resolve_keeps_artifacts_inside_run_directory() {
-        let root = tempfile::tempdir().unwrap();
-        let run_id = "01J00000000000000000000R01";
-        let dir = root.path().join(ARTIFACT_DIR).join(run_id);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("report.json"), br#"{"status":"success"}"#).unwrap();
-        let resolved = resolve_artifact_path(
-            root.path(),
-            run_id,
-            ".aether/artifacts/{workflow_run_id}/report.json",
+        let file_target = out_dir.join("saved.md");
+        let (saved, bytes) = export_managed_artifact(
+            &data_dir,
+            "run-1",
+            file_rel,
+            file_target.to_str().unwrap(),
         )
         .unwrap();
-        assert!(resolved.starts_with(dir.canonicalize().unwrap()));
+        assert_eq!(saved, file_target);
+        assert_eq!(bytes, "# 报告\n".len() as u64);
+        assert_eq!(std::fs::read_to_string(&file_target).unwrap(), "# 报告\n");
 
-        std::fs::write(root.path().join("outside.json"), br#"{}"#).unwrap();
-        assert!(resolve_artifact_path(root.path(), run_id, "../outside.json").is_err());
-    }
-
-    #[test]
-    fn concurrent_run_ids_never_share_artifact_paths() {
-        let root = tempfile::tempdir().unwrap();
-        for (run_id, content) in [
-            ("01J00000000000000000000R01", br#"{"run":1}"#.as_slice()),
-            ("01J00000000000000000000R02", br#"{"run":2}"#.as_slice()),
-        ] {
-            let dir = root.path().join(ARTIFACT_DIR).join(run_id);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("report.json"), content).unwrap();
-            let resolved = resolve_artifact_path(
-                root.path(),
-                run_id,
-                ".aether/artifacts/{workflow_run_id}/report.json",
-            )
-            .unwrap();
-            assert!(resolved.starts_with(dir.canonicalize().unwrap()));
-        }
-        let first = resolve_artifact_path(
-            root.path(),
-            "01J00000000000000000000R01",
-            ".aether/artifacts/{workflow_run_id}/report.json",
+        let dir_rel = "workflow-artifacts/run-1/node-2/01ART-bundle";
+        let dir_source = data_dir.join(dir_rel);
+        std::fs::create_dir_all(dir_source.join("nested")).unwrap();
+        std::fs::write(dir_source.join("a.txt"), "a").unwrap();
+        std::fs::write(dir_source.join("nested/b.txt"), "bb").unwrap();
+        let dir_target = out_dir.join("bundle-copy");
+        let (saved_dir, dir_bytes) = export_managed_artifact(
+            &data_dir,
+            "run-1",
+            dir_rel,
+            dir_target.to_str().unwrap(),
         )
         .unwrap();
-        let second = resolve_artifact_path(
-            root.path(),
-            "01J00000000000000000000R02",
-            ".aether/artifacts/{workflow_run_id}/report.json",
+        assert_eq!(saved_dir, dir_target);
+        assert_eq!(dir_bytes, 3);
+        assert_eq!(
+            std::fs::read_to_string(dir_target.join("nested/b.txt")).unwrap(),
+            "bb"
+        );
+        assert!(export_managed_artifact(
+            &data_dir,
+            "run-1",
+            dir_rel,
+            dir_target.to_str().unwrap(),
         )
-        .unwrap();
-        assert_ne!(first, second);
+        .is_err());
+
+        let wrong_run =
+            export_managed_artifact(&data_dir, "run-2", file_rel, file_target.to_str().unwrap());
+        assert!(wrong_run.is_err());
+        let into_managed = data_dir.join("workflow-artifacts/run-1/escape.md");
+        assert!(export_managed_artifact(
+            &data_dir,
+            "run-1",
+            file_rel,
+            into_managed.to_str().unwrap(),
+        )
+        .is_err());
     }
 }

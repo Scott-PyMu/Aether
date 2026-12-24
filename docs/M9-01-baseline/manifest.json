@@ -1,8 +1,8 @@
 {
   "schema": "aether.m9-01-baseline.v1",
   "version": 1,
-  "recorded_at": "2026-12-19T23:50:38+08:00",
-  "head_commit": "d6d0935faa900d78994afa47b808e9afaabd94e3",
+  "recorded_at": "2026-12-22T18:44:58+08:00",
+  "head_commit": "afb0ff00e5c13ca8c5464df6727026c3b3e715ee",
   "platform": {
     "os": "win32",
     "arch": "x64",
@@ -16,17 +16,17 @@
     "migrations": "migrations"
   },
   "counts": {
-    "commands": 139,
-    "reachable": 137,
+    "commands": 151,
+    "reachable": 149,
     "reserved": 2,
-    "daemon": 135,
+    "daemon": 147,
     "shell": 4,
     "ipc_error_codes": 32,
     "business_codes": 50,
     "event_envelope_fields": 9,
     "event_types": 32,
     "settings_keys": 14,
-    "migrations": 21,
+    "migrations": 22,
     "response_types": 43,
     "event_payload_types": 32
   },
@@ -169,7 +169,19 @@
     "mcp_enable",
     "mcp_disable",
     "mcp_remove",
-    "catalog_refresh"
+    "catalog_refresh",
+    "workflow_test_run",
+    "workflow_approval_resolve",
+    "workflow_run_changes",
+    "workflow_run_worktree",
+    "board_task_list",
+    "board_task_save",
+    "board_task_move",
+    "board_task_delete",
+    "board_task_migrate",
+    "workflow_run_delete",
+    "workflow_artifact_export",
+    "workflow_plan"
   ],
   "entries": [
     {
@@ -180,7 +192,7 @@
     {
       "path": "docs/M9-01-baseline/commands/02-session_list.json",
       "command": "session_list",
-      "sha256": "50ffb93a8e4d2a4e84d69d2d79504135e9aadc489f606071c7d2963c8803295b"
+      "sha256": "26fc3ea22b96d01a7f567189cfa66833377e65c540337ad0b5ee3435653051b6"
     },
     {
       "path": "docs/M9-01-baseline/commands/03-session_create.json",
@@ -355,7 +367,7 @@
     {
       "path": "docs/M9-01-baseline/commands/37-ref_pick.json",
       "command": "ref_pick",
-      "sha256": "accd20530d28a1c90d548d1a072374651b4d54d0255f3c932df306f0d950104a"
+      "sha256": "e47a477af1c51feb393d4235165f3e387f1ff9ec3c8f4418d184967fd0b9419e"
     },
     {
       "path": "docs/M9-01-baseline/commands/38-artifacts_list.json",
@@ -866,6 +878,66 @@
       "path": "docs/M9-01-baseline/commands/139-catalog_refresh.json",
       "command": "catalog_refresh",
       "sha256": "dcf3c0f916147cf4e66fdc3a3f7ec80819df755eadcf0c951e3ad36efa9a4bdd"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/140-workflow_test_run.json",
+      "command": "workflow_test_run",
+      "sha256": "5a333ec01247c14cd69a844e11ec436b2ce61ed3a26897a48c69c1263da31711"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/141-workflow_approval_resolve.json",
+      "command": "workflow_approval_resolve",
+      "sha256": "69ca8b519649af945a220419733515d2fb91a0ee3ccc7e27c2d5c3413f78a8fa"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/142-workflow_run_changes.json",
+      "command": "workflow_run_changes",
+      "sha256": "95ca34b4c1d285d0a5a3c3e1a2747a40d21b62ff9d7b01c8a8e88cd260262c88"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/143-workflow_run_worktree.json",
+      "command": "workflow_run_worktree",
+      "sha256": "29b9a484362baa31bfc2fe5c4447553152d58f424856b7fec1a70b0b25e946c3"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/144-board_task_list.json",
+      "command": "board_task_list",
+      "sha256": "461c3af8404ab9d886e12bc997fcac9d7aae87d9695f3e59d5d2bed5f8af0c80"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/145-board_task_save.json",
+      "command": "board_task_save",
+      "sha256": "6b7f654991a215e96bdf2b507c7157e09827ca3e214d3131e0c91aaaffd0eedf"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/146-board_task_move.json",
+      "command": "board_task_move",
+      "sha256": "6a749cd264ae54ed0c7f10a92fd8cf468da84624ac126bbe86e0a85fe36409e0"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/147-board_task_delete.json",
+      "command": "board_task_delete",
+      "sha256": "2cda21fa9b7db61f1865e88fde7716da45553e2b4ea0717afd2357dfa521ba0e"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/148-board_task_migrate.json",
+      "command": "board_task_migrate",
+      "sha256": "071d71102e7e303a2a2db862df72cdfa0114a474a95f6b531647f712e773a1f9"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/149-workflow_run_delete.json",
+      "command": "workflow_run_delete",
+      "sha256": "4b0ec7f24efae887f936e1b6d8a38de53ff00330604c47cf2867d02c0a5c0a77"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/150-workflow_artifact_export.json",
+      "command": "workflow_artifact_export",
+      "sha256": "988b5d418d2fd82a4e511e26b9231040ccd7e17829c09890a5ebfd64733999c1"
+    },
+    {
+      "path": "docs/M9-01-baseline/commands/151-workflow_plan.json",
+      "command": "workflow_plan",
+      "sha256": "0873f5feeb4ce450c7de69a27cdb292f7e567e8685be444b41b1a8a330e52079"
     }
   ],
   "artifacts": [
@@ -883,7 +955,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/migrations.json",
-      "sha256": "7d165f12bc73e75a6c8f8b7f9fd6e1d48094781efd173f7f4e9f24c3db0a4766"
+      "sha256": "4aef00cf5dcd6507902ed91a3b5801df6d873a737500f51c2843717353d74b5e"
     },
     {
       "path": "docs/M9-01-baseline/contract/diagnostics.json",
@@ -895,7 +967,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/responses.json",
-      "sha256": "bd3c1fbdec25bedcfe2e2f2bc27d85ccfec447058009d8bd5019bf727d3af922"
+      "sha256": "0a2366d8b27009bbde795f094c47af78ff9e49dfb5a9931f6c6f8293b3b9173d"
     },
     {
       "path": "docs/M9-01-baseline/contract/event_payloads.json",
@@ -903,7 +975,7 @@
     },
     {
       "path": "docs/M9-01-baseline/contract/stats.json",
-      "sha256": "960b8f90bd0182de5242f024e9de5b6ecb50dc3cf06126bc560abe626f365735"
+      "sha256": "30930918b2a47f13d86636c550e468b659c8c8975896eb4493a87dd77bc0f3ff"
     },
     {
       "path": "docs/M9-01-baseline/contract/risks.json",
@@ -926,7 +998,7 @@
       "purpose": "硬阈值冻结"
     }
   ],
-  "contract_digest": "69d83571ba20467906e0ef8b0809e1050ad9a621b65180698e78bd0739b906ca",
+  "contract_digest": "de90c0e1a9c372f317aab4cd78ee698f25b683b1399aa37e3e6d3350af319847",
   "frozen": {
     "rule": "M9-04/M9-13 只新增，不改期望值；命令/错误码/事件/设置/迁移变更必须先走 ADR。",
     "recorded_before": "M9-02（抽取 aether-app 之前）"

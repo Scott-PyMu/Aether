@@ -106,10 +106,10 @@ if (!exists(manifestPath)) {
   }
   const manifest = readJson(manifestPath);
   checked.commands = manifest.commands?.length ?? 0;
-  if (manifest.counts?.total !== 139) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 139`);
-  if (manifest.counts?.daemon !== 135) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 135`);
+  if (manifest.counts?.total !== 151) fail(`[DoD-1] total=${manifest.counts?.total} ≠ 151`);
+  if (manifest.counts?.daemon !== 147) fail(`[DoD-1] daemon=${manifest.counts?.daemon} ≠ 147`);
   if (manifest.counts?.shell !== 4) fail(`[DoD-1] shell=${manifest.counts?.shell} ≠ 4`);
-  if (manifest.counts?.ui !== 137) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 137`);
+  if (manifest.counts?.ui !== 149) fail(`[DoD-1] ui=${manifest.counts?.ui} ≠ 149`);
   if (manifest.counts?.reserved !== 2) fail(`[DoD-1] reserved=${manifest.counts?.reserved} ≠ 2`);
   if (manifest.counts?.groups !== 19) fail(`[DoD-1] groups=${manifest.counts?.groups} ≠ 19`);
   const names = (manifest.commands ?? []).map((entry) => entry?.name);
@@ -138,7 +138,7 @@ if (!exists(manifestPath)) {
 
 const baselineManifest = readJson("docs/M9-01-baseline/manifest.json");
 const baselineNames = baselineManifest.commands ?? [];
-if (baselineNames.length !== 139) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 139`);
+if (baselineNames.length !== 151) fail(`[DoD-1] 基线命令 ${baselineNames.length} ≠ 151`);
 const manifestNames = (readJson(manifestPath).commands ?? []).map((entry) => entry.name);
 if (JSON.stringify(baselineNames) !== JSON.stringify(manifestNames)) {
   fail("[DoD-1] command-manifest 顺序/名称与 M9-01 基线不一致");
@@ -219,6 +219,8 @@ const ALLOWED_COMMAND_DIFFS = new Set([
   "docs/M9-01-baseline/commands/07-session_send.json",
   "docs/M9-01-baseline/commands/12-messages_page.json",
   "docs/M9-01-baseline/commands/57-audit_query.json",
+  // 设计 v1.1：`ref_pick` 增加 `kind=save` 与可选 `default_name`（原生另存为）。
+  "docs/M9-01-baseline/commands/37-ref_pick.json",
   // ADR-014/ADR-028：M9-01 重录后 DTO 增加 permission_mode/provider/model 等字段。
   "docs/M9-01-baseline/commands/03-session_create.json",
   "docs/M9-01-baseline/commands/33-workspace_create.json",
@@ -240,14 +242,14 @@ const ALLOWED_ARTIFACT_DIFFS = new Set([
 const currentEntries = new Map((baselineManifest.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 const beforeEntries = new Map((before.entries ?? []).map((entry) => [entry.path, entry.sha256]));
 if (beforeEntries.size !== 63) fail(`[DoD-3] before 快照条目 ${beforeEntries.size} ≠ 63`);
-if (currentEntries.size !== 139) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 139`);
+if (currentEntries.size !== 151) fail(`[DoD-3] 当前基线条目 ${currentEntries.size} ≠ 151`);
 for (const [rel, hash] of beforeEntries) {
   if (!currentEntries.has(rel)) {
     fail(`[DoD-3] 基线条目被删除：${rel}`);
     continue;
   }
   if (currentEntries.get(rel) !== hash && !ALLOWED_COMMAND_DIFFS.has(rel)) {
-    fail(`[DoD-3] 未登记差异：${rel}（M9-04 只允许 messages_page/audit_query 预算字段）`);
+    fail(`[DoD-3] 未登记差异：${rel}（只允许已登记的命令字段追加）`);
   }
 }
 for (const rel of ALLOWED_COMMAND_DIFFS) {
@@ -482,6 +484,6 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[m9-04] OK: commands 139 (135 daemon + 4 shell; UI 137 / reserved 2), error codes 32+50, golden ${checked.goldenCases}/${checked.goldenGroups} groups`,
+  `[m9-04] OK: commands 151 (147 daemon + 4 shell; UI 149 / reserved 2), error codes 32+50, golden ${checked.goldenCases}/${checked.goldenGroups} groups`,
 );
 console.log("AETHER_M9_04 PASS");

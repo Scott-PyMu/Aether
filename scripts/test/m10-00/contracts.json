@@ -108,8 +108,8 @@
     { "task": "M10-02", "testids": ["subagent-tree", "subagent-node"] },
     { "task": "M10-02", "testids": ["subagent-result", "subagent-result-action"] },
     { "task": "M10-01", "testids": ["workflow-list", "workflow-item"] },
-    { "task": "M10-01", "testids": ["workflow-editor", "workflow-editor-validate", "workflow-import"] },
-    { "task": "M10-01", "testids": ["workflow-run-view", "workflow-node-status", "workflow-run-cancel", "workflow-node-retry"] },
+    { "task": "M10-01", "testids": ["wf-studio", "wf-canvas", "wf-inspector"] },
+    { "task": "M10-01", "testids": ["workflow-run-view", "workflow-node-status", "wf-run-cancel", "wf-run-delete"] },
     { "task": "M10-05", "testids": ["attachment-picker", "attachment-item", "attachment-preview"] },
     { "task": "M10-06", "testids": ["locale-select", "theme-select"] }
   ]

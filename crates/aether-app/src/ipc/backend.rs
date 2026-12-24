@@ -31,11 +31,15 @@ use super::dto::{
     SettingsSetRequest, SshServerIdRequest, SshServerListDirRequest, SshServerListRequest,
     SshServerSaveRequest, SshServerWorkspaceAddRequest, SubagentCancelRequest, SubagentListRequest,
     SubagentResolveRequest, SubagentResultGetRequest, SubagentSpawnRequest, WorkflowCreateRequest,
-    WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest, WorkflowListRequest,
-    WorkflowNodeRetryRequest, WorkflowRunCancelRequest, WorkflowRunGetRequest,
-    WorkflowRunListRequest, WorkflowRunRequest, WorkflowUpdateRequest, WorkspaceCreateRequest,
-    WorkspaceDeleteRequest, WorkspaceSetRequest, WorkspaceSshProbeRequest, WorkspaceUpdateRequest,
-    WorkspacesListRequest,
+    WorkflowApprovalResolveRequest, WorkflowDeleteRequest, WorkflowIdRequest, WorkflowImportRequest,
+    WorkflowListRequest, WorkflowNodeRetryRequest, WorkflowRunCancelRequest,
+    WorkflowRunDeleteRequest,
+    WorkflowRunChangesRequest, WorkflowRunGetRequest, WorkflowRunListRequest, WorkflowRunRequest,
+    WorkflowRunWorktreeRequest, WorkflowTestRunRequest, WorkflowUpdateRequest,
+    WorkflowArtifactExportRequest, WorkflowPlanRequest,
+    WorkspaceCreateRequest, BoardTaskDeleteRequest, BoardTaskListRequest, BoardTaskMigrateRequest,
+    BoardTaskMoveRequest, BoardTaskSaveRequest, WorkspaceDeleteRequest, WorkspaceSetRequest,
+    WorkspaceSshProbeRequest, WorkspaceUpdateRequest, WorkspacesListRequest,
 };
 use super::error::IpcError;
 use super::path::ArtifactPath;
@@ -611,8 +615,68 @@ pub trait IpcBackend: Send + Sync + 'static {
         Err(IpcError::not_implemented("workflow_run_cancel"))
     }
 
+    fn workflow_run_delete(&self, _request: &WorkflowRunDeleteRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_run_delete"))
+    }
+
     fn workflow_node_retry(&self, _request: &WorkflowNodeRetryRequest) -> Result<Value, IpcError> {
         Err(IpcError::not_implemented("workflow_node_retry"))
+    }
+
+    fn workflow_test_run(&self, _request: &WorkflowTestRunRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_test_run"))
+    }
+
+    fn workflow_approval_resolve(
+        &self,
+        _request: &WorkflowApprovalResolveRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_approval_resolve"))
+    }
+
+    fn workflow_run_changes(
+        &self,
+        _request: &WorkflowRunChangesRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_run_changes"))
+    }
+
+    fn workflow_run_worktree(
+        &self,
+        _request: &WorkflowRunWorktreeRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_run_worktree"))
+    }
+
+    fn workflow_artifact_export(
+        &self,
+        _request: &WorkflowArtifactExportRequest,
+    ) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_artifact_export"))
+    }
+
+    fn workflow_plan(&self, _request: &WorkflowPlanRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("workflow_plan"))
+    }
+
+    fn board_task_list(&self, _request: &BoardTaskListRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("board_task_list"))
+    }
+
+    fn board_task_save(&self, _request: &BoardTaskSaveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("board_task_save"))
+    }
+
+    fn board_task_move(&self, _request: &BoardTaskMoveRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("board_task_move"))
+    }
+
+    fn board_task_delete(&self, _request: &BoardTaskDeleteRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("board_task_delete"))
+    }
+
+    fn board_task_migrate(&self, _request: &BoardTaskMigrateRequest) -> Result<Value, IpcError> {
+        Err(IpcError::not_implemented("board_task_migrate"))
     }
 
     // ===== M10-02/ADR-032：子 Agent 命令面（5 条） =====

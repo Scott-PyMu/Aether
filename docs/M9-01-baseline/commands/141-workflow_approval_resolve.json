@@ -1,0 +1,78 @@
+{
+  "schema": "aether.m9-01.command-baseline.v1",
+  "command": "workflow_approval_resolve",
+  "index": 141,
+  "route": "daemon",
+  "exposure": "ui",
+  "reachable": true,
+  "params": {
+    "style": "strict",
+    "dto": "WorkflowApprovalResolveRequest",
+    "required": [
+      "approval_id",
+      "expected_version",
+      "decision"
+    ],
+    "optional": [
+      "note",
+      "rework_target"
+    ],
+    "field_types": {
+      "approval_id": "String",
+      "expected_version": "i64",
+      "decision": "String",
+      "note": "Option<String>",
+      "rework_target": "Option<String>"
+    }
+  },
+  "accepted_shape": {
+    "approval_id": "sample",
+    "expected_version": 1,
+    "decision": "sample"
+  },
+  "rejects": [
+    {
+      "id": "unknown_field",
+      "stage": "strict_parse",
+      "params": {
+        "__unexpected_field": true
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "unknown_field",
+        "field": "__unexpected_field"
+      }
+    },
+    {
+      "id": "invalid_json",
+      "stage": "strict_parse",
+      "params": [],
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_json"
+      }
+    },
+    {
+      "id": "missing_field",
+      "stage": "strict_parse",
+      "params": {},
+      "expect": {
+        "result": "rejected",
+        "code": "missing_field",
+        "field": "approval_id"
+      }
+    },
+    {
+      "id": "invalid_type",
+      "stage": "strict_parse",
+      "params": {
+        "approval_id": 12345
+      },
+      "expect": {
+        "result": "rejected",
+        "code": "invalid_type"
+      }
+    }
+  ],
+  "note": "rejects 的期望码由 strict 解析（deny_unknown_fields）确定性给出；accepted_shape 只声明请求形态，不声明后端成功。响应体 golden 由 M9-04 追加，不改本文件。"
+}

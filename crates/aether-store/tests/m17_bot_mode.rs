@@ -2,8 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use aether_store::{
-    migrate_with, NodeRunRecord, StoreCommand, StoreRuntime, WorkflowCommand, WorkflowRecord,
-    WorkflowRunRecord, WriteQueueConfig, EMBEDDED_MIGRATIONS,
+    migrate_with, StoreCommand, StoreRuntime, WorkflowCommand, WorkflowRecord, WriteQueueConfig,
+    EMBEDDED_MIGRATIONS,
 };
 use rusqlite::Connection;
 use tokio::runtime::Handle;
@@ -154,9 +154,10 @@ fn migration_keeps_preset_rows_and_renames_columns() {
         .any(|name| name == "bot_delegation_counts_json"));
 }
 
-/// ADR-047 T3-4：工作流节点/运行进入 `paused_for_approval` 并可恢复。
+
+/// 工作流定义表硬删除与版本控制（旧 v1 运行/节点表已删除）。
 #[tokio::test(flavor = "multi_thread")]
-async fn workflow_approval_status_round_trip() {
+async fn workflow_definition_hard_delete_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let runtime = StoreRuntime::open(
         dir.path().join("aether.db"),
@@ -167,111 +168,51 @@ async fn workflow_approval_status_round_trip() {
     let write = runtime.queue().clone();
     let reads = runtime.reads().clone();
 
+    let record = WorkflowRecord {
+        id: "wf-1".to_owned(),
+        name: "发布检查".to_owned(),
+        description: None,
+        version: 1,
+        definition: "{\"schema_version\":2,\"name\":\"w\",\"nodes\":[],\"edges\":[]}"
+            .to_owned(),
+        is_template: false,
+        created_at: 1,
+        updated_at: 1,
+    };
     write
         .execute(StoreCommand::Workflow {
             command: WorkflowCommand::InsertWorkflow {
-                workflow: WorkflowRecord {
-                    id: "wf-1".to_owned(),
-                    name: "发布检查".to_owned(),
-                    description: None,
-                    version: 1,
-                    definition: "{\"schema_version\":1,\"name\":\"w\",\"nodes\":[],\"edges\":[]}"
-                        .to_owned(),
-                    is_template: false,
-                    created_at: 1,
-                    updated_at: 1,
-                    deleted_at: None,
-                },
+                workflow: record.clone(),
             },
         })
         .await
         .unwrap();
+    assert_eq!(reads.workflow("wf-1", false).await.unwrap().unwrap().version, 1);
+
+    let mut updated = record.clone();
+    updated.name = "发布检查 v2".to_owned();
+    updated.version = 2;
     write
         .execute(StoreCommand::Workflow {
-            command: WorkflowCommand::InsertWorkflowRun {
-                run: WorkflowRunRecord {
-                    id: "run-1".to_owned(),
-                    workflow_id: "wf-1".to_owned(),
-                    status: "running".to_owned(),
-                    context: "{}".to_owned(),
-                    started_at: 1,
-                    finished_at: None,
-                    session_id: None,
-                    definition_version: 1,
-                    definition_hash: None,
-                    error: None,
-                    cancel_requested_at: None,
-                },
+            command: WorkflowCommand::UpdateWorkflow {
+                workflow: updated,
+                expected_version: 1,
             },
         })
         .await
         .unwrap();
-    write
-        .execute(StoreCommand::Workflow {
-            command: WorkflowCommand::InsertNodeRun {
-                node: NodeRunRecord {
-                    id: "node-1".to_owned(),
-                    workflow_run_id: "run-1".to_owned(),
-                    node_id: "review".to_owned(),
-                    session_id: Some("session-1".to_owned()),
-                    status: "running".to_owned(),
-                    input: None,
-                    output: None,
-                    error: None,
-                    attempt: 1,
-                    started_at: Some(1),
-                    finished_at: None,
-                },
-            },
-        })
-        .await
-        .unwrap();
+    assert_eq!(reads.workflow("wf-1", false).await.unwrap().unwrap().version, 2);
 
     write
         .execute(StoreCommand::Workflow {
-            command: WorkflowCommand::PauseNodeForApproval {
-                node_run_id: "node-1".to_owned(),
-                paused_at: 2,
+            command: WorkflowCommand::DeleteWorkflow {
+                id: "wf-1".to_owned(),
+                updated_at: 3,
             },
         })
         .await
         .unwrap();
-    write
-        .execute(StoreCommand::Workflow {
-            command: WorkflowCommand::PauseRunForApproval {
-                run_id: "run-1".to_owned(),
-                paused_at: 2,
-            },
-        })
-        .await
-        .unwrap();
-    let run = reads.workflow_run("run-1").await.unwrap().unwrap();
-    assert_eq!(run.status, "paused_for_approval");
-    let nodes = reads.node_runs("run-1").await.unwrap();
-    assert_eq!(nodes[0].status, "paused_for_approval");
-
-    write
-        .execute(StoreCommand::Workflow {
-            command: WorkflowCommand::ResumeNodeFromApproval {
-                node_run_id: "node-1".to_owned(),
-                resumed_at: 3,
-            },
-        })
-        .await
-        .unwrap();
-    write
-        .execute(StoreCommand::Workflow {
-            command: WorkflowCommand::ResumeRunFromApproval {
-                run_id: "run-1".to_owned(),
-                resumed_at: 3,
-            },
-        })
-        .await
-        .unwrap();
-    let run = reads.workflow_run("run-1").await.unwrap().unwrap();
-    assert_eq!(run.status, "running");
-    let nodes = reads.node_runs("run-1").await.unwrap();
-    assert_eq!(nodes[0].status, "running");
+    assert!(reads.workflow("wf-1", false).await.unwrap().is_none());
 
     runtime.shutdown().await.unwrap();
 }

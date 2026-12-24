@@ -19,6 +19,7 @@ const APPENDIX_C_TABLES: &[&str] = &[
     "attachments",
     "audit_log",
     "backups",
+    "board_tasks",
     "bots",
     "events",
     "mcp_bindings",
@@ -27,7 +28,6 @@ const APPENDIX_C_TABLES: &[&str] = &[
     "memories",
     "messages",
     "messages_fts",
-    "node_runs",
     "permission_rules",
     "permissions",
     "plugin_bindings",
@@ -48,7 +48,12 @@ const APPENDIX_C_TABLES: &[&str] = &[
     "subagent_injections",
     "subagent_results",
     "tasks",
-    "workflow_runs",
+    "workflow_approvals_v2",
+    "workflow_artifacts_v2",
+    "workflow_node_exec_v2",
+    "workflow_runs_v2",
+    "workflow_trigger_log_v2",
+    "workflow_triggers_v2",
     "workflows",
     "workspaces",
 ];
@@ -191,24 +196,6 @@ fn appendix_c_explicit_indexes_exist_with_expected_columns() {
             false,
         ),
         (
-            "idx_node_runs_attempt",
-            "node_runs",
-            &["workflow_run_id", "node_id", "attempt"],
-            true,
-        ),
-        (
-            "idx_node_runs_run_status",
-            "node_runs",
-            &["workflow_run_id", "status"],
-            false,
-        ),
-        (
-            "idx_tasks_workflow_node",
-            "tasks",
-            &["workflow_run_id", "node_id"],
-            false,
-        ),
-        (
             "idx_tasks_session_status",
             "tasks",
             &["session_id", "status"],
@@ -270,6 +257,20 @@ fn appendix_c_explicit_indexes_exist_with_expected_columns() {
         ("idx_skill_view_entries_status", "skill_view_entries", &["sync_status"], false),
         ("uq_plugin_update_journal_candidate", "plugin_update_journal", &["candidate_id"], true),
         ("idx_session_mcp_snapshots_runtime", "session_mcp_snapshots", &["runtime_id"], false),
+        // 设计 v1.1 迁移 0022_workflow_v2.sql。
+        ("idx_board_tasks_external", "board_tasks", &["source", "external_id"], true),
+        ("idx_board_tasks_run", "board_tasks", &["current_run_id"], false),
+        ("idx_board_tasks_status_start", "board_tasks", &["status", "start_at"], false),
+        ("idx_workflow_approvals_v2_run", "workflow_approvals_v2", &["run_id", "status"], false),
+        ("idx_workflow_artifacts_v2_run", "workflow_artifacts_v2", &["run_id"], false),
+        ("idx_workflow_node_exec_v2_run", "workflow_node_exec_v2", &["run_id", "node_id"], false),
+        ("idx_workflow_runs_v2_status", "workflow_runs_v2", &["status", "created_at"], false),
+        ("idx_workflow_runs_v2_wf_status", "workflow_runs_v2", &["workflow_id", "status", "queue_seq"], false),
+        ("idx_workflow_trigger_log_v2_source", "workflow_trigger_log_v2", &["workflow_id", "entry_node_id", "source_kind", "source_key"], true),
+        ("idx_workflow_trigger_log_v2_task", "workflow_trigger_log_v2", &["workflow_id", "task_dedupe_key"], true),
+        ("idx_workflow_trigger_log_v2_wf", "workflow_trigger_log_v2", &["workflow_id", "created_at"], false),
+        ("idx_workflow_triggers_v2_due", "workflow_triggers_v2", &["enabled", "next_due_at"], false),
+        ("idx_workflow_triggers_v2_kind", "workflow_triggers_v2", &["kind", "workflow_id"], false),
     ];
 
     let mut expected_names: Vec<String> = expected
@@ -422,13 +423,6 @@ fn appendix_c_foreign_keys_exist() {
         ),
         ("messages", "session_id", "sessions", "id", "CASCADE"),
         ("memories", "workspace_id", "workspaces", "id", "CASCADE"),
-        (
-            "node_runs",
-            "workflow_run_id",
-            "workflow_runs",
-            "id",
-            "CASCADE",
-        ),
         ("permissions", "session_id", "sessions", "id", "CASCADE"),
         (
             "provider_models",
@@ -450,14 +444,6 @@ fn appendix_c_foreign_keys_exist() {
         // M7-09/ADR-026：预设生效来源（删除预设后置空，提示词保持原样）。
         ("sessions", "bot_id", "bots", "id", "SET NULL"),
         ("tasks", "session_id", "sessions", "id", "CASCADE"),
-        (
-            "workflow_runs",
-            "workflow_id",
-            "workflows",
-            "id",
-            "NO ACTION",
-        ),
-        ("workflow_runs", "session_id", "sessions", "id", "CASCADE"),
         // M10-02/ADR-032：结果/注入随子会话/父会话删除级联。
         (
             "subagent_results",
@@ -490,6 +476,10 @@ fn appendix_c_foreign_keys_exist() {
         ("skill_view_entries", "skill_id", "skills", "id", "SET NULL"),
         ("skill_view_entries", "plugin_id", "plugins", "id", "SET NULL"),
         ("session_mcp_snapshots", "session_id", "sessions", "id", "CASCADE"),
+        // 设计 v1.1 迁移 0022_workflow_v2.sql：运行子表随运行级联删除。
+        ("workflow_approvals_v2", "run_id", "workflow_runs_v2", "id", "CASCADE"),
+        ("workflow_artifacts_v2", "run_id", "workflow_runs_v2", "id", "CASCADE"),
+        ("workflow_node_exec_v2", "run_id", "workflow_runs_v2", "id", "CASCADE"),
     ];
 
     let mut all: Vec<(String, String, String, String, String)> = Vec::new();

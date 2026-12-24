@@ -248,8 +248,16 @@ export function buildCodexArgs(config: CodexCliConfig, spec: CodexRunSpec): stri
     common.push("-c", `developer_instructions=${encodeDeveloperInstructions(spec.developerInstructions)}`);
   }
   const args: string[] = [...config.extraArgs];
+  // Codex 0.179：`--approve-for-me` 不能与 `--sandbox` 同时使用；它把非交互
+  // workspace-write 沙箱内的审批请求路由到自动审查，避免 Aether 无法响应的
+  // CLI sandbox 权限请求导致工具调用全部被拒。其他档位保持原 `--sandbox` 投影。
+  const autoApprove = config.sandbox === "workspace-write";
   if (spec.threadId) {
-    // `resume` 子命令：不接受 --sandbox / --cd（已知坑 7），沙箱经 -c 覆写。
+    // `resume` 子命令：不接受 --sandbox / --cd（已知坑 7），沙箱经 -c 覆写；
+    // `--approve-for-me` 作为顶层 `exec` 标志放在子命令之前。
+    if (autoApprove) {
+      args.push("--approve-for-me");
+    }
     args.push(
       "exec",
       "resume",
@@ -260,22 +268,48 @@ export function buildCodexArgs(config: CodexCliConfig, spec: CodexRunSpec): stri
       "-",
     );
   } else {
-    args.push("exec", ...common, "--sandbox", config.sandbox, "--cd", config.workspace, "-");
+    args.push("exec", ...common);
+    if (autoApprove) {
+      args.push("--approve-for-me");
+    } else {
+      args.push("--sandbox", config.sandbox);
+    }
+    args.push("--cd", config.workspace, "-");
   }
   return args;
 }
 
 /**
+ * cmd.exe 参数引用：先对每个参数加双引号（内部 `"` 以 `""` 表示，尾部反斜杠
+ * 加倍避免关闭引号被 CRT 解析为转义），再把整条命令行包一层外引号配合
+ * `cmd.exe /d /s /c`。仅靠 Node 默认参数引用会把 `"`/`&`/`<`/`>` 暴露给
+ * cmd.exe 解析（例如 BOT 系统提示的 `<!-- aether:preset:... -->`）。
+ */
+function quoteCmdArg(arg: string): string {
+  const escaped = arg.replace(/"/g, '""');
+  const trailing = escaped.match(/\\+$/)?.[0] ?? "";
+  return `"${escaped}${trailing}"`;
+}
+
+/**
  * Windows shim 归一化：`codex`（npm .cmd 垫片）经 `cmd.exe /d /s /c` 执行。
+ *
+ * 使用 `windowsVerbatimArguments` + 预引用的整条命令行，避免 Node 默认参数
+ * 引用在 cmd.exe 下被特殊字符与引号破坏。
  */
 export function normalizeCommand(
   bin: string,
   args: string[],
   platform: string = process.platform,
   comspec: string | undefined = process.env.ComSpec,
-): { command: string; args: string[] } {
+): { command: string; args: string[]; windowsVerbatimArguments?: boolean } {
   if (platform === "win32" && (bin === "codex" || /\.(cmd|bat)$/i.test(bin))) {
-    return { command: comspec ?? "cmd.exe", args: ["/d", "/s", "/c", bin, ...args] };
+    const commandLine = [bin, ...args].map(quoteCmdArg).join(" ");
+    return {
+      command: comspec ?? "cmd.exe",
+      args: ["/d", "/s", "/c", `"${commandLine}"`],
+      windowsVerbatimArguments: true,
+    };
   }
   return { command: bin, args };
 }
@@ -284,7 +318,13 @@ export function normalizeCommand(
 export type SpawnFn = (
   command: string,
   args: string[],
-  options: { cwd: string; detached: boolean; windowsHide: boolean; env?: NodeJS.ProcessEnv },
+  options: {
+    cwd: string;
+    detached: boolean;
+    windowsHide: boolean;
+    env?: NodeJS.ProcessEnv;
+    windowsVerbatimArguments?: boolean;
+  },
 ) => ChildProcessWithoutNullStreams;
 
 /** 进程树中断抽象（默认见 `interruptProcessTree`）。 */
@@ -298,6 +338,7 @@ export const defaultSpawn: SpawnFn = (command, args, options) =>
     windowsHide: options.windowsHide,
     env: options.env,
     stdio: ["pipe", "pipe", "pipe"],
+    ...(options.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
   });
 
 /**
@@ -408,6 +449,9 @@ export class CodexCliRun {
         cwd: config.workspace,
         detached: process.platform !== "win32",
         windowsHide: true,
+        ...(normalized.windowsVerbatimArguments
+          ? { windowsVerbatimArguments: true }
+          : {}),
         ...(this.options.env ? { env: this.options.env } : {}),
       });
     } catch (error) {

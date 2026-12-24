@@ -205,6 +205,16 @@ if (mode === "timeout_once" && onceState()) {
       result(frame.id, { providers: [] });
       return;
     }
+    if (frame.method === "bots_list") {
+      // ADR-047：作业台初始化会读取 Bot 清单；返回空清单避免渲染异常。
+      result(frame.id, { bots: [] });
+      return;
+    }
+    if (frame.method === "approval_list_pending") {
+      // M10-01：审批中心启动即轮询待审批票据；返回完整空结构。
+      result(frame.id, { tickets: [], count: 0, paused_runs: [], business_approvals: [] });
+      return;
+    }
     if (frame.method === "workspaces_list") {
       result(frame.id, {
         workspaces: [],

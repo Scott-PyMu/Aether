@@ -44,6 +44,16 @@
           "type": "null"
         }
       ]
+    },
+    "include_workflow": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "maxProperties": 0

@@ -1,0 +1,49 @@
+{
+  "pickerColors": [
+    { "name": "graphite", "value": "#1f2937" },
+    { "name": "cobalt", "value": "#2563eb" },
+    { "name": "indigo", "value": "#4f46e5" },
+    { "name": "violet", "value": "#7c3aed" },
+    { "name": "plum", "value": "#9333ea" },
+    { "name": "berry", "value": "#be185d" },
+    { "name": "rose", "value": "#e11d48" },
+    { "name": "ember", "value": "#ea580c" },
+    { "name": "amber", "value": "#d97706" },
+    { "name": "moss", "value": "#4d7c0f" },
+    { "name": "emerald", "value": "#059669" },
+    { "name": "teal", "value": "#0d9488" }
+  ],
+  "extraColors": [
+    { "name": "slate", "value": "#64748b" },
+    { "name": "azure", "value": "#0284c7" },
+    { "name": "cyan", "value": "#0891b2" },
+    { "name": "jade", "value": "#10b981" },
+    { "name": "olive", "value": "#84cc16" },
+    { "name": "gold", "value": "#eab308" },
+    { "name": "clay", "value": "#c2410c" },
+    { "name": "frost", "value": "#94a3b8" }
+  ],
+  "defaultColorByKind": {
+    "assistant": "#4f46e5",
+    "code": "#2563eb",
+    "review": "#059669",
+    "plan": "#d97706",
+    "research": "#7c3aed"
+  },
+  "defaultColorByShape": {
+    "zeus": "#d97706",
+    "hera": "#9333ea",
+    "poseidon": "#0d9488",
+    "demeter": "#4d7c0f",
+    "athena": "#d97706",
+    "apollo": "#eab308",
+    "artemis": "#059669",
+    "ares": "#e11d48",
+    "aphrodite": "#be185d",
+    "hephaestus": "#8a5a3c",
+    "hermes": "#d97706",
+    "dionysus": "#7c3aed"
+  },
+  "inkDark": "#1f2937",
+  "inkLight": "#ffffff"
+}

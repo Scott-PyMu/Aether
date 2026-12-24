@@ -140,4 +140,67 @@ describe("ApprovalCenter", () => {
     fireEvent.click(await screen.findByTestId("approval-deny"));
     await waitFor(() => expect(resolve).toHaveBeenCalledWith([ticket().ticket_id], "deny"));
   });
+
+  it("merges business confirmations and resolves approve/rework via workflow IPC", async () => {
+    const approvalId = "01J00000000000000000000A01";
+    const approvalResolve = vi.fn(async () => ({ approval_id: approvalId, status: "approved" }));
+    const listPending = vi.fn(async () => ({
+      tickets: [],
+      count: 1,
+      paused_runs: [],
+      business_count: 1,
+      business_approvals: [
+        {
+          approval_id: approvalId,
+          workflow_run_id: "01J00000000000000000000R01",
+          workflow_id: "01J00000000000000000000W01",
+          workflow_name: "周报流程",
+          node_id: "check",
+          node_title: "人工确认",
+          status: "pending",
+          version: 1,
+          requested_at: 100,
+          max_rework: 2,
+          used_rework: 0,
+          rework_targets: [{ id: "write", title: "写作 BOT" }],
+        },
+      ],
+    }));
+    render(
+      <ApprovalCenter
+        ipc={fakeIpc({ listPending })}
+        workflowIpc={{ approvalResolve } as never}
+        pollMs={60_000}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("approval-center-badge").textContent).toBe("1"),
+    );
+    fireEvent.click(screen.getByTestId("approval-center-trigger"));
+    const card = await screen.findByTestId("approval-business-ticket");
+    expect(card.textContent).toContain("周报流程");
+    expect(card.textContent).toContain("人工确认");
+    const note = screen.getByPlaceholderText("填写审批意见（打回必填）");
+    fireEvent.change(note, { target: { value: "同意发布" } });
+    fireEvent.click(screen.getByTestId(`approval-business-approve-${approvalId}`));
+    await waitFor(() =>
+      expect(approvalResolve).toHaveBeenCalledWith({
+        approval_id: approvalId,
+        expected_version: 1,
+        decision: "approve",
+        note: "同意发布",
+      }),
+    );
+    fireEvent.change(note, { target: { value: "请补充数据" } });
+    fireEvent.click(screen.getByTestId(`approval-business-rework-${approvalId}`));
+    await waitFor(() =>
+      expect(approvalResolve).toHaveBeenLastCalledWith({
+        approval_id: approvalId,
+        expected_version: 1,
+        decision: "rework",
+        note: "请补充数据",
+        rework_target: "write",
+      }),
+    );
+  });
 });

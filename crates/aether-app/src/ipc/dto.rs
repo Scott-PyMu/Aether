@@ -240,6 +240,9 @@ pub struct SessionListRequest {
     /// M10-02/ADR-032：包含子会话（默认 `false`，避免子会话污染主列表）。
     #[serde(default)]
     pub include_children: Option<bool>,
+    /// 设计 v1.1：包含工作流锚点/节点子会话（默认 `false`，普通会话列表排除两类工作流会话）。
+    #[serde(default)]
+    pub include_workflow: Option<bool>,
 }
 
 impl CommandRequest for SessionListRequest {
@@ -647,20 +650,42 @@ impl CommandRequest for MessagesPageRequest {
 pub enum RefPickKind {
     File,
     Directory,
+    Save,
 }
 
-/// `ref_pick`：`{ kind }` 严格解析（未知 kind → `invalid_enum`；未知成员拒绝）。
+/// `ref_pick`：`{ kind, default_name? }` 严格解析（未知 kind → `invalid_enum`；未知成员拒绝）。
 ///
 /// Rust 侧系统选择器（复用 `DirectoryPicker` 抽象并扩展文件选择；E2E 注入替身），
 /// **不新增 WebView capability 权限面**（与 `startup_pick_target` 先例一致）；
-/// 路径原样返回，不做 canonicalize（校验在 `artifact_add`，ADR-010 决策 1）。
+/// `save` 仅由 Electron 壳用原生“另存为”对话框处理（`default_name` 仅作建议文件名）。
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct RefPickRequest {
     pub kind: RefPickKind,
+    #[serde(default)]
+    pub default_name: Option<String>,
 }
 
-impl CommandRequest for RefPickRequest {}
+impl CommandRequest for RefPickRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(name) = &self.default_name {
+            if self.kind != RefPickKind::Save {
+                return Err(IpcError::invalid_value(
+                    "default_name 仅可用于 kind=save",
+                ));
+            }
+            ensure_not_empty(name, "default_name")?;
+            ensure_max_chars(name, "default_name", 255)?;
+            reject_control_chars(name, "default_name", false)?;
+            if name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+                return Err(IpcError::invalid_value(
+                    "default_name 必须是不含路径分隔符的文件名",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
 
 /// `artifacts_list`（ADR-010）：会话引用清单（按 `created_at` 升序）。
 #[derive(Debug, Deserialize, specta::Type)]
@@ -3600,6 +3625,25 @@ impl CommandRequest for WorkflowRunCancelRequest {
     }
 }
 
+/// `workflow_run_delete`：删除终态单次运行及其受管资源，保留看板任务与结果文字。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowRunDeleteRequest {
+    pub workflow_run_id: String,
+}
+
+impl CommandRequest for WorkflowRunDeleteRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.workflow_run_id) {
+            return Err(IpcError::invalid_format(
+                "workflow_run_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowNodeRetryRequest {
@@ -3894,6 +3938,422 @@ impl CommandRequest for SubagentResultGetRequest {
                     "必须在 1..=16384 字节（ADR-032：16KiB/页）",
                 ));
             }
+        }
+        Ok(())
+    }
+}
+
+// ===== 新版工作流运行引擎 / 任务看板 / 工作树管理命令（v1.1） =====
+
+/// `workflow_test_run`：从画布发起独立测试运行（不占正式触发记录、不受启用状态限制）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowTestRunRequest {
+    pub workflow_id: String,
+    #[serde(default)]
+    pub expected_version: Option<i64>,
+    #[serde(default)]
+    pub entry_node_id: Option<String>,
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+    #[serde(default)]
+    #[specta(type = Option<crate::json_payload::JsonPayload>)]
+    pub input: Option<Value>,
+}
+
+impl CommandRequest for WorkflowTestRunRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.workflow_id) {
+            return Err(IpcError::invalid_format("workflow_id", "必须是 26 位 ULID"));
+        }
+        if let Some(version) = self.expected_version {
+            if version < 1 {
+                return Err(IpcError::out_of_range("expected_version", "必须 >= 1"));
+            }
+        }
+        if let Some(entry) = &self.entry_node_id {
+            ensure_not_empty(entry, "entry_node_id")?;
+            ensure_max_chars(entry, "entry_node_id", 64)?;
+        }
+        if let Some(workspace_id) = &self.workspace_id {
+            if !is_ulid(workspace_id) {
+                return Err(IpcError::invalid_format("workspace_id", "必须是 26 位 ULID"));
+            }
+        }
+        if let Some(input) = &self.input {
+            let bytes = serde_json::to_vec(input)
+                .map_err(|error| IpcError::invalid_value(format!("input 无法序列化：{error}")))?;
+            if bytes.len() > WORKFLOW_INPUT_MAX_BYTES * 4 {
+                return Err(IpcError::too_large(
+                    "input",
+                    format!("input 超过上限 {} 字节", WORKFLOW_INPUT_MAX_BYTES * 4),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `workflow_approval_resolve`：业务人工确认待办决定（与工具授权审批相互独立）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowApprovalResolveRequest {
+    pub approval_id: String,
+    pub expected_version: i64,
+    pub decision: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    /// 打回时必须选定的图上上游 BOT 节点标识。
+    #[serde(default)]
+    pub rework_target: Option<String>,
+}
+
+impl CommandRequest for WorkflowApprovalResolveRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.approval_id) {
+            return Err(IpcError::invalid_format("approval_id", "必须是 26 位 ULID"));
+        }
+        if self.expected_version < 1 {
+            return Err(IpcError::out_of_range("expected_version", "必须 >= 1"));
+        }
+        if !matches!(self.decision.as_str(), "approve" | "reject" | "rework") {
+            return Err(IpcError::invalid_enum(
+                "decision",
+                "只能是 approve / reject / rework",
+            ));
+        }
+        if let Some(note) = &self.note {
+            ensure_max_chars(note, "note", 2_048)?;
+            reject_control_chars(note, "note", true)?;
+        }
+        if let Some(target) = &self.rework_target {
+            ensure_not_empty(target, "rework_target")?;
+            ensure_max_chars(target, "rework_target", 64)?;
+        }
+        if self.decision == "rework" {
+            if self.note.as_deref().is_none_or(|note| note.trim().is_empty()) {
+                return Err(IpcError::invalid_value("打回必须填写意见"));
+            }
+            if self.rework_target.is_none() {
+                return Err(IpcError::missing_field("rework_target"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `workflow_run_changes`：读取新版运行的并行工作树差异预览。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowRunChangesRequest {
+    pub workflow_run_id: String,
+}
+
+impl CommandRequest for WorkflowRunChangesRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.workflow_run_id) {
+            return Err(IpcError::invalid_format(
+                "workflow_run_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `workflow_run_worktree`：并行运行工作树操作（diff / merge / discard）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowRunWorktreeRequest {
+    pub workflow_run_id: String,
+    pub action: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+impl CommandRequest for WorkflowRunWorktreeRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.workflow_run_id) {
+            return Err(IpcError::invalid_format(
+                "workflow_run_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+        if !matches!(
+            self.action.as_str(),
+            "diff" | "merge" | "discard" | "cleanup_failed"
+        ) {
+            return Err(IpcError::invalid_enum(
+                "action",
+                "只能是 diff / merge / discard / cleanup_failed",
+            ));
+        }
+        if let Some(note) = &self.note {
+            ensure_max_chars(note, "note", 2_048)?;
+            reject_control_chars(note, "note", true)?;
+        }
+        Ok(())
+    }
+}
+
+/// `workflow_artifact_export`：将受管产物导出到用户另存位置（或桌面预览临时路径）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowArtifactExportRequest {
+    pub workflow_run_id: String,
+    pub artifact_id: String,
+    /// 最终目标路径（文件目标 = 文件路径；目录产物 = 目标目录路径）；父目录必须存在。
+    pub target_path: String,
+}
+
+impl CommandRequest for WorkflowArtifactExportRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.workflow_run_id) {
+            return Err(IpcError::invalid_format(
+                "workflow_run_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+        if !is_ulid(&self.artifact_id) {
+            return Err(IpcError::invalid_format(
+                "artifact_id",
+                "必须是 26 位 ULID",
+            ));
+        }
+        ensure_not_empty(&self.target_path, "target_path")?;
+        ensure_max_chars(&self.target_path, "target_path", MAX_PATH_CHARS)?;
+        reject_control_chars(&self.target_path, "target_path", false)?;
+        Ok(())
+    }
+}
+
+/// `workflow_plan`：一句话编排的真实模型规划调用（只返回规划 JSON，不执行工具/不落库）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowPlanRequest {
+    #[specta(type = crate::json_payload::JsonPayload)]
+    pub input: Value,
+}
+
+impl CommandRequest for WorkflowPlanRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        let Some(object) = self.input.as_object() else {
+            return Err(IpcError::invalid_type("input 必须是 JSON 对象"));
+        };
+        if !object.get("goal").is_some_and(Value::is_string) {
+            return Err(IpcError::invalid_value("input.goal 必须是字符串"));
+        }
+        if !object.get("current_graph").is_some_and(Value::is_object) {
+            return Err(IpcError::invalid_value("input.current_graph 必须是对象"));
+        }
+        let bytes = serde_json::to_vec(&self.input)
+            .map_err(|error| IpcError::invalid_value(format!("input 无法序列化：{error}")))?;
+        if bytes.len() > WORKFLOW_DEFINITION_MAX_BYTES {
+            return Err(IpcError::too_large(
+                "input",
+                format!(
+                    "规划输入 {} 字节超过上限 {} 字节",
+                    bytes.len(),
+                    WORKFLOW_DEFINITION_MAX_BYTES
+                ),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `board_task_list`：后端看板任务清单。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BoardTaskListRequest {
+    #[serde(default)]
+    pub include_terminal: Option<bool>,
+}
+
+impl CommandRequest for BoardTaskListRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BoardTaskBindingInput {
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub entry_node_id: Option<String>,
+}
+
+/// `board_task_save`：新建或编辑看板任务（只绑定不自动启动）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BoardTaskSaveRequest {
+    #[serde(default)]
+    pub task_id: Option<String>,
+    #[serde(default)]
+    pub expected_version: Option<i64>,
+    pub title: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub start_at: Option<String>,
+    #[serde(default)]
+    pub end_at: Option<String>,
+    #[serde(default)]
+    pub binding: Option<BoardTaskBindingInput>,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+fn validate_board_task_status(field: &str, status: &str) -> Result<(), IpcError> {
+    if !matches!(
+        status,
+        "unscheduled" | "queued" | "in_progress" | "done" | "failed"
+    ) {
+        return Err(IpcError::invalid_enum(
+            field,
+            "只能是 unscheduled / queued / in_progress / done / failed",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_board_binding(binding: &BoardTaskBindingInput) -> Result<(), IpcError> {
+    if !matches!(binding.kind.as_str(), "bot" | "workflow") {
+        return Err(IpcError::invalid_enum(
+            "binding.kind",
+            "只能是 bot / workflow",
+        ));
+    }
+    ensure_not_empty(&binding.id, "binding.id")?;
+    ensure_max_chars(&binding.id, "binding.id", 128)?;
+    ensure_not_empty(&binding.name, "binding.name")?;
+    ensure_max_chars(&binding.name, "binding.name", 256)?;
+    if let Some(entry) = &binding.entry_node_id {
+        ensure_not_empty(entry, "binding.entry_node_id")?;
+        ensure_max_chars(entry, "binding.entry_node_id", 64)?;
+    }
+    Ok(())
+}
+
+impl CommandRequest for BoardTaskSaveRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if let Some(task_id) = &self.task_id {
+            if !is_ulid(task_id) {
+                return Err(IpcError::invalid_format("task_id", "必须是 26 位 ULID"));
+            }
+            if self.expected_version.is_none_or(|version| version < 1) {
+                return Err(IpcError::missing_field("expected_version"));
+            }
+        }
+        ensure_not_empty(&self.title, "title")?;
+        ensure_max_chars(&self.title, "title", 256)?;
+        reject_control_chars(&self.title, "title", false)?;
+        ensure_max_chars(&self.content, "content", 65_536)?;
+        ensure_max_chars(&self.project, "project", 128)?;
+        if let Some(start) = &self.start_at {
+            ensure_max_chars(start, "start_at", 64)?;
+        }
+        if let Some(end) = &self.end_at {
+            ensure_max_chars(end, "end_at", 64)?;
+        }
+        if let Some(binding) = &self.binding {
+            validate_board_binding(binding)?;
+        }
+        if let Some(status) = &self.status {
+            validate_board_task_status("status", status)?;
+        }
+        Ok(())
+    }
+}
+
+/// `board_task_move`：拖动/推进任务状态；绑定工作流时由后端判定是否入队。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BoardTaskMoveRequest {
+    pub task_id: String,
+    pub expected_version: i64,
+    pub status: String,
+}
+
+impl CommandRequest for BoardTaskMoveRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.task_id) {
+            return Err(IpcError::invalid_format("task_id", "必须是 26 位 ULID"));
+        }
+        if self.expected_version < 1 {
+            return Err(IpcError::out_of_range("expected_version", "必须 >= 1"));
+        }
+        validate_board_task_status("status", &self.status)
+    }
+}
+
+/// `board_task_delete`：硬删除看板任务（不删除关联运行）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BoardTaskDeleteRequest {
+    pub task_id: String,
+}
+
+impl CommandRequest for BoardTaskDeleteRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if !is_ulid(&self.task_id) {
+            return Err(IpcError::invalid_format("task_id", "必须是 26 位 ULID"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BoardTaskMigrationItem {
+    pub local_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub start_at: Option<String>,
+    #[serde(default)]
+    pub end_at: Option<String>,
+    #[serde(default)]
+    pub binding: Option<BoardTaskBindingInput>,
+    pub status: String,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+/// `board_task_migrate`：把桌面本地看板记录批量迁移到后端（按本地来源+原标识去重）。
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub struct BoardTaskMigrateRequest {
+    pub tasks: Vec<BoardTaskMigrationItem>,
+}
+
+impl CommandRequest for BoardTaskMigrateRequest {
+    fn validate(&self) -> Result<(), IpcError> {
+        if self.tasks.len() > 500 {
+            return Err(IpcError::too_large("tasks", "一次最多迁移 500 条任务"));
+        }
+        for (index, task) in self.tasks.iter().enumerate() {
+            ensure_not_empty(&task.local_id, "local_id")?;
+            ensure_max_chars(&task.local_id, "local_id", 128)?;
+            ensure_not_empty(&task.title, "title")?;
+            ensure_max_chars(&task.title, "title", 256)?;
+            ensure_max_chars(&task.content, "content", 65_536)?;
+            ensure_max_chars(&task.project, "project", 128)?;
+            validate_board_task_status("status", &task.status)?;
+            if let Some(binding) = &task.binding {
+                validate_board_binding(binding)?;
+            }
+            let _ = index;
         }
         Ok(())
     }

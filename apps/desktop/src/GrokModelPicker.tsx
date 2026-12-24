@@ -5,6 +5,7 @@
  * - 未登录时展示 `runtime_auth_login` 设备码/URL；
  * - 获取失败保留手动输入（父组件输入框仍是最终来源）。
  */
+import { t } from "./i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { describeIpcError, ipcErrorCode } from "./startup";
@@ -57,7 +58,7 @@ function loadRuntimeModels(
 ): Promise<RuntimeModelsResult> {
   const fetchModels = ipc.fetchRuntimeModels;
   if (fetchModels === undefined) {
-    return Promise.reject(new Error("runtime_models_fetch 不可用"));
+    return Promise.reject(new Error(t("wf.ui.grok_model_picker.i18n.1")));
   }
   const cache = runtimeModelCache(ipc);
   const key = runtimeModelKey(workspaceId);
@@ -187,9 +188,7 @@ export function useGrokRuntimeModels(
     errorCode === "runtime_auth_required" || auth?.state === "unauthenticated";
   const authHint =
     auth?.login_url !== undefined
-      ? `打开 ${auth.login_url}${
-          auth.device_code !== undefined ? `，输入设备码 ${auth.device_code}` : ""
-        }；完成后再点“刷新模型”。`
+      ? t("wf.ui.grok_model_picker.i18n.3", { p0: (auth.login_url), p1: (auth.device_code !== undefined ? t("wf.ui.grok_model_picker.i18n.2", { p0: (auth.device_code) }) : "") })
       : auth?.detail ?? null;
 
   return useMemo(
@@ -257,12 +256,12 @@ export function GrokModelPicker({
       <div className="grok-model-row">
         <select
           data-testid="grok-model-select"
-          aria-label="Grok Build 模型"
+          aria-label={t("wf.ui.grok_model_picker.i18n.4")}
           value={value}
           disabled={loading}
           onChange={(event) => onChange(event.target.value)}
         >
-          <option value="auto">Auto</option>
+          <option value="auto">{t("wf.ui.grok_model_picker.i18n.5")}</option>
           {models
             .filter((model) => model.id !== "auto")
             .map((model) => (
@@ -277,7 +276,7 @@ export function GrokModelPicker({
           disabled={loading}
           onClick={() => void refresh(true)}
         >
-          {loading ? "刷新中…" : "刷新模型"}
+          {loading ? t("wf.ui.grok_model_picker.i18n.6") : t("wf.ui.grok_model_picker.i18n.7")}
         </button>
         {authRequired ? (
           <button
@@ -286,7 +285,7 @@ export function GrokModelPicker({
             disabled={loginBusy}
             onClick={() => void login()}
           >
-            {loginBusy ? "登录中…" : "登录 Grok Build"}
+            {loginBusy ? t("wf.ui.grok_model_picker.i18n.8") : t("wf.ui.grok_model_picker.i18n.9")}
           </button>
         ) : null}
       </div>

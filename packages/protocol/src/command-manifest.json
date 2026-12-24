@@ -6,10 +6,10 @@
     "groups": "docs/adr/ADR-029-electron-shell-rust-daemon.md §4.6/§16.1"
   },
   "counts": {
-    "total": 139,
-    "daemon": 135,
+    "total": 151,
+    "daemon": 147,
     "shell": 4,
-    "ui": 137,
+    "ui": 149,
     "reserved": 2,
     "groups": 19
   },
@@ -133,6 +133,10 @@
     {
       "group": "extensions",
       "count": 27
+    },
+    {
+      "group": "workflow-v2",
+      "count": 12
     }
   ],
   "commands": [
@@ -1663,6 +1667,138 @@
       "params": {
         "style": "strict",
         "dto": "CatalogRefreshRequest"
+      }
+    },
+    {
+      "index": 140,
+      "name": "workflow_test_run",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowTestRunRequest"
+      }
+    },
+    {
+      "index": 141,
+      "name": "workflow_approval_resolve",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowApprovalResolveRequest"
+      }
+    },
+    {
+      "index": 142,
+      "name": "workflow_run_changes",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowRunChangesRequest"
+      }
+    },
+    {
+      "index": 143,
+      "name": "workflow_run_worktree",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowRunWorktreeRequest"
+      }
+    },
+    {
+      "index": 144,
+      "name": "board_task_list",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "BoardTaskListRequest"
+      }
+    },
+    {
+      "index": 145,
+      "name": "board_task_save",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "BoardTaskSaveRequest"
+      }
+    },
+    {
+      "index": 146,
+      "name": "board_task_move",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "BoardTaskMoveRequest"
+      }
+    },
+    {
+      "index": 147,
+      "name": "board_task_delete",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "BoardTaskDeleteRequest"
+      }
+    },
+    {
+      "index": 148,
+      "name": "board_task_migrate",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "BoardTaskMigrateRequest"
+      }
+    },
+    {
+      "index": 149,
+      "name": "workflow_run_delete",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowRunDeleteRequest"
+      }
+    },
+    {
+      "index": 150,
+      "name": "workflow_artifact_export",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowArtifactExportRequest"
+      }
+    },
+    {
+      "index": 151,
+      "name": "workflow_plan",
+      "route": "daemon",
+      "exposure": "ui",
+      "group": "workflow-v2",
+      "params": {
+        "style": "strict",
+        "dto": "WorkflowPlanRequest"
       }
     }
   ]

@@ -16,9 +16,14 @@ import {
 } from "./approvals";
 import { describeIpcError } from "./startup";
 import { t } from "./i18n";
+import {
+  workflowIpc as productionWorkflowIpc,
+  type WorkflowIpc,
+} from "./workflows";
 
 export interface ApprovalCenterProps {
   ipc?: ApprovalsIpc;
+  workflowIpc?: Pick<WorkflowIpc, "approvalResolve">;
   pollMs?: number;
 }
 
@@ -52,6 +57,7 @@ function groupTickets(tickets: ApprovalTicketEntry[]): RunGroup[] {
 
 export function ApprovalCenter({
   ipc = productionApprovalsIpc,
+  workflowIpc = productionWorkflowIpc,
   pollMs = 3_000,
 }: ApprovalCenterProps) {
   const [list, setList] = useState<ApprovalList>({
@@ -63,6 +69,8 @@ export function ApprovalCenter({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
+  const [businessNotes, setBusinessNotes] = useState<Record<string, string>>({});
+  const [businessTargets, setBusinessTargets] = useState<Record<string, string>>({});
   const focusedNonce = useRef(0);
   const drawerRef = useRef<HTMLElement | null>(null);
 
@@ -113,6 +121,17 @@ export function ApprovalCenter({
   }, []);
 
   const groups = useMemo(() => groupTickets(list.tickets), [list.tickets]);
+  const businessApprovals = useMemo(
+    () =>
+      [...(list.business_approvals ?? [])].sort(
+        (left, right) => left.requested_at - right.requested_at,
+      ),
+    [list.business_approvals],
+  );
+  const totalCount = Math.max(
+    list.count ?? 0,
+    list.tickets.length + businessApprovals.length,
+  );
 
   // 决议后等列表重渲染完成，再把焦点交给下一条待办（或关闭按钮）。
   useEffect(() => {
@@ -121,8 +140,9 @@ export function ApprovalCenter({
     }
     focusedNonce.current = focusNonce;
     const next =
-      drawerRef.current?.querySelector<HTMLButtonElement>('[data-testid="approval-allow"]') ??
-      drawerRef.current?.querySelector<HTMLButtonElement>('[data-testid="approval-center-close"]');
+      drawerRef.current?.querySelector<HTMLButtonElement>(
+        '[data-testid="approval-allow"], [data-testid^="approval-business-approve-"]',
+      ) ?? drawerRef.current?.querySelector<HTMLButtonElement>('[data-testid="approval-center-close"]');
     next?.focus();
   }, [focusNonce, open, list.tickets]);
 
@@ -146,20 +166,53 @@ export function ApprovalCenter({
     [ipc, refresh],
   );
 
+  const resolveBusiness = useCallback(
+    async (
+      approvalId: string,
+      version: number,
+      decision: "approve" | "reject" | "rework",
+      note?: string,
+      reworkTarget?: string,
+    ) => {
+      if (!workflowIpc.approvalResolve) {
+        setError(t("wf.notice.approval_unavailable"));
+        return;
+      }
+      setBusy(true);
+      try {
+        await workflowIpc.approvalResolve({
+          approval_id: approvalId,
+          expected_version: version,
+          decision,
+          ...(note ? { note } : {}),
+          ...(reworkTarget ? { rework_target: reworkTarget } : {}),
+        });
+        await refresh();
+        setFocusNonce((value) => value + 1);
+      } catch (failure) {
+        setError(describeIpcError(failure));
+        await refresh();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh, workflowIpc],
+  );
+
   return (
     <>
       <button
         type="button"
         className="approval-center-trigger"
         data-testid="approval-center-trigger"
-        data-count={list.count}
+        data-count={totalCount}
         aria-label={t("approval.title")}
         title={t("approval.title")}
         onClick={() => setOpen((value) => !value)}
       >
         {t("approval.badge")}
         <span className="approval-center-badge" data-testid="approval-center-badge">
-          {list.count}
+          {totalCount}
         </span>
       </button>
 
@@ -186,7 +239,119 @@ export function ApprovalCenter({
           </button>
         </header>
         <p className="settings-note">{t("approval.hint")}</p>
-        {groups.length === 0 ? (
+        {businessApprovals.length > 0 ? (
+          <section data-testid="approval-business-section">
+            <h3>{t("approval.business_title")}</h3>
+            {businessApprovals.map((approval) => {
+              const note = businessNotes[approval.approval_id]?.trim() ?? "";
+              const target =
+                businessTargets[approval.approval_id] ??
+                approval.rework_targets[0]?.id ??
+                "";
+              const reworkBlocked =
+                approval.used_rework >= approval.max_rework ||
+                approval.rework_targets.length === 0;
+              return (
+                <article
+                  key={approval.approval_id}
+                  className="approval-business-ticket"
+                  data-testid="approval-business-ticket"
+                  data-approval-id={approval.approval_id}
+                >
+                  <strong>{approval.workflow_name}</strong>
+                  <span>
+                    {approval.node_title} · {approval.workflow_run_id}
+                  </span>
+                  <input
+                    type="text"
+                    value={businessNotes[approval.approval_id] ?? ""}
+                    placeholder={t("wf.run.approval_note_placeholder")}
+                    aria-label={`${t("approval.business_note")} ${approval.node_title}`}
+                    onChange={(event) =>
+                      setBusinessNotes((current) => ({
+                        ...current,
+                        [approval.approval_id]: event.target.value,
+                      }))
+                    }
+                  />
+                  <div className="approval-ticket-actions">
+                    <button
+                      type="button"
+                      data-testid={`approval-business-approve-${approval.approval_id}`}
+                      disabled={busy}
+                      onClick={() =>
+                        void resolveBusiness(
+                          approval.approval_id,
+                          approval.version,
+                          "approve",
+                          note || undefined,
+                        )
+                      }
+                    >
+                      {t("wf.run.approval_approve")}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`approval-business-reject-${approval.approval_id}`}
+                      disabled={busy}
+                      onClick={() =>
+                        void resolveBusiness(
+                          approval.approval_id,
+                          approval.version,
+                          "reject",
+                          note || undefined,
+                        )
+                      }
+                    >
+                      {t("wf.run.approval_reject")}
+                    </button>
+                  </div>
+                  {approval.rework_targets.length > 0 ? (
+                    <div className="approval-ticket-actions">
+                      <select
+                        aria-label={`${t("wf.run.approval_rework_target")} ${approval.node_title}`}
+                        value={target}
+                        disabled={busy || reworkBlocked}
+                        onChange={(event) =>
+                          setBusinessTargets((current) => ({
+                            ...current,
+                            [approval.approval_id]: event.target.value,
+                          }))
+                        }
+                      >
+                        {approval.rework_targets.map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.title}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        data-testid={`approval-business-rework-${approval.approval_id}`}
+                        disabled={busy || reworkBlocked || !note}
+                        onClick={() =>
+                          void resolveBusiness(
+                            approval.approval_id,
+                            approval.version,
+                            "rework",
+                            note,
+                            target,
+                          )
+                        }
+                      >
+                        {t("wf.run.approval_rework")}
+                      </button>
+                    </div>
+                  ) : null}
+                  {approval.used_rework >= approval.max_rework ? (
+                    <small>{t("wf.run.rework_limit_reached")}</small>
+                  ) : null}
+                </article>
+              );
+            })}
+          </section>
+        ) : null}
+        {groups.length === 0 && businessApprovals.length === 0 ? (
           <p data-testid="approval-center-empty">{t("approval.empty")}</p>
         ) : null}
         {groups.map((run) => {

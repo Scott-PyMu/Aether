@@ -13,7 +13,7 @@
  * （M9-09）、`@electron/fuses`/WebContentsView（M9-10）、打包（M9-11）。
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -38,7 +38,9 @@ import { BrowserHost, type BrowserBounds } from "./browserHost";
 import { BROWSER_PARTITION_PREFIX, isBrowserContents } from "./browserView";
 import {
   approvalNoticeFromList,
+  createApprovalNewDetector,
   createApprovalNotifier,
+  type ApprovalListLike,
 } from "./approvalNotify";
 import { DaemonClient, AetherRpcError, type DaemonNotification } from "./daemonClient";
 import { DaemonRestartPolicy } from "./daemonLifecycle";
@@ -111,7 +113,13 @@ import {
   isShellLocalCommand,
   ShellLocalError,
   type RefPickKind,
+  type RefPickOptions,
 } from "./shellLocal";
+import {
+  parseArtifactOpenUrl,
+  safeArtifactFileName,
+  type ArtifactOpenTarget,
+} from "./artifactOpen";
 import { guardRpcRequest } from "./rpcGuard";
 import { runStartupSequence, type StartupFailure } from "./startup";
 import { readMaintenanceState, startMaintenancePolling } from "./maintenance";
@@ -326,19 +334,49 @@ const runtime: ShellRuntime = {
 
 /** 保留通知对象直到点击/关闭，避免 OS 通知被 GC 后丢失点击回调。 */
 const activeApprovalNotifications = new Set<Notification>();
+/** 后台轮询间隔：覆盖无 permission.pending 事件驱动的业务确认待办（设计与工具授权共用通知）。 */
+const APPROVAL_POLL_INTERVAL_MS = 3_000;
+const detectNewApproval = createApprovalNewDetector();
+let approvalPollTimer: ReturnType<typeof setInterval> | null = null;
+let approvalPollInFlight = false;
+
+function startApprovalPolling(): void {
+  if (approvalPollTimer !== null) {
+    return;
+  }
+  approvalPollTimer = setInterval(() => {
+    if (runtime.client === null) {
+      return;
+    }
+    void notifyWorkflowApprovals();
+  }, APPROVAL_POLL_INTERVAL_MS);
+}
+
+function stopApprovalPolling(): void {
+  if (approvalPollTimer !== null) {
+    clearInterval(approvalPollTimer);
+    approvalPollTimer = null;
+  }
+}
 
 /** 从全局审批中心取工作流名，生成聚合通知文案（失败时退回纯计数）。 */
 async function notifyWorkflowApprovals(): Promise<void> {
   const client = runtime.client;
-  if (client === null) {
+  if (client === null || approvalPollInFlight) {
     return;
   }
+  approvalPollInFlight = true;
   try {
     const result = (await client.request(
       "approval_list_pending",
       {},
       5_000,
-    )) as { count?: unknown; tickets?: unknown } | null;
+    )) as ApprovalListLike | null;
+    // 两类待办共用口径：工具授权（permission.pending 即时触发）与业务确认（3s 轮询补齐）。
+    // 只有新出现的待办才发系统通知，避免后台轮询重复打扰。
+    if (!detectNewApproval(result)) {
+      return;
+    }
     const notice = approvalNoticeFromList(result);
     if (notice !== null) {
       notifyApproval(notice);
@@ -347,6 +385,8 @@ async function notifyWorkflowApprovals(): Promise<void> {
     runtime.logger.log("debug", "approval.notify.fetch_failed", {
       error: error instanceof Error ? error.message : String(error),
     });
+  } finally {
+    approvalPollInFlight = false;
   }
 }
 
@@ -461,6 +501,8 @@ function installLifecycle(): void {
   });
 
   app.on("before-quit", (event) => {
+    stopApprovalPolling();
+    cleanupArtifactPreviewDirs();
     if (runtime.quitting) {
       return;
     }
@@ -827,6 +869,7 @@ async function startDaemonForWindow(
       restartAttempt: runtime.restartPolicy.snapshot().attempt,
     });
     installEventBridge();
+    startApprovalPolling();
     if (options.loadRenderer) {
       await loadMainRenderer(win);
     }
@@ -1433,6 +1476,15 @@ function hardenContents(contents: WebContents): void {
     return;
   }
   contents.setWindowOpenHandler(({ url }) => {
+    const artifactTarget = parseArtifactOpenUrl(url);
+    if (
+      artifactTarget !== null &&
+      runtime.mainWindow !== null &&
+      contents === runtime.mainWindow.webContents
+    ) {
+      void openArtifactFromDesktop(artifactTarget);
+      return { action: "deny" };
+    }
     const decision = decideWindowOpen(url);
     if (decision === "external") {
       openExternal(url, "window.open");
@@ -1723,9 +1775,99 @@ async function dispatchRpc(method: string, params: unknown): Promise<unknown> {
   }
 }
 
-async function pickPath(kind: RefPickKind): Promise<string | null> {
+/** 产物桌面预览临时目录集合（点击“打开”导出后交系统查看器；退出时清理）。 */
+const artifactPreviewDirs = new Set<string>();
+
+async function openArtifactFromDesktop(target: ArtifactOpenTarget): Promise<void> {
+  const client = runtime.client;
+  if (!runtime.ready || client === null || client.isClosed) {
+    runtime.logger.log("warn", "artifact.open.core_not_ready", {});
+    return;
+  }
+  try {
+    const detail = (await client.request(
+      "workflow_run_get",
+      { workflow_run_id: target.workflowRunId, include_nodes: true },
+      10_000,
+    )) as { artifacts?: Array<{ id?: unknown; name?: unknown }> } | null;
+    const artifact = (detail?.artifacts ?? []).find(
+      (item) => item.id === target.artifactId,
+    );
+    if (artifact === undefined || typeof artifact.name !== "string") {
+      runtime.logger.log("warn", "artifact.open.not_found", {
+        runId: target.workflowRunId,
+        artifactId: target.artifactId,
+      });
+      return;
+    }
+    const tempDir = path.join(
+      app.getPath("temp"),
+      "aether-artifact-preview",
+      `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    );
+    mkdirSync(tempDir, { recursive: true });
+    artifactPreviewDirs.add(tempDir);
+    const targetPath = path.join(tempDir, safeArtifactFileName(artifact.name));
+    await client.request(
+      "workflow_artifact_export",
+      {
+        workflow_run_id: target.workflowRunId,
+        artifact_id: target.artifactId,
+        target_path: targetPath,
+      },
+      30_000,
+    );
+    const openError = await shell.openPath(targetPath);
+    if (openError.length > 0) {
+      runtime.logger.log("warn", "artifact.open.failed", {
+        runId: target.workflowRunId,
+        artifactId: target.artifactId,
+        error: openError,
+      });
+    }
+  } catch (error) {
+    runtime.logger.log("warn", "artifact.open.request_failed", {
+      runId: target.workflowRunId,
+      artifactId: target.artifactId,
+      error: errorText(error),
+    });
+  }
+}
+
+function cleanupArtifactPreviewDirs(): void {
+  for (const dir of artifactPreviewDirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // 临时目录清理失败不影响退出。
+    }
+  }
+  artifactPreviewDirs.clear();
+}
+
+async function pickPath(
+  kind: RefPickKind,
+  options: RefPickOptions = {},
+): Promise<string | null> {
   const win = runtime.mainWindow;
-  const options = {
+  if (kind === "save") {
+    const saveOptions = {
+      title: "另存产物",
+      defaultPath: path.join(
+        app.getPath("downloads"),
+        safeArtifactFileName(options.defaultName ?? "artifact"),
+      ),
+    };
+    const result =
+      win === null || win.isDestroyed()
+        ? await dialog.showSaveDialog(saveOptions)
+        : await dialog.showSaveDialog(win, saveOptions);
+    if (result.canceled || typeof result.filePath !== "string" || result.filePath.length === 0) {
+      return null;
+    }
+    return result.filePath;
+  }
+  const openOptions = {
     properties: (kind === "file" ? ["openFile"] : ["openDirectory", "createDirectory"]) as
       | ["openFile"]
       | ["openDirectory", "createDirectory"],
@@ -1733,8 +1875,8 @@ async function pickPath(kind: RefPickKind): Promise<string | null> {
   };
   const result =
     win === null || win.isDestroyed()
-      ? await dialog.showOpenDialog(options)
-      : await dialog.showOpenDialog(win, options);
+      ? await dialog.showOpenDialog(openOptions)
+      : await dialog.showOpenDialog(win, openOptions);
   if (result.canceled || result.filePaths.length === 0) {
     return null;
   }

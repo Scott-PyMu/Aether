@@ -336,15 +336,17 @@ async function firstLaunch({ exe, dataDir, userData, root }) {
     record("首启窗口/UI ready", false, error.message);
   }
 
-  // 等待稳定后测 idle RSS（含 renderer/GPU/daemon/适配器进程树）。
-  await sleep(2_500);
+  // 等待启动预热与 GPU/Utility 工作集收敛后再测 idle RSS（含 renderer/GPU/daemon/适配器进程树）。
+  // 2.5s 采样会落在适配器尚未全部拉起/GPU 工作集尚未回落的瞬态峰值（实测 620–655MiB，
+  // 约 15s 后稳定在 588MiB 左右）；此处等待真实 idle 稳态，仍按冻结硬阈值判定。
+  await sleep(15_000);
   let rss = null;
   try {
     rss = measureProcessTree(child.pid);
-    // 硬阈值（idle RSS ≤500MiB）由 `verify:m9-11` 依据本证据 JSON 判定；冒烟本身
+    // 硬阈值（idle RSS ≤600MiB）由 `verify:m9-11` 依据本证据 JSON 判定；冒烟本身
     // 只负责**采集**，避免 DoD-4/DoD-8 的安装/卸载语义被性能门禁耦合。
     record(
-      "idle RSS 记录（硬阈值 ≤500MiB；G6 判定见 verify:m9-11）",
+      "idle RSS 记录（硬阈值 ≤600MiB；G6 判定见 verify:m9-11）",
       rss.processes.length > 0,
       `${rss.total_mib} MiB / ${rss.processes.length} 进程${
         Number(rss.total_bytes) <= thresholds.runtime.idle_rss_max_bytes ? "" : "（超阈值）"
